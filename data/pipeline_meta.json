@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-11T22:44:10.451144+00:00",
+  "generated_at": "2026-12-12T21:21:14.787809+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
-  "current_gw": 14,
-  "row_count_predictions": 679,
-  "row_count_fixture_scores": 679,
-  "row_count_history": 9267,
+  "current_gw": 15,
+  "row_count_predictions": 682,
+  "row_count_fixture_scores": 682,
+  "row_count_history": 9949,
   "files": {
     "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
