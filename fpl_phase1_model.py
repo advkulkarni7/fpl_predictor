@@ -118,9 +118,9 @@ except Exception:
     upsert_team_cache_failed = None
     HAS_TEAM_DB_CACHE = False
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 0. CONFIG + LOGGING
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 try:
     from config import (
@@ -158,10 +158,55 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://fantasy.premierleague.com/api"
+API_TIMEOUT_SECONDS = 15
+API_REQUEST_RETRIES = 2
+API_RETRY_BACKOFF_SECONDS = 1.5
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 1. API HELPERS
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
+
+
+def _is_retryable_request_error(exc: Exception) -> bool:
+    if isinstance(exc, (requests.exceptions.Timeout, requests.exceptions.ConnectionError)):
+        return True
+    response = getattr(exc, "response", None)
+    if response is not None:
+        try:
+            status = int(response.status_code)
+        except Exception:
+            status = 0
+        return status == 429 or status >= 500
+    return isinstance(exc, requests.exceptions.RequestException)
+
+
+def _request_json(
+    url: str,
+    *,
+    label: str,
+    timeout: int = API_TIMEOUT_SECONDS,
+    retries: int = API_REQUEST_RETRIES,
+):
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            response = requests.get(url, timeout=timeout)
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.RequestException as exc:
+            last_exc = exc
+            if attempt < retries and _is_retryable_request_error(exc):
+                wait_seconds = API_RETRY_BACKOFF_SECONDS * (attempt + 1)
+                log.warning(
+                    f"{label} request failed ({exc}); retrying in {wait_seconds:.1f}s..."
+                )
+                time.sleep(wait_seconds)
+                continue
+            raise
+
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError(f"{label} request failed without an exception")
 
 def _new_regressor(kind: str = "mean"):
     """
@@ -233,45 +278,47 @@ def _fit_regressor(model, X_train, y_train, X_test=None, y_test=None):
 
 def fetch_bootstrap() -> dict:
     """Master FPL data - players, teams, positions, events."""
-    r = requests.get(f"{BASE_URL}/bootstrap-static/")
-    r.raise_for_status()
-    return r.json()
+    return _request_json(
+        f"{BASE_URL}/bootstrap-static/",
+        label="bootstrap-static",
+    )
 
 def fetch_player_history(player_id: int, retries: int = 1) -> list:
     """Per-gameweek history for a single player. Retries once on timeout."""
     for attempt in range(retries + 1):
         try:
-            r = requests.get(
+            payload = _request_json(
                 f"{BASE_URL}/element-summary/{player_id}/",
-                timeout=10
+                label=f"element-summary/{player_id}",
+                timeout=API_TIMEOUT_SECONDS,
+                retries=0,
             )
-            r.raise_for_status()
-            return r.json().get("history", [])
-        except requests.exceptions.Timeout:
-            if attempt < retries:
-                log.warning(f"Timeout for player {player_id}, retrying...")
-                time.sleep(1)
-            else:
-                log.warning(f"Skipping player {player_id} after {retries+1} attempts.")
-                return []
+            return payload.get("history", [])
         except Exception as e:
+            if attempt < retries:
+                log.warning(f"Retrying player {player_id} history after error: {e}")
+                time.sleep(1)
+                continue
             log.warning(f"Error fetching player {player_id}: {e}")
             return []
 
 
 def fetch_fixtures() -> pd.DataFrame:
     """All fixtures with difficulty ratings."""
-    r = requests.get(f"{BASE_URL}/fixtures/")
-    r.raise_for_status()
-    return pd.DataFrame(r.json())
+    return pd.DataFrame(
+        _request_json(
+            f"{BASE_URL}/fixtures/",
+            label="fixtures",
+        )
+    )
 
 
 def fetch_current_gw(bootstrap: dict) -> int:
     """
     Returns the true current/live gameweek.
       1. is_current == True
-      2. is_next == True  †’ current = next - 1
-      3. Fallback         †’ last finished GW
+      2. is_next == True  → current = next - 1
+      3. Fallback         → last finished GW
     """
     events = bootstrap["events"]
     for event in events:
@@ -293,9 +340,10 @@ def fetch_my_team(team_id: int, current_gw: int) -> dict:
         if cached and cached.get("status") == "ok" and isinstance(cached.get("picks_json"), dict):
             return cached["picks_json"]
     try:
-        r = requests.get(f"{BASE_URL}/entry/{team_id}/event/{current_gw}/picks/")
-        r.raise_for_status()
-        payload = r.json()
+        payload = _request_json(
+            f"{BASE_URL}/entry/{team_id}/event/{current_gw}/picks/",
+            label=f"entry/{team_id}/event/{current_gw}/picks",
+        )
         if HAS_TEAM_DB_CACHE and upsert_team_cache_ok:
             upsert_team_cache_ok(team_id, current_gw, picks_json=payload)
         return payload
@@ -305,6 +353,38 @@ def fetch_my_team(team_id: int, current_gw: int) -> dict:
         raise
 
 
+MAX_FREE_TRANSFERS = 5
+
+
+def estimate_free_transfers(history_json: dict) -> int:
+    """
+    Estimate free transfers available for the next deadline from
+    entry/{id}/history/. Rules (2024/25 onwards): +1 FT per gameweek, banked
+    up to MAX_FREE_TRANSFERS; transfers beyond the bank are hits (bank -> 0);
+    Wildcard / Free Hit weeks keep the bank untouched. Transfers already made
+    for the upcoming GW (before its deadline) and one-off FT top-ups are not
+    visible here, which is why the dashboard lets the user override this.
+    """
+    rows = sorted((history_json or {}).get("current", []) or [], key=lambda r: r.get("event", 0))
+    if not rows:
+        return 1
+    reset_chip_gws = {
+        int(c.get("event") or 0)
+        for c in (history_json or {}).get("chips", []) or []
+        if c.get("name") in ("wildcard", "freehit")
+    }
+    ft = None
+    for row in rows:
+        gw = int(row.get("event") or 0)
+        if ft is None:
+            ft = 1  # first GW played: squad picked for free, 1 FT for next GW
+            continue
+        if gw not in reset_chip_gws:
+            ft = max(0, ft - int(row.get("event_transfers") or 0))
+        ft = min(MAX_FREE_TRANSFERS, ft + 1)
+    return int(ft)
+
+
 def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
     """Bank balance and transfer status. Bank is a deadline snapshot."""
     if HAS_TEAM_DB_CACHE and get_team_cache:
@@ -312,9 +392,11 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
         if cached and cached.get("status") == "ok" and isinstance(cached.get("transfer_info_json"), dict):
             return cached["transfer_info_json"]
     try:
-        r = requests.get(f"{BASE_URL}/entry/{team_id}/history/")
-        r.raise_for_status()
-        last           = r.json()["current"][-1]
+        payload_json = _request_json(
+            f"{BASE_URL}/entry/{team_id}/history/",
+            label=f"entry/{team_id}/history",
+        )
+        last           = payload_json["current"][-1]
         bank_balance   = last["bank"] / 10
         transfers_made = last["event_transfers"]
         transfer_cost  = last["event_transfers_cost"]
@@ -324,12 +406,13 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
         elif transfer_cost == 0:
             status = "Free transfer already used this GW"
         else:
-            status = f"{transfers_made} transfers made ” {transfer_cost} pt hit taken"
+            status = f"{transfers_made} transfers made — {transfer_cost} pt hit taken"
 
         payload = {
-            "bank_balance":    bank_balance,
-            "transfers_made":  transfers_made,
-            "transfer_status": status,
+            "bank_balance":       bank_balance,
+            "transfers_made":     transfers_made,
+            "transfer_status":    status,
+            "free_transfers_est": estimate_free_transfers(payload_json),
         }
         if HAS_TEAM_DB_CACHE and upsert_team_cache_ok:
             upsert_team_cache_ok(team_id, current_gw, transfer_info_json=payload)
@@ -342,19 +425,20 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
             "bank_balance":    0.0,
             "transfers_made":  0,
             "transfer_status": "Unknown (defaulting to 1 free transfer)",
+            "free_transfers_est": 1,
         }
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 2. OPPONENT ENCODING (HASH-BASED)
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def encode_opponent(team_id) -> int:
-    """Hash-based encoding ” never breaks on new/unknown teams."""
+    """Hash-based encoding — never breaks on new/unknown teams."""
     return int(hashlib.md5(str(team_id).encode()).hexdigest(), 16) % 1000
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 3. OPPONENT STRENGTH MAP
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def build_opponent_strength_map(history_df: pd.DataFrame) -> dict:
     """Map: opponent_team_id -> avg goals conceded per game."""
@@ -367,11 +451,11 @@ def build_opponent_strength_map(history_df: pd.DataFrame) -> dict:
         .to_dict()
     )
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 4. FPL SCORING CONSTANTS
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # Used by the multi-output component model to convert
-# predicted goals/assists/clean/bonus †’ FPL points.
+# predicted goals/assists/clean/bonus → FPL points.
 
 GOAL_PTS = {
     "Goalkeeper": 6,
@@ -387,23 +471,23 @@ CLEAN_PTS = {
     "Forward":    0,
 }
 MINS_PTS_FULL    = 2    # 60+ minutes played
-MINS_PTS_PART    = 1    # 1“59 minutes played
+MINS_PTS_PART    = 1    # 1–59 minutes played
 
 # New-column sentinel for incremental cache check
 _V5_REQUIRED_COLS = ["ewm3_pts", "ewm5_pts", "selected_pct"]
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 5. BUILD HISTORICAL DATASET
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def rolling_avg(series: pd.Series, window: int) -> pd.Series:
-    """Shift-then-roll ” prevents leaking current GW into features."""
+    """Shift-then-roll — prevents leaking current GW into features."""
     return series.shift(1).rolling(window, min_periods=1).mean()
 
 
 def ewm_avg(series: pd.Series, span: int) -> pd.Series:
     """
-    Shift-then-EWMA ” exponentially weighted moving average.
+    Shift-then-EWMA — exponentially weighted moving average.
     More recent GWs carry higher weight than older ones.
     shift(1) prevents the current row from leaking into its own feature.
     """
@@ -451,7 +535,7 @@ def _fetch_fresh_history(bootstrap: dict,
         df_h = pd.DataFrame(history)
         df_h = df_h.sort_values("round").reset_index(drop=True)
 
-        # ”” Rolling form features (equal weight) ””””””””””””””””””
+        # ── Rolling form features (equal weight) ──────────────────
         df_h["roll3_pts"]        = rolling_avg(df_h["total_points"],             3)
         df_h["roll5_pts"]        = rolling_avg(df_h["total_points"],             5)
         df_h["roll3_mins"]       = rolling_avg(df_h["minutes"],                  3)
@@ -472,8 +556,8 @@ def _fetch_fresh_history(bootstrap: dict,
             else pd.Series(0.0, index=df_h.index), 3
         )
 
-        # ”” EWMA form features (recency-weighted) ”””””””””””””””””
-        # More predictive of short-term form ” last week matters most.
+        # ── EWMA form features (recency-weighted) ─────────────────
+        # More predictive of short-term form — last week matters most.
         df_h["ewm3_pts"]        = ewm_avg(df_h["total_points"],             3)
         df_h["ewm5_pts"]        = ewm_avg(df_h["total_points"],             5)
         df_h["ewm3_mins"]       = ewm_avg(df_h["minutes"],                  3)
@@ -482,7 +566,7 @@ def _fetch_fresh_history(bootstrap: dict,
         df_h["ewm3_threat"]     = ewm_avg(df_h["threat"].astype(float),     3)
         df_h["ewm3_creativity"] = ewm_avg(df_h["creativity"].astype(float), 3)
 
-        # ”” Derived features ””””””””””””””””””””””””””””””””””””””
+        # ── Derived features ──────────────────────────────────────
         df_h["games_played"] = (
             (df_h["minutes"] > 0).astype(int)
             .shift(1).rolling(5, min_periods=1).sum()
@@ -507,7 +591,7 @@ def _fetch_fresh_history(bootstrap: dict,
         df_h["opponent_encoded"] = df_h["opponent_team"].apply(encode_opponent)
         df_h["gw_number"]        = df_h["round"]
 
-        # ”” Static features ”””””””””””””””””””””””””””””””””””””””
+        # ── Static features ───────────────────────────────────────
         df_h["player_id"]     = pid
         df_h["player_name"]   = f"{player['first_name']} {player['second_name']}"
         df_h["position"]      = pos_name
@@ -540,7 +624,7 @@ def check_cache_staleness(cache_file: str, max_age_days: int) -> bool:
     age = datetime.now() - datetime.fromtimestamp(os.path.getmtime(cache_file))
     if age > timedelta(days=max_age_days):
         log.warning(
-            f"š ï¸  Cache is {age.days} days old (max {max_age_days}). "
+            f"⚠️  Cache is {age.days} days old (max {max_age_days}). "
             f"Run with --refresh to update."
         )
         return True
@@ -554,9 +638,48 @@ def _cache_is_current(cache_df: pd.DataFrame, current_gw: int) -> bool:
     return int(cache_df["round"].max()) >= current_gw
 
 
+def _latest_history_kickoff(df: pd.DataFrame):
+    """Newest kickoff timestamp represented in a history dataframe."""
+    if df.empty or "kickoff_time" not in df.columns:
+        return None
+    kickoff = pd.to_datetime(df["kickoff_time"], errors="coerce", utc=True).dropna()
+    if kickoff.empty:
+        return None
+    return kickoff.max()
+
+
+def _latest_finished_fixture_kickoff(fixtures_df: pd.DataFrame | None):
+    """
+    Newest finished fixture kickoff from the live fixtures feed.
+
+    Cache freshness cannot be inferred from GW number alone because new results
+    can land throughout the current GW. We treat the cache as stale when its
+    newest historical kickoff lags the newest finished fixture kickoff.
+    """
+    if fixtures_df is None or fixtures_df.empty or "kickoff_time" not in fixtures_df.columns:
+        return None
+
+    if "finished" in fixtures_df.columns:
+        finished_mask = fixtures_df["finished"] == True
+    elif "finished_provisional" in fixtures_df.columns:
+        finished_mask = fixtures_df["finished_provisional"] == True
+    else:
+        return None
+
+    kickoff = pd.to_datetime(
+        fixtures_df.loc[finished_mask, "kickoff_time"],
+        errors="coerce",
+        utc=True,
+    ).dropna()
+    if kickoff.empty:
+        return None
+    return kickoff.max()
+
+
 def build_player_history_df(bootstrap: dict,
                               max_players: int = None,
-                              refresh: bool = False) -> pd.DataFrame:
+                              refresh: bool = False,
+                              fixtures_df: pd.DataFrame | None = None) -> pd.DataFrame:
     """
     Returns player history DataFrame with all engineered features.
 
@@ -573,63 +696,76 @@ def build_player_history_df(bootstrap: dict,
     if not refresh and os.path.exists(CACHE_FILE):
         cached_df = pd.read_csv(CACHE_FILE)
 
-        # Schema check ” v5 adds new columns; old cache won't have them
+        # Schema check — v5 adds new columns; old cache won't have them
         missing_v5 = [c for c in _V5_REQUIRED_COLS if c not in cached_df.columns]
         if missing_v5:
-            log.info(f"™»ï¸  Cache missing v5 columns {missing_v5} ” refreshing...")
+            log.info(f"♻️  Cache missing v5 columns {missing_v5} — refreshing...")
         elif _cache_is_current(cached_df, current_gw):
-            log.info(
-                f"œ… Cache is current (GW{current_gw}) ” "
-                f"{len(cached_df)} rows, {cached_df['player_id'].nunique()} players."
-            )
-            return cached_df
+            cache_latest_kickoff = _latest_history_kickoff(cached_df)
+            latest_finished_kickoff = _latest_finished_fixture_kickoff(fixtures_df)
+            if (
+                latest_finished_kickoff is not None
+                and (cache_latest_kickoff is None or cache_latest_kickoff < latest_finished_kickoff)
+            ):
+                cache_txt = cache_latest_kickoff.isoformat() if cache_latest_kickoff is not None else "missing"
+                log.info(
+                    "⚡ Cache lags finished fixtures "
+                    f"(cache={cache_txt}, latest_finished={latest_finished_kickoff.isoformat()}) "
+                    "→ fetching fresh data..."
+                )
+            else:
+                log.info(
+                    f"✅ Cache is current (GW{current_gw}) — "
+                    f"{len(cached_df)} rows, {cached_df['player_id'].nunique()} players."
+                )
+                return cached_df
         else:
             max_cached = int(cached_df["round"].max()) if not cached_df.empty else 0
             log.info(
-                f"š¡ Cache at GW{max_cached}, current is GW{current_gw} "
-                f"†’ fetching fresh data..."
+                f"⚡ Cache at GW{max_cached}, current is GW{current_gw} "
+                f"→ fetching fresh data..."
             )
     else:
         log.info(
-            "ðŸ”„ --refresh flag set." if refresh
-            else "ðŸ“¡ No cache found ” fetching from API..."
+            "🔄 --refresh flag set." if refresh
+            else "📡 No cache found — fetching from API..."
         )
 
     df = _fetch_fresh_history(bootstrap, max_players)
     df.to_csv(CACHE_FILE, index=False)
-    log.info(f"ðŸ’¾ Cached †’ {CACHE_FILE}")
+    log.info(f"💾 Cached → {CACHE_FILE}")
     return df
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 6. POSITION-SPECIFIC FEATURE SETS
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 FEATURES_COMMON = [
-    # ”” Rolling (equal-weight) form ”””””””””””””””””””””””””””””””
+    # ── Rolling (equal-weight) form ───────────────────────────────
     "roll3_pts",
     "roll5_pts",
     "roll3_mins",
-    # ”” EWMA (recency-weighted) form ””””””””””””””””””””””””””””””
+    # ── EWMA (recency-weighted) form ──────────────────────────────
     "ewm3_pts",
     "ewm5_pts",
     "ewm3_mins",
-    # ”” Derived / efficiency ”””””””””””””””””””””””””””””””””””””
+    # ── Derived / efficiency ─────────────────────────────────────
     "pts_per_90",
     "roll3_bonus",
     "roll3_influence",
-    # ”” Fixture context ”””””””””””””””””””””””””””””””””””””””””””
+    # ── Fixture context ───────────────────────────────────────────
     "is_home",
     "opponent_encoded",
     "opp_strength",
     "difficulty",
-    # ”” Player meta ””””””””””””””””””””””””””””””””””””””””””””””
+    # ── Player meta ──────────────────────────────────────────────
     "price",
     "games_played",
     "home_ratio",
     "price_change",
     "gw_number",
     # NOTE: selected_pct (ownership %) intentionally excluded from training
-    # features. FPL API only exposes current-week ownership ” using it during
+    # features. FPL API only exposes current-week ownership — using it during
     # training would assign today's value to all historical GW rows, leaking
     # future data into the past. It IS used at inference time in
     # build_current_features because at that point "current" is correct.
@@ -669,7 +805,7 @@ POSITION_FEATURE_MAP = {
     "Forward":    FEATURES_FWD,
 }
 
-# Stable ordered union ” downstream phases use this for pkl compatibility
+# Stable ordered union — downstream phases use this for pkl compatibility
 _seen = set()
 FEATURE_COLS = []
 for _f in (FEATURES_GK + FEATURES_DEF + FEATURES_MID + FEATURES_FWD):
@@ -677,9 +813,9 @@ for _f in (FEATURES_GK + FEATURES_DEF + FEATURES_MID + FEATURES_FWD):
         FEATURE_COLS.append(_f)
         _seen.add(_f)
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 7. PREPARE FEATURES (TEMPORAL + CV)
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def prepare_features_for_position(df: pd.DataFrame, position: str) -> tuple | None:
     """
@@ -744,9 +880,9 @@ def prepare_features_for_position(df: pd.DataFrame, position: str) -> tuple | No
         cv_r2,
     )
 
-# Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬
+# ─────────────────────────────────────────
 # 8. MULTI-OUTPUT COMPONENT MODELS
-# Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬
+# ─────────────────────────────────────────
 
 COMPONENT_TARGETS = ["goals_scored", "assists", "clean_sheets", "bonus"]
 
@@ -760,7 +896,7 @@ def _temporal_train_test_split(
 ) -> tuple | None:
     """
     Shared temporal train/test split helper used by both the main position
-    models and the component models Ã¢‚¬ ensures consistent split strategy.
+    models and the component models — ensures consistent split strategy.
 
     Logic mirrors prepare_features_for_position:
       train = GWs in rolling ROLLING_TRAIN_WINDOW ending at max_gw-1
@@ -803,7 +939,7 @@ def train_component_models(df: pd.DataFrame) -> dict:
     Separate models let us explain WHERE predicted points come from.
 
     Uses the same temporal train/test split strategy as the main models
-    via _temporal_train_test_split Ã¢‚¬ consistent, no leakage.
+    via _temporal_train_test_split — consistent, no leakage.
 
     Returns:
       {
@@ -816,7 +952,7 @@ def train_component_models(df: pd.DataFrame) -> dict:
         ...
       }
     """
-    log.info("Ã°Å¸§© Training multi-output component models...")
+    log.info("🧩 Training multi-output component models...")
     component_models: dict = {}
 
     for position in ["Goalkeeper", "Defender", "Midfielder", "Forward"]:
@@ -867,11 +1003,11 @@ def predict_component_pts(component_models: dict,
       pts_from_components
 
     FPL scoring applied:
-      goals  Ã— GOAL_PTS[position]
-      assists Ã— 3
-      clean  Ã— CLEAN_PTS[position]  (only if avg mins ‰¥ 60)
+      goals  × GOAL_PTS[position]
+      assists × 3
+      clean  × CLEAN_PTS[position]  (only if avg mins ≥ 60)
       bonus  as-is
-      minutes bonus (2 pts if roll3_mins ‰¥ 60, 1 pt if ‰¥ 1)
+      minutes bonus (2 pts if roll3_mins ≥ 60, 1 pt if ≥ 1)
     """
     pred_df = pred_df.copy()
     for col in ["pred_goals", "pred_assists", "pred_clean", "pred_bonus",
@@ -911,7 +1047,7 @@ def predict_component_pts(component_models: dict,
         pred_df.loc[mask, "pred_bonus"]           = bonus_pred.round(2)
         pred_df.loc[mask, "pts_from_components"]  = component_total.round(2)
 
-    # Blank GW †’ zero all component columns
+    # Blank GW → zero all component columns
     blank_mask = pred_df["is_blank"]
     for col in ["pred_goals", "pred_assists", "pred_clean", "pred_bonus",
                 "pts_from_components"]:
@@ -919,9 +1055,9 @@ def predict_component_pts(component_models: dict,
 
     return pred_df
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 9. PRICE RISE/FALL PREDICTION MODEL
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 PRICE_FEATURES = [
     "roll3_pts",
@@ -953,7 +1089,7 @@ def train_price_model(df: pd.DataFrame) -> dict | None:
     Target: next_price_change = price_change shifted back one GW per player.
     Features: form, ownership, current price, recent transfers.
     """
-    log.info("Ã°Å¸™° Training price rise/fall prediction model...")
+    log.info("🙰 Training price rise/fall prediction model...")
 
     price_df = df.copy()
     price_df = price_df.sort_values(["player_id", "gw_number"])
@@ -974,7 +1110,7 @@ def train_price_model(df: pd.DataFrame) -> dict | None:
     price_df = price_df.sort_values("gw_number").reset_index(drop=True)
 
     if len(price_df) < 100:
-        log.warning("  Not enough data for price model Ã¢‚¬ skipping.")
+        log.warning("  Not enough data for price model — skipping.")
         return None
 
     split = _temporal_train_test_split(
@@ -995,7 +1131,7 @@ def train_price_model(df: pd.DataFrame) -> dict | None:
     preds = model.predict(X_test)
     rmse  = float(np.sqrt(mean_squared_error(y_test, preds)))
     r2    = float(r2_score(y_test, preds))
-    log.info(f"  Price model: RMSE={rmse:.4f}  RÃ‚²={r2:.3f}  "
+    log.info(f"  Price model: RMSE={rmse:.4f}  R²={r2:.3f}  "
              f"(train={len(X_train)}, test={len(X_test)})")
 
     return {"model": model, "features": PRICE_FEATURES, "rmse": rmse, "r2": r2}
@@ -1006,7 +1142,7 @@ def add_price_predictions(price_model_info: dict | None,
     """
     Adds predicted_price_change to pred_df.
 
-    FPL prices move in discrete 0.1M steps ” continuous model output is
+    FPL prices move in discrete 0.1M steps — continuous model output is
     snapped to the nearest 0.1 and clipped to [-0.3, +0.3]:
       - +0.3M is the practical upper bound (very rare for a player to rise more)
       - -0.3M similarly for falls
@@ -1029,25 +1165,25 @@ def add_price_predictions(price_model_info: dict | None,
     raw_preds = model.predict(pred_df[feats].fillna(0))
 
     # Snap to nearest 0.1M step using round-half-up (not numpy banker's rounding).
-    # np.round uses banker's rounding: 0.5 †’ 0 (rounds to even), which would
-    # incorrectly snap +0.05 †’ 0.0. np.floor(x + 0.5) gives standard rounding.
+    # np.round uses banker's rounding: 0.5 → 0 (rounds to even), which would
+    # incorrectly snap +0.05 → 0.0. np.floor(x + 0.5) gives standard rounding.
     snapped = np.sign(raw_preds) * np.floor(np.abs(raw_preds) / 0.1 + 0.5) * 0.1
     clipped = np.clip(snapped, -0.3, 0.3)
 
     pred_df["predicted_price_change"] = clipped
     return pred_df
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 10. TRAIN POSITION MODELS
 #     XGBoost + Quantile Regression + SHAP
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def train_models(df: pd.DataFrame) -> dict:
     """
     Trains THREE XGBoost models per position:
-      median model   (sq error)          Ã¢ ™ predicted_pts
-      q10 floor      (quantile ÃŽ±=0.10)   Ã¢ ™ pts_low
-      q90 ceiling    (quantile ÃŽ±=0.90)   Ã¢ ™ pts_high
+      median model   (sq error)          ⠙ predicted_pts
+      q10 floor      (quantile α=0.10)   ⠙ pts_low
+      q90 ceiling    (quantile α=0.90)   ⠙ pts_high
 
     Plus: SHAP feature importance, 3-fold CV metrics, model_metrics.json.
 
@@ -1085,7 +1221,7 @@ def train_models(df: pd.DataFrame) -> dict:
             log.warning(f"  Not enough data for {position}, skipping.")
             continue
 
-        # Ã¢‚¬Ã¢‚¬ Median model (primary prediction) Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬
+        # ── Median model (primary prediction) ─────────────────────
         # early_stopping_rounds guards against overfitting on small
         # position datasets (especially GK/FWD with ~100-150 rows).
         model = _new_regressor("mean")
@@ -1103,8 +1239,8 @@ def train_models(df: pd.DataFrame) -> dict:
         naive_baseline_rmse = float(np.sqrt(mean_squared_error(y_test, naive_pred)))
         beats_baseline = bool(rmse < naive_baseline_rmse)
 
-        # Ã¢‚¬Ã¢‚¬ Quantile models (floor / ceiling interval) Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬
-        # Trains on same data as median Ã¢‚¬ only objective differs.
+        # ── Quantile models (floor / ceiling interval) ─────────────
+        # Trains on same data as median — only objective differs.
         # Gives us: "Floor: 2.1 pts | Expected: 6.2 pts | Ceiling: 13.4 pts"
         q10_model = _new_regressor("q10")
         q90_model = _new_regressor("q90")
@@ -1136,7 +1272,7 @@ def train_models(df: pd.DataFrame) -> dict:
                 f"expanding training data for this position. ***"
             )
 
-        # Ã¢‚¬Ã¢‚¬ SHAP feature importance Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬Ã¢‚¬
+        # ── SHAP feature importance ────────────────────────────────
         shap_top: dict = {}
         if HAS_SHAP and HAS_MATPLOTLIB:
             try:
@@ -1193,7 +1329,7 @@ def train_models(df: pd.DataFrame) -> dict:
             "shap_top_features": shap_top,
         }
 
-    # Write model_metrics.json Ã¢‚¬ dashboard reads this without re-training
+    # Write model_metrics.json — dashboard reads this without re-training
     # Write to CWD (legacy) AND alongside the script so precompute can find it
     try:
         from pathlib import Path as _Path
@@ -1252,32 +1388,32 @@ def train_model(df: pd.DataFrame) -> tuple:
     models = train_models(df)
     return models, None, None, df
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 11. xMINS PROBABILITY WEIGHTING
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def compute_expected_pts(pred_df: pd.DataFrame) -> pd.DataFrame:
     """
-    Compute expected_pts = predicted_pts Ã— P(player plays meaningfully).
+    Compute expected_pts = predicted_pts × P(player plays meaningfully).
 
-    This addresses rotation risk ” the single biggest gap in naive FPL models.
+    This addresses rotation risk — the single biggest gap in naive FPL models.
     A player predicted 8pts but who only plays 60min half the time is worth
     less than a player predicted 7pts who always starts.
 
-    P(plays effectively) = P(fit) Ã— P(plays substantial minutes | fit)
+    P(plays effectively) = P(fit) × P(plays substantial minutes | fit)
     where:
       P(fit)                = chance_of_playing / 100
       P(substantial mins)   = smoothly mapped from roll3_mins
-                              (90 min avg †’ 1.0, 45 min avg †’ 0.55, 0 †’ 0)
+                              (90 min avg → 1.0, 45 min avg → 0.55, 0 → 0)
 
     Also adds p_plays_full (raw minutes probability) for display.
     """
     chance_norm = pred_df["chance_of_playing"].clip(0, 100) / 100.0
 
     # Smooth sigmoid-like mapping from recent avg minutes to probability
-    # roll3_mins=90 †’ p_full‰ˆ1.0 | =60 †’ ‰ˆ0.72 | =30 †’ ‰ˆ0.22 | =0 †’ 0.0
+    # roll3_mins=90 → p_full≈1.0 | =60 → ≈0.72 | =30 → ≈0.22 | =0 → 0.0
     roll_mins   = pred_df["roll3_mins"].clip(0, 90)
-    p_full      = (roll_mins / 90.0) ** 0.7   # slight concave ” penalises low mins hard
+    p_full      = (roll_mins / 90.0) ** 0.7   # slight concave — penalises low mins hard
 
     # Combined: must be fit AND play meaningfully
     p_effective = chance_norm * (0.30 + 0.70 * p_full)
@@ -1288,9 +1424,9 @@ def compute_expected_pts(pred_df: pd.DataFrame) -> pd.DataFrame:
 
     return pred_df
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 12. BUILD NEXT-GW FEATURE VECTORS
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def build_current_features(bootstrap: dict,
                              fixtures_df: pd.DataFrame,
@@ -1298,7 +1434,7 @@ def build_current_features(bootstrap: dict,
                              models,
                              current_gw: int,
                              my_player_ids: list = None,
-                             pos_enc=None,       # legacy ” ignored
+                             pos_enc=None,       # legacy — ignored
                              opp_enc=None) -> pd.DataFrame:
     """
     Build feature vectors for all players for the NEXT gameweek.
@@ -1314,7 +1450,7 @@ def build_current_features(bootstrap: dict,
     if my_player_ids is None:
         my_player_ids = []
 
-    # Legacy call signature from older phases ” load from disk
+    # Legacy call signature from older phases — load from disk
     if not isinstance(models, dict):
         try:
             with open("fpl_model.pkl", "rb") as f:
@@ -1322,7 +1458,7 @@ def build_current_features(bootstrap: dict,
             models = saved.get("models", {})
             log.info("Loaded models from fpl_model.pkl for compatibility.")
         except Exception:
-            log.warning("Could not load models ” predictions may be 0.")
+            log.warning("Could not load models — predictions may be 0.")
             models = {}
 
     players_raw = bootstrap["elements"]
@@ -1401,7 +1537,7 @@ def build_current_features(bootstrap: dict,
         opp_encoded  = encode_opponent(fixture["opponent_team"])
 
         rows.append({
-            # ”” Identity ””””””””””””””””””””””””””””””””””””””””””
+            # ── Identity ──────────────────────────────────────────
             "player_id":           pid,
             "player_name":         f"{player['first_name']} {player['second_name']}",
             "position":            pos_name,
@@ -1410,14 +1546,14 @@ def build_current_features(bootstrap: dict,
             "team_id":             player["team"],
             "player_status":       status,
             "chance_of_playing":   chance if chance is not None else 100,
-            # ”” Fixture ”””””””””””””””””””””””””””””””””””””””””””
+            # ── Fixture ───────────────────────────────────────────
             "is_blank":            is_blank,
             "is_double":           is_double,
             "is_home":             fixture["is_home"],
             "opponent_encoded":    opp_encoded,
             "opp_strength":        opp_strength,
             "difficulty":          fixture["difficulty"],
-            # ”” Rolling form features ”””””””””””””””””””””””””””””
+            # ── Rolling form features ─────────────────────────────
             "roll3_pts":           last.get("roll3_pts",        0) or 0,
             "roll5_pts":           last.get("roll5_pts",        0) or 0,
             "roll3_mins":          last.get("roll3_mins",       0) or 0,
@@ -1431,7 +1567,7 @@ def build_current_features(bootstrap: dict,
             "roll3_influence":     last.get("roll3_influence",   0) or 0,
             "roll3_saves":         last.get("roll3_saves",       0) or 0,
             "roll3_yellows":       last.get("roll3_yellows",     0) or 0,
-            # ”” EWMA form features ””””””””””””””””””””””””””””””””
+            # ── EWMA form features ────────────────────────────────
             "ewm3_pts":            last.get("ewm3_pts",         0) or 0,
             "ewm5_pts":            last.get("ewm5_pts",         0) or 0,
             "ewm3_mins":           last.get("ewm3_mins",        0) or 0,
@@ -1439,13 +1575,13 @@ def build_current_features(bootstrap: dict,
             "ewm3_assists":        last.get("ewm3_assists",      0) or 0,
             "ewm3_threat":         last.get("ewm3_threat",       0) or 0,
             "ewm3_creativity":     last.get("ewm3_creativity",   0) or 0,
-            # ”” Derived / meta ””””””””””””””””””””””””””””””””””””
+            # ── Derived / meta ────────────────────────────────────
             "games_played":        last.get("games_played",      0) or 0,
             "home_ratio":          last.get("home_ratio",       0.5) or 0.5,
             "price_change":        last.get("price_change",      0) or 0,
             "gw_number":           current_gw + 1,
             "selected_pct":        selected_pct,
-            # ”” Transfer momentum (info columns, not model features)
+            # ── Transfer momentum (info columns, not model features)
             "transfers_in_event":  transfers_in_event,
             "transfers_out_event": transfers_out_event,
         })
@@ -1454,7 +1590,7 @@ def build_current_features(bootstrap: dict,
     if pred_df.empty:
         return pred_df
 
-    # ”” Main predictions (median model) ”””””””””””””””””””””””””””
+    # ── Main predictions (median model) ───────────────────────────
     # NOTE: compute_expected_pts is intentionally NOT called here.
     # It is called once in run_pipeline after the 60/40 blend so that
     # expected_pts reflects the final blended predicted_pts, not the
@@ -1534,9 +1670,9 @@ def build_current_features(bootstrap: dict,
 
     return pred_df
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 13. TRANSFER SUGGESTIONS
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def show_transfer_suggestions(my_team_df: pd.DataFrame,
                                other_players: pd.DataFrame,
@@ -1569,12 +1705,12 @@ def show_transfer_suggestions(my_team_df: pd.DataFrame,
         return pd.concat(suggestions).sort_values("gain", ascending=False)
 
     def _format_row(r) -> str:
-        dgw_tag   = " ðŸ”„ DGW"   if r.get("is_double")                 else ""
-        price_tag = " ðŸ“ˆ"        if r.get("predicted_price_change", 0) > 0.05 else \
-                    " ðŸ“‰"        if r.get("predicted_price_change", 0) < -0.05 else ""
+        dgw_tag   = " 🔄 DGW"   if r.get("is_double")                 else ""
+        price_tag = " 📈"        if r.get("predicted_price_change", 0) > 0.05 else \
+                    " 📉"        if r.get("predicted_price_change", 0) < -0.05 else ""
         xpts_str  = (f"  xPts: {r['expected_pts']:.2f}" if has_expected else "")
         return (
-            f"  OUT: {str(r['replace']):25s}  †’  "
+            f"  OUT: {str(r['replace']):25s}  →  "
             f"IN: {str(r['player_name']):25s}"
             f"  [{r['position']:3s}]"
             f"  Gain: +{r['gain']:.2f}"
@@ -1584,7 +1720,7 @@ def show_transfer_suggestions(my_team_df: pd.DataFrame,
         )
 
     def print_suggestions(sug_df: pd.DataFrame, budget: float) -> pd.DataFrame:
-        print(f"\nðŸ’° Best Within-Budget Transfers (Bank: £{budget:.1f}M):")
+        print(f"\n💰 Best Within-Budget Transfers (Bank: £{budget:.1f}M):")
         budget_top = (
             sug_df[sug_df["budget_ok"] & (sug_df["gain"] > 0)]
             .drop_duplicates("player_name")
@@ -1596,7 +1732,7 @@ def show_transfer_suggestions(my_team_df: pd.DataFrame,
             for _, r in budget_top.iterrows():
                 print(_format_row(r))
 
-        print("\nðŸ’¸ Best Transfers Regardless of Budget:")
+        print("\n💸 Best Transfers Regardless of Budget:")
         all_top = (
             sug_df[sug_df["gain"] > 0]
             .drop_duplicates("player_name")
@@ -1612,11 +1748,11 @@ def show_transfer_suggestions(my_team_df: pd.DataFrame,
 
     if len(budget_top) < 3:
         print(
-            f"\nš ï¸  Note: Due to FPL API limitations, your bank "
+            f"\n⚠️  Note: Due to FPL API limitations, your bank "
             f"(£{bank_balance:.1f}M) may differ slightly from the app."
         )
         print(
-            f"“ Only {len(budget_top)} affordable option(s) within "
+            f"⚠️ Only {len(budget_top)} affordable option(s) within "
             f"£{bank_balance:.1f}M."
         )
         user_input = input(
@@ -1635,13 +1771,13 @@ def show_transfer_suggestions(my_team_df: pd.DataFrame,
                 print("  Invalid input, skipping.")
     else:
         print(
-            f"\nš ï¸  Note: Bank shown (£{bank_balance:.1f}M) may differ "
+            f"\n⚠️  Note: Bank shown (£{bank_balance:.1f}M) may differ "
             f"slightly from the FPL app. Always double-check before confirming."
         )
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # 14. FULL PIPELINE
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 def run_pipeline(team_id: int = TEAM_ID,
                  max_players: int = None,
@@ -1663,21 +1799,21 @@ def run_pipeline(team_id: int = TEAM_ID,
       11. Display squad, captain, transfers
     """
     log.info("=" * 65)
-    log.info("  FPL AI ASSISTANT ” Phase 1 (v5)")
+    log.info("  FPL AI ASSISTANT — Phase 1 (v5)")
     log.info("=" * 65)
 
-    # ”” Fetch ””””””””””””””””””””””””””””””””””””””””””””””””””””””
-    log.info("¬‡ï¸  Fetching bootstrap data...")
+    # ── Fetch ──────────────────────────────────────────────────────
+    log.info("⬇️  Fetching bootstrap data...")
     bootstrap   = fetch_bootstrap()
     fixtures_df = fetch_fixtures()
     current_gw  = fetch_current_gw(bootstrap)
-    log.info(f"ðŸ“… Last completed GW: {current_gw}  †’  Predicting GW{current_gw+1}")
+    log.info(f"📅 Last completed GW: {current_gw}  →  Predicting GW{current_gw+1}")
 
-    log.info("¬‡ï¸  Fetching your team...")
+    log.info("⬇️  Fetching your team...")
     try:
         team_data     = fetch_my_team(team_id, current_gw)
         my_player_ids = [p["element"] for p in team_data["picks"]]
-        log.info(f"œ… Team fetched ” {len(my_player_ids)} players.")
+        log.info(f"✅ Team fetched — {len(my_player_ids)} players.")
     except Exception as e:
         log.error(f"Could not fetch team: {e}")
         my_player_ids = []
@@ -1685,45 +1821,48 @@ def run_pipeline(team_id: int = TEAM_ID,
     transfer_info   = fetch_transfer_info(team_id, current_gw)
     bank_balance    = transfer_info["bank_balance"]
     transfer_status = transfer_info["transfer_status"]
-    log.info(f"ðŸ’° Bank: £{bank_balance:.1f}M  |  {transfer_status}")
+    log.info(f"💰 Bank: £{bank_balance:.1f}M  |  {transfer_status}")
 
-    # ”” History ””””””””””””””””””””””””””””””””””””””””””””””””””””
-    log.info("ðŸ“š Loading player history...")
+    # ── History ────────────────────────────────────────────────────
+    log.info("📚 Loading player history...")
     history_df = build_player_history_df(
-        bootstrap, max_players=max_players, refresh=refresh
+        bootstrap,
+        max_players=max_players,
+        refresh=refresh,
+        fixtures_df=fixtures_df,
     )
 
-    # ”” Train ””””””””””””””””””””””””””””””””””””””””””””””””””””””
-    log.info("ðŸ¤– Training position-specific models (median + quantile)...")
+    # ── Train ──────────────────────────────────────────────────────
+    log.info("🤖 Training position-specific models (median + quantile)...")
     models = train_models(history_df)
 
-    log.info("ðŸ§© Training component models (goals / assists / clean / bonus)...")
+    log.info("🧩 Training component models (goals / assists / clean / bonus)...")
     component_models = train_component_models(history_df)
 
-    log.info("ðŸ’° Training price prediction model...")
+    log.info("💰 Training price prediction model...")
     price_model = train_price_model(history_df)
 
-    # ”” Save models ””””””””””””””””””””””””””””””””””””””””””””””””
+    # ── Save models ────────────────────────────────────────────────
     model_payload = {"models": models, "features": FEATURE_COLS}
     with open("fpl_model.pkl", "wb") as f:
         pickle.dump(model_payload, f)
-    log.info("ðŸ’¾ Models saved †’ fpl_model.pkl")
+    log.info("💾 Models saved → fpl_model.pkl")
 
-    # Versioned copy ” never overwrites; lets you track week-over-week quality
+    # Versioned copy — never overwrites; lets you track week-over-week quality
     versioned_path = f"fpl_model_gw{current_gw}.pkl"
     with open(versioned_path, "wb") as f:
         pickle.dump(model_payload, f)
-    log.info(f"ðŸ’¾ Versioned model †’ {versioned_path}")
+    log.info(f"💾 Versioned model → {versioned_path}")
 
-    # ”” Predict ””””””””””””””””””””””””””””””””””””””””””””””””””””
-    log.info(f"ðŸ”® Predicting GW{current_gw+1} scores...")
+    # ── Predict ────────────────────────────────────────────────────
+    log.info(f"🔮 Predicting GW{current_gw+1} scores...")
     pred_df = build_current_features(
         bootstrap, fixtures_df, history_df, models,
         current_gw, my_player_ids=my_player_ids
     )
 
     # Component predictions + blend with direct model
-    log.info("ðŸ§© Applying component model predictions...")
+    log.info("🧩 Applying component model predictions...")
     pred_df = predict_component_pts(component_models, pred_df)
     # Blend: (1-COMPONENT_BLEND_WEIGHT) direct model + COMPONENT_BLEND_WEIGHT components.
     # Direct model has tighter RMSE; component model adds per-stat explainability.
@@ -1734,7 +1873,7 @@ def run_pipeline(team_id: int = TEAM_ID,
         COMPONENT_BLEND_WEIGHT * pred_df["pts_from_components"]
     ).round(2)
     # Compute expected_pts once here on the final blended predicted_pts.
-    # This is the only call ” build_current_features deliberately does not call it.
+    # This is the only call — build_current_features deliberately does not call it.
     pred_df = compute_expected_pts(pred_df)
 
     # Price predictions
@@ -1743,9 +1882,9 @@ def run_pipeline(team_id: int = TEAM_ID,
     my_team_df    = pred_df[pred_df["player_id"].isin(my_player_ids)].copy()
     other_players = pred_df[~pred_df["player_id"].isin(my_player_ids)].copy()
 
-    # ”” Display squad ””””””””””””””””””””””””””””””””””””””””””””””
+    # ── Display squad ──────────────────────────────────────────────
     print("\n" + "=" * 65)
-    print(f"  YOUR SQUAD ” GW{current_gw+1} Predictions")
+    print(f"  YOUR SQUAD — GW{current_gw+1} Predictions")
     print("=" * 65)
     display_cols = [
         "player_name", "position", "price",
@@ -1760,7 +1899,7 @@ def run_pipeline(team_id: int = TEAM_ID,
         .to_string(index=False)
     )
 
-    # ”” Captain recommendation ”””””””””””””””””””””””””””””””””””””
+    # ── Captain recommendation ─────────────────────────────────────
     if not my_team_df.empty:
         captainable  = my_team_df[~my_team_df["is_blank"]]
         sort_by      = "expected_pts" if "expected_pts" in captainable.columns \
@@ -1786,7 +1925,7 @@ def run_pipeline(team_id: int = TEAM_ID,
                         comp_parts.append(f"{val:.2f} {label}")
             comp_str = "  Breakdown: " + " + ".join(comp_parts) if comp_parts else ""
 
-            print(f"\nðŸ† Captain:      {captain['player_name']}")
+            print(f"\n🏆 Captain:      {captain['player_name']}")
             print(
                 f"   xPts: {cap_xpts:.2f}  |  "
                 f"Floor: {cap_low:.1f}  |  "
@@ -1795,29 +1934,29 @@ def run_pipeline(team_id: int = TEAM_ID,
             )
             if comp_str:
                 print(comp_str)
-            print(f"\nðŸ¥ˆ Vice Captain: {vice_captain['player_name']}  ”  {vc_xpts:.2f} xPts")
+            print(f"\n🥈 Vice Captain: {vice_captain['player_name']}  —  {vc_xpts:.2f} xPts")
 
-    # ”” Transfer suggestions ”””””””””””””””””””””””””””””””””””””””
+    # ── Transfer suggestions ───────────────────────────────────────
     print("\n" + "=" * 65)
     print("  TRANSFER SUGGESTIONS")
     print("=" * 65)
     show_transfer_suggestions(my_team_df, other_players, bank_balance)
 
-    # ”” Save predictions ”””””””””””””””””””””””””””””””””””””””””””
+    # ── Save predictions ───────────────────────────────────────────
     pred_df.to_csv("fpl_predictions.csv", index=False)
-    log.info("œ… Predictions saved †’ fpl_predictions.csv")
-    log.info("œ… Phase 1 v5 complete ” ready for Phase 2")
+    log.info("✅ Predictions saved → fpl_predictions.csv")
+    log.info("✅ Phase 1 v5 complete — ready for Phase 2")
 
     return models, pred_df, my_team_df
 
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 # ENTRY POINT
-# ”””””””””””””””””””””””””””””””””””””””””
+# ─────────────────────────────────────────
 
 if __name__ == "__main__":
     REFRESH = "--refresh" in sys.argv
     if REFRESH:
-        log.info("ðŸ”„ --refresh flag detected.")
+        log.info("🔄 --refresh flag detected.")
 
     models, pred_df, my_team_df = run_pipeline(
         team_id=TEAM_ID,

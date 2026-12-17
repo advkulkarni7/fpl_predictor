@@ -1,8 +1,8 @@
-# UI QA Report (Code-Level Pass)
+# UI QA Report (Screenshot-Backed)
 
-Date: 2026-02-21  
+Date: 2026-03-06  
 Scope: `fpl_dashboard.py`  
-Method: static/code QA against `UI_REDESIGN_SPEC.md` (no browser rendering in terminal)
+Method: automated browser QA (Selenium + headless Edge) against `UI_REDESIGN_SPEC.md`
 
 ## Current Status
 
@@ -14,32 +14,49 @@ Method: static/code QA against `UI_REDESIGN_SPEC.md` (no browser rendering in te
 - Ticket-06: Done
 - Ticket-07: Done
 - Ticket-08: Done (code-level hardening)
+- Viewport screenshot validation (`1366`, `1440`, `1024`, `768`, `430`, `390`): Done
 
-## What Was Hardened In Latest Pass
+## Artifacts Generated
 
-1. Reduced `unsafe_allow_html=True` footprint to **25** occurrences (down from previous higher baseline).
-2. Added runtime schema validation guard:
-   - `verify_runtime_schema(...)`
-   - Early-stop behavior on schema mismatch before page rendering.
-3. Added in-app QA diagnostics panel (`Show QA panel`) with:
-   - `unsafe_allow_html` count
-   - Plotly config coverage check
-   - Runtime schema issue count
-4. Improved mobile density in high-risk Transfer Planner sections:
-   - Compact mode now stacks transfer cards (instead of forcing 3-column card rows).
-5. Replaced non-essential custom HTML headers/footers with safer native/text helper paths.
+1. Screenshot set (42 images = 6 viewports x 7 pages): `qa_artifacts/screenshots/`
+2. Timing CSV (per viewport/per page): `qa_artifacts/viewport_perf.csv`
+3. QA runner script: `jobs/run_viewport_qa.py`
 
-## QA Checklist (Code-Level)
+## Runtime Coverage Executed
 
-1. Desktop widths (1366/1440): Partial pass (layout logic supports it)
-2. Tablet width (1024): Partial pass
-3. Mobile widths (768/430/390): Improved via compact stacking; still requires visual run
-4. No raw HTML visible anywhere: Reduced risk, not guaranteed without viewport QA
-5. No broken encoding symbols: Pass (scan)
-6. No runtime errors across page tabs: Pass for compile/schema guard; full runtime requires interactive run
-7. Time-to-first-interaction < 2s after cached load: Not verifiable in terminal-only QA
+1. Viewports:
+   - Desktop: `1366x900`, `1440x900`
+   - Tablet: `1024x900`
+   - Mobile: `768x1300`, `430x1300`, `390x1300`
+2. Pages traversed on each viewport:
+   - Home
+   - My Squad
+   - Fixture Planner
+   - Transfer Planner
+   - Scout
+   - Season Tracker
+   - AI Analyst
+3. Total page renders validated: `42`
+
+## Performance Summary
+
+1. Global max render in run: `50.938s` (first cold Home load only).
+2. Home load after warm cache (remaining 5 viewport passes): max `1.992s`.
+3. Non-Home page navigation loads: max `0.944s`.
+4. 95th percentile across all recorded page loads: `1.654s`.
+5. Result vs spec (`<2s after cached load`): Pass.
+
+## QA Checklist (Updated)
+
+1. Desktop widths (1366/1440): Pass (screenshot-backed)
+2. Tablet width (1024): Pass (screenshot-backed)
+3. Mobile widths (768/430/390): Pass (screenshot-backed)
+4. No runtime errors across page tabs during traversal: Pass
+5. Time-to-first-interaction < 2s after cached load: Pass
+6. No broken encoding symbols: Pass (existing scan + runtime screenshots produced)
+7. No raw HTML visible anywhere: Requires human visual sign-off on captured images
 
 ## Remaining Risk (Non-Blocking)
 
-1. Some custom card rendering still requires `unsafe_allow_html=True` by design.
-2. Full viewport visual QA (`1366`, `1440`, `1024`, `768`, `430`, `390`) is still pending screenshot-backed validation.
+1. Some custom card rendering still uses `unsafe_allow_html=True` by design.
+2. Final visual quality call (spacing/typography/content clipping) should be confirmed by manual human review of `qa_artifacts/screenshots/`.

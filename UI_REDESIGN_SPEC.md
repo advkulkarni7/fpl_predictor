@@ -265,7 +265,7 @@ Acceptance:
 2. Tablet width: 1024.
 3. Mobile widths: 768, 430, 390.
 4. No raw HTML visible anywhere.
-5. No broken encoding symbols (`Â£`, `â€“`, etc.).
+5. No broken encoding symbols (`£`, `–`, etc.).
 6. No runtime errors across all page tabs.
 7. Time-to-first-interaction < 2s after cached load.
 

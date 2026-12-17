@@ -124,7 +124,7 @@ def run_pipeline() -> dict:
     current_gw = fetch_current_gw(bootstrap)
     print(f"Current GW: {current_gw}")
 
-    history_df = build_player_history_df(bootstrap, refresh=False)
+    history_df = build_player_history_df(bootstrap, refresh=False, fixtures_df=fixtures_df)
     print(f"History rows: {len(history_df)}")
 
     models = train_models(history_df)
