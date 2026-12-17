@@ -1,0 +1,684 @@
+player_id,player_name,position,team,fixed_xpts,lo,hi,opp16,ppg90,chance,price,news
+15,Ødegaard,Midfielder,ARS,5.73,0.1,8.9,MUN(H),4.98,100.0,6.7,
+452,Bruno G.,Midfielder,ARS,4.82,0.1,10.11,MUN(H),4.54,100.0,6.7,
+613,Ahoka,Midfielder,SUN,4.55,0.1,7.89,CRY(H),4.01,100.0,4.4,
+529,Roefs,Goalkeeper,SUN,4.5,0.05,8.65,CRY(H),3.8,100.0,4.8,
+16,Madueke,Midfielder,ARS,4.45,0.1,7.79,MUN(H),3.48,100.0,6.2,
+346,Calvert-Lewin,Forward,LEE,4.34,0.19,10.1,FUL(H),4.99,100.0,6.4,
+67,Rayan,Midfielder,BOU,4.33,0.1,9.2,COV(H),2.46,100.0,6.3,
+250,Leno,Goalkeeper,FUL,4.27,0.0,6.25,LEE(a),3.13,100.0,4.5,
+156,Neto,Midfielder,CHE,4.23,0.1,8.17,AVL(H),5.56,100.0,6.5,
+368,Szoboszlai,Midfielder,LIV,4.15,0.1,8.66,TOT(H),4.85,100.0,6.9,
+13,Rice,Midfielder,ARS,4.11,0.1,7.53,MUN(H),3.92,100.0,7.4,
+4,Gabriel,Defender,ARS,4.11,0.0,10.0,MUN(H),5.47,100.0,8.3,
+68,Tavernier,Midfielder,BOU,3.96,0.05,9.53,COV(H),3.93,100.0,6.9,
+512,Kudus,Midfielder,TOT,3.94,0.1,7.56,LIV(a),3.71,100.0,6.5,
+96,Damsgaard,Midfielder,BRE,3.93,0.1,6.91,NEW(H),3.6,100.0,5.2,
+109,Verbruggen,Goalkeeper,BHA,3.89,0.05,7.13,IPS(H),5.47,100.0,4.9,
+69,Scott,Midfielder,BOU,3.84,0.1,7.29,COV(H),4.08,100.0,5.9,
+411,Haaland,Forward,MCI,3.82,0.14,7.71,HUL(H),6.79,100.0,15.8,
+60,Hill,Defender,BOU,3.82,0.0,7.81,COV(H),5.13,100.0,5.9,
+533,Mukiele,Defender,SUN,3.81,0.0,7.68,CRY(H),4.21,100.0,5.3,
+580,Charles,Midfielder,FUL,3.74,0.1,7.52,LEE(a),3.0,100.0,4.9,
+45,McGinn,Midfielder,AVL,3.74,0.1,7.5,CHE(a),4.16,100.0,5.4,
+185,Sakamoto,Midfielder,COV,3.69,0.1,7.66,BOU(a),3.14,100.0,4.8,
+26,Havertz,Forward,ARS,3.66,0.19,8.58,MUN(H),2.62,100.0,7.4,
+265,Berge,Midfielder,FUL,3.64,0.1,7.43,LEE(a),2.81,100.0,4.8,
+566,Silva,Defender,BOU,3.58,0.0,6.99,COV(H),4.27,100.0,5.2,
+366,Wirtz,Midfielder,LIV,3.58,0.1,7.85,TOT(H),5.82,100.0,8.1,
+534,Hume,Defender,SUN,3.52,0.0,7.54,CRY(H),4.46,100.0,4.1,
+480,Gibbs-White,Midfielder,NFO,3.51,0.1,7.39,EVE(H),4.79,100.0,8.0,
+481,Anderson,Midfielder,MCI,3.5,0.1,8.23,HUL(H),3.68,100.0,6.2,
+138,Kostoulas,Forward,BHA,3.47,0.19,7.6,IPS(H),3.12,100.0,5.4,
+188,Torp,Midfielder,COV,3.44,0.1,6.43,BOU(a),3.76,100.0,5.2,
+400,Doku,Midfielder,MCI,3.43,0.05,7.59,HUL(H),3.57,100.0,7.4,
+539,O'Nien,Defender,SUN,3.43,0.0,7.35,CRY(H),5.29,100.0,3.9,
+154,Palmer,Midfielder,CHE,3.43,0.1,8.0,AVL(H),4.3,100.0,9.5,
+127,Gomez,Midfielder,BHA,3.38,0.1,8.05,IPS(H),4.75,100.0,5.0,
+334,Muharemović,Defender,LEE,3.35,0.0,7.58,FUL(H),5.27,100.0,5.4,
+536,Reinildo,Defender,SUN,3.28,0.0,6.99,CRY(H),2.97,100.0,4.4,
+70,Kluivert,Midfielder,BOU,3.28,0.05,8.57,COV(H),3.32,100.0,5.9,
+504,Vuskovic,Defender,BHA,3.27,0.0,7.28,IPS(H),6.21,100.0,5.5,
+601,Williams-Barnett,Midfielder,TOT,3.21,0.1,5.27,LIV(a),5.37,100.0,4.4,
+647,Osorio,Midfielder,CRY,3.17,0.05,6.55,SUN(a),5.74,100.0,5.4,
+223,Mateta,Forward,CRY,3.16,0.14,7.26,SUN(a),7.07,100.0,6.4,
+57,Petrović,Goalkeeper,BOU,3.15,0.05,6.26,COV(H),3.13,100.0,4.5,
+496,Kinsky,Goalkeeper,TOT,3.14,0.05,7.01,LIV(a),3.93,100.0,4.5,
+239,Garner,Midfielder,EVE,3.13,0.1,6.99,NFO(a),3.09,100.0,6.0,
+515,Maddison,Midfielder,TOT,3.11,0.05,8.06,LIV(a),3.76,100.0,6.2,
+124,Groß,Midfielder,BHA,3.1,0.1,7.6,IPS(H),6.23,100.0,6.3,
+82,Kelleher,Goalkeeper,BRE,3.08,0.05,6.79,NEW(H),4.47,100.0,5.0,
+385,Trafford,Goalkeeper,LEE,3.08,0.05,6.79,FUL(H),5.13,100.0,5.2,
+214,Kamada,Midfielder,CRY,3.07,0.1,4.85,SUN(a),3.37,100.0,5.0,
+230,Branthwaite,Defender,EVE,3.05,0.0,8.42,NFO(a),4.4,100.0,5.5,
+236,Dewsbury-Hall,Midfielder,EVE,3.05,0.1,7.46,NFO(a),4.84,100.0,6.7,
+86,Lewis-Potter,Midfielder,BRE,3.04,0.1,5.86,NEW(H),4.49,100.0,5.6,
+597,Suzuki,Goalkeeper,AVL,3.02,0.05,6.02,CHE(a),3.43,100.0,5.1,
+350,A.Becker,Goalkeeper,LIV,3.01,0.05,6.11,TOT(H),4.2,100.0,5.5,
+558,Schlager,Midfielder,NFO,3.01,0.1,5.12,EVE(H),3.74,100.0,4.9,
+183,Rudoni,Midfielder,COV,2.99,0.1,7.55,BOU(a),5.55,100.0,5.1,
+377,Munoz,Midfielder,LIV,2.97,0.05,7.28,TOT(H),4.57,100.0,6.4,
+328,Struijk,Defender,BHA,2.97,0.0,6.66,IPS(H),3.83,100.0,4.9,
+155,Enzo,Midfielder,MCI,2.96,0.1,7.04,HUL(H),4.07,100.0,6.8,
+362,Jacquet,Defender,LIV,2.94,0.0,6.61,TOT(H),4.6,100.0,5.2,
+598,Elvedi,Defender,LEE,2.94,0.0,7.86,FUL(H),4.06,100.0,4.5,
+85,Van den Berg,Defender,BRE,2.93,0.0,6.98,NEW(H),4.57,100.0,4.9,
+210,Wharton,Midfielder,CRY,2.92,0.1,4.94,SUN(a),3.01,100.0,5.3,
+201,Muñoz,Defender,NFO,2.92,0.0,6.77,EVE(H),2.67,100.0,5.2,
+338,Ampadu,Midfielder,LEE,2.9,0.1,5.89,FUL(H),3.67,100.0,5.3,
+40,Rogers,Midfielder,CHE,2.9,0.1,7.5,AVL(H),5.01,100.0,8.0,
+43,Tielemans,Midfielder,MUN,2.89,0.05,6.27,ARS(a),3.38,100.0,5.6,
+211,Yeremy,Midfielder,CRY,2.89,0.1,6.25,SUN(a),4.47,100.0,5.5,
+149,Colwill,Defender,CHE,2.87,0.0,7.24,AVL(H),3.0,100.0,4.8,
+226,Pickford,Goalkeeper,EVE,2.86,0.05,5.07,NFO(a),3.13,100.0,5.5,
+88,Kayode,Defender,BRE,2.86,0.0,7.01,NEW(H),4.41,100.0,4.5,
+474,Jair Cunha,Defender,NFO,2.81,0.0,6.66,EVE(H),2.94,100.0,4.4,
+246,Röhl,Midfielder,EVE,2.78,0.1,5.59,NFO(a),2.56,100.0,4.9,
+115,De Cuyper,Defender,BHA,2.78,0.0,7.44,IPS(H),5.58,100.0,5.7,
+95,O.Dango,Midfielder,BRE,2.75,0.1,7.96,NEW(H),5.87,100.0,6.3,
+1,Raya,Goalkeeper,ARS,2.74,0.0,5.52,MUN(H),4.74,100.0,6.2,
+36,Maatsen,Defender,AVL,2.73,0.0,6.78,CHE(a),2.47,100.0,4.4,
+579,Araujo,Defender,LIV,2.72,0.0,6.1,TOT(H),5.28,100.0,5.5,
+557,Tzolis,Midfielder,ARS,2.71,0.05,8.69,MUN(H),1.53,100.0,6.0,
+501,Danso,Defender,SUN,2.71,0.0,6.46,CRY(H),1.67,100.0,5.0,
+290,Slater,Midfielder,HUL,2.71,0.1,6.17,MCI(a),3.32,100.0,4.5,
+161,Lavia,Midfielder,CHE,2.7,0.1,4.38,AVL(H),3.53,100.0,5.0,
+591,Enciso,Midfielder,IPS,2.7,0.1,5.66,BHA(a),3.11,100.0,5.5,
+427,Mbeumo,Midfielder,MUN,2.67,0.1,6.77,ARS(a),3.6,100.0,7.6,
+449,Hall,Defender,NEW,2.67,0.0,6.51,BRE(a),4.74,100.0,5.2,
+203,Canvot,Defender,CRY,2.65,0.0,6.71,SUN(a),2.06,100.0,4.7,
+166,N.Jackson,Forward,AVL,2.63,0.14,6.26,CHE(a),5.46,100.0,7.1,
+426,B.Fernandes,Midfielder,MUN,2.61,0.1,7.56,ARS(a),5.07,100.0,11.7,
+469,N.Williams,Defender,NFO,2.59,0.0,6.27,EVE(H),2.86,100.0,4.8,
+61,Truffert,Defender,BOU,2.58,0.0,7.19,COV(H),3.08,100.0,5.4,
+202,Richards,Defender,CRY,2.58,0.0,6.97,SUN(a),2.53,100.0,4.8,
+238,Grealish,Midfielder,EVE,2.57,0.05,6.59,NFO(a),2.26,100.0,6.5,
+113,F.Kadıoğlu,Defender,BHA,2.56,0.0,6.87,IPS(H),4.65,100.0,4.3,
+305,Davis,Defender,IPS,2.56,0.0,6.96,BHA(a),2.75,100.0,4.0,
+105,Anthony,Midfielder,BRE,2.56,0.1,7.53,NEW(H),4.82,100.0,5.9,
+315,Fatawu,Midfielder,IPS,2.55,0.05,5.46,BHA(a),2.24,100.0,5.3,
+459,L.Miley,Midfielder,NEW,2.54,0.1,4.38,BRE(a),2.46,100.0,5.5,
+110,Rushworth,Goalkeeper,COV,2.53,0.0,5.21,BOU(a),2.53,100.0,4.4,
+567,Horníček,Goalkeeper,NEW,2.52,0.05,5.62,BRE(a),3.47,100.0,5.0,
+331,Gudmundsson,Defender,LEE,2.52,0.0,6.96,FUL(H),3.05,100.0,4.5,
+412,Lammens,Goalkeeper,MUN,2.52,0.0,3.9,ARS(a),1.93,100.0,4.7,
+73,Adams,Midfielder,BOU,2.51,0.1,4.55,COV(H),2.93,100.0,5.0,
+332,Justin,Defender,LEE,2.51,0.0,7.02,FUL(H),3.75,100.0,4.6,
+457,J.Murphy,Midfielder,NEW,2.48,0.05,7.56,BRE(a),2.4,100.0,5.9,
+233,Mykolenko,Defender,EVE,2.47,0.0,7.71,NFO(a),3.55,100.0,4.5,
+650,Affengruber,Defender,FUL,2.47,0.0,6.71,LEE(a),3.5,100.0,4.4,
+583,Chavarria,Defender,CHE,2.47,0.0,6.14,AVL(H),2.47,100.0,4.9,
+630,Harwood-Bellis,Defender,AVL,2.46,0.0,7.07,CHE(a),2.54,100.0,4.5,
+254,Robinson,Defender,FUL,2.46,0.0,6.44,LEE(a),3.49,100.0,4.3,
+388,Guéhi,Defender,MCI,2.46,0.0,6.36,HUL(H),4.08,100.0,5.9,
+300,Walton,Goalkeeper,IPS,2.46,0.0,5.08,BHA(a),2.0,100.0,4.4,
+448,Burn,Defender,NEW,2.45,0.0,6.23,BRE(a),4.08,100.0,4.8,
+445,Thiaw,Defender,NEW,2.44,0.0,5.8,BRE(a),3.71,100.0,4.9,
+339,Longstaff,Midfielder,LEE,2.44,0.1,5.9,FUL(H),4.43,100.0,4.8,
+79,Evanilson,Forward,BOU,2.42,0.14,6.93,COV(H),5.1,100.0,6.7,
+245,Dibling,Midfielder,EVE,2.42,0.1,5.6,NFO(a),2.87,100.0,5.3,
+330,Bogle,Defender,LEE,2.41,0.0,6.85,FUL(H),3.86,100.0,4.9,
+98,Janelt,Midfielder,BRE,2.4,0.1,4.58,NEW(H),3.97,100.0,5.0,
+207,Mingueza,Defender,CRY,2.4,0.0,6.78,SUN(a),1.51,100.0,4.2,
+198,Henderson,Goalkeeper,CRY,2.39,0.05,6.81,SUN(a),2.2,100.0,4.9,
+14,Eze,Midfielder,ARS,2.36,0.05,7.83,MUN(H),4.11,100.0,6.2,
+592,Ouattara,Defender,IPS,2.36,0.0,6.54,BHA(a),3.09,100.0,4.0,
+572,Tzolakis,Goalkeeper,HUL,2.36,0.05,7.96,MCI(a),5.6,100.0,4.7,
+304,O'Shea,Defender,IPS,2.34,0.0,7.2,BHA(a),2.6,100.0,3.9,
+41,Buendía,Midfielder,AVL,2.34,0.05,5.06,CHE(a),2.92,100.0,5.7,
+616,Bouaddi,Midfielder,MCI,2.34,0.05,5.27,HUL(H),2.35,100.0,5.5,
+581,Diomande,Defender,NFO,2.34,0.0,6.19,EVE(H),3.08,100.0,5.3,
+467,Sels,Goalkeeper,NFO,2.34,0.05,5.33,EVE(H),2.4,100.0,4.9,
+358,Kerkez,Defender,LIV,2.31,0.0,6.09,TOT(H),2.45,100.0,5.2,
+453,Barnes,Midfielder,NEW,2.3,0.1,5.59,BRE(a),5.15,100.0,6.5,
+151,Acheampong,Defender,CHE,2.29,0.0,5.75,AVL(H),2.86,100.0,4.5,
+553,Isidor,Forward,SUN,2.29,0.19,8.75,CRY(H),2.39,50.0,5.3,Hamstring injury - 50% chance of playing
+565,M.Sangaré,Midfielder,BRE,2.28,0.1,4.31,NEW(H),3.54,100.0,5.2,
+8,Calafiori,Defender,ARS,2.27,0.0,6.57,MUN(H),2.73,100.0,5.6,
+53,Manzambi,Midfielder,AVL,2.25,0.05,6.75,CHE(a),4.94,100.0,6.3,
+167,Delap,Forward,NFO,2.24,0.19,7.63,EVE(H),2.19,100.0,5.3,
+289,Crooks,Midfielder,HUL,2.23,0.1,4.59,MCI(a),2.26,100.0,4.3,
+279,Ajayi,Defender,HUL,2.21,0.0,6.41,MCI(a),4.98,100.0,4.2,
+503,Van de Ven,Defender,TOT,2.21,0.0,6.19,LIV(a),3.37,100.0,5.0,
+586,Mendy,Defender,HUL,2.21,0.0,6.51,MCI(a),5.67,100.0,4.1,
+28,Martinez,Goalkeeper,CHE,2.19,0.0,4.77,AVL(H),2.96,100.0,4.9,
+548,Rigg,Midfielder,SUN,2.19,0.1,5.42,CRY(H),2.34,75.0,4.7,Unspecified injury - 75% chance of playing
+345,Tanaka,Midfielder,LEE,2.17,0.1,4.12,FUL(H),2.56,100.0,4.9,
+64,Smith,Defender,BOU,2.16,0.0,6.17,COV(H),2.35,100.0,4.5,
+256,Tete,Defender,FUL,2.15,0.0,6.16,LEE(a),3.08,100.0,4.4,
+456,J.Ramsey,Midfielder,NEW,2.13,0.1,4.55,BRE(a),3.03,100.0,4.8,
+643,Chilwell,Defender,CRY,2.12,0.0,6.36,SUN(a),4.09,100.0,4.3,
+153,Disasi,Defender,CRY,2.12,0.0,6.2,SUN(a),1.72,100.0,4.4,
+516,Bentancur,Midfielder,TOT,2.12,0.05,4.52,LIV(a),1.86,100.0,5.4,
+247,Hackney,Midfielder,EVE,2.1,0.05,5.26,NFO(a),3.63,100.0,5.2,
+391,Gvardiol,Defender,MCI,2.1,0.0,5.99,HUL(H),4.12,100.0,5.5,
+502,Robertson,Defender,TOT,2.04,0.0,5.99,LIV(a),3.57,100.0,4.3,
+440,Zirkzee,Forward,MUN,2.03,0.14,6.56,ARS(a),2.45,100.0,5.3,
+393,Khusanov,Defender,MCI,1.99,0.0,5.96,HUL(H),2.11,100.0,5.3,
+119,Costinha,Defender,BHA,1.99,0.0,6.32,IPS(H),3.01,100.0,4.5,
+6,Saliba,Defender,ARS,1.98,0.0,6.16,MUN(H),1.67,100.0,5.9,
+526,Solanke,Forward,TOT,1.97,0.19,5.51,LIV(a),2.56,100.0,5.8,
+280,Coyle,Defender,HUL,1.96,0.0,5.83,MCI(a),2.32,100.0,4.0,
+656,Mfuni,Defender,COV,1.96,0.0,6.39,BOU(a),4.04,100.0,4.0,
+194,Thomas-Asante,Forward,COV,1.95,0.19,5.09,BOU(a),4.61,100.0,5.0,
+430,Mount,Midfielder,MUN,1.93,0.05,4.8,ARS(a),2.23,100.0,5.4,
+423,Shaw,Defender,MUN,1.92,0.0,6.2,ARS(a),2.27,100.0,4.2,
+261,Iwobi,Midfielder,FUL,1.9,0.0,5.08,LEE(a),2.4,100.0,5.4,
+249,Barry,Forward,EVE,1.89,0.19,5.64,NFO(a),4.63,100.0,5.7,
+571,Florentino,Midfielder,IPS,1.89,0.05,3.53,BHA(a),3.24,100.0,4.8,
+642,Thomas,Midfielder,HUL,1.88,0.05,5.14,MCI(a),3.55,100.0,5.5,
+282,Giles,Defender,HUL,1.88,0.0,5.72,MCI(a),3.5,100.0,4.0,
+277,Egan,Defender,HUL,1.87,0.0,5.49,MCI(a),2.86,100.0,3.9,
+306,Greaves,Defender,IPS,1.86,0.0,5.63,BHA(a),0.66,100.0,3.8,
+316,Emersonn,Forward,IPS,1.85,0.09,5.17,BHA(a),3.05,100.0,5.3,
+259,Diop,Defender,IPS,1.84,0.0,5.92,BHA(a),1.44,100.0,3.8,
+367,Gakpo,Midfielder,LIV,1.84,0.0,7.08,TOT(H),1.87,100.0,7.0,
+54,Gomes,Midfielder,AVL,1.84,0.05,5.03,CHE(a),4.13,100.0,5.5,
+375,Nyoni,Midfielder,LIV,1.83,0.05,4.36,TOT(H),2.11,100.0,4.8,
+390,Rúben,Defender,MCI,1.82,0.0,5.77,HUL(H),1.74,100.0,5.5,
+522,Gray,Midfielder,TOT,1.82,0.05,4.25,LIV(a),2.15,100.0,4.9,
+34,Pau,Defender,AVL,1.82,0.0,6.27,CHE(a),1.85,100.0,4.4,
+271,Muniz,Forward,FUL,1.82,0.19,6.48,LEE(a),6.77,100.0,5.3,
+483,Ndoye,Midfielder,NFO,1.81,0.05,4.6,EVE(H),2.33,100.0,5.4,
+78,Kroupi.Jr,Midfielder,BOU,1.81,0.0,7.81,COV(H),1.89,100.0,7.3,
+173,Thomas,Defender,COV,1.79,0.0,6.09,BOU(a),3.68,100.0,3.9,
+417,Dalot,Defender,MUN,1.77,0.0,6.25,ARS(a),1.35,100.0,4.7,
+634,Fernandez-Pardo,Forward,NEW,1.75,0.03,6.11,BRE(a),1.55,100.0,5.8,
+125,Georginio,Forward,BHA,1.73,0.14,6.92,IPS(H),2.07,100.0,5.2,
+260,Wilson,Midfielder,LEE,1.73,0.0,6.08,FUL(H),1.98,100.0,6.1,
+499,Pedro Porro,Defender,TOT,1.72,0.0,5.72,LIV(a),3.48,100.0,5.3,
+631,Mbaye,Midfielder,AVL,1.69,0.05,5.48,CHE(a),3.36,100.0,6.0,
+266,Cairney,Midfielder,FUL,1.67,0.0,5.96,LEE(a),1.23,100.0,4.9,
+257,Bassey,Defender,FUL,1.67,0.0,6.42,LEE(a),2.0,100.0,4.5,
+384,Donnarumma,Goalkeeper,MCI,1.67,0.05,3.77,HUL(H),3.07,100.0,5.4,
+87,Ajer,Defender,BRE,1.61,0.0,6.47,NEW(H),2.36,75.0,4.7,Illness - 75% chance of playing
+91,Pinnock,Defender,COV,1.61,0.0,6.54,BOU(a),2.97,100.0,4.5,
+136,Welbeck,Forward,CHE,1.59,0.14,5.77,AVL(H),1.82,100.0,5.7,
+237,Ndiaye,Midfielder,MCI,1.59,0.05,4.72,HUL(H),2.62,100.0,5.6,
+389,Matheus N.,Defender,MCI,1.57,0.0,5.67,HUL(H),2.61,100.0,5.9,
+489,Yates,Midfielder,NFO,1.57,0.05,4.7,EVE(H),3.24,100.0,4.3,
+263,Kevin,Midfielder,FUL,1.56,0.0,4.16,LEE(a),2.01,100.0,5.1,
+295,McBurnie,Forward,HUL,1.55,0.19,7.75,MCI(a),2.2,75.0,5.6,Thigh injury - 75% chance of playing
+465,Osula,Forward,NEW,1.55,0.14,5.04,BRE(a),2.3,100.0,5.8,
+106,Thiago,Forward,BRE,1.55,0.19,4.37,NEW(H),2.45,100.0,7.7,
+162,Andrey Santos,Midfielder,MUN,1.53,0.05,4.06,ARS(a),1.97,100.0,4.6,
+593,Dedić,Defender,NEW,1.48,0.0,4.67,BRE(a),1.5,100.0,4.3,
+418,Maguire,Defender,MUN,1.47,0.0,5.79,ARS(a),0.99,100.0,4.5,
+589,Gourna-Douath,Midfielder,HUL,1.47,0.05,3.84,MCI(a),2.65,100.0,4.9,
+25,Gyökeres,Forward,ARS,1.45,0.0,7.0,MUN(H),1.93,100.0,6.9,
+159,Caicedo,Midfielder,CHE,1.44,0.1,5.14,AVL(H),3.08,75.0,5.3,Back injury - 75% chance of playing
+286,Belloumi,Midfielder,HUL,1.44,0.0,4.8,MCI(a),2.84,100.0,5.1,
+77,Adli,Midfielder,BOU,1.43,0.0,5.91,COV(H),4.4,100.0,4.8,
+152,Palestra,Defender,CHE,1.43,0.0,5.96,AVL(H),2.67,100.0,5.2,
+379,Isak,Forward,LIV,1.42,0.19,5.21,TOT(H),4.96,100.0,9.3,
+267,Lukić,Midfielder,IPS,1.39,0.0,4.01,BHA(a),2.02,100.0,4.9,
+229,Tarkowski,Defender,EVE,1.39,0.0,7.29,NFO(a),1.6,100.0,6.1,
+129,Ayari,Midfielder,BHA,1.39,0.0,5.09,IPS(H),2.15,100.0,5.3,
+570,Palacios,Midfielder,FUL,1.38,0.0,4.54,LEE(a),2.49,100.0,5.2,
+10,White,Defender,ARS,1.36,0.0,5.87,MUN(H),3.81,100.0,5.2,
+429,Rashford,Midfielder,MUN,1.35,0.0,5.4,ARS(a),0.57,100.0,6.8,
+432,Mainoo,Midfielder,MUN,1.34,0.0,4.61,ARS(a),1.91,100.0,5.5,
+130,Wieffer,Defender,BHA,1.34,0.0,6.03,IPS(H),1.03,100.0,4.8,
+123,Hinshelwood,Midfielder,BHA,1.34,0.0,5.18,IPS(H),5.05,100.0,5.8,
+584,Hamer,Midfielder,COV,1.32,0.0,3.72,BOU(a),1.67,100.0,5.2,
+47,Kamara,Midfielder,AVL,1.32,0.05,3.79,CHE(a),1.73,100.0,5.0,
+405,N.Gonzalez,Midfielder,NEW,1.32,0.05,3.98,BRE(a),1.89,100.0,5.5,
+397,Semenyo,Midfielder,MCI,1.31,0.0,6.42,HUL(H),2.8,100.0,8.1,
+428,Cunha,Midfielder,MUN,1.3,0.0,5.95,ARS(a),1.72,75.0,7.8,Unspecified injury - 75% chance of playing
+94,Schade,Midfielder,BRE,1.29,0.0,4.45,NEW(H),2.7,100.0,5.8,
+52,Alysson,Midfielder,AVL,1.29,0.0,3.71,CHE(a),3.43,100.0,5.0,
+415,Dorgu,Midfielder,MUN,1.28,0.0,4.67,ARS(a),1.99,100.0,5.7,
+17,Merino,Midfielder,ARS,1.27,0.0,5.09,MUN(H),1.83,100.0,5.6,
+32,Cash,Defender,AVL,1.27,0.0,6.49,CHE(a),1.59,100.0,4.3,
+175,van Ewijk,Defender,COV,1.26,0.0,5.94,BOU(a),1.9,100.0,3.8,
+639,Andrés,Midfielder,BHA,1.26,0.0,4.59,IPS(H),2.22,100.0,5.5,
+37,Lindelöf,Defender,AVL,1.25,0.0,5.93,CHE(a),1.54,75.0,4.5,Hamstring injury - 75% chance of playing
+551,N.Angulo,Midfielder,SUN,1.23,0.0,4.04,CRY(H),1.61,100.0,4.9,
+552,Brobbey,Forward,SUN,1.2,0.0,6.32,CRY(H),0.75,100.0,5.6,
+458,Joelinton,Midfielder,NEW,1.2,0.0,4.05,BRE(a),1.03,100.0,5.4,
+114,Boscagli,Defender,BHA,1.17,0.0,6.55,IPS(H),1.45,100.0,4.5,
+655,Gboho,Midfielder,COV,1.16,0.0,4.67,BOU(a),2.2,100.0,5.5,
+454,Elanga,Midfielder,NEW,1.14,0.0,6.31,BRE(a),2.28,75.0,6.0,Illness - 75% chance of playing
+455,Tonali,Midfielder,TOT,1.13,0.0,4.81,LIV(a),1.65,75.0,5.2,Unspecified injury - 75% chance of playing
+112,Van Hecke,Defender,TOT,1.12,0.0,5.16,LIV(a),2.0,75.0,5.3,Illness - 75% chance of playing
+627,Barcola,Midfielder,LIV,1.1,0.0,5.24,TOT(H),1.31,100.0,8.0,
+421,Heaven,Defender,MUN,1.05,0.0,5.47,ARS(a),0.57,100.0,4.2,
+369,Ngumoha,Midfielder,LIV,1.04,0.0,4.52,TOT(H),2.0,100.0,5.7,
+5,J.Timber,Defender,ARS,1.02,0.0,5.59,MUN(H),1.5,100.0,6.5,
+399,Cherki,Midfielder,MCI,1.02,0.0,5.4,HUL(H),0.66,100.0,7.5,
+313,Clarke,Midfielder,IPS,1.02,0.0,4.5,BHA(a),1.82,100.0,5.2,
+521,Kulusevski,Midfielder,TOT,1.0,0.0,5.28,LIV(a),0.62,100.0,6.5,
+545,Sadiki,Midfielder,SUN,0.99,0.05,4.17,CRY(H),1.43,75.0,4.8,Calf injury - 75% chance of playing
+401,Marmoush,Forward,TOT,0.98,0.0,5.44,LIV(a),1.26,100.0,7.0,
+582,Madjo,Forward,AVL,0.96,0.0,3.56,CHE(a),2.8,100.0,5.3,
+359,Gomez,Defender,LIV,0.95,0.0,5.6,TOT(H),2.73,100.0,4.9,
+9,Hincapie,Defender,ARS,0.93,0.0,4.04,MUN(H),1.84,100.0,5.2,
+75,Christie,Midfielder,BOU,0.92,0.0,4.24,COV(H),1.14,100.0,5.0,
+431,Amad,Midfielder,MUN,0.92,0.0,4.21,ARS(a),0.58,100.0,5.7,
+170,Emegha,Forward,CHE,0.91,0.04,7.79,AVL(H),2.64,50.0,4.9,Hamstring injury - 50% chance of playing
+569,Gonzalo,Forward,FUL,0.91,0.0,4.21,LEE(a),0.56,100.0,5.6,
+514,Tel,Midfielder,TOT,0.91,0.0,4.63,LIV(a),0.3,100.0,5.6,
+231,Keane,Defender,EVE,0.89,0.0,4.1,NFO(a),0.93,100.0,4.6,
+157,Estêvão,Midfielder,CHE,0.89,0.0,4.84,AVL(H),1.69,100.0,6.3,
+33,Mings,Defender,AVL,0.88,0.0,4.99,CHE(a),1.15,100.0,4.4,
+638,Norton-Cuffy,Defender,HUL,0.87,0.0,5.09,MCI(a),1.33,100.0,3.9,
+176,Dasilva,Defender,COV,0.87,0.0,5.87,BOU(a),1.06,100.0,4.0,
+387,O'Reilly,Defender,MCI,0.87,0.0,4.8,HUL(H),1.55,100.0,6.2,
+74,Brooks,Midfielder,BOU,0.85,0.0,3.83,COV(H),0.97,100.0,4.9,
+241,McNeil,Midfielder,CRY,0.83,0.0,3.78,SUN(a),1.15,100.0,5.2,
+460,Willock,Midfielder,NEW,0.82,0.0,4.28,BRE(a),1.73,75.0,5.0,Illness - 75% chance of playing
+255,J.Cuenca,Defender,FUL,0.82,0.0,5.09,LEE(a),0.42,100.0,4.4,
+102,Yarmoliuk,Midfielder,BRE,0.82,0.0,4.17,NEW(H),1.02,75.0,4.6,Concussion - 75% chance of playing
+617,Cho,Midfielder,HUL,0.82,0.0,4.31,MCI(a),1.47,100.0,5.0,
+488,I.Sangaré,Midfielder,NFO,0.81,0.0,3.78,EVE(H),0.9,100.0,4.6,
+525,Fernandes,Midfielder,TOT,0.8,0.0,4.0,LIV(a),1.34,100.0,5.6,
+588,Khalaili,Defender,CRY,0.8,0.0,4.66,SUN(a),1.13,100.0,4.9,
+398,Foden,Midfielder,MCI,0.79,0.0,4.19,HUL(H),0.6,100.0,6.8,
+244,Armstrong,Midfielder,EVE,0.79,0.0,4.03,NFO(a),0.6,100.0,5.0,
+640,Flemming,Forward,IPS,0.79,0.0,3.84,BHA(a),1.56,100.0,5.4,
+646,Fofana,Midfielder,SUN,0.78,0.0,3.18,CRY(H),0.6,100.0,5.3,
+491,Igor Jesus,Forward,NFO,0.78,0.0,3.89,EVE(H),1.64,75.0,5.6,Illness - 75% chance of playing
+372,Mac Allister,Midfielder,LIV,0.77,0.0,3.71,TOT(H),1.1,100.0,5.4,
+242,George,Midfielder,EVE,0.77,0.0,4.22,NFO(a),0.54,100.0,5.5,
+184,Grimes,Midfielder,COV,0.77,0.0,3.91,BOU(a),1.31,100.0,4.7,
+482,Hudson-Odoi,Midfielder,NFO,0.77,0.0,4.35,EVE(H),0.82,100.0,5.7,
+632,Ansah,Forward,HUL,0.76,0.0,4.36,MCI(a),0.9,100.0,4.9,
+186,Mason-Clark,Midfielder,COV,0.75,0.0,3.45,BOU(a),0.73,100.0,5.2,
+356,Virgil,Defender,LIV,0.74,0.0,6.13,TOT(H),1.33,50.0,6.5,Knee injury - 50% chance of playing
+258,Castagne,Defender,FUL,0.74,0.0,4.32,LEE(a),1.33,100.0,4.5,
+347,Nmecha,Forward,LEE,0.73,0.0,3.15,FUL(H),1.2,100.0,5.2,
+490,Wood,Forward,NFO,0.7,0.0,3.75,EVE(H),1.47,100.0,5.6,
+641,Bard,Defender,LEE,0.7,0.0,3.21,FUL(H),1.3,100.0,4.5,
+144,Gusto,Defender,CHE,0.7,0.0,3.69,AVL(H),0.89,100.0,4.7,
+310,Matusiwa,Midfielder,IPS,0.69,0.0,3.32,BHA(a),1.78,100.0,4.9,
+213,Lerma,Midfielder,CRY,0.69,0.0,3.33,SUN(a),1.84,100.0,4.8,
+620,Diouf,Defender,BRE,0.69,0.0,3.63,NEW(H),0.7,100.0,4.4,
+97,Jensen,Midfielder,BRE,0.68,0.0,3.4,NEW(H),1.16,100.0,5.4,
+498,Senesi,Defender,TOT,0.68,0.0,4.87,LIV(a),1.17,100.0,5.6,
+435,Lacey,Midfielder,MUN,0.66,0.0,2.18,ARS(a),0.36,100.0,4.9,
+506,Udogie,Defender,TOT,0.65,0.0,3.66,LIV(a),1.77,100.0,4.4,
+416,De Ligt,Defender,MUN,0.64,0.0,4.79,ARS(a),1.13,75.0,4.9,Unspecified injury - 75% chance of playing
+232,O'Brien,Defender,EVE,0.63,0.0,4.12,NFO(a),1.61,100.0,4.8,
+20,Dowman,Midfielder,ARS,0.62,0.0,4.61,MUN(H),0.95,100.0,5.2,
+618,Goretzka,Midfielder,AVL,0.62,0.0,5.1,CHE(a),0.73,75.0,5.9,Unspecified injury - 75% chance of playing
+585,Herrington,Defender,HUL,0.61,0.0,3.46,MCI(a),1.12,100.0,3.9,
+614,Hadjam,Defender,BHA,0.6,0.0,3.32,IPS(H),2.12,100.0,4.5,
+243,Alcaraz,Midfielder,EVE,0.6,0.0,4.25,NFO(a),1.4,100.0,4.7,
+406,Kovačić,Midfielder,MCI,0.6,0.0,3.09,HUL(H),1.0,75.0,5.3,Unspecified injury - 75% chance of playing
+644,Timber,Midfielder,CRY,0.59,0.0,3.51,SUN(a),0.49,100.0,4.9,
+147,Tosin,Defender,TOT,0.59,0.0,5.54,LIV(a),0.28,75.0,4.3,Calf injury - 75% chance of playing
+31,Konsa,Defender,ARS,0.59,0.0,4.37,MUN(H),1.86,100.0,4.6,
+599,Cherif,Forward,COV,0.57,0.0,3.15,BOU(a),0.6,100.0,5.0,
+626,Zepa,Midfielder,FUL,0.56,0.0,3.86,LEE(a),0.33,100.0,4.4,
+335,Stach,Midfielder,LEE,0.56,0.0,3.91,FUL(H),1.14,100.0,5.9,
+7,Lewis-Skelly,Midfielder,ARS,0.56,0.0,3.89,MUN(H),0.25,100.0,5.2,
+101,Henderson,Midfielder,CHE,0.55,0.0,3.75,AVL(H),1.33,100.0,4.9,
+649,Maitland-Niles,Defender,EVE,0.54,0.0,3.53,NFO(a),1.65,100.0,4.3,
+204,Mitchell,Defender,CRY,0.54,0.0,5.0,SUN(a),0.4,75.0,4.2,Knee injury - 75% chance of playing
+71,Cook,Midfielder,BOU,0.53,0.0,4.42,COV(H),0.44,100.0,4.8,
+520,Bergvall,Midfielder,TOT,0.52,0.0,3.7,LIV(a),1.37,100.0,5.3,
+381,Koumas,Midfielder,LIV,0.52,0.0,2.43,TOT(H),1.22,100.0,4.9,
+329,Rodon,Defender,LEE,0.5,0.0,3.25,FUL(H),1.38,100.0,4.2,
+303,Kipré,Defender,IPS,0.5,0.0,3.77,BHA(a),0.33,100.0,3.8,
+222,Strand Larsen,Forward,CRY,0.48,0.0,3.59,SUN(a),0.62,100.0,5.9,
+364,Tsimikas,Defender,LIV,0.48,0.0,3.22,TOT(H),0.91,100.0,4.8,
+357,Frimpong,Defender,LIV,0.46,0.0,2.86,TOT(H),0.1,100.0,5.1,
+318,Philogene,Midfielder,IPS,0.45,0.05,3.31,BHA(a),0.57,100.0,5.3,
+100,Carvalho,Midfielder,BRE,0.44,0.05,2.69,NEW(H),2.27,100.0,5.0,
+519,Gallagher,Midfielder,TOT,0.42,0.0,2.71,LIV(a),0.64,100.0,5.2,
+464,Wissa,Forward,NEW,0.4,0.0,3.03,BRE(a),0.28,100.0,5.7,
+253,Andersen,Defender,FUL,0.4,0.0,2.71,LEE(a),0.14,100.0,5.0,
+478,Netz,Defender,NFO,0.39,0.0,3.23,EVE(H),0.43,100.0,4.4,
+562,Maeda,Midfielder,IPS,0.37,0.0,2.71,BHA(a),0.34,100.0,5.1,
+575,Yirenkyi,Midfielder,COV,0.37,0.0,2.97,BOU(a),0.17,100.0,4.6,
+574,Hjertø-Dahl,Midfielder,HUL,0.36,0.0,2.81,MCI(a),0.75,100.0,4.7,
+422,Mazraoui,Defender,MUN,0.36,0.0,2.64,ARS(a),0.17,100.0,4.3,
+461,Touré,Midfielder,NEW,0.35,0.0,1.83,BRE(a),0.42,100.0,5.6,
+343,James,Midfielder,LEE,0.35,0.0,2.81,FUL(H),0.56,100.0,4.9,
+568,Barco,Midfielder,CHE,0.34,0.0,3.59,AVL(H),0.3,100.0,5.3,
+682,Ndiaye,Defender,LIV,0.34,0.0,3.6,TOT(H),0.0,100.0,4.0,
+611,Wan-Bissaka,Defender,AVL,0.33,0.0,5.33,CHE(a),0.0,100.0,4.5,
+122,Minteh,Midfielder,BHA,0.32,0.0,2.59,IPS(H),0.39,100.0,5.8,
+120,Svoboda,Defender,BHA,0.32,0.0,3.86,IPS(H),0.02,100.0,5.0,
+447,Botman,Defender,NEW,0.31,0.0,1.92,BRE(a),0.03,100.0,5.0,
+309,Núñez,Midfielder,IPS,0.3,0.0,2.42,BHA(a),0.03,100.0,4.7,
+559,Bamba,Midfielder,NEW,0.29,0.0,2.14,BRE(a),0.95,100.0,4.7,
+543,Diarra,Midfielder,SUN,0.28,0.0,2.71,CRY(H),0.42,100.0,5.3,
+145,Fofana,Defender,CHE,0.28,0.0,2.12,AVL(H),0.0,100.0,5.0,
+72,Gannon-Doak,Midfielder,BOU,0.26,0.0,1.87,COV(H),0.6,100.0,4.7,
+636,Ángel,Midfielder,FUL,0.26,0.0,1.14,LEE(a),0.14,100.0,5.0,
+541,Meunier,Defender,SUN,0.26,0.0,3.66,CRY(H),0.0,100.0,4.4,
+471,Milenković,Defender,NFO,0.25,0.0,2.33,EVE(H),0.0,100.0,5.4,
+209,Johnson,Midfielder,EVE,0.22,0.0,1.28,NFO(a),0.14,100.0,5.7,
+46,Barkley,Midfielder,AVL,0.21,0.0,2.17,CHE(a),0.17,100.0,4.8,
+327,Bijol,Defender,LEE,0.2,0.0,1.11,FUL(H),0.03,100.0,4.9,
+493,Kalimuendo,Forward,NFO,0.17,0.05,0.79,EVE(H),0.42,100.0,5.3,
+285,McNair,Defender,HUL,0.17,0.0,1.13,MCI(a),0.02,100.0,3.9,
+62,Diakité,Defender,BOU,0.17,0.0,1.18,COV(H),0.0,100.0,4.9,
+633,Ahanor,Defender,CRY,0.16,0.0,0.46,SUN(a),0.0,100.0,4.5,
+320,Akpom,Forward,IPS,0.16,0.0,1.04,BHA(a),0.17,100.0,4.9,
+81,Rodríguez,Forward,BOU,0.16,0.1,0.74,COV(H),0.4,100.0,6.0,
+200,Lacroix,Defender,CHE,0.16,0.0,1.97,AVL(H),0.0,100.0,5.8,
+612,Methalie,Defender,SUN,0.16,0.0,0.93,CRY(H),0.0,100.0,4.5,
+344,Gruev,Midfielder,LEE,0.15,0.0,0.84,FUL(H),0.61,100.0,5.0,
+212,Hughes,Midfielder,CRY,0.14,0.0,1.76,SUN(a),0.15,100.0,4.2,
+164,Quenda,Midfielder,CHE,0.14,0.0,1.32,AVL(H),0.0,100.0,5.2,
+419,Martinez,Defender,MUN,0.14,0.0,3.23,ARS(a),0.08,25.0,4.8,Unspecified injury - 25% chance of playing
+446,Schär,Defender,NEW,0.13,0.0,1.06,BRE(a),0.0,100.0,4.8,
+11,Mosquera,Defender,ARS,0.12,0.0,0.09,MUN(H),0.0,100.0,5.0,
+683,Armer,Defender,MUN,0.12,0.0,0.07,ARS(a),0.0,100.0,4.0,
+182,Amenda,Defender,COV,0.12,0.05,0.81,BOU(a),0.0,100.0,3.8,
+284,McCarthy,Defender,HUL,0.12,0.0,0.07,MCI(a),0.0,100.0,4.0,
+92,Ji-soo,Defender,BRE,0.12,0.0,0.07,NEW(H),0.0,100.0,4.4,
+596,Ruggeri,Defender,AVL,0.12,0.0,0.12,CHE(a),0.0,100.0,4.3,
+603,Lienou,Defender,LEE,0.12,0.0,0.07,FUL(H),0.0,100.0,4.0,
+508,Davies,Defender,TOT,0.12,0.0,0.32,LIV(a),0.0,100.0,3.9,
+510,Rowswell,Defender,TOT,0.12,0.0,0.26,LIV(a),0.0,100.0,3.9,
+509,Byfield,Defender,TOT,0.12,0.0,0.26,LIV(a),0.0,100.0,4.0,
+177,Kesler-Hayden,Defender,COV,0.12,0.0,0.32,BOU(a),0.0,100.0,3.9,
+278,Hughes,Defender,HUL,0.12,0.0,0.07,MCI(a),0.0,100.0,3.9,
+473,Aina,Defender,NFO,0.12,0.0,0.81,EVE(H),0.0,100.0,4.1,
+476,O.Richards,Defender,NFO,0.12,0.0,0.07,EVE(H),0.0,100.0,3.9,
+677,Jones,Defender,SUN,0.12,0.0,0.07,CRY(H),0.0,100.0,4.0,
+663,Pivas,Defender,NEW,0.12,0.0,0.22,BRE(a),0.0,100.0,4.0,
+660,Fredrick,Defender,BRE,0.12,0.0,0.07,NEW(H),0.0,100.0,4.0,
+672,Cissé,Defender,AVL,0.12,0.0,0.07,CHE(a),0.0,100.0,4.5,
+670,Subuloye,Defender,CHE,0.12,0.0,0.07,AVL(H),0.0,100.0,4.0,
+678,Chambers,Defender,LIV,0.12,0.0,0.07,TOT(H),0.0,100.0,4.0,
+424,Amass,Defender,MUN,0.12,0.0,0.07,ARS(a),0.0,100.0,3.9,
+178,Bidwell,Defender,COV,0.12,0.0,0.15,BOU(a),0.0,100.0,4.0,
+361,Lucky,Defender,LIV,0.12,0.0,0.07,TOT(H),0.0,100.0,3.9,
+606,Rowe,Defender,AVL,0.12,0.0,0.07,CHE(a),0.0,100.0,4.0,
+179,Latibeaudiere,Defender,COV,0.12,0.0,0.15,BOU(a),0.0,100.0,3.9,
+66,Soler,Defender,BOU,0.12,0.0,0.33,COV(H),0.0,100.0,4.0,
+392,Aït-Nouri,Defender,MCI,0.12,0.0,0.18,HUL(H),0.0,100.0,5.1,
+117,Coppola,Defender,BHA,0.12,0.0,0.07,IPS(H),0.0,100.0,4.5,
+396,Vitor Reis,Defender,MCI,0.12,0.0,0.07,HUL(H),0.0,100.0,4.4,
+395,Lewis,Defender,MCI,0.12,0.0,0.12,HUL(H),0.0,100.0,4.3,
+628,Allan,Midfielder,MCI,0.12,0.0,1.35,HUL(H),0.26,100.0,6.0,
+622,Braithwaite,Defender,MCI,0.12,0.0,0.07,HUL(H),0.0,100.0,3.9,
+577,Tomiyasu,Defender,CRY,0.12,0.0,0.45,SUN(a),0.0,100.0,4.3,
+63,Milosavljević,Defender,BOU,0.12,0.0,0.26,COV(H),0.0,100.0,4.9,
+595,Gozo,Midfielder,CRY,0.11,0.0,1.67,SUN(a),0.0,100.0,4.8,
+104,Onyeka,Midfielder,COV,0.11,0.0,1.07,BOU(a),0.15,100.0,4.7,
+652,Azeez,Midfielder,BHA,0.1,0.0,1.03,IPS(H),0.33,100.0,5.5,
+224,Nketiah,Forward,CRY,0.1,0.0,1.21,SUN(a),0.0,100.0,5.3,
+560,Penders,Goalkeeper,CHE,0.1,0.0,0.67,AVL(H),0.0,100.0,4.4,
+195,Simms,Forward,COV,0.1,0.14,0.84,BOU(a),0.0,100.0,4.7,
+42,Guessand,Midfielder,CRY,0.1,0.0,1.16,SUN(a),0.0,100.0,5.3,
+600,Osman,Midfielder,BHA,0.09,0.0,1.04,IPS(H),0.0,100.0,4.9,
+681,Bernardinho Cá,Forward,NEW,0.09,0.05,0.53,BRE(a),0.0,100.0,4.5,
+462,Steur,Midfielder,NEW,0.09,0.0,0.95,BRE(a),0.0,100.0,4.6,
+535,Alderete,Defender,SUN,0.09,0.0,1.34,CRY(H),0.0,75.0,4.8,Illness - 75% chance of playing
+321,Walle Egeli,Forward,IPS,0.08,0.0,0.06,BHA(a),0.0,100.0,4.3,
+382,Danns,Forward,LIV,0.08,0.0,0.03,TOT(H),0.0,100.0,4.5,
+272,Kusi-Asare,Forward,FUL,0.08,0.0,0.03,LEE(a),0.0,100.0,4.2,
+594,David,Forward,BHA,0.08,0.0,0.03,IPS(H),0.0,100.0,5.9,
+56,Abraham,Forward,AVL,0.08,0.0,0.04,CHE(a),0.0,100.0,5.5,
+651,J.Angulo,Forward,SUN,0.08,0.0,0.16,CRY(H),0.0,100.0,4.4,
+668,Tutierov,Midfielder,SUN,0.08,0.0,0.83,CRY(H),0.1,100.0,4.6,
+664,Salia,Forward,NEW,0.08,0.0,0.03,BRE(a),0.0,100.0,4.5,
+169,Mheuka,Forward,CHE,0.08,0.0,0.03,AVL(H),0.0,100.0,4.5,
+637,Vaz,Forward,HUL,0.08,0.0,0.03,MCI(a),0.0,100.0,5.0,
+608,Jebbison,Forward,BOU,0.08,0.0,0.26,COV(H),0.0,100.0,4.9,
+550,Jocelin.T,Midfielder,SUN,0.06,0.0,0.94,CRY(H),0.0,100.0,4.9,
+2,Arrizabalaga,Goalkeeper,ARS,0.05,0.0,0.03,MUN(H),0.0,100.0,4.9,
+3,Meslier,Goalkeeper,ARS,0.05,0.0,0.03,MUN(H),0.0,100.0,4.9,
+325,Darlow,Goalkeeper,MUN,0.05,0.0,0.03,ARS(a),0.0,100.0,4.4,
+323,McAteer,Midfielder,IPS,0.05,0.05,0.24,BHA(a),0.0,100.0,4.2,
+352,Woodman,Goalkeeper,LIV,0.05,0.0,0.03,TOT(H),0.0,100.0,3.9,
+629,Zetterer,Goalkeeper,LEE,0.05,0.0,0.03,FUL(H),0.0,100.0,4.0,
+351,Mamardashvili,Goalkeeper,LIV,0.05,0.0,0.03,TOT(H),0.0,100.0,4.8,
+625,Cairns,Goalkeeper,LEE,0.05,0.0,0.03,FUL(H),0.0,100.0,3.9,
+58,Forster,Goalkeeper,BOU,0.05,0.0,0.03,COV(H),0.0,100.0,3.9,
+623,Bentley,Goalkeeper,COV,0.05,0.0,0.03,BOU(a),0.0,100.0,3.9,
+51,George Hemmings,Midfielder,AVL,0.05,0.05,0.83,CHE(a),0.0,100.0,4.2,
+355,Davies,Goalkeeper,LIV,0.05,0.0,0.03,TOT(H),0.0,100.0,3.9,
+615,Di Gregorio,Goalkeeper,BOU,0.05,0.0,0.03,COV(H),0.0,100.0,4.5,
+555,Matthews,Goalkeeper,CRY,0.05,0.0,0.03,SUN(a),0.0,100.0,3.9,
+386,Bettinelli,Goalkeeper,MCI,0.05,0.0,0.03,HUL(H),0.0,100.0,4.4,
+302,Button,Goalkeeper,IPS,0.05,0.0,0.03,BHA(a),0.0,100.0,3.9,
+301,Palmer,Goalkeeper,IPS,0.05,0.0,0.03,BHA(a),0.0,100.0,3.9,
+564,Scherpen,Goalkeeper,IPS,0.05,0.0,0.03,BHA(a),0.0,100.0,4.3,
+111,Steele,Goalkeeper,BHA,0.05,0.0,0.03,IPS(H),0.0,100.0,3.8,
+587,Rulli,Goalkeeper,MCI,0.05,0.0,0.11,HUL(H),0.0,100.0,4.9,
+83,Valdimarsson,Goalkeeper,BRE,0.05,0.0,0.03,NEW(H),0.0,100.0,4.4,
+378,McConnell,Midfielder,LIV,0.05,0.0,0.61,TOT(H),0.33,100.0,4.3,
+590,Benda,Goalkeeper,NFO,0.05,0.0,0.21,EVE(H),0.0,100.0,4.5,
+274,Butland,Goalkeeper,HUL,0.05,0.0,0.03,MCI(a),0.0,100.0,4.4,
+495,Austin,Goalkeeper,TOT,0.05,0.0,0.03,LIV(a),0.0,100.0,4.0,
+273,Phillips,Goalkeeper,HUL,0.05,0.0,0.03,MCI(a),0.0,100.0,3.9,
+414,Heaton,Goalkeeper,MUN,0.05,0.0,0.03,ARS(a),0.0,100.0,4.0,
+531,Ellborg,Goalkeeper,SUN,0.05,0.0,0.03,CRY(H),0.0,100.0,4.4,
+172,Wilson,Goalkeeper,COV,0.05,0.0,0.03,BOU(a),0.0,100.0,4.4,
+199,Benitez,Goalkeeper,CRY,0.05,0.0,0.03,SUN(a),0.0,100.0,4.4,
+270,Reed,Midfielder,FUL,0.05,0.05,0.24,LEE(a),0.0,100.0,4.2,
+497,Dubravka,Goalkeeper,TOT,0.05,0.0,0.03,LIV(a),0.0,100.0,3.8,
+443,Gillespie,Goalkeeper,NEW,0.05,0.0,0.03,BRE(a),0.0,100.0,4.4,
+468,John,Goalkeeper,NFO,0.05,0.0,0.21,EVE(H),0.0,100.0,4.4,
+442,Pope,Goalkeeper,NEW,0.05,0.0,0.03,BRE(a),0.0,100.0,4.8,
+227,Travers,Goalkeeper,EVE,0.05,0.0,0.03,NFO(a),0.0,100.0,5.0,
+228,King,Goalkeeper,EVE,0.05,0.0,0.03,NFO(a),0.0,100.0,4.4,
+671,Gunter,Goalkeeper,TOT,0.05,0.0,0.03,LIV(a),0.0,100.0,4.0,
+29,M.Bizot,Goalkeeper,AVL,0.05,0.0,0.03,CHE(a),0.0,100.0,4.5,
+645,Mouzakitis,Midfielder,HUL,0.05,0.0,0.76,MCI(a),0.0,100.0,5.0,
+676,G. Pickford,Goalkeeper,EVE,0.05,0.0,0.03,NFO(a),0.0,100.0,4.0,
+674,Kaiser,Goalkeeper,FUL,0.05,0.0,0.03,LEE(a),0.0,100.0,4.0,
+669,Sharman-Lowe,Goalkeeper,CHE,0.05,0.0,0.03,AVL(H),0.0,100.0,3.9,
+667,Wright,Goalkeeper,AVL,0.05,0.0,0.03,CHE(a),0.0,100.0,4.0,
+661,Balcombe,Goalkeeper,BRE,0.05,0.0,0.03,NEW(H),0.0,100.0,4.0,
+340,Gelhardt,Midfielder,HUL,0.04,0.0,0.59,MCI(a),0.0,100.0,5.0,
+648,Bahoya,Midfielder,LEE,0.04,0.0,0.61,FUL(H),0.0,100.0,4.8,
+190,Tchaouna,Midfielder,COV,0.04,0.0,0.77,BOU(a),0.0,100.0,5.2,
+604,Cresswell,Midfielder,LEE,0.04,0.0,0.02,FUL(H),0.0,100.0,4.4,
+126,O'Riley,Midfielder,BHA,0.04,0.0,0.23,IPS(H),0.0,100.0,5.4,
+137,Tzimas,Forward,BHA,0.04,0.0,0.03,IPS(H),0.0,50.0,5.4,Lack of match fitness - 50% chance of playing
+134,Oriola,Midfielder,BHA,0.04,0.0,0.02,IPS(H),0.0,100.0,4.3,
+658,Ibrahim,Midfielder,BHA,0.04,0.0,0.02,IPS(H),0.0,100.0,4.5,
+621,McAidoo,Midfielder,MCI,0.04,0.0,0.38,HUL(H),0.0,100.0,4.3,
+218,Doucouré,Midfielder,CRY,0.03,0.0,0.02,SUN(a),0.0,100.0,4.7,
+654,Graham,Midfielder,EVE,0.03,0.0,0.02,NFO(a),0.0,100.0,4.4,
+437,Bendito Mantato,Midfielder,MUN,0.03,0.0,0.02,ARS(a),0.0,100.0,4.3,
+434,J.Fletcher,Midfielder,MUN,0.03,0.0,0.02,ARS(a),0.0,100.0,4.8,
+221,Drakes-Thomas,Midfielder,CRY,0.03,0.0,0.02,SUN(a),0.0,100.0,4.3,
+659,Miley,Midfielder,NEW,0.03,0.0,0.19,BRE(a),0.0,100.0,4.5,
+438,Fletcher,Midfielder,MUN,0.03,0.0,0.02,ARS(a),0.0,100.0,4.3,
+189,Shepherd,Midfielder,COV,0.03,0.0,0.1,BOU(a),0.0,100.0,4.3,
+675,Proctor,Midfielder,SUN,0.03,0.0,0.02,CRY(H),0.0,100.0,4.5,
+158,Gittens,Midfielder,CHE,0.03,0.0,0.1,AVL(H),0.0,100.0,5.8,
+665,Mills,Midfielder,NEW,0.03,0.0,0.19,BRE(a),0.0,100.0,4.5,
+666,Thompson,Midfielder,NEW,0.03,0.0,0.19,BRE(a),0.0,100.0,4.5,
+653,Samba,Midfielder,MCI,0.03,0.0,0.02,HUL(H),0.0,100.0,4.4,
+662,Nicoll-Jazuli,Midfielder,CHE,0.03,0.0,0.16,AVL(H),0.0,100.0,4.5,
+657,Nunes,Midfielder,BRE,0.03,0.0,0.02,NEW(H),0.0,100.0,4.5,
+35,Bogarde,Midfielder,AVL,0.03,0.0,0.02,CHE(a),0.0,100.0,4.8,
+99,Milambo,Midfielder,BRE,0.03,0.0,0.02,NEW(H),0.0,100.0,5.0,
+370,Chiesa,Midfielder,LIV,0.03,0.0,0.05,TOT(H),0.0,100.0,5.3,
+312,Taylor,Midfielder,IPS,0.03,0.0,0.02,BHA(a),0.0,100.0,4.4,
+324,Mehmeti,Midfielder,IPS,0.03,0.0,0.02,BHA(a),0.0,100.0,4.7,
+292,Ömür,Midfielder,HUL,0.03,0.0,0.02,MCI(a),0.0,100.0,4.8,
+294,Zambrano,Midfielder,HUL,0.03,0.0,0.02,MCI(a),0.0,100.0,4.4,
+288,Dowell,Midfielder,HUL,0.03,0.0,0.02,MCI(a),0.0,100.0,4.3,
+103,Dasilva,Midfielder,BRE,0.03,0.0,0.02,NEW(H),0.0,100.0,4.8,
+524,Olusesi,Midfielder,TOT,0.03,0.0,0.02,LIV(a),0.0,100.0,4.3,
+19,Zubimendi,Midfielder,ARS,0.03,0.0,0.79,MUN(H),0.0,75.0,5.2,Hamstring injury - 75% chance of playing
+50,Burrowes,Midfielder,AVL,0.03,0.0,0.02,CHE(a),0.0,100.0,4.3,
+680,Casey,Midfielder,FUL,0.03,0.0,0.02,LEE(a),0.0,100.0,4.5,
+679,McDonnell,Midfielder,NFO,0.03,0.0,0.02,EVE(H),0.0,100.0,4.5,
+107,Furo,Forward,BRE,0.02,0.0,0.03,NEW(H),0.0,25.0,4.4,Foot injury - 25% chance of playing
+297,Gyabi,Midfielder,HUL,0.02,0.0,0.02,MCI(a),0.0,75.0,4.4,Thigh injury - 75% chance of playing
+216,Esse,Midfielder,CRY,0.0,0.0,0.02,SUN(a),0.0,0.0,5.0,Has joined Millwall on loan for the rest of the season
+217,M.França,Midfielder,CRY,0.0,0.0,0.02,SUN(a),0.0,0.0,4.9,Has joined Alverca on loan for the rest of the season
+240,Iroegbunam,Midfielder,HUL,0.0,0.0,1.65,MCI(a),0.0,0.0,5.0,Hamstring injury - Unknown return date
+234,Patterson,Defender,EVE,0.0,0.0,0.07,NFO(a),0.0,0.0,4.5,Has joined Torino permanently
+235,Aznou,Defender,EVE,0.0,0.0,0.07,NFO(a),0.0,0.0,4.0,Has joined Malaga on loan for the rest of the season
+225,Uche,Forward,CRY,0.0,0.0,0.1,SUN(a),0.0,0.0,5.0,has returned to Getafe CF
+444,Jaouen,Goalkeeper,NEW,0.0,0.0,0.03,BRE(a),0.0,0.0,4.4,Hamstring injury - Unknown return date
+472,Murillo,Defender,NFO,0.0,0.0,6.98,EVE(H),0.0,0.0,5.5,Suspended until 27 Dec
+475,Savona,Defender,NFO,0.0,0.0,0.07,EVE(H),0.0,0.0,4.5,Knee injury - Unknown return date
+215,Devenny,Midfielder,CRY,0.0,0.0,0.02,SUN(a),0.0,0.0,5.0,Has joined Stoke City permanently
+252,McNally,Goalkeeper,FUL,0.0,0.0,0.03,LEE(a),0.0,0.0,4.0,Has joined York City on loan for the rest of the season
+193,Wright,Forward,COV,0.0,0.0,0.03,BOU(a),0.0,0.0,5.3,Lack of match fitness - Unknown return date
+463,Woltemade,Forward,NEW,0.0,0.0,0.03,BRE(a),0.0,0.0,5.9,Has joined Juventus on loan for the rest of the season
+466,Neave,Forward,NEW,0.0,0.0,0.03,BRE(a),0.0,0.0,4.5,Has joined Wolves on loan for the rest of the season
+470,Morato,Defender,NFO,0.0,0.0,0.09,EVE(H),0.0,0.0,5.0,Has joined West Ham on loan for the rest of the season
+436,Collyer,Midfielder,MUN,0.0,0.0,0.02,ARS(a),0.0,0.0,5.0,Has joined West Brom permanently
+420,Yoro,Defender,MUN,0.0,0.0,3.4,ARS(a),0.0,0.0,4.8,Hamstring injury - Unknown return date
+425,Fredricson,Defender,MUN,0.0,0.0,0.07,ARS(a),0.0,0.0,4.0,Has joined Lausanne-Sport permanently
+433,Ugarte,Midfielder,MUN,0.0,0.0,0.02,ARS(a),0.0,0.0,5.0,Knee injury - Unknown return date
+494,Vicario,Goalkeeper,TOT,0.0,0.0,0.03,LIV(a),0.0,0.0,4.5,Has joined Juventus on loan for the rest of the season
+180,Woolfenden,Defender,COV,0.0,0.0,0.15,BOU(a),0.0,0.0,3.9,Knee injury - Unknown return date
+492,Awoniyi,Forward,COV,0.0,0.0,1.09,BOU(a),0.0,0.0,5.4,Ankle injury - Unknown return date
+439,Šeško,Forward,MUN,0.0,0.0,0.03,ARS(a),0.0,0.0,6.8,Shin injury - Unknown return date
+187,Eccles,Midfielder,COV,0.0,0.0,0.1,BOU(a),0.0,0.0,4.7,Ankle injury - Unknown return date
+191,Borges Rodrigues,Midfielder,COV,0.0,0.0,0.1,BOU(a),0.0,0.0,4.5,Has joined Burton Albion on loan for the rest of the season
+477,Abbott,Defender,NFO,0.0,0.0,0.07,EVE(H),0.0,0.0,4.0,Has joined Southampton on loan for the rest of the season
+479,Bindon,Defender,NFO,0.0,0.0,0.07,EVE(H),0.0,0.0,4.0,Has joined Charlton Athletic on loan for the rest of the season
+451,A.Murphy,Defender,NEW,0.0,0.0,0.22,BRE(a),0.0,0.0,4.0,Has joined FC Kaiserslautern on loan for the rest of the season
+219,J.Rak-Sakyi,Midfielder,CRY,0.0,0.0,0.02,SUN(a),0.0,0.0,4.9,has joined  Kasimpasa on loan for the rest of the seaon.
+220,Cardines,Defender,CRY,0.0,0.0,0.07,SUN(a),0.0,0.0,4.5,Has joined Bristol City on loan for the rest of the season
+450,Livramento,Defender,NEW,0.0,0.0,3.47,BRE(a),0.0,0.0,4.8,Hamstring injury - Unknown return date
+205,Sosa,Defender,CRY,0.0,0.0,0.07,SUN(a),0.0,0.0,4.5,Has joined FC Cologne on loan for the rest of the season
+197,Bassette,Forward,COV,0.0,0.0,0.03,BOU(a),0.0,0.0,4.5,Has joined KVC Westerlo on loan for the rest of the season
+196,Markelo,Forward,COV,0.0,0.0,0.03,BOU(a),0.0,0.0,5.0,Has joined Shabab Al-Ahli Dubai permanently
+206,Chadi Riad,Defender,CRY,0.0,0.0,0.23,SUN(a),0.0,0.0,4.3,Knee injury - Unknown return date
+486,McAtee,Midfielder,NFO,0.0,0.0,3.01,EVE(H),0.0,0.0,5.5,Hamstring injury - Expected back 2 Jan
+208,Sarr,Midfielder,CRY,0.0,0.0,0.1,SUN(a),0.0,0.0,6.2,Groin injury - Expected back 13 Dec
+484,Hutchinson,Midfielder,NFO,0.0,0.0,0.05,EVE(H),0.0,0.0,5.4,Has joined AC Milan on loan for the rest of the season
+485,Bakwa,Midfielder,NFO,0.0,0.0,0.05,EVE(H),0.0,0.0,5.5,Has joined Lille on loan for the rest of the season
+251,Lecomte,Goalkeeper,FUL,0.0,0.0,0.03,LEE(a),0.0,0.0,3.9,Achilles injury - Unknown return date
+248,Beto,Forward,EVE,0.0,0.0,0.03,NFO(a),0.0,0.0,5.4,Has joined Fiorentina permanently
+487,Dominguez,Midfielder,NFO,0.0,0.0,0.71,EVE(H),0.0,0.0,4.7,Muscular injury - Expected back 30 Dec
+337,Aaronson,Midfielder,LEE,0.0,0.0,2.24,FUL(H),0.0,0.0,5.1,Foot injury - Unknown return date
+24,Nelson,Midfielder,ARS,0.0,0.0,0.05,MUN(H),0.0,0.0,5.5,has departed the club as a free agent.
+27,G.Jesus,Forward,ARS,0.0,0.0,0.03,MUN(H),0.0,0.0,5.9,Has joined FC Barcelona permanently
+673,Browne,Midfielder,SUN,0.0,0.0,0.02,CRY(H),0.0,0.0,4.5,Ankle injury - Unknown return date
+30,Digne,Defender,AVL,0.0,0.0,0.07,CHE(a),0.0,0.0,4.5,Has joined Paris Saint-Germain permanently
+160,Garnacho,Midfielder,AVL,0.0,0.0,0.53,CHE(a),0.0,0.0,5.6,Ineligible to face parent club - Expected back 21 Dec
+150,M.Sarr,Defender,CHE,0.0,0.0,0.07,AVL(H),0.0,0.0,4.5,Has joined Real Sociedad on loan for the rest of the season
+148,Hato,Defender,CHE,0.0,0.0,0.92,AVL(H),0.0,0.0,4.4,Back injury - Unknown return date
+146,B.Badiashile,Defender,CHE,0.0,0.0,0.07,AVL(H),0.0,0.0,4.5,Has joined Napoli on loan for the rest of the season
+527,Richarlison,Forward,TOT,0.0,0.0,0.03,LIV(a),0.0,0.0,5.9,not included in squad.
+528,Scarlett,Forward,TOT,0.0,0.0,0.05,LIV(a),0.0,0.0,4.5,Has joined Leyton Orient permanently
+518,P.M.Sarr,Midfielder,TOT,0.0,0.0,0.02,LIV(a),0.0,0.0,4.9,Has joined Juventus on loan for the rest of the season
+523,Moore,Midfielder,TOT,0.0,0.0,0.02,LIV(a),0.0,0.0,5.0,Has joined FC Köln on loan for the rest of the season
+174,Kitching,Defender,COV,0.0,0.0,0.15,BOU(a),0.0,0.0,4.0,Has joined Sheffield United on loan for the rest of the season
+171,Dovin,Goalkeeper,COV,0.0,0.0,0.03,BOU(a),0.0,0.0,4.0,not included in squad.
+517,Odobert,Midfielder,TOT,0.0,0.0,0.05,LIV(a),0.0,0.0,5.5,Knee injury - Unknown return date
+513,Xavi,Midfielder,TOT,0.0,0.0,0.1,LIV(a),0.0,0.0,5.9,Knee injury - Unknown return date
+168,Marc Guiu,Forward,CHE,0.0,0.0,0.03,AVL(H),0.0,0.0,5.0,Has joined RB Leipzig permanently
+165,João Pedro,Forward,CHE,0.0,0.0,0.66,AVL(H),0.0,0.0,7.5,Thigh injury - Unknown return date
+511,Souza,Defender,TOT,0.0,0.0,0.26,LIV(a),0.0,0.0,4.0,Has joined FC Porto on loan for the rest of the season
+163,D.Essugo,Midfielder,CHE,0.0,0.0,0.02,AVL(H),0.0,0.0,4.5,Has joined RC Strasbourg on loan for the rest of the season
+441,Obi,Forward,MUN,0.0,0.0,0.03,ARS(a),0.0,0.0,4.5,Has joined Willem II on loan for the rest of the season
+181,Brau,Defender,COV,0.0,0.0,0.15,BOU(a),0.0,0.0,4.0,Has joined Academico de Viseu on loan for the rest of the season
+507,Phillips,Defender,TOT,0.0,0.0,0.26,LIV(a),0.0,0.0,4.5,Has joined Middlesbrough permanently
+505,Spence,Defender,TOT,0.0,0.0,0.26,LIV(a),0.0,0.0,4.5,Has joined Internazionale permanently
+500,Romero,Defender,TOT,0.0,0.0,0.83,LIV(a),0.0,0.0,5.0,Has joined Atletico Madrid permanently
+192,Andrews,Midfielder,COV,0.0,0.0,0.1,BOU(a),0.0,0.0,4.5,Has joined Oxford United on loan for the rest of the season
+542,E.Le Fée,Midfielder,SUN,0.0,0.0,3.29,CRY(H),0.0,0.0,5.6,Knee injury - Unknown return date
+530,Patterson,Goalkeeper,SUN,0.0,0.0,0.03,CRY(H),0.0,0.0,4.0,Has joined Wrexham permanently
+262,Smith Rowe,Midfielder,FUL,0.0,0.0,0.25,LEE(a),0.0,0.0,5.2,Hip injury - Unknown return date
+264,Bobb,Midfielder,FUL,0.0,0.0,2.21,LEE(a),0.0,0.0,5.4,Groin injury - Expected back 16 Jan
+268,King,Midfielder,FUL,0.0,0.0,2.49,LEE(a),0.0,0.0,5.2,Ankle injury - Expected back 16 Jan
+269,Sessegnon,Defender,FUL,0.0,0.0,4.01,LEE(a),0.0,0.0,4.3,Thigh injury - Unknown return date
+276,Lo-Tutala,Goalkeeper,HUL,0.0,0.0,0.03,MCI(a),0.0,0.0,4.0,Has joined Colchester United on loan for the rest of the season
+281,Drameh,Defender,HUL,0.0,0.0,0.23,MCI(a),0.0,0.0,4.0,Has joined Genoa permanently
+275,Cartwright,Goalkeeper,HUL,0.0,0.0,0.03,MCI(a),0.0,0.0,4.0,Has joined Grimsby Town on loan for the rest of the season
+532,Ballard,Defender,SUN,0.0,0.0,0.1,CRY(H),0.0,0.0,4.7,Hamstring injury - Expected back 2 Jan
+142,James,Defender,CHE,0.0,0.0,0.45,AVL(H),0.0,0.0,5.2,Knee injury - Unknown return date
+141,Jörgensen,Goalkeeper,CHE,0.0,0.0,0.03,AVL(H),0.0,0.0,5.0,Has joined RC Strasbourg on loan for the rest of the season
+140,Sánchez,Goalkeeper,CHE,0.0,0.0,0.03,AVL(H),0.0,0.0,4.9,Has joined Como on loan for the rest of the season
+139,Ferguson,Forward,BHA,0.0,0.0,0.12,IPS(H),0.0,0.0,4.9,Ankle injury - Unknown return date
+299,Burstow,Forward,HUL,0.0,0.0,0.03,MCI(a),0.0,0.0,4.5,Has joined Sheffield Wednesday on loan for the rest of the season
+143,Chalobah,Defender,CHE,0.0,0.0,0.12,AVL(H),0.0,0.0,5.5,Has joined Como permanently
+118,Igor,Defender,BHA,0.0,0.0,0.07,IPS(H),0.0,0.0,4.5,Has joined Burnley permanently
+116,Dunk,Defender,BHA,0.0,0.0,2.94,IPS(H),0.0,0.0,4.5,Hip injury - Unknown return date
+403,Sávio,Midfielder,TOT,0.0,0.0,0.8,LIV(a),0.0,0.0,6.4,Hamstring injury - Unknown return date
+404,Reijnders,Midfielder,MCI,0.0,0.0,0.07,HUL(H),0.0,0.0,6.0,Has joined Al Qadsiah permanently
+408,Phillips,Midfielder,MCI,0.0,0.0,0.02,HUL(H),0.0,0.0,5.0,Has joined Sheffield United on loan for the rest of the season
+407,Echeverri,Midfielder,MCI,0.0,0.0,0.02,HUL(H),0.0,0.0,4.9,Has joined Benfica on loan for the rest of the season
+409,Mukasa,Midfielder,MCI,0.0,0.0,0.02,HUL(H),0.0,0.0,4.5,has joined West Ham on loan for the rest of the seaon.
+394,Alleyne,Defender,MCI,0.0,0.0,0.18,HUL(H),0.0,0.0,5.0,Has joined Burnley on loan for the rest of the season
+402,Rodrigo,Midfielder,MCI,0.0,0.0,0.07,HUL(H),0.0,0.0,6.5,Has joined Barcelona permanently
+121,Mitoma,Midfielder,BHA,0.0,0.0,0.1,IPS(H),0.0,0.0,5.9,Hamstring injury - Unknown return date
+128,Buonanotte,Midfielder,BHA,0.0,0.0,0.02,IPS(H),0.0,0.0,5.0,Has joined Elche on loan for the rest of the season
+540,Masuaku,Defender,SUN,0.0,0.0,0.07,CRY(H),0.0,0.0,4.0,Has joined Konyaspor permanently
+544,Xhaka,Midfielder,SUN,0.0,0.0,1.53,CRY(H),0.0,0.0,5.2,Calf injury - Unknown return date
+546,Adingra,Midfielder,SUN,0.0,0.0,0.02,CRY(H),0.0,0.0,4.9,Has joined Ajax on loan for the rest of the season
+554,Van Oevelen,Goalkeeper,IPS,0.0,0.0,0.03,BHA(a),0.0,0.0,4.5,Has joined Valencia on loan for the rest of the season
+556,Targett,Defender,HUL,0.0,0.05,0.29,MCI(a),0.0,0.0,3.8,Ankle injury - Unknown return date
+547,Mundle,Midfielder,SUN,0.0,0.0,0.02,CRY(H),0.0,0.0,4.8,Knee injury - Expected back 2 Jan
+549,Talbi,Midfielder,SUN,0.0,0.0,4.42,CRY(H),0.0,0.0,5.2,Hamstring injury - Expected back 16 Jan
+132,Howell,Midfielder,BHA,0.0,0.0,0.02,IPS(H),0.0,0.0,4.5,Has joined Leicester City on loan for the rest of the season
+131,Baleba,Midfielder,MUN,0.0,0.0,0.8,ARS(a),0.0,0.0,4.8,Hamstring injury - Expected back 1 Feb
+133,Watson,Midfielder,BHA,0.0,0.0,0.02,IPS(H),0.0,0.0,5.0,Has joined Leicester City on loan for the rest of the season
+135,Yohanna,Midfielder,BHA,0.0,0.0,0.02,IPS(H),0.0,0.0,4.7,Unspecified injury - Unknown return date
+537,Seelt,Defender,SUN,0.0,0.0,0.07,CRY(H),0.0,0.0,4.5,Has joined Swansea City on loan for the rest of the season
+538,Hjelde,Defender,SUN,0.0,0.0,0.07,CRY(H),0.0,0.0,4.0,Has joined KV Mechelen on loan for the rest of the season
+283,Jacob,Defender,HUL,0.0,0.0,0.07,MCI(a),0.0,0.0,4.0,Has joined Newport County on loan until January
+287,Millar,Midfielder,HUL,0.0,0.0,0.02,MCI(a),0.0,0.0,5.0,Has joined Birmingham on loan for the rest of the season
+80,Enes Ünal,Forward,BOU,0.0,0.0,0.15,COV(H),0.0,0.0,5.5,Has joined Getafe permanently
+76,Tóth.A,Midfielder,BOU,0.0,0.0,0.02,COV(H),0.0,0.0,4.8,Hamstring injury - Unknown return date
+65,J.Araujo,Defender,BOU,0.0,0.0,0.16,COV(H),0.0,0.0,4.4,Thigh injury - Unknown return date
+578,Mudryk,Midfielder,TOT,0.0,0.0,0.02,LIV(a),0.0,0.0,5.2,Ankle injury - Unknown return date
+93,Schuster,Defender,BRE,0.0,0.0,0.17,NEW(H),0.0,0.0,4.3,Knock - Unknown return date
+90,Hickey,Defender,BRE,0.0,0.0,0.59,NEW(H),0.0,0.0,4.4,Hamstring injury - Expected back 19 Dec
+89,Henry,Defender,BRE,0.0,0.0,0.07,NEW(H),0.0,0.0,4.3,Hip injury - Unknown return date
+84,Collins,Defender,BRE,0.0,0.0,0.81,NEW(H),0.0,0.0,5.4,Knee injury - Expected back 19 Dec
+108,Wilson,Forward,BRE,0.0,0.05,2.24,NEW(H),0.0,0.0,5.3,Ankle injury - Expected back 19 Dec
+563,Morita,Midfielder,HUL,0.0,0.0,0.71,MCI(a),0.0,0.0,4.9,Groin injury - Unknown return date
+573,Sanchez,Defender,BOU,0.0,0.0,0.28,COV(H),0.0,0.0,4.3,Ankle injury - Unknown return date
+576,Stroud,Midfielder,HUL,0.0,0.0,3.07,MCI(a),0.0,0.0,4.9,Calf injury - Unknown return date
+561,Anselmino,Defender,CHE,0.0,0.0,0.07,AVL(H),0.0,0.0,4.5,Thigh injury - Unknown return date
+410,Monga,Midfielder,MCI,0.0,0.0,0.02,HUL(H),0.0,0.0,4.9,Has joined Swansea City on loan for the rest of the season
+413,Bayindir,Goalkeeper,MUN,0.0,0.0,0.03,ARS(a),0.0,0.0,4.5,Has joined Celta Vigo on loan for the rest of the season
+373,C.Jones,Midfielder,LIV,0.0,0.0,0.05,TOT(H),0.0,0.0,5.5,Has joined Internazionale permanently
+602,Humphreys,Midfielder,IPS,0.0,0.0,0.02,BHA(a),0.0,0.0,4.5,Has joined Huddersfield Town on loan for the rest of the season
+605,Yalcouyé,Midfielder,BHA,0.0,0.0,0.81,IPS(H),0.0,0.0,4.3,Knee injury - Unknown return date
+609,Shahar,Defender,NEW,0.0,0.0,0.22,BRE(a),0.0,0.0,4.0,has joined Arouca on loan for the rest of the seaon.
+607,Lynch,Midfielder,AVL,0.0,0.0,0.02,CHE(a),0.0,0.0,4.5,Has joined Oxford United on loan until January
+619,Palacios,Midfielder,IPS,0.0,0.0,3.2,BHA(a),0.0,0.0,5.0,Hamstring injury - Unknown return date
+353,Pecsi,Goalkeeper,LIV,0.0,0.0,0.03,TOT(H),0.0,0.0,4.0,Has joined TSV Hartberg on loan for the rest of the season
+354,Jaros,Goalkeeper,LIV,0.0,0.0,0.03,TOT(H),0.0,0.0,4.0,Knee injury - Unknown return date
+371,Gravenberch,Midfielder,LIV,0.0,0.0,1.03,TOT(H),0.0,0.0,5.8,Foot injury - Unknown return date
+291,Matazo,Midfielder,HUL,0.0,0.0,0.02,MCI(a),0.0,0.0,4.5,Knee injury - Unknown return date
+383,Elliott,Midfielder,LIV,0.0,0.0,0.05,TOT(H),0.0,0.0,5.4,Has joined Valencia on loan for the rest of the season
+380,Ekitiké,Forward,LIV,0.0,0.0,0.03,TOT(H),0.0,0.0,7.4,Achilles injury - Unknown return date
+376,Bajcetic,Midfielder,LIV,0.0,0.0,0.02,TOT(H),0.0,0.0,5.0,Has joined Celta Vigo permanently
+296,Akintola,Midfielder,HUL,0.0,0.0,0.02,MCI(a),0.0,0.0,5.0,Has joined Omonoia FC permanently
+293,Kamara,Midfielder,HUL,0.0,0.0,0.02,MCI(a),0.0,0.0,5.0,Has joined Portsmouth permanently
+298,Destan,Forward,HUL,0.0,0.0,0.03,MCI(a),0.0,0.0,4.5,Has joined Konyaspor permanently
+374,Endo,Midfielder,LIV,0.0,0.0,0.02,TOT(H),0.0,0.0,4.8,Muscular injury - Expected back 30 Jan
+317,Hirst,Forward,IPS,0.0,0.0,0.04,BHA(a),0.0,0.0,5.0,Has joined Stoke City permanently
+314,Ogbene,Midfielder,IPS,0.0,0.0,0.02,BHA(a),0.0,0.0,4.9,Has joined Lincoln City on loan until January
+311,Burns,Midfielder,IPS,0.0,0.0,0.02,BHA(a),0.0,0.0,5.0,Has joined Leicester City permanently
+308,Furlong,Defender,IPS,0.0,0.0,1.09,BHA(a),0.0,0.0,3.9,Knee injury - Unknown return date
+365,Ramsay,Defender,LIV,0.0,0.0,0.07,TOT(H),0.0,0.0,4.0,Has joined St Mirren on loan for the rest of the season
+307,Johnson,Defender,IPS,0.0,0.0,0.07,BHA(a),0.0,0.0,4.0,Has joined Stoke City on loan for the rest of the season
+363,Leoni,Defender,LIV,0.0,0.0,0.07,TOT(H),0.0,0.0,3.9,Knee injury - Expected back 30 Dec
+360,Bradley,Defender,LIV,0.0,0.0,0.25,TOT(H),0.0,0.0,4.9,Knee injury - Unknown return date
+610,De Fougerolles,Defender,FUL,0.0,0.0,0.15,LEE(a),0.0,0.0,4.0,has joined  Real Salt Lake on loan for the rest of the seaon.
+342,Harrison,Midfielder,LEE,0.0,0.0,0.02,FUL(H),0.0,0.0,5.0,Has joined New England Revolution permanently
+341,Gnonto,Midfielder,LEE,0.0,0.0,0.02,FUL(H),0.0,0.0,5.0,Has joined ACF Fiorentina on loan for the rest of the season
+624,Cozier-Duberry,Midfielder,BHA,0.0,0.0,0.02,IPS(H),0.0,0.0,5.0,Has joined Middlesbrough on loan for the rest of the season
+49,Iling Jr,Midfielder,AVL,0.0,0.0,0.02,CHE(a),0.0,0.0,5.0,Has joined Bolton Wanderers on loan for the rest of the season
+55,Watkins,Forward,AVL,0.0,0.0,0.08,CHE(a),0.0,0.0,7.8,Has joined Al Hilal permanently
+59,Dennis,Goalkeeper,BOU,0.0,0.0,0.03,COV(H),0.0,0.0,4.0,Has joined MK Dons permanently
+319,Szmodics,Midfielder,IPS,0.0,0.0,0.02,BHA(a),0.0,0.0,5.0,Has joined Derby County on loan for the rest of the season
+336,Okafor,Midfielder,LEE,0.0,0.0,4.63,FUL(H),0.0,0.0,5.7,Thigh injury - Expected back 1 Jan
+333,Bornauw,Defender,LEE,0.0,0.0,0.07,FUL(H),0.0,0.0,4.5,Has joined Hamburg SV on loan for the rest of the season
+326,Perri,Goalkeeper,LEE,0.0,0.0,0.03,FUL(H),0.0,0.0,4.5,Has joined Torino on loan for the rest of the season
+322,Al-Hamadi,Forward,IPS,0.0,0.0,0.04,BHA(a),0.0,0.0,5.0,Has joined Sheffield Wednesday on loan for the rest of the season
+348,Piroe,Forward,LEE,0.0,0.0,0.03,FUL(H),0.0,0.0,5.0,Has joined West Ham United on loan for the rest of the season
+349,Mateo Joseph,Forward,LEE,0.0,0.0,0.03,FUL(H),0.0,0.0,4.4,Knee injury - Unknown return date
+38,A.García,Defender,AVL,0.0,0.0,0.07,CHE(a),0.0,0.0,4.0,Has joined Getafe on loan for the rest of the season
+635,Larsson,Midfielder,FUL,0.0,0.0,2.84,LEE(a),0.0,0.0,5.0,Muscular injury - Expected back 26 Dec
+18,Martinelli,Midfielder,ARS,0.0,0.0,0.13,MUN(H),0.0,0.0,6.3,Has joined Al Hilal permanently
+48,Onana,Midfielder,AVL,0.0,0.0,0.02,CHE(a),0.0,0.0,4.9,Knee injury - Unknown return date
+44,Bailey,Midfielder,AVL,0.0,0.0,0.05,CHE(a),0.0,0.0,5.4,Has joined Olympiakos permanently
+39,Nedeljkovic,Defender,AVL,0.0,0.0,0.07,CHE(a),0.0,0.0,4.0,Has joined Rangers on loan for the rest of the season
+23,Fábio Vieira,Midfielder,ARS,0.0,0.0,0.05,MUN(H),0.0,0.0,5.5,Has joined Hamburger SV permanently
+22,Nwaneri,Midfielder,ARS,0.0,0.0,0.05,MUN(H),0.0,0.0,5.4,Has joined Borussia Dortmund on loan for the rest of the season
+21,Nørgaard,Midfielder,EVE,0.0,0.0,0.9,NFO(a),0.0,0.0,4.8,Achilles injury - Unknown return date
+12,Saka,Midfielder,ARS,0.0,0.05,0.99,MUN(H),0.0,0.0,9.4,Thigh injury - Expected back 27 Dec
