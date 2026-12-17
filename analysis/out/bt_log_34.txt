@@ -1,0 +1,519 @@
+  chosen on 2025/26: {'odds_weight': 0.75, 'team_deviance_by_weight': {'odds0.0': 0.90962, 'odds0.25': 0.90292, 'odds0.5': 0.89923, 'odds0.75': 0.89762, 'odds1.0': 0.89835}, 'cs_cal': (np.float64(0.05203460134883775), np.float64(1.1734369566345264)), 'xg_cal': (0.7038953022476834, 0.848698770954813)}
+  [2025-26] v2 final done
+  [2026-27] v2 final done
+
+PARAMS {
+ "odds_weight": 0.75,
+ "team_deviance_by_weight": {
+  "odds0.0": 0.90962,
+  "odds0.25": 0.90292,
+  "odds0.5": 0.89923,
+  "odds0.75": 0.89762,
+  "odds1.0": 0.89835
+ },
+ "cs_cal": [
+  0.05203460134883775,
+  1.1734369566345264
+ ],
+ "xg_cal": [
+  0.7038953022476834,
+  0.848698770954813
+ ],
+ "blend_v2_weight": {
+  "Goalkeeper": 1.0,
+  "Defender": 0.9,
+  "Midfielder": 0.7,
+  "Forward": 0.8
+ }
+}
+
+######## 2025-26 ########
+Spearman (active) by position:
+             fixed_xpts  ppg90  last5     v2  v2_odds  v2_final  blend
+position                                                             
+Defender         0.407  0.372  0.307  0.420    0.427     0.424  0.428
+Forward          0.526  0.485  0.461  0.514    0.514     0.517  0.527
+Goalkeeper       0.284  0.289  0.265  0.366    0.360     0.364  0.364
+Midfielder       0.492  0.446  0.398  0.471    0.471     0.472  0.483
+All              0.427  0.398  0.358  0.443    0.443     0.444  0.450
+MAE (active):
+             fixed_xpts  ppg90  last5     v2  v2_odds  v2_final  blend
+position                                                             
+Defender         1.965  2.179  2.238  2.035    2.019     2.008  2.013
+Forward          1.810  2.071  2.066  1.931    1.940     1.897  1.908
+Goalkeeper       1.932  2.132  2.184  1.905    1.891     1.876  1.876
+Midfielder       1.684  1.918  1.958  1.800    1.804     1.804  1.812
+All              1.813  2.042  2.084  1.905    1.901     1.892  1.898
+Top-20 hit rate: {'fixed_xpts': 0.136, 'ppg90': 0.14, 'last5': 0.127, 'v2': 0.174, 'v2_odds': 0.174, 'v2_final': 0.173, 'blend': 0.173}
+Coverage q10-q90 (active): {'fixed': {'Defender': 0.839, 'Forward': 0.739, 'Goalkeeper': 0.697, 'Midfielder': 0.791}, 'v2': {'Defender': 0.865, 'Forward': 0.853, 'Goalkeeper': 0.907, 'Midfielder': 0.869}, 'v2_final': {'Defender': 0.865, 'Forward': 0.848, 'Goalkeeper': 0.896, 'Midfielder': 0.871}}
+Bootstrap (mean diff, CI lo, CI hi, wins, cells):
+   v2 - fixed_xpts                          [np.float64(0.015), np.float64(-0.003), np.float64(0.035), 71, 140]
+   v2 - ppg90                               [np.float64(0.045), np.float64(0.026), np.float64(0.063), 97, 140]
+   v2 - fixed_xpts [Goalkeeper]             [np.float64(0.082), np.float64(0.02), np.float64(0.148), 25, 35]
+   v2 - ppg90 [Goalkeeper]                  [np.float64(0.077), np.float64(0.019), np.float64(0.134), 25, 35]
+   v2 - fixed_xpts [Defender]               [np.float64(0.013), np.float64(-0.008), np.float64(0.032), 21, 35]
+   v2 - ppg90 [Defender]                    [np.float64(0.048), np.float64(0.03), np.float64(0.066), 26, 35]
+   v2 - fixed_xpts [Midfielder]             [np.float64(-0.022), np.float64(-0.034), np.float64(-0.01), 9, 35]
+   v2 - ppg90 [Midfielder]                  [np.float64(0.025), np.float64(0.008), np.float64(0.042), 25, 35]
+   v2 - fixed_xpts [Forward]                [np.float64(-0.012), np.float64(-0.03), np.float64(0.006), 16, 35]
+   v2 - ppg90 [Forward]                     [np.float64(0.029), np.float64(0.003), np.float64(0.056), 21, 35]
+   v2_odds - fixed_xpts                     [np.float64(0.016), np.float64(-0.003), np.float64(0.035), 74, 140]
+   v2_odds - ppg90                          [np.float64(0.045), np.float64(0.027), np.float64(0.063), 97, 140]
+   v2_odds - fixed_xpts [Goalkeeper]        [np.float64(0.076), np.float64(0.014), np.float64(0.144), 24, 35]
+   v2_odds - ppg90 [Goalkeeper]             [np.float64(0.071), np.float64(0.012), np.float64(0.13), 23, 35]
+   v2_odds - fixed_xpts [Defender]          [np.float64(0.02), np.float64(-0.001), np.float64(0.04), 25, 35]
+   v2_odds - ppg90 [Defender]               [np.float64(0.055), np.float64(0.037), np.float64(0.072), 27, 35]
+   v2_odds - fixed_xpts [Midfielder]        [np.float64(-0.021), np.float64(-0.034), np.float64(-0.009), 10, 35]
+   v2_odds - ppg90 [Midfielder]             [np.float64(0.025), np.float64(0.009), np.float64(0.042), 26, 35]
+   v2_odds - fixed_xpts [Forward]           [np.float64(-0.012), np.float64(-0.032), np.float64(0.006), 15, 35]
+   v2_odds - ppg90 [Forward]                [np.float64(0.029), np.float64(0.001), np.float64(0.057), 21, 35]
+   v2_final - fixed_xpts                    [np.float64(0.017), np.float64(-0.003), np.float64(0.036), 70, 140]
+   v2_final - ppg90                         [np.float64(0.046), np.float64(0.027), np.float64(0.064), 97, 140]
+   v2_final - fixed_xpts [Goalkeeper]       [np.float64(0.08), np.float64(0.016), np.float64(0.149), 24, 35]
+   v2_final - ppg90 [Goalkeeper]            [np.float64(0.074), np.float64(0.015), np.float64(0.135), 24, 35]
+   v2_final - fixed_xpts [Defender]         [np.float64(0.017), np.float64(-0.005), np.float64(0.038), 22, 35]
+   v2_final - ppg90 [Defender]              [np.float64(0.052), np.float64(0.034), np.float64(0.07), 26, 35]
+   v2_final - fixed_xpts [Midfielder]       [np.float64(-0.021), np.float64(-0.033), np.float64(-0.008), 9, 35]
+   v2_final - ppg90 [Midfielder]            [np.float64(0.026), np.float64(0.01), np.float64(0.042), 26, 35]
+   v2_final - fixed_xpts [Forward]          [np.float64(-0.009), np.float64(-0.028), np.float64(0.009), 15, 35]
+   v2_final - ppg90 [Forward]               [np.float64(0.031), np.float64(0.003), np.float64(0.06), 21, 35]
+   blend - fixed_xpts                       [np.float64(0.023), np.float64(0.004), np.float64(0.042), 79, 140]
+   blend - ppg90                            [np.float64(0.052), np.float64(0.035), np.float64(0.069), 107, 140]
+   blend - fixed_xpts [Goalkeeper]          [np.float64(0.08), np.float64(0.016), np.float64(0.149), 24, 35]
+   blend - ppg90 [Goalkeeper]               [np.float64(0.074), np.float64(0.015), np.float64(0.135), 24, 35]
+   blend - fixed_xpts [Defender]            [np.float64(0.021), np.float64(0.001), np.float64(0.041), 24, 35]
+   blend - ppg90 [Defender]                 [np.float64(0.056), np.float64(0.041), np.float64(0.072), 29, 35]
+   blend - fixed_xpts [Midfielder]          [np.float64(-0.01), np.float64(-0.02), np.float64(0.0), 13, 35]
+   blend - ppg90 [Midfielder]               [np.float64(0.037), np.float64(0.026), np.float64(0.049), 29, 35]
+   blend - fixed_xpts [Forward]             [np.float64(0.001), np.float64(-0.015), np.float64(0.017), 18, 35]
+   blend - ppg90 [Forward]                  [np.float64(0.042), np.float64(0.02), np.float64(0.063), 25, 35]
+
+######## 2026-27 ########
+Spearman (active) by position:
+             fixed_xpts  ppg90  last5     v2  v2_odds  v2_final  blend
+position                                                             
+Defender         0.370  0.371  0.367  0.388    0.381     0.378  0.390
+Forward          0.497  0.472  0.443  0.497    0.501     0.500  0.509
+Goalkeeper       0.184  0.329  0.316  0.266    0.277     0.270  0.270
+Midfielder       0.504  0.442  0.417  0.488    0.485     0.487  0.490
+All              0.389  0.404  0.386  0.410    0.411     0.409  0.415
+MAE (active):
+             fixed_xpts  ppg90  last5     v2  v2_odds  v2_final  blend
+position                                                             
+Defender         2.006  2.182  2.162  2.059    2.064     2.055  2.050
+Forward          1.956  2.150  2.136  2.009    2.020     1.993  2.003
+Goalkeeper       2.303  2.346  2.369  2.148    2.138     2.128  2.128
+Midfielder       1.599  1.884  1.864  1.713    1.715     1.716  1.737
+All              1.819  2.043  2.026  1.890    1.894     1.887  1.897
+Top-20 hit rate: {'fixed_xpts': 0.104, 'ppg90': 0.117, 'last5': 0.154, 'v2': 0.142, 'v2_odds': 0.133, 'v2_final': 0.146, 'blend': 0.138}
+Coverage q10-q90 (active): {'fixed': {'Defender': 0.806, 'Forward': 0.752, 'Goalkeeper': 0.684, 'Midfielder': 0.764}, 'v2': {'Defender': 0.853, 'Forward': 0.86, 'Goalkeeper': 0.859, 'Midfielder': 0.877}, 'v2_final': {'Defender': 0.854, 'Forward': 0.847, 'Goalkeeper': 0.848, 'Midfielder': 0.88}}
+Bootstrap (mean diff, CI lo, CI hi, wins, cells):
+   v2 - fixed_xpts                          [np.float64(0.021), np.float64(-0.02), np.float64(0.067), 22, 48]
+   v2 - ppg90                               [np.float64(0.006), np.float64(-0.022), np.float64(0.035), 30, 48]
+   v2 - fixed_xpts [Goalkeeper]             [np.float64(0.082), np.float64(-0.074), np.float64(0.25), 6, 12]
+   v2 - ppg90 [Goalkeeper]                  [np.float64(-0.064), np.float64(-0.135), np.float64(0.025), 4, 12]
+   v2 - fixed_xpts [Defender]               [np.float64(0.018), np.float64(-0.018), np.float64(0.052), 7, 12]
+   v2 - ppg90 [Defender]                    [np.float64(0.017), np.float64(-0.026), np.float64(0.061), 8, 12]
+   v2 - fixed_xpts [Midfielder]             [np.float64(-0.016), np.float64(-0.039), np.float64(0.01), 3, 12]
+   v2 - ppg90 [Midfielder]                  [np.float64(0.046), np.float64(0.023), np.float64(0.071), 11, 12]
+   v2 - fixed_xpts [Forward]                [np.float64(-0.0), np.float64(-0.029), np.float64(0.028), 6, 12]
+   v2 - ppg90 [Forward]                     [np.float64(0.025), np.float64(-0.014), np.float64(0.064), 7, 12]
+   v2_odds - fixed_xpts                     [np.float64(0.022), np.float64(-0.019), np.float64(0.068), 23, 48]
+   v2_odds - ppg90                          [np.float64(0.007), np.float64(-0.02), np.float64(0.036), 31, 48]
+   v2_odds - fixed_xpts [Goalkeeper]        [np.float64(0.093), np.float64(-0.057), np.float64(0.258), 6, 12]
+   v2_odds - ppg90 [Goalkeeper]             [np.float64(-0.052), np.float64(-0.122), np.float64(0.034), 4, 12]
+   v2_odds - fixed_xpts [Defender]          [np.float64(0.01), np.float64(-0.027), np.float64(0.046), 7, 12]
+   v2_odds - ppg90 [Defender]               [np.float64(0.009), np.float64(-0.036), np.float64(0.053), 8, 12]
+   v2_odds - fixed_xpts [Midfielder]        [np.float64(-0.019), np.float64(-0.042), np.float64(0.006), 3, 12]
+   v2_odds - ppg90 [Midfielder]             [np.float64(0.043), np.float64(0.019), np.float64(0.068), 11, 12]
+   v2_odds - fixed_xpts [Forward]           [np.float64(0.003), np.float64(-0.026), np.float64(0.033), 7, 12]
+   v2_odds - ppg90 [Forward]                [np.float64(0.029), np.float64(-0.011), np.float64(0.068), 8, 12]
+   v2_final - fixed_xpts                    [np.float64(0.02), np.float64(-0.022), np.float64(0.067), 20, 48]
+   v2_final - ppg90                         [np.float64(0.005), np.float64(-0.023), np.float64(0.035), 28, 48]
+   v2_final - fixed_xpts [Goalkeeper]       [np.float64(0.086), np.float64(-0.068), np.float64(0.257), 6, 12]
+   v2_final - ppg90 [Goalkeeper]            [np.float64(-0.059), np.float64(-0.132), np.float64(0.032), 3, 12]
+   v2_final - fixed_xpts [Defender]         [np.float64(0.008), np.float64(-0.03), np.float64(0.043), 6, 12]
+   v2_final - ppg90 [Defender]              [np.float64(0.007), np.float64(-0.04), np.float64(0.052), 7, 12]
+   v2_final - fixed_xpts [Midfielder]       [np.float64(-0.016), np.float64(-0.04), np.float64(0.009), 3, 12]
+   v2_final - ppg90 [Midfielder]            [np.float64(0.045), np.float64(0.021), np.float64(0.071), 11, 12]
+   v2_final - fixed_xpts [Forward]          [np.float64(0.003), np.float64(-0.026), np.float64(0.032), 5, 12]
+   v2_final - ppg90 [Forward]               [np.float64(0.029), np.float64(-0.007), np.float64(0.064), 7, 12]
+   blend - fixed_xpts                       [np.float64(0.026), np.float64(-0.016), np.float64(0.072), 25, 48]
+   blend - ppg90                            [np.float64(0.011), np.float64(-0.015), np.float64(0.039), 32, 48]
+   blend - fixed_xpts [Goalkeeper]          [np.float64(0.086), np.float64(-0.068), np.float64(0.257), 6, 12]
+   blend - ppg90 [Goalkeeper]               [np.float64(-0.059), np.float64(-0.132), np.float64(0.032), 3, 12]
+   blend - fixed_xpts [Defender]            [np.float64(0.02), np.float64(-0.015), np.float64(0.052), 8, 12]
+   blend - ppg90 [Defender]                 [np.float64(0.019), np.float64(-0.023), np.float64(0.06), 9, 12]
+   blend - fixed_xpts [Midfielder]          [np.float64(-0.014), np.float64(-0.031), np.float64(0.005), 3, 12]
+   blend - ppg90 [Midfielder]               [np.float64(0.048), np.float64(0.033), np.float64(0.063), 11, 12]
+   blend - fixed_xpts [Forward]             [np.float64(0.011), np.float64(-0.014), np.float64(0.034), 8, 12]
+   blend - ppg90 [Forward]                  [np.float64(0.037), np.float64(0.006), np.float64(0.067), 9, 12]
+
+CALIBRATION {
+ "2025-26": {
+  "v2": {
+   "cs_brier": 0.1772505487049987,
+   "league_rate_brier": 0.1853387755102041,
+   "goal_dev": 0.9096241941732734,
+   "cs_bins": {
+    "(-0.001, 0.1]": {
+     "n": 19,
+     "pred": 0.076,
+     "obs": 0.053
+    },
+    "(0.1, 0.2]": {
+     "n": 172,
+     "pred": 0.16,
+     "obs": 0.163
+    },
+    "(0.2, 0.3]": {
+     "n": 247,
+     "pred": 0.249,
+     "obs": 0.202
+    },
+    "(0.3, 0.4]": {
+     "n": 169,
+     "pred": 0.346,
+     "obs": 0.302
+    },
+    "(0.4, 0.5]": {
+     "n": 75,
+     "pred": 0.439,
+     "obs": 0.467
+    },
+    "(0.5, 1.0]": {
+     "n": 18,
+     "pred": 0.539,
+     "obs": 0.389
+    }
+   }
+  },
+  "v2_odds0.75": {
+   "cs_brier": 0.17262701562631208,
+   "league_rate_brier": 0.1853387755102041,
+   "goal_dev": 0.8976175784755589,
+   "cs_bins": {
+    "(-0.001, 0.1]": {
+     "n": 23,
+     "pred": 0.078,
+     "obs": 0.0
+    },
+    "(0.1, 0.2]": {
+     "n": 193,
+     "pred": 0.159,
+     "obs": 0.145
+    },
+    "(0.2, 0.3]": {
+     "n": 230,
+     "pred": 0.249,
+     "obs": 0.217
+    },
+    "(0.3, 0.4]": {
+     "n": 175,
+     "pred": 0.342,
+     "obs": 0.309
+    },
+    "(0.4, 0.5]": {
+     "n": 67,
+     "pred": 0.436,
+     "obs": 0.507
+    },
+    "(0.5, 1.0]": {
+     "n": 12,
+     "pred": 0.586,
+     "obs": 0.5
+    }
+   }
+  },
+  "v2_final": {
+   "cs_brier": 0.17223084423259055,
+   "league_rate_brier": 0.1853387755102041,
+   "goal_dev": 0.9085168887907082,
+   "cs_bins": {
+    "(-0.001, 0.1]": {
+     "n": 53,
+     "pred": 0.075,
+     "obs": 0.057
+    },
+    "(0.1, 0.2]": {
+     "n": 228,
+     "pred": 0.151,
+     "obs": 0.167
+    },
+    "(0.2, 0.3]": {
+     "n": 211,
+     "pred": 0.251,
+     "obs": 0.265
+    },
+    "(0.3, 0.4]": {
+     "n": 135,
+     "pred": 0.344,
+     "obs": 0.281
+    },
+    "(0.4, 0.5]": {
+     "n": 59,
+     "pred": 0.439,
+     "obs": 0.525
+    },
+    "(0.5, 1.0]": {
+     "n": 14,
+     "pred": 0.591,
+     "obs": 0.429
+    }
+   }
+  },
+  "v2_goal": {
+   "brier": 0.026615882603281377,
+   "bins": {
+    "(-0.001, 0.05]": {
+     "n": 22163,
+     "pred": 0.009,
+     "obs": 0.008
+    },
+    "(0.05, 0.1]": {
+     "n": 2647,
+     "pred": 0.071,
+     "obs": 0.066
+    },
+    "(0.1, 0.2]": {
+     "n": 1926,
+     "pred": 0.142,
+     "obs": 0.134
+    },
+    "(0.2, 0.3]": {
+     "n": 697,
+     "pred": 0.241,
+     "obs": 0.231
+    },
+    "(0.3, 0.4]": {
+     "n": 164,
+     "pred": 0.341,
+     "obs": 0.25
+    },
+    "(0.4, 1.0]": {
+     "n": 49,
+     "pred": 0.472,
+     "obs": 0.408
+    }
+   }
+  },
+  "v2_final_goal": {
+   "brier": 0.026530838900681104,
+   "bins": {
+    "(-0.001, 0.05]": {
+     "n": 21813,
+     "pred": 0.009,
+     "obs": 0.008
+    },
+    "(0.05, 0.1]": {
+     "n": 2987,
+     "pred": 0.071,
+     "obs": 0.064
+    },
+    "(0.1, 0.2]": {
+     "n": 2114,
+     "pred": 0.14,
+     "obs": 0.141
+    },
+    "(0.2, 0.3]": {
+     "n": 607,
+     "pred": 0.237,
+     "obs": 0.245
+    },
+    "(0.3, 0.4]": {
+     "n": 97,
+     "pred": 0.33,
+     "obs": 0.268
+    },
+    "(0.4, 1.0]": {
+     "n": 28,
+     "pred": 0.464,
+     "obs": 0.5
+    }
+   }
+  }
+ },
+ "2026-27": {
+  "v2": {
+   "cs_brier": 0.20094129940978198,
+   "league_rate_brier": 0.2012326388888889,
+   "goal_dev": 0.898650196579496,
+   "cs_bins": {
+    "(-0.001, 0.1]": {
+     "n": 4,
+     "pred": 0.079,
+     "obs": 0.0
+    },
+    "(0.1, 0.2]": {
+     "n": 82,
+     "pred": 0.164,
+     "obs": 0.244
+    },
+    "(0.2, 0.3]": {
+     "n": 85,
+     "pred": 0.25,
+     "obs": 0.282
+    },
+    "(0.3, 0.4]": {
+     "n": 52,
+     "pred": 0.337,
+     "obs": 0.346
+    },
+    "(0.4, 0.5]": {
+     "n": 14,
+     "pred": 0.43,
+     "obs": 0.143
+    },
+    "(0.5, 1.0]": {
+     "n": 3,
+     "pred": 0.549,
+     "obs": 1.0
+    }
+   }
+  },
+  "v2_odds0.75": {
+   "cs_brier": 0.19945950032047566,
+   "league_rate_brier": 0.2012326388888889,
+   "goal_dev": 0.9033987588977129,
+   "cs_bins": {
+    "(-0.001, 0.1]": {
+     "n": 3,
+     "pred": 0.073,
+     "obs": 0.0
+    },
+    "(0.1, 0.2]": {
+     "n": 84,
+     "pred": 0.16,
+     "obs": 0.226
+    },
+    "(0.2, 0.3]": {
+     "n": 82,
+     "pred": 0.246,
+     "obs": 0.305
+    },
+    "(0.3, 0.4]": {
+     "n": 55,
+     "pred": 0.333,
+     "obs": 0.327
+    },
+    "(0.4, 0.5]": {
+     "n": 14,
+     "pred": 0.433,
+     "obs": 0.214
+    },
+    "(0.5, 1.0]": {
+     "n": 2,
+     "pred": 0.54,
+     "obs": 1.0
+    }
+   }
+  },
+  "v2_final": {
+   "cs_brier": 0.20200987245138532,
+   "league_rate_brier": 0.2012326388888889,
+   "goal_dev": 0.9173977726907742,
+   "cs_bins": {
+    "(-0.001, 0.1]": {
+     "n": 15,
+     "pred": 0.078,
+     "obs": 0.267
+    },
+    "(0.1, 0.2]": {
+     "n": 97,
+     "pred": 0.152,
+     "obs": 0.216
+    },
+    "(0.2, 0.3]": {
+     "n": 75,
+     "pred": 0.249,
+     "obs": 0.307
+    },
+    "(0.3, 0.4]": {
+     "n": 40,
+     "pred": 0.337,
+     "obs": 0.35
+    },
+    "(0.4, 0.5]": {
+     "n": 11,
+     "pred": 0.444,
+     "obs": 0.273
+    },
+    "(0.5, 1.0]": {
+     "n": 2,
+     "pred": 0.559,
+     "obs": 1.0
+    }
+   }
+  },
+  "v2_goal": {
+   "brier": 0.031091058809135277,
+   "bins": {
+    "(-0.001, 0.05]": {
+     "n": 6123,
+     "pred": 0.012,
+     "obs": 0.011
+    },
+    "(0.05, 0.1]": {
+     "n": 926,
+     "pred": 0.07,
+     "obs": 0.053
+    },
+    "(0.1, 0.2]": {
+     "n": 698,
+     "pred": 0.143,
+     "obs": 0.138
+    },
+    "(0.2, 0.3]": {
+     "n": 238,
+     "pred": 0.24,
+     "obs": 0.206
+    },
+    "(0.3, 0.4]": {
+     "n": 55,
+     "pred": 0.338,
+     "obs": 0.273
+    },
+    "(0.4, 1.0]": {
+     "n": 20,
+     "pred": 0.444,
+     "obs": 0.7
+    }
+   }
+  },
+  "v2_final_goal": {
+   "brier": 0.031187650948687876,
+   "bins": {
+    "(-0.001, 0.05]": {
+     "n": 6009,
+     "pred": 0.012,
+     "obs": 0.01
+    },
+    "(0.05, 0.1]": {
+     "n": 1047,
+     "pred": 0.07,
+     "obs": 0.053
+    },
+    "(0.1, 0.2]": {
+     "n": 762,
+     "pred": 0.141,
+     "obs": 0.136
+    },
+    "(0.2, 0.3]": {
+     "n": 199,
+     "pred": 0.236,
+     "obs": 0.241
+    },
+    "(0.3, 0.4]": {
+     "n": 36,
+     "pred": 0.335,
+     "obs": 0.417
+    },
+    "(0.4, 1.0]": {
+     "n": 7,
+     "pred": 0.432,
+     "obs": 0.714
+    }
+   }
+  }
+ }
+}
