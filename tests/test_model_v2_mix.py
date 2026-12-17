@@ -25,7 +25,8 @@ def frames():
 def test_mix_weights_per_position():
     pred, proj, ppg90 = frames()
     out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
-    assert out.loc[1, "expected_pts"] == pytest.approx(2.0)                      # GK: v2
+    g = v2.NEXT_GW_MIX["GKP"]
+    assert out.loc[1, "expected_pts"] == pytest.approx(g.get("v2", 0) * 2.0 + g.get("ppg90", 0) * 10.0)   # GK
     assert out.loc[2, "expected_pts"] == pytest.approx(0.9 * 3.0 + 0.1 * 10.0)   # DEF
     w = v2.NEXT_GW_MIX["MID"]
     assert out.loc[3, "expected_pts"] == pytest.approx(w["old"] * 5.0 + w["v2"] * 4.0)    # MID: old + v2

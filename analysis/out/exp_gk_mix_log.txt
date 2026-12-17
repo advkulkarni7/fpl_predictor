@@ -1,0 +1,38 @@
+GK rank correlation by v2 share:
+     2025-26  2026-27
+0.0   0.2892   0.3290
+0.1   0.3018   0.3337
+0.2   0.3192   0.3365
+0.3   0.3326   0.3377
+0.4   0.3354   0.3365
+0.5   0.3451   0.3233
+0.6   0.3556   0.3187
+0.7   0.3658   0.3187
+0.8   0.3718   0.3017
+0.9   0.3751   0.2847
+1.0   0.3724   0.2764
+
+chosen on 2025/26: v2 share 0.9 (baseline 1.0)
+
+== Ranking test (other positions unchanged) ==
+ season   position   base   cand   diff   ci_lo  ci_hi cand_wins
+2025-26 Goalkeeper 0.3724 0.3751 0.0027 -0.0067 0.0123     16/35
+2025-26        All 0.4823 0.4830 0.0007 -0.0016 0.0032    16/140
+2026-27 Goalkeeper 0.2764 0.2847 0.0083 -0.0071 0.0224      7/12
+2026-27        All 0.4508 0.4528 0.0021 -0.0017 0.0059      7/48
+  [2025-26] start GW4 done
+  [2025-26] start GW8 done
+  [2025-26] start GW12 done
+  [2025-26] start GW16 done
+  [2025-26] start GW20 done
+  [2025-26] start GW24 done
+  [2026-27] start GW4 done
+  [2026-27] start GW6 done
+  [2026-27] start GW8 done
+  [2026-27] start GW10 done
+
+== Replay guardrail (app, paired vs current main, pts/GW) ==
+       scope  cells  base  cand  diff  ci_lo  ci_hi cand_better
+both seasons     20 58.86 59.17  0.31  -0.01   0.68        6/20
+     2025-26     12 60.11 60.35  0.24  -0.19   0.76        4/12
+     2026-27      8 56.98 57.39  0.42   0.00   1.01         2/8
