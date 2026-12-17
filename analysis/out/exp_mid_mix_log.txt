@@ -1,0 +1,38 @@
+MID rank correlation by old-model share:
+     2025-26  2026-27
+0.0   0.5258   0.5327
+0.1   0.5296   0.5356
+0.2   0.5314   0.5375
+0.3   0.5327   0.5388
+0.4   0.5329   0.5394
+0.5   0.5309   0.5383
+0.6   0.5272   0.5348
+0.7   0.5222   0.5300
+0.8   0.5147   0.5240
+0.9   0.5049   0.5156
+1.0   0.4925   0.5036
+
+chosen on 2025/26: old share 0.4 (baseline 0.7)
+
+== Ranking test (other positions unchanged) ==
+ season   position   base   cand   diff  ci_lo  ci_hi cand_wins
+2025-26 Midfielder 0.5222 0.5329 0.0107 0.0059 0.0153     28/35
+2025-26        All 0.4797 0.4823 0.0027 0.0013 0.0041    28/140
+2026-27 Midfielder 0.5300 0.5394 0.0094 0.0020 0.0165      8/12
+2026-27        All 0.4484 0.4508 0.0023 0.0003 0.0047      8/48
+  [2025-26] start GW4 done
+  [2025-26] start GW8 done
+  [2025-26] start GW12 done
+  [2025-26] start GW16 done
+  [2025-26] start GW20 done
+  [2025-26] start GW24 done
+  [2026-27] start GW4 done
+  [2026-27] start GW6 done
+  [2026-27] start GW8 done
+  [2026-27] start GW10 done
+
+== Replay guardrail (app, paired vs item-2 baseline, pts/GW) ==
+       scope  cells  base  cand  diff  ci_lo  ci_hi cand_better
+both seasons     20 58.50 58.86  0.35  -0.83   1.54       11/20
+     2025-26     12 59.46 60.11  0.64  -0.62   2.11        7/12
+     2026-27      8 57.06 56.98 -0.08  -2.23   1.90         4/8
