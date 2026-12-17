@@ -9,7 +9,7 @@ Progress notes for each step are at the bottom of this file.
 - [x] 1.2 The app reads the `data/` files. If they're older than 30 hours, show them anyway with a warning; only the Refresh button runs the live pipeline. Make the stale badges follow the same rule.
 - [x] 1.3 `precompute.yaml`: cron `"23 */6 * * *"`, also commit `data/model_metrics.json`, and stop committing `data/fpl_model.pkl` if nothing reads it.
 - [x] 1.4 Delete `app.py` and your scratch scripts, and add `squad_value_history.json` to `.gitignore`.
-- [ ] 1.5 Test every page locally and show me the diff summary. After my OK, commit, push and check fplanalyticsai.streamlit.app.
+- [x] 1.5 Test every page locally and show me the diff summary. After my OK, commit, push and check fplanalyticsai.streamlit.app.
 - [x] 1.6 Plan the first-half chips in the chip advice: Free Hit, Bench Boost and Triple Captain expire after GW19, one chip per GW.
 - [x] 1.7 `precompute.yaml`: run `git pull --rebase` before `git push`.
 
@@ -81,4 +81,8 @@ Decisions:
 - If the `data/` files are missing or unreadable (not just old), the app still falls back to the live pipeline, so it never shows an empty page. Otherwise only Refresh runs the live pipeline.
 - `data/model_metrics.json` is not in git yet. `precompute.yaml` adds it on its next run.
 
-Next: 1.5. Waiting for OK to commit, push and check the live site.
+- 1.5: you approved, so I committed `22d4db2` and pushed it to `main` on 2026-12-17. Local tests before the commit: all 7 pages passed with Team ID 5558831 (Transfer Planner 71 s, others 1–14 s). A simulated 79 h-old `data/` showed the warning and Stale badges, and the live pipeline did not run.
+- Live check (fplanalyticsai.streamlit.app, Team 5558831): Source Precomputed File, Data Fresh, no pipeline warnings, Home renders fully. One check right after the push hit Streamlit's "Error running app" page while two redeploys overlapped (mine, then the bot's `d86a0e4` a few minutes later). It was fine on the recheck.
+- The bot's first run under the new workflow (`d86a0e4`) committed `data/model_metrics.json` and did not commit `fpl_model.pkl`.
+
+**Step 1 complete.** Next session: Step 2 (player data study). Fill in the Step 4 must-haves before Step 4.
