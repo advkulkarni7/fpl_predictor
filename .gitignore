@@ -18,3 +18,7 @@ analysis/out/walk_forward_predictions.csv
 analysis/out/wf_v2_player_fixtures.csv
 analysis/out/bt_*.csv
 .cache/
+analysis/out/replay_20*.csv
+analysis/out/exp_minutes_preds_*.csv
+analysis/out/cand_*_v2_*.csv
+analysis/out/cand_*_team_*.csv

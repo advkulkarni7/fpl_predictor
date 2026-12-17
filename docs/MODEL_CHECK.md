@@ -449,3 +449,224 @@ Written 2026-12-17. Script: `analysis/rescale.py`. Log: `analysis/out/rescale_lo
 - **Top-20 overlap with the live files:** GK 20, DEF 11, MID 15, FWD 19.
 - **Team 5558831:** captain **Haaland** (cap EV 13.24). The live files pick Hill (10.65). Squad total 58.0 xPts (live 40.0).
 - **Tests:** all 7 pages render on the new files; the full suite passes (48); `data/` restored.
+
+---
+
+# Phase 2, item 1: season replay (the pass/fail test)
+
+Written 2026-12-17 on branch `phase2`. Script: `analysis/season_replay.py`. Outputs: `analysis/out/replay_summary.csv`, `replay_variants.csv`, `replay_multistart*.csv`; logs `replay_log*.txt`.
+
+**What it does.** A simulated manager follows one predictor every GW, and the decisions are scored with actual FPL points.
+- **Predictions:** the walk-forward ones from `analysis/backtest.py` (no look-ahead), so the replay starts at GW4.
+- **Rules:** the same for every strategy; only the predictions differ.
+
+| Decision | Rule |
+|---|---|
+| Squad | An optimiser (ILP) maximises predicted XI points + captain + 0.1 × bench, within FPL selling value + bank, 2/5/5/3, max 3 per club |
+| Transfers | An extra free transfer if it adds ≥ 1 predicted point; a −4 hit only if it adds ≥ 5 |
+| XI and captain | Best formation by prediction; captain = top prediction, vice = second |
+| Scoring | FPL autosubs; vice-captain if the captain didn't play; Bench Boost counts all 15 |
+| Money and free transfers | Per-GW prices and FPL selling prices. Free transfers bank to 5 and are kept on Wildcard and Free Hit weeks |
+| Chips | One per GW, each once per half. Wildcard if a rebuild beats the best transfers by ≥ 8; Free Hit if a one-week squad beats the current one by ≥ 10; Bench Boost if the bench is predicted ≥ 9; Triple Captain if the captain is predicted ≥ 7. Unused chips are forced in the last four GWs of each half. The thresholds were set in advance, not tuned |
+
+**Strategies:**
+- **app:** the production per-position mix.
+- **v2:** v2 only.
+- **old:** the fixed old model.
+- **ppg90:** points per 90.
+- **last5:** form, the last-5 average.
+- **hold:** the app's initial squad, never transferred, with app captaincy plus Bench Boost and Triple Captain.
+
+All predictors are put on the actual-points scale, so one set of thresholds fits all.
+
+## Results
+
+**One path is noisy.** Starting fresh at GW4 with £100m, 2025/26 GW4–38:
+
+| | app | v2 | old | ppg90 | last5 | hold |
+|---|---|---|---|---|---|---|
+| With chips | 2011 | **2108** | 1890 | 1945 | 1864 | 1875 |
+| No chips | **2066** | 1972 | 1818 | 1883 | 1712 | 1839 |
+
+App and v2 swap places by about 95 points depending only on chip timing. One different transfer changes every later week.
+
+**So the pass/fail metric averages several start weeks:**
+- 2025/26 starts at GW4, 8, 12, 16, 20 and 24 (each to GW38); 2026/27 starts at GW4, 6, 8 and 10 (to GW15).
+- Every start is a fresh £100m squad, run both with and without chips.
+- Table values are points per GW averaged over the starts. The bracket shows how many starts the app won against that strategy.
+
+| Season, variant | **app** | v2 | old | ppg90 | last5 | hold |
+|---|---|---|---|---|---|---|
+| 2025/26, chips | **60.1** | 61.5 (2/6) | 55.0 (6/6) | 55.6 (6/6) | 50.0 (6/6) | 54.8 (6/6) |
+| 2025/26, no chips | **57.7** | 56.4 (4/6) | 52.4 (5/6) | 52.8 (6/6) | 48.4 (6/6) | 53.9 (6/6) |
+| 2026/27, chips | **55.2** | 54.6 (2/4) | 50.6 (3/4) | 48.2 (3/4) | 53.2 (3/4) | 51.4 (3/4) |
+| 2026/27, no chips | **52.5** | 52.4 (2/4) | 50.8 (2/4) | 46.6 (3/4) | 50.2 (3/4) | 49.8 (3/4) |
+
+**In plain language.**
+- **The model-driven app beats the simple strategies by 2–10 points per GW.** Against the old model it gains 1.7–5.3, against points per 90 4.5–7.0, against form chasing 2–10, and against holding the initial squad 2.7–5.3.
+- **App and v2-only are tied:** the gaps are −1.4, +1.3, +0.6 and +0.1 per GW, with each winning about half the starts. The replay can't separate them.
+- That's consistent with the ranking test, where the per-position mix was only about 0.01 better than v2.
+
+**Your season.** Starting from team 5558831's real GW3 squad and bank, GW4–15:
+
+| | Points GW4–15 | Chips used in the period |
+|---|---|---|
+| **Your actual** | 645 | Wildcard (GW6) |
+| App, Wildcard only (like for like) | **690 (+45, +3.8/GW)** | Wildcard (GW5) |
+| App, no chips | 696 | none |
+| App, all chips | 724 | Wildcard, Bench Boost, Triple Captain (you still hold BB, TC, FH) |
+| v2, Wildcard only | 657 | |
+| Old model, Wildcard only | 626 | |
+| Per-90, Wildcard only | 575 | |
+| Hold your GW3 squad | 593 | |
+
+Your 645 is ahead of points per 90, form chasing and holding. Following the app's transfers and captaincy would have scored about 45 more over 12 GWs with the same chip use.
+
+## How later changes are judged
+
+These are the baseline values for app points per GW, averaged over starts:
+
+| | Chips | No chips |
+|---|---|---|
+| 2025/26 | 60.13 | 57.70 |
+| 2026/27 | 55.18 | 52.46 |
+
+**Accepted as the guardrail (2026-12-17).**
+- **Main test:** the two-season ranking test stays the main test for any change.
+- **Replay check:** the replay is run on the same starts as this baseline, and the paired difference (new − baseline, points per GW) is reported with a 95% bootstrap interval over the start × variant cells.
+- **Pass:** a change passes if that interval doesn't sit clearly below zero. The aim is to make sure decisions don't get worse; 1 point per GW is within the noise seen between app and v2.
+
+## Limits
+
+- **Decisions use next-GW predictions only,** without multi-week planning: the backtest has no honest multi-week projections. That makes all strategies equally myopic.
+- **Chip thresholds are fixed rules,** not the app's chip planner.
+- **Fresh starts use £100m at the start GW's prices.**
+- **No injury or news knowledge beyond the predictions.**
+- **The comparison with you** is one path from one starting squad.
+
+---
+
+# Phase 2, item 2: minutes
+
+Written 2026-12-17 on branch `phase2`.
+- Scripts: `analysis/exp_minutes.py` (minutes accuracy), `analysis/run_candidate.py` + `analysis/evaluate_change.py` (ranking test and replay guardrail).
+- Results: `analysis/out/exp_minutes.csv`, `cand_minutes*_ranking.csv`, `cand_minutes*_replay.csv`, logs `cand_minutes*_log.txt`.
+
+**Tried.** New pre-match features for the start / appear / 60+ models:
+
+| Group | Features |
+|---|---|
+| Congestion (festive period) | Team PL matches in the previous 10 days; days to the team's next match |
+| European weeks | Club in Europe this season |
+| Injury returns | Streak of games without minutes; that streak × the player's usual start rate |
+| In-match rotation | Minutes in his last match; share of the last 6 appearances off the bench |
+| Manager changes / rotation | Team churn: share of starters changed between the team's previous two matches |
+
+Each was tried with logistic regression and with gradient-boosted trees.
+
+**Minutes accuracy** (walk-forward, Brier score, lower is better):
+
+| | Current | Logistic + new | Boosted | Boosted + new |
+|---|---|---|---|---|
+| 2025/26 start | 0.0842 | **0.0766** | 0.0817 | 0.0768 |
+| 2025/26 60+ | 0.0866 | **0.0788** | 0.0833 | 0.0792 |
+| 2026/27 start | 0.0926 | **0.0846** | 0.0923 | 0.0871 |
+| 2026/27 60+ | 0.0975 | **0.0899** | 0.0970 | 0.0925 |
+
+The boosted model added nothing beyond the new features and was worse this season.
+
+**Ablation** (start Brier with all new features, then with one group removed):
+
+| Season | All new | − Europe | − churn | − returns | − congestion | − in-match |
+|---|---|---|---|---|---|---|
+| 2025/26 | 0.0766 | 0.0766 | 0.0766 | 0.0778 | 0.0764 | 0.0815 |
+| 2026/27 | 0.0846 | 0.0846 | 0.0846 | 0.0858 | 0.0845 | 0.0906 |
+
+- **The gain comes from in-match minutes (most) and injury returns.**
+- **Congestion, European weeks and team churn add nothing** with PL-only data. European fixtures and manager-change dates aren't in the data, and the proxies didn't capture them.
+- **Kept, the lean set:** the current features + streak, returning, minutes last match, sub share.
+
+**Two-season ranking test** (production mix, active players, paired vs baseline):
+
+| Position | 2025/26: base → new | Difference (95% interval) | 2026/27: base → new | Difference (95% interval) |
+|---|---|---|---|---|
+| GK | 0.360 → 0.372 | +0.012 (−0.006 to +0.031) | 0.277 → 0.276 | −0.001 (−0.019 to +0.019) |
+| DEF | 0.429 → 0.462 | +0.033 (+0.023 to +0.042) | 0.389 → 0.414 | +0.025 (+0.011 to +0.040) |
+| MID | 0.503 → 0.522 | +0.020 (+0.015 to +0.024) | 0.513 → 0.530 | +0.017 (+0.012 to +0.022) |
+| FWD | 0.522 → 0.563 | +0.041 (+0.023 to +0.059) | 0.505 → 0.574 | +0.068 (+0.038 to +0.100) |
+| **All** | **0.454 → 0.480** | **+0.026 (+0.019 to +0.034)** | **0.421 → 0.448** | **+0.027 (+0.016 to +0.040)** |
+
+- Outfield positions improve clearly on both seasons.
+- Goalkeepers are unchanged: +0.012 and −0.001, both well inside the noise, because GK minutes barely vary.
+
+**Replay guardrail** (app, baseline starts, paired, points per GW):
+
+| Scope | Cells | Base | New | Difference (95% interval) | New better |
+|---|---|---|---|---|---|
+| Both seasons | 20 | 56.87 | 58.50 | **+1.63 (+0.40 to +2.99)** | 15/20 |
+| 2025/26 | 12 | 58.91 | 59.46 | +0.55 (−0.45 to +1.60) | 8/12 |
+| 2026/27 | 8 | 53.82 | 57.06 | +3.24 (+0.90 to +5.76) | 7/8 |
+
+**Verdict: kept.** The ranking test improves for every outfield position on both seasons, no position is worse, and the replay rises.
+
+**Wired into production:**
+- `fpl_model_v2.MINUTES_FEATURES = MIN_FEATURES_LEAN`.
+- The same four features are computed for live future-GW rows (`_live_minutes_extras`).
+- v2's row of `TO_ACTUAL` was refitted on 2025/26 for the new predictions.
+- Local precompute: v2 `ok` for all players; captain Haaland (cap EV 13.9); GW16/GW17 levels by position still match; all 7 pages render; full suite passes (59).
+
+**Follow-ups found:**
+- **The midfield mix may now be too old-heavy.** v2 alone now ranks midfielders better than the old model (0.526 vs 0.492 on 2025/26), so the 70% old / 30% v2 weight should be re-chosen.
+- **Long-injured players returning soon are under-projected.** Saka, back 27 Dec, projects 0.1–0.2 in GW17–19. The streak feature can't see return dates, which come from FPL news; this belongs to item C (live team news).
+
+---
+
+# Phase 2, item 2b: midfield mix and FPL-news return dates
+
+Written 2026-12-17 on branch `phase2`. Baseline = item 2 (lean minutes model, MID 70% old + 30% v2).
+
+## Midfield mix (`analysis/exp_mid_mix.py`)
+
+After the minutes change, v2 alone ranks midfielders better than the old model (0.526 vs 0.492 on 2025/26). So the old-model share of the midfield mix was re-chosen on a 0–1 grid on 2025/26, then checked on 2026/27.
+
+| Old-model share | 0 | 0.2 | 0.3 | **0.4** | 0.5 | 0.7 (was) | 1.0 |
+|---|---|---|---|---|---|---|---|
+| 2025/26 MID ranking | 0.526 | 0.531 | 0.533 | **0.533** | 0.531 | 0.522 | 0.493 |
+| 2026/27 MID ranking | 0.533 | 0.538 | 0.539 | **0.539** | 0.538 | 0.530 | 0.504 |
+
+- **Ranking test:**
+
+  | Position | 2025/26 | 2026/27 |
+  |---|---|---|
+  | MID | +0.011 (+0.006 to +0.015) | +0.009 (+0.002 to +0.017) |
+  | All (other positions unchanged) | +0.003 | +0.002 |
+
+- **Replay:** +0.35 points per GW (−0.83 to +1.54), better in 11 of 20 cells. Not worse.
+- **Kept:** MID = 40% old + 60% v2 (`fpl_model_v2.NEXT_GW_MIX`).
+- **Tracking:** the two-season averages behind the tracking flags were updated to the current model (`tracking.TWO_SEASON_AVG`): GK 0.348, DEF 0.449, MID 0.535, FWD 0.565.
+
+## Return dates from FPL news (live only, cannot be backtested)
+
+**What it does.** Flagged players whose FPL news says "Expected back DD Mon" or "Suspended until DD Mon", with a date after the next deadline, get a return GW: the first GW whose deadline is on or after the date minus a day.
+- **Chance of playing:** 0 before the return GW. Suspensions: 100% from the return GW. Injuries: 50% in the return GW, 75% the week after, then 100%.
+- **Role on return:** minutes features come from the matches before the absence. The trailing zero-minute run is dropped, because the new streak feature would otherwise wipe out a regular's role.
+- **Scale:** the same per-week chance goes into the actual-points rescale for weeks 2–8.
+- **Recorded:** the list of adjusted players goes into `pipeline_meta.json` as `model_v2.news_returns`.
+
+**Local run, 2026-12-17:** 14 players adjusted.
+
+| Player | News | GW17 / GW18 / GW19 (before → after) |
+|---|---|---|
+| Saka | Thigh, back 27 Dec | 0.13 / 0.24 / 0.49 → 3.25 / 4.21 / 7.52 |
+| Murillo | Suspended until 27 Dec | 0.80 / 1.68 / 2.97 → 3.18 / 3.38 / 4.00 |
+| Okafor | Thigh, back 1 Jan | 0.47 / 0.95 / 1.54 → 0 / 0 / 1.12 |
+| Bobb, King, Talbi | Back 16 Jan | Now 0 until GW21 (before: small non-zero values) |
+
+Caveat: the 100% from the second week back (Saka 7.5 in GW19) is generous for a muscle injury. FPL usually updates the flag as the return nears, and the next run then uses its chance of playing.
+
+## Local precompute check (2026-12-17)
+
+- **Model:** v2 `ok`; captain Haaland (cap EV 13.9).
+- **Midfield mix:** Gross 4.09 → 4.93, Tavernier 4.88 → 5.32 for GW16.
+- **Top-20 overlap with the current files:** GK 20, DEF 18, MID 17, FWD 17.
+- **Tests:** all 7 pages render; full suite passes (62, including tests for date parsing, GW mapping and the ramp); `data/` restored.
