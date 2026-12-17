@@ -202,7 +202,54 @@ After that (not started):
   - Defensive shrinkage, longer memory and negative-binomial goals don't improve both seasons. This season's weak-defence clean-sheet shortfall isn't in 2025/26.
   - Saves from shots on target ranked keepers worse than the current saves-per-xG.
   - Kept only GK mix 90% v2 + 10% per-90: GK +0.003 / +0.008 (n.s.), replay +0.31.
+- QA now – part A: transfer maths and Transfer Planner speed (branch `qa-transfers`)
+  - [x] A1 Score every transfer as the change in the best XI's points: re-pick the XI after the swap, not "new player minus sold player". Use it for Home's transfer card, every Transfer Planner tab and the hit checks.
+    - New `transfer_maths.py`: exact best XI over the 8 legal formations, captain counted twice, vectorised over all candidate swaps. 5 weeks of points: `expected_pts` (next GW) + the next four `proj_gw` columns; the 5-GW gain sums the weekly XI changes. Selling prices for budgets, 3-per-club limit.
+    - Pairs come from a shortlist per player sold (best next GW, best 5 GW, two that free money), so a downgrade that pays for an upgrade is found. Checked against brute force.
+    - Used by Home, the Planner's top card, all tabs, the focus-player panel and the multi-GW plan. The AI Analyst still feeds the old ILP/rolling numbers to the LLM (left for B1).
+  - [x] A2 Before vs After XI: show the re-picked XI by position, with the points change.
+  - [x] A3 Home, the Transfer Planner's top card and its "1 Transfer" tab name the same best move (best next-GW XI gain). If the 5-GW pick differs, it's labelled "Best over 5 GWs"; gains are shown in points (the combined score is gone from the Planner).
+  - [x] A4 Hits: −4 per move beyond the free transfers in "2 Transfers" (tab label, cards, table) and "Take a Hit". Hit options have a real 5-GW gain. "Take a Hit" and "2-Move Hit" merged: it lists options that need a hit and beat the best free option (nothing with 0 FT, the best single with 1 FT) next GW or over 5 GWs.
+  - [x] A5 Multi-GW plan rebuilt on the same maths (move now counts 5 GWs, follow-up weeks 2–5); the same moves in another order count once. One confidence number: the decision banner (per-card confidences and the duplicate stat cards removed).
+  - [x] A6 Speed: profiled the old backend (GW15 squad, data/ files): horizon plan 62.8 s, rolling advice 2.4 s, hit 2.0 s, double hit 1.8 s, ILP 0.8 s ×2. New maths: singles 0.03 s, pairs 0.2 s, horizon 0.25 s. Transfer Planner first render in the local app: 3.0 s (was 40–50 s), so no lazy loading needed.
+  - [x] Tests for A1–A4: `tests/test_transfer_maths.py` (19) and a smoke test that Home and the Planner name the same move. Full suite: 90 passed.
+- QA now – part B: broken pieces
+  - [ ] B1 AI Analyst:
+    - read GROQ_API_KEY and the other keys with `_cfg_or_env`, like GEMINI_API_KEY, so Streamlit Cloud secrets work;
+    - with no key, show one friendly line and hide the questions;
+    - remove "pip install understat" and the diagnostics caption;
+    - only offer the DGW question when a double gameweek is coming.
+  - [ ] B2 Scout:
+    - set the price slider from the pool's real min and max (Haaland is £15.8m);
+    - leave the comparison empty until two players are picked;
+    - remove the duplicate Objective column and round Value/£.
+  - [ ] B3 `predicted_price_change` is −0.1 for 653 of 683 players. Hide Price Δ, Sell/Buy Watch, Strongest Rise/Fall and the price part of transfer EV until Phase 3's Price watch replaces it.
+  - [ ] B4 Season Tracker: remove the old "No transfer history yet… Transfer Planner" section.
+  - [ ] B5 Wrong Team ID: say "No FPL team found with ID X. Check the number in your FPL web address" and show the Team ID box right there. No raw errors on any page.
+  - [ ] B6 Captain card:
+    - no "TC" label unless Triple Captain is planned that week;
+    - the vice-captain's points if the captain misses should be double his points, not triple;
+    - explain Cap EV or show 2 × xPts.
+  - [ ] B7 Use expected_pts everywhere, including the XI picker and the formation table, and drop the Pred column. (Tzolakis 4.17 is benched behind Raya 4.0.)
+  - [ ] B8 Formatting: no "-0.0"; "+£1.9M" not "£+1.9M"; "75%" not "75.0%"; "No hits" not "None transfer costs".
+  - [ ] B9 News return dates: pick the return GW from the player's own team's match date, not the GW deadline.
+  - [ ] B10 Use FPL's short names (web_name) everywhere: lineup tiles, tables, chart labels and selectors. (Scout's chart shows Raya as "Martin".)
+  - [ ] B11 Hide developer text ("Source Precomputed File", "#file-precompute · Healthy", "Solver Optimal", "ILP-backed", and the RMSE/SHAP section) outside debug mode.
+  - [ ] Test every page with Team ID 5558831.
 - [ ] 2.4 Defensive-contribution threshold chance from rate per 90
 - [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
 - [ ] 2.6 Penalties, set pieces, top forwards ~12% low
 - [ ] 2.7 2023/24 as extra history
+
+## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
+
+Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.
+
+- [ ] 4.1 Add `.streamlit/config.toml` with a dark base theme and the app's teal as primaryColor, so the header, tables, chat bar, expanders, buttons, sliders and the entry screen match the app. Fix the faint Team ID label on the entry screen.
+- [ ] 4.2 Replace the three header cards on each page with one compact line: page, GW, bank, FT, data age. Show data freshness once.
+- [ ] 4.3 Scout: fit the scatter to the screen, keep the top-picks cards in rank order on phones, and make all four tabs fit.
+- [ ] 4.4 Fixture Planner: remove the cards that repeat the filters. Make the heatmap readable on phones (compact table or fewer GWs). Stop using st.metric deltas as captions.
+- [ ] 4.5 Size tables to their rows, with no empty rows. On phones, show fewer columns or a scroll hint.
+- [ ] 4.6 Show Bench Boost's numbers once. Fix the Transfer Planner's 4th summary card wrapping onto its own row.
+- [ ] 4.7 Season Tracker: make the first chart points per GW and overall rank per GW, from entry/{id}/history/ (already fetched).
+- [ ] 4.8 Season Tracker: remove the duplicate "Over 3 GWs" card. Fix the value chart's x-axis ("GW GW GW") and the legend overlap on phones.
