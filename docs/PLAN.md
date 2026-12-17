@@ -1,0 +1,84 @@
+# Plan
+
+Working rules are in `CLAUDE.md`. One step per session; stop for review after each.
+Progress notes for each step are at the bottom of this file.
+
+## Step 1: make the deployed app reliable and simpler
+
+- [x] 1.1 Remove the database path completely: the DB-first loading in `fpl_dashboard.py`, `db/`, `jobs/build_snapshot.py`, `.github/workflows/build_snapshot.yml` and psycopg in `requirements.txt`.
+- [x] 1.2 The app reads the `data/` files. If they're older than 30 hours, show them anyway with a warning; only the Refresh button runs the live pipeline. Make the stale badges follow the same rule.
+- [x] 1.3 `precompute.yaml`: cron `"23 */6 * * *"`, also commit `data/model_metrics.json`, and stop committing `data/fpl_model.pkl` if nothing reads it.
+- [x] 1.4 Delete `app.py` and your scratch scripts, and add `squad_value_history.json` to `.gitignore`.
+- [ ] 1.5 Test every page locally and show me the diff summary. After my OK, commit, push and check fplanalyticsai.streamlit.app.
+- [x] 1.6 Plan the first-half chips in the chip advice: Free Hit, Bench Boost and Triple Captain expire after GW19, one chip per GW.
+- [x] 1.7 `precompute.yaml`: run `git pull --rebase` before `git push`.
+
+## Step 2: study this season's player data
+
+No app code changes. Scripts in `analysis/` (gitignore its cache), write-up in `docs/PLAYER_DATA.md`.
+For the comparison with last season, use the May 2026 versions of the files in `data/` from git history.
+
+- [ ] 2.1 Pull bootstrap-static, fixtures and every player's element-summary. Cache them and go easy on the API.
+- [ ] 2.2 List the fields available per player and per match, and flag any that are new since last season.
+- [ ] 2.3 Build one table with a row per player: price and price change, minutes and starts, points, points per 90, xG/xA/xGI per 90, defensive contributions, bonus/BPS, last-5-GW form, next-5 fixture difficulty, ownership and net transfers.
+- [ ] 2.4 Note what changed since last season: new and departed players, position changes, promoted teams, big price moves.
+- [ ] 2.5 Compare this with the features `fpl_phase1_model.py` uses, and list the gaps and any features that no longer make sense.
+- [ ] 2.6 Summarise the top findings in plain language.
+
+## Step 3: check how good the predictions are this season
+
+Still no app changes. Scripts in `analysis/`, write-up in `docs/MODEL_CHECK.md`.
+
+- [ ] 3.1 Walk forward through the season: train on the GWs before k, predict GW k, and compare with actual points by position.
+- [ ] 3.2 Compare against simple baselines: last-5-GW average and season points per 90.
+- [ ] 3.3 Check how the captain picks and top transfer suggestions would have scored.
+- [ ] 3.4 Say whether the XGBoost model is worth its complexity, and which changes from `docs/PLAYER_DATA.md` would help most.
+
+## Step 4: audit the code, read-only
+
+Must-have decisions each GW: *not filled in yet: the brief has the placeholder "<e.g. transfers, captain, chip timing, value picks>". Confirm before Step 4.*
+
+For each module (`fpl_phase1`–`4`, `fpl_phase7_analyst`, `precompute.py`, `fpl_dashboard.py`), write in `docs/AUDIT.md`:
+
+- [ ] 4.1 What it does and which pages use it.
+- [ ] 4.2 Dead or duplicate code.
+- [ ] 4.3 Bugs and rules outdated for 2026/27: chips (wrong endpoint, all four per half), free transfers (banking up to 5), defensive contribution points, BPS changes.
+- [ ] 4.4 Slow parts (Transfer Planner takes ~70 s).
+- [ ] 4.5 End with a ranked fix list (impact vs effort) and which pages to keep, merge or cut, based on the must-haves and `docs/MODEL_CHECK.md`.
+
+## Step 5: work through the ranked list in `docs/AUDIT.md`
+
+One item at a time: explain the plan in 2–3 lines, make the change, test the affected pages, update `docs/AUDIT.md` and stop for OK. Commit after each approved item. Push only when told to, then check the live site.
+
+- [ ] 5.x Items are added here from the `docs/AUDIT.md` ranked list.
+
+---
+
+# Progress log
+
+## Step 1
+
+### Done earlier in this session, before this plan existed (already pushed to `main`)
+
+Commits `626965f`, `024eb27` and `d91ca8b`, pushed 2026-12-17 with your OK:
+
+- 1.3: cron `"23 */6 * * *"`; commits `data/model_metrics.json`; `data/fpl_model.pkl` untracked and gitignored. Checked: nothing reads `data/fpl_model.pkl` at runtime (the dashboard uses `data/model_metrics.csv`/`.json`; the root `fpl_model.pkl` used by the phase CLIs is a different, local file).
+- 1.6: `chip_planner.py` plans FH/BB/TC across GW16–19, one per GW. Home chip card and My Squad Bench Boost banner follow it and show the expiry. Chips are read from `entry/{id}/history/`, all four per half.
+- 1.7: `precompute.yaml` runs `git pull --rebase` before `git push`.
+- Partly done before this plan:
+  - 1.1: removed `.github/workflows/build_snapshot.yml`; the dashboard skips the DB when `DATABASE_URL` is unset; the `DATABASE_URL` secret was deleted from Streamlit Cloud. The code itself (`db/`, `jobs/build_snapshot.py`, psycopg) was still there.
+  - 1.2: one 30 h rule for all Fresh/Stale badges. But stale `data/` files still made the app fall back to the live pipeline.
+  - 1.4: `app.py` deleted; `/squad_value_history.json` gitignored.
+- Also done, outside this plan: free-transfer sidebar input (0–5, pre-filled from history) driving the hit analysis; 2026/27 season label; `.gitignore` rewritten as UTF-8. To-dos in `TODO.md`: `use_container_width` migration and the Transfer Planner speed-up (~70 s).
+
+### Done in this session (not committed, waiting for review)
+
+- 1.1: removed the DB-first loading and the page-level snapshot lookup from `fpl_dashboard.py` (`_build_runtime_from_snapshot_bundle`, `_attach_snapshot_fixture_wide_cols`, the stale-snapshot check and the "DB Snapshot" source label). Deleted `db/`, `jobs/build_snapshot.py` and `jobs/__init__.py` (it only existed for `python -m jobs.build_snapshot`). Removed the team-cache hooks from `fpl_phase1_model.py` (they were no-op stubs) and `psycopg[binary]` from `requirements.txt`.
+- 1.2: the app always serves the `data/` files. Older than 30 h, it shows a visible warning ("Projections are N h old ... Click Refresh Data") and every badge turns Stale. Every badge (top bar, snapshot banner, Home deadline strip, sidebar) now uses the data's own timestamp. Before, the sidebar used the page-load time, so it always said Fresh. The sidebar caption reads "Data as of <time> UTC · Fresh/Stale".
+- 1.4: removed my leftover `.claude/launch.json`. My test scripts live in the session scratchpad, outside the repo. Kept `jobs/run_viewport_qa.py`, which is a QA tool, not a scratch script (`requirements-dev.txt` and `UI_QA_REPORT.md` refer to it).
+
+Decisions:
+- If the `data/` files are missing or unreadable (not just old), the app still falls back to the live pipeline, so it never shows an empty page. Otherwise only Refresh runs the live pipeline.
+- `data/model_metrics.json` is not in git yet. `precompute.yaml` adds it on its next run.
+
+Next: 1.5. Waiting for OK to commit, push and check the live site.

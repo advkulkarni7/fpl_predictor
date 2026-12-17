@@ -199,15 +199,6 @@ except ImportError as e:
     ANALYST_STATUS = {}
     get_deadline_status = None
 
-try:
-    from db.snapshot_reader import get_latest_ready_snapshot, load_latest_ready_snapshot_bundle
-    HAS_SNAPSHOT_META_DB = True
-except ImportError as e:
-    logger.info("Snapshot metadata DB integration disabled: %s", e)
-    get_latest_ready_snapshot = None
-    load_latest_ready_snapshot_bundle = None
-    HAS_SNAPSHOT_META_DB = False
-
 st.set_page_config(
     page_title="FPL AI Assistant",
     page_icon="⚽",
@@ -1620,10 +1611,9 @@ def get_current_page_title(page: str) -> str:
 def render_sidebar_settings(
     *,
     dev_mode: bool,
-    last_refresh_dt: datetime,
-    freshness_label: str,
 ):
-    """Condensed left-sidebar settings panel."""
+    """Condensed left-sidebar settings panel. Returns a slot for the data-age caption,
+    filled once the data has loaded."""
     with st.expander("Settings", expanded=bool(st.session_state.get("ui_settings_expanded", False))):
         team_row = st.container(key="team_id_row")
         team_cols = team_row.columns([3.9, 1.45], gap="small")
@@ -1685,15 +1675,14 @@ def render_sidebar_settings(
             st.session_state["force_refresh_once"] = True
             st.session_state["run"] = True
             st.rerun()
-        st.caption(
-            f"Last successful load: {last_refresh_dt.strftime('%Y-%m-%d %H:%M:%S')} · {freshness_label}"
-        )
+        data_age_slot = st.empty()
         if dev_mode:
             st.toggle(
                 "Show QA panel",
                 key="cfg_show_qa_panel",
                 help="Developer diagnostics for UI/runtime health.",
             )
+    return data_age_slot
 
 
 def render_team_id_help_dialog():
@@ -2085,173 +2074,11 @@ def _snapshot_metrics_to_runtime(
     return rmse_map, models
 
 
-def _attach_snapshot_fixture_wide_cols(enriched_df: pd.DataFrame, player_fixture_df: pd.DataFrame) -> pd.DataFrame:
-    """Rebuild gw{n}_* wide columns expected by downstream pages from snapshot rows."""
-    if (
-        not isinstance(enriched_df, pd.DataFrame)
-        or enriched_df.empty
-        or not isinstance(player_fixture_df, pd.DataFrame)
-        or player_fixture_df.empty
-        or "player_id" not in enriched_df.columns
-        or not {"player_id", "gw"}.issubset(player_fixture_df.columns)
-    ):
-        return enriched_df
-
-    fixture_map: dict[int, dict] = {}
-    for _, r in player_fixture_df.iterrows():
-        try:
-            pid = int(r.get("player_id"))
-            gw = int(r.get("gw"))
-        except Exception:
-            continue
-        row_map = fixture_map.setdefault(pid, {})
-
-        opp = r.get("opponent")
-        is_blank = bool(r.get("is_blank")) if r.get("is_blank") is not None else False
-        if (opp is None or pd.isna(opp) or str(opp).strip() == "") and is_blank:
-            opp = "BLANK"
-        row_map[f"gw{gw}_opponent"] = opp
-        row_map[f"gw{gw}_difficulty"] = r.get("difficulty")
-        row_map[f"gw{gw}_home"] = r.get("is_home")
-
-    if not fixture_map:
-        return enriched_df
-
-    fixture_wide = pd.DataFrame(
-        [{"player_id": pid, **vals} for pid, vals in fixture_map.items()]
-    )
-    merged = enriched_df.merge(fixture_wide, on="player_id", how="left")
-    return merged
-
-
-def _build_runtime_from_snapshot_bundle(
-    *,
-    bootstrap: dict,
-    fixtures_df: pd.DataFrame,
-    current_gw: int,
-    team_id: int,
-    team_data: dict,
-    transfer_info: dict,
-    snapshot_meta: dict | None,
-    snapshot_bundle: dict | None,
-) -> dict | None:
-    if not isinstance(snapshot_bundle, dict):
-        return None
-
-    pred_df = snapshot_bundle.get("predictions_df")
-    player_fixture_df = snapshot_bundle.get("player_fixture_df")
-    model_metrics_df = snapshot_bundle.get("model_metrics_df")
-    if not isinstance(pred_df, pd.DataFrame) or pred_df.empty:
-        return None
-
-    enriched_df = pred_df.copy()
-    if "snapshot_id" in enriched_df.columns:
-        enriched_df = enriched_df.drop(columns=["snapshot_id"])
-    if "raw_json" in enriched_df.columns:
-        # Keep payload compact in-memory; dashboard uses normalized columns.
-        enriched_df = enriched_df.drop(columns=["raw_json"])
-
-    numeric_cols = [
-        "player_id", "team_id", "price",
-        "predicted_pts", "expected_pts", "pts_low", "pts_high",
-        "captain_ev", "p_plays_full", "predicted_price_change",
-        "combined_score", "value_score", "avg_difficulty",
-        "blank_gws", "double_gws", "momentum_score",
-    ]
-    for col in numeric_cols:
-        if col in enriched_df.columns:
-            enriched_df[col] = pd.to_numeric(enriched_df[col], errors="coerce")
-
-    for col in ["is_blank_next_gw"]:
-        if col in enriched_df.columns:
-            enriched_df[col] = enriched_df[col].astype("boolean")
-
-    if "player_id" in enriched_df.columns:
-        enriched_df["player_id"] = pd.to_numeric(enriched_df["player_id"], errors="coerce").astype("Int64")
-    if "team_id" in enriched_df.columns:
-        enriched_df["team_id"] = pd.to_numeric(enriched_df["team_id"], errors="coerce").astype("Int64")
-
-    enriched_df = _attach_snapshot_fixture_wide_cols(enriched_df, player_fixture_df)
-
-    my_player_ids = [int(p["element"]) for p in team_data.get("picks", []) if "element" in p]
-    if not my_player_ids:
-        return None
-
-    my_team = enriched_df[enriched_df["player_id"].isin(my_player_ids)].copy()
-    others = enriched_df[~enriched_df["player_id"].isin(my_player_ids)].copy()
-    if my_team.empty:
-        return None
-
-    # Build SHAP data: prefer local JSON, fall back to shap_features column in DB
-    _snap_shap_json = _load_shap_json(PRECOMPUTE_MODEL_METRICS_JSON_PATH)
-    if _snap_shap_json is None and isinstance(model_metrics_df, pd.DataFrame) and "shap_features" in model_metrics_df.columns:
-        # Reconstruct shap_json structure from DB column
-        _snap_positions: dict = {}
-        for _, _smr in model_metrics_df.iterrows():
-            _pos = str(_smr.get("position") or "").strip()
-            if not _pos:
-                continue
-            _shap_raw = _smr.get("shap_features")
-            if _shap_raw is None:
-                _shap_feats = {}
-            elif isinstance(_shap_raw, str):
-                try:
-                    _shap_feats = json.loads(_shap_raw)
-                except Exception:
-                    _shap_feats = {}
-            elif isinstance(_shap_raw, dict):
-                _shap_feats = _shap_raw
-            else:
-                _shap_feats = {}
-            _snap_positions[_pos] = {
-                "rmse": (float(_smr.get("rmse")) if _smr.get("rmse") is not None else None),
-                "r2":   (float(_smr.get("r2")) if _smr.get("r2") is not None else None),
-                "shap_top_features": _shap_feats,
-            }
-        if _snap_positions:
-            _snap_shap_json = {"positions": _snap_positions}
-    rmse_map, models = _snapshot_metrics_to_runtime(model_metrics_df, shap_json=_snap_shap_json)
-
-    try:
-        chip_info = build_chip_status(team_id, bootstrap, fixtures_df, current_gw)
-    except Exception:
-        chip_info = {"available_chips": []}
-
-    xi_result = optimize_xi_ilp(my_team)
-
-    advanced_pipeline_enabled = "expected_pts" in enriched_df.columns
-    advanced_pipeline_error = "served from snapshot" if advanced_pipeline_enabled else "snapshot missing expected_pts"
-
-    return {
-        "bootstrap": bootstrap,
-        "fixtures_df": fixtures_df,
-        "current_gw": current_gw,
-        "my_player_ids": my_player_ids,
-        "team_data": team_data,
-        "transfer_info": transfer_info,
-        "enriched_df": enriched_df,
-        "my_team": my_team,
-        "others": others,
-        "xi_result": xi_result,
-        "chip_info": chip_info,
-        "rmse_map": rmse_map,
-        "models": models,
-        "history_df": pd.DataFrame(),
-        "feature_capabilities": get_feature_capabilities(),
-        "advanced_pipeline_enabled": bool(advanced_pipeline_enabled),
-        "advanced_pipeline_error": advanced_pipeline_error,
-        "cs_prob_map": None,
-        "snapshot_meta": snapshot_meta,
-        "data_source": "db_snapshot",
-    }
-
-
-# Precompute job runs every 6 hours (cron "23 */6 * * *").
-# Data counts as fresh for 30 hours: several missed runs are tolerated, but a
-# dead pipeline (or an abandoned DB snapshot) is never served as current data.
+# Precompute job runs every 6 hours (cron "23 */6 * * *") and commits data/.
+# Data counts as fresh for 30 hours. Older files are still served, with a
+# warning; only the Refresh button runs the (slow) live pipeline.
 DATA_FRESH_MAX_HOURS = 30
 PRECOMPUTE_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
-DB_SNAPSHOT_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
 LIVE_PIPELINE_CACHE_TTL_SECONDS = 300
 PRECOMPUTE_DIR = Path(__file__).with_name("data")
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
@@ -2295,25 +2122,6 @@ def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float 
         "warnings": list(meta.get("warnings", []) or []),
     }
     return age_hours <= float(max_age_hours), snapshot_meta
-
-
-def _db_snapshots_configured() -> bool:
-    """DB snapshots are optional: only try them when a DATABASE_URL is set."""
-    return bool(HAS_SNAPSHOT_META_DB and os.getenv("DATABASE_URL"))
-
-
-class _StaleSnapshot(Exception):
-    """Raised internally when the newest DB snapshot is past DB_SNAPSHOT_MAX_AGE_HOURS."""
-
-
-def _snapshot_meta_is_recent(snapshot_meta: dict | None, max_age_hours: float = DB_SNAPSHOT_MAX_AGE_HOURS) -> bool:
-    if not isinstance(snapshot_meta, dict):
-        return False
-    dt = _coerce_snapshot_datetime(snapshot_meta.get("created_at"))
-    if dt is None:
-        return False
-    age_hours = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0)
-    return age_hours <= float(max_age_hours)
 
 
 def _build_runtime_from_precomputed_files(
@@ -2416,48 +2224,16 @@ def load_all_data(team_id: int, refresh: bool = False):
 
     transfer_info = fetch_transfer_info(team_id, current_gw)
 
-    if not refresh and _db_snapshots_configured() and load_latest_ready_snapshot_bundle:
-        try:
-            # Cheap metadata check first: skip downloading a stale bundle entirely.
-            _latest_meta = get_latest_ready_snapshot() if get_latest_ready_snapshot else None
-            if _latest_meta is not None and not _snapshot_meta_is_recent(_latest_meta):
-                raise _StaleSnapshot()
-            snapshot_meta, snapshot_bundle = load_latest_ready_snapshot_bundle()
-            snapshot_runtime = _build_runtime_from_snapshot_bundle(
-                bootstrap=bootstrap,
-                fixtures_df=fixtures_df,
-                current_gw=current_gw,
-                team_id=team_id,
-                team_data=team_data,
-                transfer_info=transfer_info,
-                snapshot_meta=snapshot_meta,
-                snapshot_bundle=snapshot_bundle,
-            )
-            if snapshot_runtime is not None:
-                if _snapshot_meta_is_recent(snapshot_meta):
-                    snap_warn = []
-                    if isinstance(snapshot_meta, dict):
-                        snap_warn = list(snapshot_meta.get("warnings", []) or [])
-                    snapshot_runtime["data_warnings"] = data_warnings + snap_warn
-                    snapshot_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
-                    return snapshot_runtime
-                data_warnings.append(
-                    f"DB snapshot older than {DB_SNAPSHOT_MAX_AGE_HOURS}h; using fresher fallback source."
-                )
-        except _StaleSnapshot:
-            data_warnings.append(
-                f"DB snapshot older than {DB_SNAPSHOT_MAX_AGE_HOURS}h; using fresher fallback source."
-            )
-        except Exception as e:
-            data_warnings.append(f"DB snapshot path failed; using fallback source. Detail: {e}")
-
     if not refresh:
+        # Normal path: the data/ files committed by the precompute job, whatever
+        # their age. The live pipeline only runs on Refresh, or as a last resort
+        # when the files are missing or unreadable.
         try:
             is_fresh, file_snapshot_meta = _precompute_is_fresh(
                 meta_path=PRECOMPUTE_META_PATH,
                 data_path=(PRECOMPUTE_FIXTURE_SCORES_PATH if PRECOMPUTE_FIXTURE_SCORES_PATH.exists() else PRECOMPUTE_PREDICTIONS_PATH),
             )
-            if is_fresh:
+            if file_snapshot_meta is not None:
                 precomputed_runtime = _build_runtime_from_precomputed_files(
                     bootstrap=bootstrap,
                     fixtures_df=fixtures_df,
@@ -2468,11 +2244,19 @@ def load_all_data(team_id: int, refresh: bool = False):
                     snapshot_meta=file_snapshot_meta,
                 )
                 if precomputed_runtime is not None:
-                    file_warn = []
-                    if isinstance(file_snapshot_meta, dict):
-                        file_warn = list(file_snapshot_meta.get("warnings", []) or [])
+                    file_warn = list(file_snapshot_meta.get("warnings", []) or [])
                     precomputed_runtime["data_warnings"] = data_warnings + file_warn
                     precomputed_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
+                    if not is_fresh:
+                        _age_h = (
+                            datetime.now(timezone.utc)
+                            - _coerce_snapshot_datetime(file_snapshot_meta["created_at"])
+                        ).total_seconds() / 3600.0
+                        precomputed_runtime["stale_notice"] = (
+                            f"Projections are {_age_h:.0f} h old (fresh means under "
+                            f"{DATA_FRESH_MAX_HOURS} h), so the scheduled update may have stopped. "
+                            "Click Refresh Data in Settings to rebuild them live (slow)."
+                        )
                     return precomputed_runtime
         except Exception as e:
             data_warnings.append(f"Precomputed file path failed; using live pipeline. Detail: {e}")
@@ -3455,7 +3239,6 @@ def get_runtime_freshness_status(data_source: str, snapshot_meta: dict | None, l
 def format_data_source_label(data_source: str) -> str:
     src = str(data_source or "").strip().lower()
     mapping = {
-        "db_snapshot": "DB Snapshot",
         "precomputed_file": "Precomputed File",
         "live_pipeline": "Live Pipeline",
     }
@@ -3468,7 +3251,6 @@ def render_snapshot_freshness_banner(snapshot_meta: dict | None):
         return
     tone_color = {
         "fresh": PLOTLY_PRIMARY,
-        "aging": PLOTLY_WARNING,
         "stale": PLOTLY_DANGER,
     }.get(status["tone"], PLOTLY_PRIMARY)
     created_at = status["created_at"].strftime("%Y-%m-%d %H:%M UTC")
@@ -3517,8 +3299,6 @@ if "cfg_bank_override" not in st.session_state:
     st.session_state["cfg_bank_override"] = 0.0
 if "cfg_show_qa_panel" not in st.session_state:
     st.session_state["cfg_show_qa_panel"] = False
-if "data_refreshed_at" not in st.session_state:
-    st.session_state["data_refreshed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
 if "force_refresh_once" not in st.session_state:
     st.session_state["force_refresh_once"] = False
 if "ui_theme" not in st.session_state:
@@ -3577,19 +3357,10 @@ PAGE_ICONS = {
     "AI Analyst": "◇",
 }
 
-last_refresh_dt = _coerce_snapshot_datetime(st.session_state["data_refreshed_at"]) or datetime.now(timezone.utc)
-age_seconds = (datetime.now(timezone.utc) - last_refresh_dt).total_seconds()
-is_stale = age_seconds > DATA_FRESH_MAX_HOURS * 3600
-ui_freshness_label = "Stale" if is_stale else "Fresh"
-
 with st.sidebar:
     st.markdown("### FPL AI Assistant")
     st.caption("Decision-first FPL workflow")
-    render_sidebar_settings(
-        dev_mode=dev_mode,
-        last_refresh_dt=last_refresh_dt,
-        freshness_label=ui_freshness_label,
-    )
+    sidebar_data_age_slot = render_sidebar_settings(dev_mode=dev_mode)
     st.divider()
     # Apply pending navigation before widget instantiation to avoid StreamlitAPIException
     _pending_nav = st.session_state.pop("_pending_nav", None)
@@ -3640,30 +3411,24 @@ except Exception as e:
     st.stop()
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
-if snapshot_meta is None and _db_snapshots_configured() and get_latest_ready_snapshot:
-    try:
-        snapshot_meta = get_latest_ready_snapshot()
-    except Exception:
-        snapshot_meta = None
-
 data_source = str(data.get("data_source", "live_pipeline"))
 loaded_at = str(data.get("loaded_at", "") or "")
-loaded_at_dt = _coerce_snapshot_datetime(loaded_at)
-if loaded_at_dt is not None:
-    st.session_state["data_refreshed_at"] = loaded_at_dt.isoformat()
 data_source_label = format_data_source_label(data_source)
 data_warnings = list(data.get("data_warnings", []) or [])
+# Every freshness badge uses the data's own timestamp and the 30 h rule.
 runtime_freshness = get_runtime_freshness_status(data_source, snapshot_meta, loaded_at)
 if runtime_freshness:
-    data_freshness_label = f"{runtime_freshness['label']} ({runtime_freshness['age_min']:.0f}m)"
-    data_freshness_color = {
-        "fresh": PLOTLY_PRIMARY,
-        "aging": PLOTLY_WARNING,
-        "stale": PLOTLY_DANGER,
-    }.get(str(runtime_freshness.get("tone", "fresh")), PLOTLY_PRIMARY)
+    ui_freshness_label = str(runtime_freshness["label"])
+    is_stale = runtime_freshness.get("tone") == "stale"
+    data_freshness_label = f"{ui_freshness_label} ({runtime_freshness['age_min']:.0f}m)"
+    sidebar_data_age_slot.caption(
+        f"Data as of {runtime_freshness['created_at'].strftime('%Y-%m-%d %H:%M')} UTC · {ui_freshness_label}"
+    )
 else:
+    ui_freshness_label = "Unknown"
+    is_stale = False
     data_freshness_label = ui_freshness_label
-    data_freshness_color = PLOTLY_WARNING if is_stale else PLOTLY_PRIMARY
+data_freshness_color = PLOTLY_DANGER if is_stale else PLOTLY_PRIMARY
 
 bank_balance_top = float(
     bank_override if bank_override > 0 else float(data.get("transfer_info", {}).get("bank_balance", 0.0))
@@ -3681,6 +3446,8 @@ render_top_status_bar(
 )
 if data_source != "live_pipeline" and snapshot_meta:
     render_snapshot_freshness_banner(snapshot_meta)
+if data.get("stale_notice"):
+    st.warning(str(data["stale_notice"]))
 if data_warnings:
     with st.expander("Data Pipeline Warnings", expanded=False):
         for _warn in data_warnings[:8]:
@@ -4042,10 +3809,7 @@ if page == "Home":
         deadline_text = "Unknown"
         hours_text = "N/A"
 
-    home_freshness = runtime_freshness or {
-        "label": ui_freshness_label,
-        "age_min": max(0.0, age_seconds / 60.0),
-    }
+    home_freshness = runtime_freshness or {"label": ui_freshness_label, "age_min": 0.0}
 
     fixture_label = ""
     try:
