@@ -24,21 +24,21 @@ Progress notes for each step are at the bottom of this file.
 No app code changes. Scripts in `analysis/` (gitignore its cache), write-up in `docs/PLAYER_DATA.md`.
 For the comparison with last season, use the May 2026 versions of the files in `data/` from git history.
 
-- [ ] 2.1 Pull bootstrap-static, fixtures and every player's element-summary. Cache them and go easy on the API.
-- [ ] 2.2 List the fields available per player and per match, and flag any that are new since last season.
-- [ ] 2.3 Build one table with a row per player: price and price change, minutes and starts, points, points per 90, xG/xA/xGI per 90, defensive contributions, bonus/BPS, last-5-GW form, next-5 fixture difficulty, ownership and net transfers.
-- [ ] 2.4 Note what changed since last season: new and departed players, position changes, promoted teams, big price moves.
-- [ ] 2.5 Compare this with the features `fpl_phase1_model.py` uses, and list the gaps and any features that no longer make sense.
-- [ ] 2.6 Summarise the top findings in plain language.
+- [x] 2.1 Pull bootstrap-static, fixtures and every player's element-summary. Cache them and go easy on the API.
+- [x] 2.2 List the fields available per player and per match, and flag any that are new since last season.
+- [x] 2.3 Build one table with a row per player: price and price change, minutes and starts, points, points per 90, xG/xA/xGI per 90, defensive contributions, bonus/BPS, last-5-GW form, next-5 fixture difficulty, ownership and net transfers.
+- [x] 2.4 Note what changed since last season: new and departed players, position changes, promoted teams, big price moves.
+- [x] 2.5 Compare this with the features `fpl_phase1_model.py` uses, and list the gaps and any features that no longer make sense.
+- [x] 2.6 Summarise the top findings in plain language.
 
 ## Step 3: check how good the predictions are this season
 
 Still no app changes. Scripts in `analysis/`, write-up in `docs/MODEL_CHECK.md`.
 
-- [ ] 3.1 Walk forward through the season: train on the GWs before k, predict GW k, and compare with actual points by position.
-- [ ] 3.2 Compare against simple baselines: last-5-GW average and season points per 90.
-- [ ] 3.3 Check how the captain picks and top transfer suggestions would have scored.
-- [ ] 3.4 Say whether the XGBoost model is worth its complexity, and which changes from `docs/PLAYER_DATA.md` would help most.
+- [x] 3.1 Walk forward through the season: train on the GWs before k, predict GW k, and compare with actual points by position.
+- [x] 3.2 Compare against simple baselines: last-5-GW average and season points per 90.
+- [x] 3.3 Check how the captain picks and top transfer suggestions would have scored.
+- [x] 3.4 Say whether the XGBoost model is worth its complexity, and which changes from `docs/PLAYER_DATA.md` would help most.
 
 ## Step 4: audit the code, read-only
 
@@ -103,3 +103,12 @@ Decisions:
 - Small UI note for later: Streamlit draws an up-arrow next to the "incl. £4.4M bank" and "GW1" metric notes even with `delta_color="off"`.
 
 **Step 1b complete.** Next session: Step 2.
+
+## Overnight 2026-12-17 (branch `overnight-1217`, not pushed)
+
+Tasks and per-task log: `docs/OVERNIGHT_PLAN.md`. Morning summary: `docs/OVERNIGHT_REPORT.md`.
+
+- Step 2 done: `docs/SEASON_REPORT.md`, `analysis/players_gw15.csv`. Gap list vs the model's features is in `docs/MODEL_CHECK.md` ("What this means for the app") rather than PLAYER_DATA.md. The brief's file name for Step 2 changed to SEASON_REPORT.md in the overnight instructions.
+- Step 3 done: `docs/MODEL_CHECK.md` (walk-forward GW4–15, no look-ahead).
+- Tests: `tests/`, run instructions in `docs/TESTING.md`.
+- GW16 briefing: `docs/GW16_BRIEFING.md`.
