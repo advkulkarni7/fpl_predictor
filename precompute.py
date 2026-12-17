@@ -33,6 +33,7 @@ from fpl_phase2_fixtures import (
 )
 
 import fpl_model_v2
+import tracking
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 PRIOR_CACHE_DIR = Path(__file__).resolve().parent / ".cache"   # last season's data for v2 priors (gitignored)
@@ -187,6 +188,21 @@ def run_pipeline() -> dict:
         print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
         traceback.print_exc()
 
+    # Weekly accuracy tracking: score finished GWs, then keep this run's projections for the next GW.
+    tracking_info = {}
+    try:
+        tracking_info["scored_gws"] = tracking.score_finished(history_df, bootstrap)
+        snap = tracking.save_snapshot(pred_df, bootstrap, int(current_gw) + 1)
+        tracking_info["snapshot"] = snap.name if snap else None
+        flags = tracking.flagged_positions(
+            pd.read_csv(tracking.TRACKING_CSV) if tracking.TRACKING_CSV.exists() else None)
+        tracking_info["flagged_positions"] = flags
+        print(f"[{_iso_now()}] Tracking: {tracking_info}")
+    except Exception as exc:
+        tracking_info = {"error": str(exc)}
+        pipeline_warnings.append(f"Accuracy tracking failed: {exc}")
+        print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
+
     custom_diff = build_custom_difficulty(history_df, bootstrap)
     team_form_map = build_team_form(history_df, bootstrap)
     opp_scoring_map = build_opponent_scoring_map(history_df)
@@ -237,6 +253,7 @@ def run_pipeline() -> dict:
         "pipeline_status": pipeline_status,
         "pipeline_warnings": pipeline_warnings,
         "model_v2": v2_info,
+        "tracking": tracking_info,
     }
 
 
@@ -307,6 +324,7 @@ def save_outputs(pipeline: dict) -> None:
         "warnings": list(pipeline.get("pipeline_warnings", []) or []),
         "current_gw": pipeline["current_gw"],
         "model_v2": pipeline.get("model_v2", {}),
+        "tracking": pipeline.get("tracking", {}),
         "row_count_predictions": int(len(pred_df)),
         "row_count_fixture_scores": int(len(enriched_df)),
         "row_count_history": int(len(pipeline["history_df"])),

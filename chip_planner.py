@@ -118,7 +118,9 @@ def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
                       gws: list, next_gw: int, bank: float) -> dict:
     """{chip: {gw: {"gain": float, "detail": str}}} for the plannable chips."""
     values: dict = {c: {} for c in PLANNABLE_CHIPS}
-    squad_budget = float(pd.to_numeric(my_team["price"], errors="coerce").fillna(0).sum()) + float(bank)
+    # Free Hit money = what the squad sells for (FPL selling prices when known) + bank
+    price_col = "sell_price" if "sell_price" in my_team.columns else "price"
+    squad_budget = float(pd.to_numeric(my_team[price_col], errors="coerce").fillna(0).sum()) + float(bank)
     fh_budget = squad_budget - _FH_BENCH_RESERVE
     pool = all_players.copy()
 
