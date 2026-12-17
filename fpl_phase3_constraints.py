@@ -144,6 +144,7 @@ except ImportError:
     DIFFERENTIAL_THRESH            = 15
 
 DOUBLE_HIT_COST_PTS = HIT_COST_PTS * 2   # = 8
+MAX_FREE_TRANSFERS  = 5                  # FT bank cap since 2024/25
 # Monte Carlo simulations for captain EV and transfer uncertainty
 MONTE_CARLO_N       = 1000
 # FPL profit rule: you keep this fraction of any price rise on sale
@@ -718,13 +719,14 @@ def get_bench_order_recommendation(my_team_enriched: pd.DataFrame) -> dict:
 def get_hit_transfer_analysis(my_team_enriched: pd.DataFrame,
                                other_enriched: pd.DataFrame,
                                bank_balance: float,
-                               transfers_made: int) -> list:
+                               free_transfers: int) -> list:
     """
     Analyse whether a -4pt single hit transfer is worth it.
+    Only relevant with 0 free transfers: with >=1 FT a single move is free.
     Break-even on expected_pts (same unit as hit cost).
     v5: also shows total_ev (includes price change value).
     """
-    if transfers_made == 0:
+    if int(free_transfers) > 0:
         return []
 
     has_xpts    = "expected_pts" in my_team_enriched.columns
@@ -771,12 +773,23 @@ def get_hit_transfer_analysis(my_team_enriched: pd.DataFrame,
     return sorted(hit_results, key=lambda x: x["net_value"], reverse=True)[:5]
 
 
+def double_move_hit_cost(free_transfers: int) -> int:
+    """Points cost of making two transfers with the given free transfers."""
+    return HIT_COST_PTS * max(0, 2 - int(free_transfers))
+
+
 def get_double_hit_analysis(my_team_enriched: pd.DataFrame,
                              other_enriched: pd.DataFrame,
                              bank_balance: float,
-                             transfers_made: int) -> list:
-    """Analyse -8pt double hit. Two extra transfers, worth it if combined xPts > 8."""
-    if transfers_made == 0:
+                             free_transfers: int) -> list:
+    """
+    Analyse a two-transfer move that costs points.
+    Hit cost = HIT_COST_PTS x max(0, 2 - free_transfers): -8 with 0 FT,
+    -4 with 1 FT (one free + one hit). With 2+ FT both moves are free.
+    Each result carries "hit_cost".
+    """
+    hit_cost = double_move_hit_cost(free_transfers)
+    if hit_cost <= 0:
         return []
 
     singles: list = []
@@ -825,8 +838,8 @@ def get_double_hit_analysis(my_team_enriched: pd.DataFrame,
         ], ignore_index=True)
         if validate_squad(simulated): continue
         total_xpts = round(t1["xpts_gain"] + t2["xpts_gain"], 2)
-        net_value  = round(total_xpts - DOUBLE_HIT_COST_PTS, 2)
-        if total_xpts > DOUBLE_HIT_COST_PTS:
+        net_value  = round(total_xpts - hit_cost, 2)
+        if total_xpts > hit_cost:
             double_hits.append({
                 "t1_out":          t1["out"]["player_name"],
                 "t1_in":           t1["in"]["player_name"],
@@ -839,6 +852,7 @@ def get_double_hit_analysis(my_team_enriched: pd.DataFrame,
                 "total_xpts_gain": total_xpts,
                 "net_value":       net_value,
                 "total_cost":      round(total_cost, 1),
+                "hit_cost":        hit_cost,
             })
 
     double_hits.sort(key=lambda x: x["net_value"], reverse=True)
@@ -852,7 +866,7 @@ def get_double_hit_analysis(my_team_enriched: pd.DataFrame,
 def get_rolling_transfer_advice(my_team_enriched: pd.DataFrame,
                                  other_enriched: pd.DataFrame,
                                  bank_balance: float,
-                                 transfers_made: int,
+                                 free_transfers: int,
                                  chip_info: dict,
                                  current_gw: int,
                                  ilp_result: dict = None) -> dict:
@@ -863,36 +877,69 @@ def get_rolling_transfer_advice(my_team_enriched: pd.DataFrame,
     """
     has_xpts = "expected_pts" in my_team_enriched.columns
 
+    best_horizon_gain = 0.0
+    best_horizon_next_gain = 0.0
+    best_horizon_total_ev = 0.0
+    best_horizon_move = None
     if ilp_result and ilp_result.get("transfers"):
-        t              = ilp_result["transfers"][0]
-        best_gain      = t["gain"]
-        best_next_gain = t["next_gain"]
-        best_total_ev  = t.get("total_ev", t["next_gain"])
-        best_move      = (t["out_name"], t["in_name"])
-    else:
-        best_gain = best_next_gain = best_total_ev = 0.0
-        best_move = None
-        for _, p_out in my_team_enriched.iterrows():
-            same_pos = other_enriched[
-                other_enriched["position"] == p_out["position"]
-            ]
-            for _, p_in in same_pos.iterrows():
-                if check_transfer_validity(my_team_enriched, p_out, p_in, bank_balance):
-                    continue
-                gain = round(p_in["combined_score"] - p_out["combined_score"], 2)
-                if has_xpts:
-                    ng = round(float(p_in["expected_pts"]) - float(p_out["expected_pts"]), 2)
-                else:
-                    ng = round(p_in["predicted_pts"] - p_out["predicted_pts"], 2)
-                ev = _compute_transfer_price_ev(p_in, p_out, ng)
-                if gain > best_gain:
-                    best_gain      = gain
-                    best_next_gain = ng
-                    best_total_ev  = ev
-                    best_move      = (p_out["player_name"], p_in["player_name"])
+        t = ilp_result["transfers"][0]
+        best_horizon_gain = float(t.get("gain", 0.0))
+        best_horizon_next_gain = float(t.get("next_gain", 0.0))
+        best_horizon_total_ev = float(t.get("total_ev", t.get("next_gain", 0.0)))
+        best_horizon_move = (t.get("out_name"), t.get("in_name"))
 
-    dgw_gws       = chip_info.get("dgw_gws", [])
-    next_dgw      = dgw_gws[0] if dgw_gws else None
+    # Recommendation thresholds are about immediate next-GW xPts, so rank valid
+    # single transfers by next_gain first rather than by 5-GW combined score.
+    best_gain = 0.0
+    best_next_gain = float("-inf")
+    best_total_ev = float("-inf")
+    best_move = None
+    best_transfer = None
+    for _, p_out in my_team_enriched.iterrows():
+        same_pos = other_enriched[
+            other_enriched["position"] == p_out["position"]
+        ]
+        for _, p_in in same_pos.iterrows():
+            if check_transfer_validity(my_team_enriched, p_out, p_in, bank_balance):
+                continue
+            gain = round(float(p_in["combined_score"]) - float(p_out["combined_score"]), 2)
+            if has_xpts:
+                ng = round(float(p_in["expected_pts"]) - float(p_out["expected_pts"]), 2)
+            else:
+                ng = round(float(p_in["predicted_pts"]) - float(p_out["predicted_pts"]), 2)
+            ev = _compute_transfer_price_ev(p_in, p_out, ng)
+            if (
+                best_move is None
+                or ng > best_next_gain
+                or (ng == best_next_gain and ev > best_total_ev)
+                or (ng == best_next_gain and ev == best_total_ev and gain > best_gain)
+            ):
+                best_gain = gain
+                best_next_gain = ng
+                best_total_ev = ev
+                best_move = (p_out["player_name"], p_in["player_name"])
+                best_transfer = {
+                    "out_name": p_out["player_name"],
+                    "in_name": p_in["player_name"],
+                    "position": p_out["position"],
+                    "gain": gain,
+                    "next_gain": ng,
+                    "total_ev": ev,
+                    "cost_diff": round(float(p_in["price"]) - float(p_out["price"]), 1),
+                    "fixture_run": p_in.get("fixture_run_label", "?"),
+                    "is_blank": bool(p_in.get("is_blank_next_gw", False)),
+                    "in_pts_low": p_in.get("pts_low"),
+                    "in_pts_high": p_in.get("pts_high"),
+                }
+
+    if best_move is None:
+        best_gain = best_horizon_gain
+        best_next_gain = best_horizon_next_gain
+        best_total_ev = best_horizon_total_ev
+        best_move = best_horizon_move
+
+    dgw_gws = chip_info.get("dgw_gws", [])
+    next_dgw = dgw_gws[0] if dgw_gws else None
     dgw_next_week = (
         next_dgw is not None and next_dgw.get("gw") == current_gw + 2
     )
@@ -902,52 +949,64 @@ def get_rolling_transfer_advice(my_team_enriched: pd.DataFrame,
     )
 
     reasons: list = []
-    recommend     = "ROLL"
+    recommend = "ROLL"
 
-    if transfers_made > 0:
-        recommend = "ALREADY USED"
-        reasons.append("Free transfer already used this GW.")
+    free_transfers = int(free_transfers)
+    if free_transfers <= 0:
+        recommend = "NO FREE TRANSFERS"
+        reasons.append("No free transfers left - any move costs a -4 hit (see hit analysis).")
+    elif free_transfers >= MAX_FREE_TRANSFERS and best_next_gain > 0:
+        recommend = "USE NOW"
+        reasons.append(
+            f"You have {free_transfers} free transfers (the maximum) - rolling would waste one."
+        )
     elif dgw_next_week:
         recommend = "ROLL"
         reasons.append(
-            f"DGW coming in GW{next_dgw['gw']} — roll to have 2 free transfers."
+            f"DGW coming in GW{next_dgw['gw']} - roll to have "
+            f"{min(free_transfers + 1, MAX_FREE_TRANSFERS)} free transfers."
         )
     elif has_blank:
         recommend = "USE NOW"
         reasons.append(
-            "Squad player with a blank next GW — use your transfer."
+            "Squad player with a blank next GW - use your transfer."
         )
     elif best_next_gain >= 2.0:
         recommend = "USE NOW"
         reasons.append(
-            f"Strong xPts gain (+{best_next_gain:.2f}) — use your free transfer."
+            f"Strong xPts gain ({best_next_gain:+.2f}) - use your free transfer."
         )
     elif best_next_gain < 0.5:
         recommend = "ROLL"
         reasons.append(
-            f"Best immediate gain only +{best_next_gain:.2f} xPts — roll."
+            f"Best immediate gain only {best_next_gain:+.2f} xPts - roll."
         )
     else:
         recommend = "BORDERLINE"
         reasons.append(
-            f"Gain of +{best_next_gain:.2f} xPts is moderate — your call."
+            f"Gain of {best_next_gain:+.2f} xPts is moderate - your call."
         )
 
-    # v5: add price urgency signal
     if best_total_ev > best_next_gain + 0.1:
         reasons.append(
-            f"Price EV boosts total value to +{best_total_ev:.2f} "
+            f"Price EV boosts total value to {best_total_ev:+.2f} "
             f"(includes predicted price movements)."
         )
 
     return {
-        "recommendation":  recommend,
-        "reasons":         reasons,
-        "best_gain":       best_gain,
-        "best_next_gain":  best_next_gain,
-        "best_total_ev":   best_total_ev,
-        "best_move":       best_move,
-        "dgw_next_week":   dgw_next_week,
+        "recommendation": recommend,
+        "reasons": reasons,
+        "best_gain": best_gain,
+        "best_next_gain": best_next_gain,
+        "best_total_ev": best_total_ev,
+        "best_move": best_move,
+        "best_transfer": best_transfer,
+        "best_horizon_gain": best_horizon_gain,
+        "best_horizon_next_gain": best_horizon_next_gain,
+        "best_horizon_total_ev": best_horizon_total_ev,
+        "best_horizon_move": best_horizon_move,
+        "dgw_next_week": dgw_next_week,
+        "free_transfers": free_transfers,
     }
 
 
@@ -1694,7 +1753,7 @@ def generate_transfer_summary(ilp_result_1: dict,
                                ilp_result_2: dict,
                                roll_advice: dict,
                                hit_transfers: list,
-                               transfers_made: int,
+                               free_transfers: int,
                                bank_balance: float,
                                current_gw: int) -> str:
     """Single bottom-line transfer recommendation. v5: includes total_ev."""
@@ -1704,8 +1763,8 @@ def generate_transfer_summary(ilp_result_1: dict,
     lines.append(f"\n  BOTTOM LINE — GW{current_gw+1} TRANSFER DECISION")
     lines.append("  " + "─" * 55)
 
-    if recommend == "ALREADY USED":
-        lines.append("  Your free transfer has already been used this GW.")
+    if recommend == "NO FREE TRANSFERS":
+        lines.append("  You have no free transfers left this GW.")
         if hit_transfers:
             top_hit = hit_transfers[0]
             lines.append(
@@ -1947,8 +2006,8 @@ def run_phase3(team_id: int = TEAM_ID,
     transfer_info   = fetch_transfer_info(team_id, current_gw)
     bank_balance    = transfer_info["bank_balance"]
     transfer_status = transfer_info["transfer_status"]
-    transfers_made  = transfer_info["transfers_made"]
-    log.info(f"Bank: £{bank_balance:.1f}M  |  {transfer_status}")
+    free_transfers  = int(transfer_info.get("free_transfers_est", 1))
+    log.info(f"Bank: £{bank_balance:.1f}M  |  {transfer_status}  |  ~{free_transfers} FT")
 
     # ── History + models ───────────────────────────────────────────
     log.info("Loading player history...")
@@ -2137,10 +2196,10 @@ def run_phase3(team_id: int = TEAM_ID,
     print(f"  HIT TRANSFER ANALYSIS (-{HIT_COST_PTS}pt)")
     print(f"{'=' * 75}")
     hit_transfers = get_hit_transfer_analysis(
-        my_team_enriched, other_enriched, bank_balance, transfers_made
+        my_team_enriched, other_enriched, bank_balance, free_transfers
     )
     if not hit_transfers:
-        msg = "  You still have a free transfer — no hit needed." if transfers_made == 0 \
+        msg = f"  You have {free_transfers} free transfer(s) — no single hit needed." if free_transfers > 0 \
               else f"  No transfers worth a -{HIT_COST_PTS}pt hit."
         print(msg)
     else:
@@ -2159,15 +2218,16 @@ def run_phase3(team_id: int = TEAM_ID,
             )
 
     # ── Double hit (-8pt) ──────────────────────────────────────────
-    if transfers_made > 0:
+    _double_cost = double_move_hit_cost(free_transfers)
+    if _double_cost > 0:
         print(f"\n{'=' * 75}")
-        print(f"  DOUBLE HIT ANALYSIS (-{DOUBLE_HIT_COST_PTS}pt)")
+        print(f"  TWO-TRANSFER HIT ANALYSIS (-{_double_cost}pt)")
         print(f"{'=' * 75}")
         double_hits = get_double_hit_analysis(
-            my_team_enriched, other_enriched, bank_balance, transfers_made
+            my_team_enriched, other_enriched, bank_balance, free_transfers
         )
         if not double_hits:
-            print(f"  No combo justifies a -{DOUBLE_HIT_COST_PTS}pt double hit.")
+            print(f"  No combo justifies a -{_double_cost}pt hit.")
         else:
             for i, dh in enumerate(double_hits, 1):
                 print(
@@ -2190,7 +2250,7 @@ def run_phase3(team_id: int = TEAM_ID,
     print(f"{'=' * 75}")
     roll_advice = get_rolling_transfer_advice(
         my_team_enriched, other_enriched, bank_balance,
-        transfers_made, chip_info, current_gw, ilp_result=ilp_result_1,
+        free_transfers, chip_info, current_gw, ilp_result=ilp_result_1,
     )
     print(f"  Recommendation: {roll_advice['recommendation']}")
     for r in roll_advice["reasons"]: print(f"    - {r}")
@@ -2274,7 +2334,7 @@ def run_phase3(team_id: int = TEAM_ID,
     valid_df = get_valid_transfers(my_team_enriched, other_enriched, bank_balance, top_n=5)
     summary  = generate_transfer_summary(
         ilp_result_1, ilp_result_2, roll_advice,
-        hit_transfers, transfers_made, bank_balance, current_gw
+        hit_transfers, free_transfers, bank_balance, current_gw
     )
     print(f"\n{'=' * 75}")
     print("  TRANSFER DECISION SUMMARY")

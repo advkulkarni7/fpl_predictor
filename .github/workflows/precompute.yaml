@@ -2,7 +2,7 @@ name: FPL Precompute Pipeline
 
 on:
   schedule:
-    - cron: "0 6,18 * * *"
+    - cron: "23 */6 * * *"   # every 6h at :23 (off the busy top of the hour)
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/fpl_model.pkl
+          # Add each artifact only if it was written (a missing path would fail git add).
+          for f in data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/model_metrics.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
           if git diff --cached --quiet; then
             echo "No artifact changes to commit."
             exit 0

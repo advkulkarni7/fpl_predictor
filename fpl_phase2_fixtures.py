@@ -120,6 +120,7 @@ DGW_POSITION_MULTIPLIER = {
     "Midfielder": 0.70,
     "Forward":    0.70,
 }
+REQUEST_TIMEOUT_SECONDS = 15
 
 logging.basicConfig(
     level=logging.INFO,
@@ -396,41 +397,52 @@ def build_chip_status(team_id: int,
                        current_gw: int) -> dict:
     """
     Detect available chips and upcoming DGW opportunities.
-    Wildcard detection is half-season aware (GW1–19 / GW20–38).
+
+    Since 2025/26 every chip (Wildcard, Free Hit, Bench Boost, Triple Captain)
+    is issued twice: once for GW1-19 and once for GW20-38. Chips played are
+    read from entry/{id}/history/ ("chips": [{"name", "event"}]); the chip
+    windows come from bootstrap["chips"] when present, else the 1-19 / 20-38
+    split. Availability is judged for the next deadline (current_gw + 1),
+    because that is the gameweek any decision made now applies to.
     """
     BASE_URL        = "https://fantasy.premierleague.com/api"
-    available_chips = []
+    available_chips: list = []
+    chips_used: dict = {}
+    chip_labels = {"wildcard": "Wildcard", "freehit": "Free Hit",
+                   "bboost": "Bench Boost", "3xc": "Triple Captain"}
+    target_gw = min(int(current_gw) + 1, 38)
+
+    # Chip windows: {chip_name: [(start, stop), ...]}
+    windows: dict = {}
+    for c in (bootstrap or {}).get("chips", []) or []:
+        try:
+            windows.setdefault(c["name"], []).append((int(c["start_event"]), int(c["stop_event"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    for name in chip_labels:
+        if not windows.get(name):
+            windows[name] = [(1, _WILDCARD_SPLIT_GW - 1), (_WILDCARD_SPLIT_GW, 38)]
 
     try:
-        r = requests.get(f"{BASE_URL}/entry/{team_id}/")
+        r = requests.get(f"{BASE_URL}/entry/{team_id}/history/", timeout=REQUEST_TIMEOUT_SECONDS)
         r.raise_for_status()
-        entry       = r.json()
-        chips_played = entry.get("chips", []) or []
-
-        # Build chips_used only from entries where the chip was actually played
-        # (event > 0). The FPL API may now return ALL chip types in the chips
-        # array, including ones with event=0/null that haven't been used yet.
-        chips_used: dict = {}
-        for c in chips_played:
+        for c in r.json().get("chips", []) or []:
             if not isinstance(c, dict):
                 continue
-            name = c.get("name", "")
-            gw   = c.get("event", 0) or 0
-            if gw > 0:  # only count as used if actually played in a real GW
-                chips_used.setdefault(name, []).append(gw)
+            gw = int(c.get("event") or 0)
+            if gw > 0:  # only count chips actually played in a real GW
+                chips_used.setdefault(c.get("name", ""), []).append(gw)
 
-        # Wildcard: half-season aware
-        in_first_half     = current_gw < _WILDCARD_SPLIT_GW
-        wc_used_this_half = any(
-            (g < _WILDCARD_SPLIT_GW) == in_first_half
-            for g in chips_used.get("wildcard", [])
-        )
-        if not wc_used_this_half:
-            half_label = "first half" if in_first_half else "second half"
-            available_chips.append(f"Wildcard ({half_label})")
-
-        for key, label in {"freehit": "Free Hit", "bboost": "Bench Boost", "3xc": "Triple Captain"}.items():
-            if key not in chips_used:
+        for name, label in chip_labels.items():
+            window = next(((a, b) for a, b in windows[name] if a <= target_gw <= b), None)
+            if window is None:
+                continue  # chip not playable in the target GW's half
+            if any(window[0] <= g <= window[1] for g in chips_used.get(name, [])):
+                continue  # already played in this half
+            if name == "wildcard":
+                half_label = "first half" if window[1] < _WILDCARD_SPLIT_GW else "second half"
+                available_chips.append(f"{label} ({half_label})")
+            else:
                 available_chips.append(label)
 
     except Exception as e:
@@ -449,6 +461,8 @@ def build_chip_status(team_id: int,
 
     return {
         "available_chips":         available_chips,
+        "chips_used":              chips_used,
+        "chip_target_gw":          target_gw,
         "dgw_gws":                 dgw_gws,
         "free_hit_recommendation": fh_gw,
     }

@@ -1,0 +1,3 @@
+-r requirements.txt
+# jobs/run_viewport_qa.py (browser QA only, not needed on Streamlit Cloud)
+selenium==4.55.0

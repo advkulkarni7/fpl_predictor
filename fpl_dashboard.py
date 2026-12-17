@@ -163,6 +163,7 @@ try:
         get_captaincy_differential_analysis,
         get_horizon_transfer_plan,
         get_double_hit_analysis,
+        double_move_hit_cost,
     )
     HAS_CAPTAIN_MC = True
     HAS_CAPTAIN_DIFF = True
@@ -173,6 +174,7 @@ except ImportError:
     get_captaincy_differential_analysis = None
     get_horizon_transfer_plan = None
     get_double_hit_analysis = None
+    double_move_hit_cost = None
     HAS_CAPTAIN_MC = False
     HAS_CAPTAIN_DIFF = False
     HAS_HORIZON_PLAN = False
@@ -1650,6 +1652,18 @@ def render_sidebar_settings(
             step=0.1,
             min_value=0.0,
         )
+        st.number_input(
+            "Free transfers",
+            key="cfg_free_transfers",
+            min_value=0,
+            max_value=5,
+            step=1,
+            help=(
+                "Free transfers for the next deadline. Pre-filled from your FPL history "
+                "(+1 per GW, max 5, kept on Wildcard/Free Hit). Lower it if you have "
+                "already made transfers for the upcoming gameweek."
+            ),
+        )
         dark_now = str(st.session_state.get("ui_theme", "dark")).lower() == "dark"
         dark_mode = st.toggle(
             "Theme",
@@ -1663,11 +1677,11 @@ def render_sidebar_settings(
             st.rerun()
         if st.button("Refresh Data", use_container_width=True, type="primary", key="sidebar_refresh_data"):
             st.cache_data.clear()
-            st.session_state["data_refreshed_at"] = datetime.now().isoformat(timespec="seconds")
+            st.session_state["force_refresh_once"] = True
             st.session_state["run"] = True
             st.rerun()
         st.caption(
-            f"Last refresh: {last_refresh_dt.strftime('%Y-%m-%d %H:%M:%S')} · {freshness_label}"
+            f"Last successful load: {last_refresh_dt.strftime('%Y-%m-%d %H:%M:%S')} · {freshness_label}"
         )
         if dev_mode:
             st.toggle(
@@ -1688,7 +1702,7 @@ Your FPL Team ID is a unique number linked to your Fantasy Premier League accoun
 
 You must use a web browser — the Team ID is not visible in the official FPL mobile app.
 
-**Steps (2025/26 Season)**
+**Steps (2026/27 Season)**
 
 1. Go to the official Fantasy Premier League website and log in.
 
@@ -1750,9 +1764,9 @@ def render_entry_gate():
             border: 1px solid var(--line) !important;
             border-radius: 16px !important;
             box-shadow: var(--shadow) !important;
-            padding: 1.25rem 1.2rem 1rem !important;
+            padding: 1.4rem 1.3rem 1.1rem !important;
             margin: 0 auto !important;
-            max-width: 640px !important;
+            max-width: 660px !important;
         }
         .entry-kicker {
             font-size: 0.72rem;
@@ -1762,22 +1776,61 @@ def render_entry_gate():
             margin-bottom: 0.3rem;
         }
         .entry-title {
-            font-size: clamp(1.45rem, 2.6vw, 2.05rem);
+            font-size: clamp(1.35rem, 2.4vw, 1.85rem);
             font-weight: 800;
-            line-height: 1.06;
+            line-height: 1.1;
             color: var(--text);
-            margin: 0 0 0.55rem 0;
+            margin: 0 0 0.35rem 0;
         }
         .entry-sub {
             color: var(--muted);
-            font-size: 0.98rem;
-            line-height: 1.5;
+            font-size: 0.92rem;
+            line-height: 1.55;
             margin-bottom: 0.9rem;
+        }
+        .entry-steps {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 0.75rem 0.9rem;
+            margin-bottom: 0.9rem;
+        }
+        .entry-step {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.65rem;
+            margin-bottom: 0.5rem;
+            font-size: 0.84rem;
+            color: var(--text);
+            line-height: 1.45;
+        }
+        .entry-step:last-child { margin-bottom: 0; }
+        .entry-step-num {
+            background: var(--primary);
+            color: #111;
+            font-weight: 800;
+            font-size: 0.68rem;
+            border-radius: 999px;
+            min-width: 1.35rem;
+            height: 1.35rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 0.05rem;
+        }
+        .entry-url {
+            font-family: 'Space Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--primary);
+            background: rgba(39,232,167,0.07);
+            border-radius: 5px;
+            padding: 0.1rem 0.35rem;
         }
         @media (max-width: 900px) {
             .st-key-entry_gate_card {
                 max-width: 100% !important;
-                padding: 1rem 0.85rem 0.85rem !important;
+                padding: 1rem 0.85rem 0.9rem !important;
             }
         }
         </style>
@@ -1785,26 +1838,56 @@ def render_entry_gate():
         unsafe_allow_html=True,
     )
 
-    st.markdown("<div style='height:min(12vh,120px);'></div>", unsafe_allow_html=True)
-    left, center, right = st.columns([1.1, 1.35, 1.1])
+    st.markdown("<div style='height:min(8vh,80px);'></div>", unsafe_allow_html=True)
+    left, center, right = st.columns([1.0, 1.5, 1.0])
     with center:
         with st.container(key="entry_gate_card"):
             st.markdown("<div class='entry-kicker'>FPL AI Assistant</div>", unsafe_allow_html=True)
-            st.markdown("<div class='entry-title'>Enter Team ID To Continue</div>", unsafe_allow_html=True)
+            st.markdown("<div class='entry-title'>Your personal FPL decision engine</div>", unsafe_allow_html=True)
             st.markdown(
-                "<div class='entry-sub'>Set your FPL Team ID once, then access the full decision dashboard.</div>",
+                "<div class='entry-sub'>"
+                "Transfer advice, captain picks, fixture analysis and AI-powered insights — "
+                "all tailored to <strong>your squad</strong>. Enter your FPL Team ID to get started."
+                "</div>",
+                unsafe_allow_html=True,
+            )
+
+            # Inline step-by-step — always visible, no extra click needed
+            st.markdown(
+                """
+                <div class='entry-steps'>
+                    <div style='font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase;
+                                color:var(--muted); margin-bottom:0.55rem;'>How to find your Team ID</div>
+                    <div class='entry-step'>
+                        <div class='entry-step-num'>1</div>
+                        <div>Go to <span class='entry-url'>fantasy.premierleague.com</span> and log in
+                        <em>(use a browser, not the mobile app)</em></div>
+                    </div>
+                    <div class='entry-step'>
+                        <div class='entry-step-num'>2</div>
+                        <div>Click <strong>Points</strong> or <strong>Pick Team</strong>, then scroll down
+                        and open <strong>Gameweek History</strong></div>
+                    </div>
+                    <div class='entry-step'>
+                        <div class='entry-step-num'>3</div>
+                        <div>Look at the URL bar — your Team ID is the number between
+                        <span class='entry-url'>/entry/</span> and the next <span class='entry-url'>/</span><br>
+                        e.g. <span class='entry-url'>…/entry/<strong>123456</strong>/history</span></div>
+                    </div>
+                </div>
+                """,
                 unsafe_allow_html=True,
             )
 
             gate_input = st.text_input(
-                "FPL ID",
+                "Your FPL Team ID",
                 key="entry_gate_team_id",
-                placeholder="e.g. 12345",
-                help="Numeric Team ID from fantasy.premierleague.com",
+                placeholder="e.g. 123456",
+                help="The number from the URL on fantasy.premierleague.com",
             )
-            go_col, help_col = st.columns([1.45, 1.0])
+            go_col, link_col = st.columns([1.45, 1.0])
             with go_col:
-                if st.button("Enter Dashboard", use_container_width=True, type="primary", key="entry_gate_go"):
+                if st.button("Enter Dashboard →", use_container_width=True, type="primary", key="entry_gate_go"):
                     digits_only = "".join(ch for ch in str(gate_input or "").strip() if ch.isdigit())
                     if digits_only and int(digits_only) > 0:
                         st.session_state["cfg_team_id"] = int(digits_only)
@@ -1814,10 +1897,13 @@ def render_entry_gate():
                         st.session_state["run"] = True
                         st.rerun()
                     else:
-                        st.warning("Enter a valid numeric Team ID.")
-            with help_col:
-                if st.button("How do I find my FPL ID?", use_container_width=True, key="entry_gate_help"):
-                    st.session_state["show_team_id_help"] = True
+                        st.warning("Please enter a valid numeric Team ID.")
+            with link_col:
+                st.link_button(
+                    "Open FPL Website ↗",
+                    "https://fantasy.premierleague.com/",
+                    use_container_width=True,
+                )
 
     if st.session_state.get("show_team_id_help", False):
         st.session_state["show_team_id_help"] = False
@@ -2155,11 +2241,13 @@ def _build_runtime_from_snapshot_bundle(
     }
 
 
-# Precompute job runs every 12 hours (06:00 and 18:00 UTC).
-# 13 hours: tight enough to detect a missed run (data goes stale before the next
-# scheduled job at 24h) so the dashboard falls back to the live pipeline promptly,
-# rather than the previous 18h setting which silently served 18-hour-old data.
-PRECOMPUTE_MAX_AGE_HOURS = 13
+# Precompute job runs every 6 hours (cron "23 */6 * * *").
+# Data counts as fresh for 30 hours: several missed runs are tolerated, but a
+# dead pipeline (or an abandoned DB snapshot) is never served as current data.
+DATA_FRESH_MAX_HOURS = 30
+PRECOMPUTE_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
+DB_SNAPSHOT_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
+LIVE_PIPELINE_CACHE_TTL_SECONDS = 300
 PRECOMPUTE_DIR = Path(__file__).with_name("data")
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
@@ -2202,6 +2290,20 @@ def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float 
         "warnings": list(meta.get("warnings", []) or []),
     }
     return age_hours <= float(max_age_hours), snapshot_meta
+
+
+class _StaleSnapshot(Exception):
+    """Raised internally when the newest DB snapshot is past DB_SNAPSHOT_MAX_AGE_HOURS."""
+
+
+def _snapshot_meta_is_recent(snapshot_meta: dict | None, max_age_hours: float = DB_SNAPSHOT_MAX_AGE_HOURS) -> bool:
+    if not isinstance(snapshot_meta, dict):
+        return False
+    dt = _coerce_snapshot_datetime(snapshot_meta.get("created_at"))
+    if dt is None:
+        return False
+    age_hours = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0)
+    return age_hours <= float(max_age_hours)
 
 
 def _build_runtime_from_precomputed_files(
@@ -2291,9 +2393,9 @@ def _build_runtime_from_precomputed_files(
     }
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
+@st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int, refresh: bool = False):
-    """Load all data from FPL API and run full pipeline. Cached for 60 mins."""
+    """Load all data from FPL API and run full pipeline. Cached for 5 mins."""
     data_warnings: list[str] = []
     bootstrap   = fetch_bootstrap()
     fixtures_df = fetch_fixtures()
@@ -2306,6 +2408,10 @@ def load_all_data(team_id: int, refresh: bool = False):
 
     if not refresh and HAS_SNAPSHOT_META_DB and load_latest_ready_snapshot_bundle:
         try:
+            # Cheap metadata check first: skip downloading a stale bundle entirely.
+            _latest_meta = get_latest_ready_snapshot() if get_latest_ready_snapshot else None
+            if _latest_meta is not None and not _snapshot_meta_is_recent(_latest_meta):
+                raise _StaleSnapshot()
             snapshot_meta, snapshot_bundle = load_latest_ready_snapshot_bundle()
             snapshot_runtime = _build_runtime_from_snapshot_bundle(
                 bootstrap=bootstrap,
@@ -2318,11 +2424,20 @@ def load_all_data(team_id: int, refresh: bool = False):
                 snapshot_bundle=snapshot_bundle,
             )
             if snapshot_runtime is not None:
-                snap_warn = []
-                if isinstance(snapshot_meta, dict):
-                    snap_warn = list(snapshot_meta.get("warnings", []) or [])
-                snapshot_runtime["data_warnings"] = data_warnings + snap_warn
-                return snapshot_runtime
+                if _snapshot_meta_is_recent(snapshot_meta):
+                    snap_warn = []
+                    if isinstance(snapshot_meta, dict):
+                        snap_warn = list(snapshot_meta.get("warnings", []) or [])
+                    snapshot_runtime["data_warnings"] = data_warnings + snap_warn
+                    snapshot_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
+                    return snapshot_runtime
+                data_warnings.append(
+                    f"DB snapshot older than {DB_SNAPSHOT_MAX_AGE_HOURS}h; using fresher fallback source."
+                )
+        except _StaleSnapshot:
+            data_warnings.append(
+                f"DB snapshot older than {DB_SNAPSHOT_MAX_AGE_HOURS}h; using fresher fallback source."
+            )
         except Exception as e:
             data_warnings.append(f"DB snapshot path failed; using fallback source. Detail: {e}")
 
@@ -2347,11 +2462,12 @@ def load_all_data(team_id: int, refresh: bool = False):
                     if isinstance(file_snapshot_meta, dict):
                         file_warn = list(file_snapshot_meta.get("warnings", []) or [])
                     precomputed_runtime["data_warnings"] = data_warnings + file_warn
+                    precomputed_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
                     return precomputed_runtime
         except Exception as e:
             data_warnings.append(f"Precomputed file path failed; using live pipeline. Detail: {e}")
 
-    history_df = build_player_history_df(bootstrap, refresh=refresh)
+    history_df = build_player_history_df(bootstrap, refresh=refresh, fixtures_df=fixtures_df)
     models     = train_models(history_df)
     rmse_map   = get_rmse_from_models(models)
 
@@ -2448,6 +2564,7 @@ def load_all_data(team_id: int, refresh: bool = False):
         "snapshot_meta": None,
         "data_source": "live_pipeline",
         "data_warnings": data_warnings,
+        "loaded_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -2959,12 +3076,12 @@ def render_home_deadline_strip(
     gw: int,
     deadline_text: str,
     hours_text: str,
-    refresh_age_min: float,
+    freshness_age_min: float,
+    freshness_label: str,
     fixture_label: str = "",
 ):
     fix_txt = str(fixture_label or "").strip()
     fixture_html = f" · {_safe_text(fix_txt)}" if fix_txt else ""
-    freshness = "Fresh" if float(refresh_age_min) <= 60 else "Stale"  # matches load_all_data TTL
     st.markdown(
         f"""
         <div class='fpl-card' style='padding:0.65rem 0.85rem; margin-top:0.35rem;'>
@@ -2972,7 +3089,7 @@ def render_home_deadline_strip(
                 GW{int(gw)}{fixture_html}
                 · Deadline {_safe_text(deadline_text)}
                 · {_safe_text(hours_text)} remaining
-                · Data {freshness} ({float(refresh_age_min):.0f}m)
+                · Data {_safe_text(freshness_label)} ({float(freshness_age_min):.0f}m)
             </div>
         </div>
         """,
@@ -2996,13 +3113,15 @@ def _fixture_confidence_and_swing(diffs: list[float], blanks: int = 0) -> tuple[
     return conf, swing
 
 
-def compute_transfer_decision_confidence(rec: str, ilp_1: dict, hit_transfers: list[dict]) -> float:
+def compute_transfer_decision_confidence(rec: str, ilp_1: dict, hit_transfers: list[dict], roll_advice: dict | None = None) -> float:
     base = 56.0
     gain_5 = float(ilp_1.get("total_gain", 0.0) or 0.0)
-    gain_1 = float(ilp_1.get("total_next_gain", 0.0) or 0.0)
-    total_ev = float(ilp_1.get("total_ev", gain_5) or gain_5)
+    gain_1 = float((roll_advice or {}).get("best_next_gain", ilp_1.get("total_next_gain", 0.0)) or 0.0)
+    total_ev = float((roll_advice or {}).get("best_total_ev", ilp_1.get("total_ev", gain_5)) or gain_5)
     hit_count = len(hit_transfers or [])
-    top_tr = (ilp_1.get("transfers") or [{}])[0] if isinstance(ilp_1, dict) else {}
+    top_tr = dict((roll_advice or {}).get("best_transfer") or {})
+    if not top_tr and isinstance(ilp_1, dict):
+        top_tr = (ilp_1.get("transfers") or [{}])[0]
     urgency = float(top_tr.get("urgency_score", 0.0) or 0.0)
     blank_penalty = 8.0 if bool(top_tr.get("is_blank", False)) else 0.0
     spread_penalty = 0.0
@@ -3067,24 +3186,45 @@ def cached_ilp_transfers(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank
     return get_ilp_optimal_transfers(my_team_df, others_df, bank_balance, n_transfers=n_transfers)
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _cached_free_transfer_estimate(team_id: int) -> int:
+    """Raises on failure so a failed request is never cached."""
+    import requests
+    from fpl_phase1_model import estimate_free_transfers
+    r = requests.get(
+        f"https://fantasy.premierleague.com/api/entry/{int(team_id)}/history/", timeout=10
+    )
+    r.raise_for_status()
+    return int(np.clip(estimate_free_transfers(r.json()), 0, 5))
+
+
+def _estimate_free_transfers_for_team(team_id: int) -> int:
+    """Free transfers for the next deadline, estimated from entry/{id}/history/ (fallback 1)."""
+    try:
+        return _cached_free_transfer_estimate(int(team_id))
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
+        return 1
+
+
 @st.cache_data(ttl=180, show_spinner=False)
 def cached_rolling_advice(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
-                           bank_balance: float, transfers_made: int,
+                           bank_balance: float, free_transfers: int,
                            chip_info_json: str, current_gw: int,
                            ilp_result_json: str) -> dict:
     """Cached wrapper — serialise dicts to strings for cache key hashing."""
     _chip = json.loads(chip_info_json) if chip_info_json else {}
     _ilp  = json.loads(ilp_result_json) if ilp_result_json else None
     return get_rolling_transfer_advice(
-        my_team_df, others_df, bank_balance, transfers_made,
+        my_team_df, others_df, bank_balance, free_transfers,
         _chip, current_gw, ilp_result=_ilp,
     )
 
 
 @st.cache_data(ttl=180, show_spinner=False)
 def cached_hit_analysis(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
-                         bank_balance: float, transfers_made: int) -> list:
-    return get_hit_transfer_analysis(my_team_df, others_df, bank_balance, transfers_made)
+                         bank_balance: float, free_transfers: int) -> list:
+    return get_hit_transfer_analysis(my_team_df, others_df, bank_balance, free_transfers)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -3230,6 +3370,13 @@ def _coerce_snapshot_datetime(value) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
+def _freshness_label_tone(age_min: float) -> tuple[str, str]:
+    """Single freshness rule for every badge: fresh up to DATA_FRESH_MAX_HOURS."""
+    if age_min <= DATA_FRESH_MAX_HOURS * 60:
+        return "Fresh", "fresh"
+    return "Stale", "stale"
+
+
 def get_snapshot_freshness_status(snapshot_meta: dict | None) -> dict | None:
     if not isinstance(snapshot_meta, dict):
         return None
@@ -3237,15 +3384,7 @@ def get_snapshot_freshness_status(snapshot_meta: dict | None) -> dict | None:
     if dt is None:
         return None
     age_min = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 60.0)
-    if age_min < 90:
-        label = "Fresh"
-        tone = "fresh"
-    elif age_min < 240:
-        label = "Aging"
-        tone = "aging"
-    else:
-        label = "Stale"
-        tone = "stale"
+    label, tone = _freshness_label_tone(age_min)
     return {
         "label": label,
         "tone": tone,
@@ -3253,6 +3392,23 @@ def get_snapshot_freshness_status(snapshot_meta: dict | None) -> dict | None:
         "created_at": dt,
         "pipeline_status": str(snapshot_meta.get("status", "ready")).lower(),
     }
+
+
+def get_runtime_freshness_status(data_source: str, snapshot_meta: dict | None, loaded_at: str | None) -> dict | None:
+    if str(data_source or "").strip().lower() == "live_pipeline":
+        dt = _coerce_snapshot_datetime(loaded_at)
+        if dt is None:
+            return None
+        age_min = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 60.0)
+        label, tone = _freshness_label_tone(age_min)
+        return {
+            "label": label,
+            "tone": tone,
+            "age_min": age_min,
+            "created_at": dt,
+            "pipeline_status": "live",
+        }
+    return get_snapshot_freshness_status(snapshot_meta)
 
 
 def format_data_source_label(data_source: str) -> str:
@@ -3321,9 +3477,17 @@ if "cfg_bank_override" not in st.session_state:
 if "cfg_show_qa_panel" not in st.session_state:
     st.session_state["cfg_show_qa_panel"] = False
 if "data_refreshed_at" not in st.session_state:
-    st.session_state["data_refreshed_at"] = datetime.now().isoformat(timespec="seconds")
+    st.session_state["data_refreshed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+if "force_refresh_once" not in st.session_state:
+    st.session_state["force_refresh_once"] = False
 if "ui_theme" not in st.session_state:
     st.session_state["ui_theme"] = "dark"
+_ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
+if _ft_team > 0 and st.session_state.get("cfg_free_transfers_team") != _ft_team:
+    st.session_state["cfg_free_transfers"] = _estimate_free_transfers_for_team(_ft_team)
+    st.session_state["cfg_free_transfers_team"] = _ft_team
+if "cfg_free_transfers" not in st.session_state:
+    st.session_state["cfg_free_transfers"] = 1
 if "ui_settings_expanded" not in st.session_state:
     st.session_state["ui_settings_expanded"] = False
 if "show_team_id_help" not in st.session_state:
@@ -3372,9 +3536,9 @@ PAGE_ICONS = {
     "AI Analyst": "◇",
 }
 
-last_refresh_dt = datetime.fromisoformat(st.session_state["data_refreshed_at"])
-age_seconds = (datetime.now() - last_refresh_dt).total_seconds()
-is_stale = age_seconds > 3600  # matches load_all_data cache TTL
+last_refresh_dt = _coerce_snapshot_datetime(st.session_state["data_refreshed_at"]) or datetime.now(timezone.utc)
+age_seconds = (datetime.now(timezone.utc) - last_refresh_dt).total_seconds()
+is_stale = age_seconds > DATA_FRESH_MAX_HOURS * 3600
 ui_freshness_label = "Stale" if is_stale else "Fresh"
 
 with st.sidebar:
@@ -3427,7 +3591,8 @@ if "run" not in st.session_state:
     st.session_state["run"] = False
 
 try:
-    data = load_all_data(int(team_id_input), refresh=False)
+    force_refresh_now = bool(st.session_state.pop("force_refresh_once", False))
+    data = load_all_data(int(team_id_input), refresh=force_refresh_now)
 except Exception as e:
     st.error(f"Failed to load data: {e}")
     st.info("Check your team ID and internet connection, then click Refresh Data.")
@@ -3441,16 +3606,20 @@ if snapshot_meta is None and HAS_SNAPSHOT_META_DB and get_latest_ready_snapshot:
         snapshot_meta = None
 
 data_source = str(data.get("data_source", "live_pipeline"))
+loaded_at = str(data.get("loaded_at", "") or "")
+loaded_at_dt = _coerce_snapshot_datetime(loaded_at)
+if loaded_at_dt is not None:
+    st.session_state["data_refreshed_at"] = loaded_at_dt.isoformat()
 data_source_label = format_data_source_label(data_source)
 data_warnings = list(data.get("data_warnings", []) or [])
-snapshot_status = get_snapshot_freshness_status(snapshot_meta)
-if snapshot_status:
-    data_freshness_label = f"{snapshot_status['label']} ({snapshot_status['age_min']:.0f}m)"
+runtime_freshness = get_runtime_freshness_status(data_source, snapshot_meta, loaded_at)
+if runtime_freshness:
+    data_freshness_label = f"{runtime_freshness['label']} ({runtime_freshness['age_min']:.0f}m)"
     data_freshness_color = {
         "fresh": PLOTLY_PRIMARY,
         "aging": PLOTLY_WARNING,
         "stale": PLOTLY_DANGER,
-    }.get(str(snapshot_status.get("tone", "fresh")), PLOTLY_PRIMARY)
+    }.get(str(runtime_freshness.get("tone", "fresh")), PLOTLY_PRIMARY)
 else:
     data_freshness_label = ui_freshness_label
     data_freshness_color = PLOTLY_WARNING if is_stale else PLOTLY_PRIMARY
@@ -3502,7 +3671,9 @@ if schema_issues:
     st.stop()
 
 bank_balance = bank_override if bank_override > 0 else transfer_info["bank_balance"]
-transfers_made = transfer_info["transfers_made"]
+free_transfers = int(st.session_state.get("cfg_free_transfers", 1))
+ft_short = f"{free_transfers} FT"
+ft_long = f"{free_transfers} Free Transfer{'s' if free_transfers != 1 else ''}"
 available_chips = chip_info.get("available_chips", [])
 triple_captain = "Triple Captain" in available_chips
 bench_boost    = "Bench Boost" in available_chips
@@ -3594,7 +3765,7 @@ if show_qa_panel:
             st.dataframe(page_ready_df, use_container_width=True, hide_index=True)
             st.markdown("**Manual runtime checks (recommended order):**")
             st.markdown("1. Captain Picker: confirm `captain_ev` ranking + Monte Carlo + Differential tables render.")
-            st.markdown("2. Transfer Planner: confirm Horizon Plan and Double Hit (-8) tab render with data.")
+            st.markdown("2. Transfer Planner: confirm Horizon Plan and 2-Move Hit tab render with data.")
             st.markdown("3. My Squad / Scout: confirm xPts, Q10/Q90, Price Δ columns appear.")
             st.markdown("4. AI Analyst: ask a question and inspect Sources & Confidence + response quality with xPts context.")
         st.caption("Use compact layout for 768/430/390 widths during manual UI checks.")
@@ -3606,7 +3777,7 @@ if page == "Home":
         "Your next-GW recommendation layer with transfer, captaincy, risk, and deadline context.",
         [
             f"GW{current_gw+1}",
-            f"FT {'1' if transfers_made == 0 else 'Used'}",
+            ft_short,
             f"Chips {len(available_chips)}",
             f"Bank £{bank_balance:.1f}M",
         ],
@@ -3630,17 +3801,17 @@ if page == "Home":
     try:
         home_ilp_1 = cached_ilp_transfers(my_team, others, float(bank_balance), n_transfers=1)
         home_roll = cached_rolling_advice(
-            my_team, others, float(bank_balance), int(transfers_made),
+            my_team, others, float(bank_balance), int(free_transfers),
             json.dumps(chip_info, default=str), int(current_gw),
             json.dumps(home_ilp_1, default=str),
         )
-        home_hits = cached_hit_analysis(my_team, others, float(bank_balance), int(transfers_made))
+        home_hits = cached_hit_analysis(my_team, others, float(bank_balance), int(free_transfers))
         transfer_call = str(home_roll.get("recommendation", "HOLD"))
-        transfer_conf = compute_transfer_decision_confidence(transfer_call, home_ilp_1, home_hits)
+        transfer_conf = compute_transfer_decision_confidence(transfer_call, home_ilp_1, home_hits, home_roll)
         transfer_reasons = home_roll.get("reasons", [])
-        if isinstance(home_ilp_1, dict) and home_ilp_1.get("transfers"):
-            tr = home_ilp_1["transfers"][0]
-            transfer_move = f"{tr.get('out_name', '?')} → {tr.get('in_name', '?')}"
+        best_transfer = home_roll.get("best_transfer") if isinstance(home_roll, dict) else None
+        if transfer_call in {"USE NOW", "BORDERLINE"} and isinstance(best_transfer, dict):
+            transfer_move = f"{best_transfer.get('out_name', '?')} → {best_transfer.get('in_name', '?')}"
         elif transfer_reasons:
             transfer_move = str(transfer_reasons[0])
     except Exception:
@@ -3649,7 +3820,11 @@ if page == "Home":
         transfer_reasons = []
 
     # Captain decision (same scoring logic as Captain page, summary only)
-    cap_df_home = my_team.copy()
+    cap_df_home = (
+        xi_result["starting_xi"].copy()
+        if xi_result and "starting_xi" in xi_result and not xi_result["starting_xi"].empty
+        else my_team.copy()
+    )
     if "p_plays_full" in cap_df_home.columns:
         cap_df_home["reliability"] = cap_df_home["p_plays_full"].fillna(1.0).astype(float)
     else:
@@ -3682,7 +3857,7 @@ if page == "Home":
     # For each: decide USE vs HOLD based on context, give a one-line reason
     _chip_label  = "Chip"
     _chip_action = "No chips left"
-    _chip_sub    = "All chips used this season"
+    _chip_sub    = "All chips used this half"
     _chip_color  = "#C4BCB5"  # muted
 
     if bench_boost:
@@ -3804,8 +3979,10 @@ if page == "Home":
         deadline_text = "Unknown"
         hours_text = "N/A"
 
-    home_refresh_dt = datetime.fromisoformat(st.session_state["data_refreshed_at"])
-    refresh_age_min = max(0.0, (datetime.now() - home_refresh_dt).total_seconds() / 60.0)
+    home_freshness = runtime_freshness or {
+        "label": ui_freshness_label,
+        "age_min": max(0.0, age_seconds / 60.0),
+    }
 
     fixture_label = ""
     try:
@@ -3820,7 +3997,8 @@ if page == "Home":
         gw=int(current_gw + 1),
         deadline_text=deadline_text,
         hours_text=hours_text,
-        refresh_age_min=float(refresh_age_min),
+        freshness_age_min=float(home_freshness.get("age_min", 0.0)),
+        freshness_label=str(home_freshness.get("label", ui_freshness_label)),
         fixture_label=fixture_label,
     )
 
@@ -3862,7 +4040,7 @@ elif page == "My Squad":
             lo, hi = 0.0, 0.0
     else:
         lo, hi = 0.0, 0.0
-    ft_label = "Free Transfer" if transfers_made == 0 else "Used"
+    ft_label = ft_long
     risk_players = (
         int(my_team["blank_gws"].gt(0).sum()) if "blank_gws" in my_team.columns else 0
     ) + int(
@@ -3874,7 +4052,7 @@ elif page == "My Squad":
         _formation_str  = str(xi_result.get("formation", "Best XI"))
         _risk_color     = "#D36C73" if risk_players > 4 else "#D5A46A" if risk_players > 2 else "#BFB48F"
         _range_str      = f"{lo:.0f}–{hi:.0f}" if lo > 0 or hi > 0 else "N/A"
-        _ft_chip        = "1 FT" if transfers_made == 0 else "FT Used"
+        _ft_chip        = ft_short
         st.markdown(
             "<div class='fpl-card' style='padding:0.55rem 0.9rem;margin-bottom:0.6rem;'>"
             "<div style='display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;'>"
@@ -4125,15 +4303,19 @@ elif page == "My Squad":
             render_section_header("Captain & Chips")
 
             # ── Chip availability strip ───────────────────────────────────────
-            _chips_list = ["Wildcard", "Free Hit", "Triple Captain", "Bench Boost"]
+            _chips_list = [("Wildcard", "wildcard"), ("Free Hit", "freehit"),
+                           ("Triple Captain", "3xc"), ("Bench Boost", "bboost")]
+            _chips_used_map = chip_info.get("chips_used", {}) or {}
             _chip_cols = st.columns(4)
-            for _ci, _chip in enumerate(_chips_list):
+            for _ci, (_chip, _chip_key) in enumerate(_chips_list):
                 _avail = any(_chip in ac for ac in available_chips)
                 _avail_color = "#BFB48F" if _avail else "#D36C73"
+                _used_gws = sorted(_chips_used_map.get(_chip_key, []) or [])
+                _used_txt = "Used" + (f" (GW{', GW'.join(str(g) for g in _used_gws)})" if _used_gws else "")
                 _chip_cols[_ci].markdown(
                     f"<div class='kpi-block'><div class='kpi-label'>{_chip}</div>"
                     f"<div style='font-size:1.1rem;font-weight:800;color:{_avail_color};'>"
-                    f"{'Available' if _avail else 'Used'}</div></div>",
+                    f"{'Available' if _avail else _used_txt}</div></div>",
                     unsafe_allow_html=True,
                 )
 
@@ -4193,7 +4375,11 @@ elif page == "My Squad":
             st.divider()
 
             # ── Captain scoring ───────────────────────────────────────────────
-            cap_df = my_team.copy()
+            cap_df = (
+                xi_result["starting_xi"].copy()
+                if xi_result and "starting_xi" in xi_result and not xi_result["starting_xi"].empty
+                else my_team.copy()
+            )
             if "p_plays_full" in cap_df.columns:
                 cap_df["reliability"] = cap_df["p_plays_full"].fillna(1.0).astype(float)
             else:
@@ -4891,7 +5077,7 @@ elif page == "Transfer Planner":
         "ILP-backed move suggestions, ranked scenarios, and before/after XI impact.",
         [
             f"Bank £{bank_balance:.1f}M",
-            "1 FT" if transfers_made == 0 else "FT Used",
+            ft_short,
             f"Chips {len(available_chips)}",
         ],
     )
@@ -5123,23 +5309,29 @@ elif page == "Transfer Planner":
 
     render_section_header(
         f"Bank: £{bank_balance:.1f}M | "
-        f"{'1 Free Transfer' if transfers_made == 0 else 'Free Transfer Used'}"
-        f"{' | Hit analysis available' if transfers_made > 0 else ''}"
+        f"{ft_long}"
+        f"{' | Hit analysis available' if free_transfers < 2 else ''}"
     )
 
     with st.spinner("Computing optimal transfers..."):
         ilp_1 = cached_ilp_transfers(my_team, others, float(bank_balance), n_transfers=1)
         ilp_2 = cached_ilp_transfers(my_team, others, float(bank_balance), n_transfers=2)
         roll   = cached_rolling_advice(
-            my_team, others, float(bank_balance), int(transfers_made),
+            my_team, others, float(bank_balance), int(free_transfers),
             json.dumps(chip_info, default=str), int(current_gw),
             json.dumps(ilp_1, default=str),
         )
-        hit_transfers = cached_hit_analysis(my_team, others, float(bank_balance), int(transfers_made))
+        hit_transfers = cached_hit_analysis(my_team, others, float(bank_balance), int(free_transfers))
 
     rec = roll["recommendation"]
-    rec_conf = compute_transfer_decision_confidence(rec, ilp_1, hit_transfers)
+    rec_conf = compute_transfer_decision_confidence(rec, ilp_1, hit_transfers, roll)
     rec_risk = "Low" if rec == "USE NOW" else "Medium" if rec == "BORDERLINE" else "High"
+    immediate_move = roll.get("best_move") if isinstance(roll, dict) else None
+    immediate_move_txt = (
+        f"{immediate_move[0]} → {immediate_move[1]}"
+        if isinstance(immediate_move, (list, tuple)) and len(immediate_move) == 2
+        else "No immediate move"
+    )
     render_decision_banner(
         title="Transfer Decision",
         primary_action=rec,
@@ -5150,9 +5342,9 @@ elif page == "Transfer Planner":
     render_stat_cards(
         [
             {"label": "Recommendation", "value": rec, "delta": f"Confidence {rec_conf:.0f}%", "tone": "positive" if rec == "USE NOW" else "warning" if rec == "BORDERLINE" else "neutral"},
-            {"label": "1FT Gain (5GW)", "value": f"{float(ilp_1.get('total_gain', 0.0)):+.2f}", "delta": "Best single transfer", "tone": "positive"},
-            {"label": "2FT Gain (5GW)", "value": f"{float(ilp_2.get('total_gain', 0.0)):+.2f}", "delta": "Best double transfer", "tone": "neutral"},
-            {"label": "Hit Options", "value": str(len(hit_transfers or [])), "delta": "Break-even+ candidates", "tone": "warning" if len(hit_transfers or []) else "neutral"},
+            {"label": "1FT Best Now", "value": f"{float(roll.get('best_next_gain', 0.0)):+.2f}", "delta": immediate_move_txt, "tone": "positive" if float(roll.get('best_next_gain', 0.0)) > 0 else "warning"},
+            {"label": "1FT Upside (5GW)", "value": f"{float(ilp_1.get('total_gain', 0.0)):+.2f}", "delta": "Best single 5GW score", "tone": "positive"},
+            {"label": "2FT Upside (5GW)", "value": f"{float(ilp_2.get('total_gain', 0.0)):+.2f}", "delta": "Best double 5GW score", "tone": "neutral"},
         ]
     )
 
@@ -5204,16 +5396,30 @@ elif page == "Transfer Planner":
     # ── Recommendation summary (two-line strip above ILP tabs) ───────────────
     # Build candidates
     stack_candidates = []
-    if ilp_1.get("transfers"):
+    _best_now = roll.get("best_transfer") if isinstance(roll, dict) else None
+    if isinstance(_best_now, dict):
+        stack_candidates.append({
+            "id":       "safe",
+            "label":    "Best now",
+            "headline": f"{_best_now['out_name']} → {_best_now['in_name']}",
+            "now":      float(_best_now.get("next_gain", 0.0)),
+            "horizon":  float(_best_now.get("gain", 0.0)),
+            "ev":       float(_best_now.get("total_ev", _best_now.get("next_gain", 0.0))),
+            "cost":     float(_best_now.get("cost_diff", 0.0)),
+            "risk":     ["Immediate xPts leader", "Single transfer only"],
+            "why":      [f"Run: {_best_now.get('fixture_run','?')}", f"Position: {_best_now.get('position','?')}"],
+        })
+    elif ilp_1.get("transfers"):
         _t1 = ilp_1["transfers"][0]
         stack_candidates.append({
             "id":       "safe",
-            "label":    "Safe move",
+            "label":    "Best now",
             "headline": f"{_t1['out_name']} → {_t1['in_name']}",
             "now":      float(ilp_1.get("total_next_gain", 0.0)),
             "horizon":  float(ilp_1.get("total_gain", 0.0)),
+            "ev":       float(ilp_1.get("total_ev", ilp_1.get("total_next_gain", 0.0))),
             "cost":     float(ilp_1.get("total_cost", 0.0)),
-            "risk":     ["Low variance role", "Single transfer only"],
+            "risk":     ["Single transfer only", "Fallback to 5GW leader"],
             "why":      [f"Run: {_t1.get('fixture_run','?')}", f"Position: {_t1.get('position','?')}"],
         })
     if ilp_2.get("transfers"):
@@ -5223,6 +5429,7 @@ elif page == "Transfer Planner":
             "headline": " + ".join([f"{x['out_name']} → {x['in_name']}" for x in ilp_2["transfers"][:2]]),
             "now":      float(ilp_2.get("total_next_gain", 0.0)),
             "horizon":  float(ilp_2.get("total_gain", 0.0)),
+            "ev":       float(ilp_2.get("total_ev", ilp_2.get("total_next_gain", 0.0))),
             "cost":     float(ilp_2.get("total_cost", 0.0)),
             "risk":     ["Higher variance", "Two moves lock flexibility"],
             "why":      ["Targets broader fixture turn", "Larger ceiling if both start"],
@@ -5237,6 +5444,7 @@ elif page == "Transfer Planner":
             "headline":         f"Buy {_d['player_name']} ({float(_d.get('ownership_pct',0)):.1f}% owned)",
             "now":              float(_d.get("predicted_pts", 0.0)),
             "horizon":          float(_d.get("combined_score", 0.0)),
+            "ev":               float(_d.get("combined_score", _d.get("predicted_pts", 0.0))),
             "cost":             float(_d.get("price", 0.0)),
             "ownership_pct":    float(_d.get("ownership_pct", 0.0)),
             "differential_score": float(_d.get("differential_score", 0.0)),
@@ -5274,27 +5482,52 @@ elif page == "Transfer Planner":
             )
             _ranked.append((_util, _sc))
         _ranked.sort(key=lambda x: x[0], reverse=True)
-        _primary     = _ranked[0][1]
-        _secondaries = [sc for _, sc in _ranked[1:]]
+        _ranked_candidates = [sc for _, sc in _ranked]
+        _rec_reason = str((roll.get("reasons", []) or ["Keep flexibility and reassess next gameweek."])[0])
+        if rec in {"ROLL", "HOLD", "NO FREE TRANSFERS"}:
+            _primary = {
+                "id": "hold",
+                "label": "Roll" if rec == "ROLL" else rec.title(),
+                "headline": _rec_reason,
+                "now": float(roll.get("best_next_gain", 0.0)),
+                "horizon": float(ilp_1.get("total_gain", 0.0)),
+                "ev": float(roll.get("best_total_ev", ilp_1.get("total_ev", ilp_1.get("total_next_gain", 0.0)))),
+                "cost": 0.0,
+            }
+            _secondaries = _ranked_candidates[:2]
+        elif rec in {"USE NOW", "BORDERLINE"}:
+            _primary = next((sc for sc in stack_candidates if sc.get("id") == "safe"), _ranked_candidates[0])
+            _secondaries = [sc for sc in _ranked_candidates if sc is not _primary]
+        else:
+            _primary = _ranked_candidates[0]
+            _secondaries = _ranked_candidates[1:]
 
         # ── Line 1: Primary recommendation ────────────────────────────────
-        _prim_conf  = float(np.clip(60 + 7 * max(0.0, _primary["horizon"] - _primary["now"]), 40, 88))
+        _prim_conf  = (
+            float(rec_conf)
+            if _primary.get("id") == "hold"
+            else float(np.clip(60 + 7 * max(0.0, _primary["horizon"] - _primary["now"]), 40, 88))
+        )
+        _prim_next  = float(_primary.get("now", 0.0))
         _prim_gain  = float(_primary["horizon"])
+        _prim_ev    = float(_primary.get("ev", _prim_gain))
         _prim_cost  = float(_primary["cost"])
         _prim_label = _safe_text(_primary["label"])
         _prim_hl    = _safe_text(_primary["headline"])
-        _prim_gain_col = "#BFB48F" if _prim_gain >= 0 else "#D36C73"
+        _prim_gain_col = "#BFB48F" if _prim_ev >= 0 else "#D36C73"
 
         # ── Line 2: Alternatives summary ───────────────────────────────────
         _alt_parts = []
         for _s in _secondaries[:2]:
             _s_hl   = _safe_text(_s["headline"])
+            _s_now  = float(_s.get("now", 0.0))
             _s_gain = float(_s["horizon"])
+            _s_ev   = float(_s.get("ev", _s_gain))
             _s_col  = "#BFB48F" if _s_gain >= 0 else "#D36C73"
             _alt_parts.append(
                 f"<span style='color:#C4BCB5;'>{_safe_text(_s['label'])}:</span> "
                 f"<span style='font-weight:700;'>{_s_hl}</span> "
-                f"<span style='color:{_s_col};'>({_s_gain:+.1f})</span>"
+                f"<span style='color:{_s_col};'>(Next {_s_now:+.1f} xPts · 5GW {_s_gain:+.1f} · EV {_s_ev:+.1f})</span>"
             )
         _alt_html = " &nbsp;·&nbsp; ".join(_alt_parts) if _alt_parts else ""
 
@@ -5318,19 +5551,20 @@ elif page == "Transfer Planner":
                 "</div>"
             )
 
-        st.markdown(
+        _summary_html = (
             "<div class='fpl-card' style='padding:0.7rem 0.95rem;margin-bottom:0.6rem;'>"
-            # Line 1 — primary
             "<div style='display:flex;align-items:baseline;gap:0.55rem;flex-wrap:wrap;'>"
             "<span style='font-family:Space Mono;font-size:0.62rem;color:#C4BCB5;"
             "letter-spacing:0.1em;'>RECOMMENDED</span>"
             f"<span style='font-weight:800;font-size:0.95rem;'>{_prim_label}: {_prim_hl}</span>"
             f"<span style='font-size:0.78rem;color:{_prim_gain_col};font-weight:700;'>"
-            f"({_prim_gain:+.1f} pts)</span>"
-            f"<span style='font-size:0.75rem;color:#C4BCB5;'>£{_prim_cost:+.1f}M</span>"
-            f"<span style='font-size:0.72rem;color:#C4BCB5;'>Conf {_prim_conf:.0f}%</span>"
-            "</div>"
-            # Line 2 — alternatives
+            f"(Next {_prim_next:+.1f} xPts · 5GW {_prim_gain:+.1f} · EV {_prim_ev:+.1f})</span>"
+            + (
+                f"<span style='font-size:0.75rem;color:#C4BCB5;'>£{_prim_cost:+.1f}M</span>"
+                if abs(_prim_cost) > 0.0001 else ""
+            )
+            + f"<span style='font-size:0.72rem;color:#C4BCB5;'>Conf {_prim_conf:.0f}%</span>"
+            + "</div>"
             + (
                 "<div style='margin-top:0.28rem;font-size:0.78rem;color:#C4BCB5;'>"
                 f"<span style='font-family:Space Mono;font-size:0.6rem;"
@@ -5338,11 +5572,10 @@ elif page == "Transfer Planner":
                 f"{_alt_html}</div>"
                 if _alt_html else ""
             )
-            # Differential pill
             + _diff_pill_html
-            + "</div>",
-            unsafe_allow_html=True,
+            + "</div>"
         )
+        st.markdown(_summary_html, unsafe_allow_html=True)
 
     if feature_capabilities.get("horizon_plan") and get_horizon_transfer_plan:
         with st.expander("Multi-GW Horizon Plan (2-GW lookahead)", expanded=False):
@@ -5412,7 +5645,11 @@ elif page == "Transfer Planner":
         except Exception as e:
             st.caption(f"Valid combo table unavailable: {e}")
 
-    tab1, tab2, tab3, tab4 = st.tabs(["1 Transfer", "2 Transfers", "Take a Hit", "Double Hit (-8)"])
+    _two_move_cost_lbl = 4 * max(0, 2 - int(free_transfers))
+    tab1, tab2, tab3, tab4 = st.tabs([
+        "1 Transfer", "2 Transfers", "Take a Hit",
+        f"2-Move Hit (-{_two_move_cost_lbl})" if _two_move_cost_lbl else "2-Move Hit (free)",
+    ])
 
     def _transfer_card_meta(tr: dict, fallback_next: float = 0.0) -> tuple[float, float, float, float, str, list[str]]:
         next_gain = float(tr.get("next_gain", fallback_next) or 0.0)
@@ -5654,8 +5891,8 @@ elif page == "Transfer Planner":
 
     with tab3:
         if not hit_transfers:
-            if transfers_made == 0:
-                st.success("You still have a free transfer - no hit needed this week.")
+            if free_transfers > 0:
+                st.success(f"You have {ft_long.lower()} - a single move needs no hit this week.")
             else:
                 st.info("No transfers clear the -4 hit break-even threshold this week.")
         else:
@@ -5691,17 +5928,18 @@ elif page == "Transfer Planner":
                 )
 
     with tab4:
-        if transfers_made == 0:
-            st.success("You still have a free transfer. Double-hit (-8) analysis is not applicable.")
+        _two_move_cost = double_move_hit_cost(free_transfers) if double_move_hit_cost else 8
+        if _two_move_cost <= 0:
+            st.success(f"You have {ft_long.lower()} - two moves cost no hit this week.")
         elif not (feature_capabilities.get("double_hit") and get_double_hit_analysis):
             st.info("Double-hit analysis is unavailable in the current backend.")
         else:
             try:
-                double_hits = get_double_hit_analysis(my_team, others, bank_balance, transfers_made)
+                double_hits = get_double_hit_analysis(my_team, others, bank_balance, free_transfers)
                 if not double_hits:
-                    st.info("No double-transfer combo justifies a -8 hit this week.")
+                    st.info(f"No two-transfer combo justifies a -{_two_move_cost} hit this week.")
                 else:
-                    st.markdown("Combos worth considering despite a **-8** hit:")
+                    st.markdown(f"Combos worth considering despite a **-{_two_move_cost}** hit:")
                     for i, dh in enumerate(double_hits, 1):
                         conf_dh = float(np.clip(60 + 8 * float(dh.get("net_value", 0.0)), 30, 88))
                         render_recommendation_card(
@@ -5709,7 +5947,7 @@ elif page == "Transfer Planner":
                             impact_now=float(dh.get("total_xpts_gain", 0.0)),
                             impact_horizon=float(dh.get("total_xpts_gain", 0.0)),
                             confidence=conf_dh,
-                            risk_notes=["-8 hit cost", "Requires both transfers to pay off"],
+                            risk_notes=[f"-{_two_move_cost} hit cost", "Requires both transfers to pay off"],
                             supporting_points=[
                                 f"Combined xPts gain: {float(dh.get('total_xpts_gain', 0.0)):+.2f}",
                                 f"Net after hit: {float(dh.get('net_value', 0.0)):+.2f}",
@@ -5860,17 +6098,26 @@ elif page == "Scout":
                 else plot_df["xpts_val"] if mode == "Ceiling"
                 else plot_df["xpts_val"] * safety
             )
-            x_med = float(plot_df["price"].median())
-            y_med = float(plot_df["xpts_val"].median())
-            top_value = plot_df.nlargest(8, "objective_score")
+
+            # Compute medians only on players with meaningful xPts (>0.5)
+            # to avoid the reference lines being dragged to zero by
+            # injured/unused players.
+            active = plot_df[plot_df["xpts_val"] > 0.5]
+            x_med = float(active["price"].median()) if not active.empty else float(plot_df["price"].median())
+            y_med = float(active["xpts_val"].median()) if not active.empty else float(plot_df["xpts_val"].median())
+
+            # Top picks — reduce to 5 labels to avoid overlap
+            top_value = plot_df.nlargest(5, "objective_score")
 
             fig = px.scatter(
                 plot_df,
                 x="price", y="xpts_val",
                 color="position",
-                size="value_index",
-                size_max=26,
-                opacity=0.78,
+                # Uniform size — bubble area carries no extra info that
+                # isn't already shown by color. value_index as size made
+                # cheap players with any xPts look enormous, cluttering the chart.
+                size_max=14,
+                opacity=0.72,
                 hover_name="player_name",
                 hover_data={
                     "team_name": True,
@@ -5886,55 +6133,84 @@ elif page == "Scout":
                 color_discrete_map=POSITION_COLOR_MAP,
             )
 
+            # Reference lines — only meaningful because median is now
+            # computed on active players only
             fig.add_hline(
-                y=y_med, line_dash="dot", line_color=PLOTLY_ACCENT,
-                annotation_text="Median xPts", annotation_position="top left",
+                y=y_med, line_dash="dot", line_color=PLOTLY_ACCENT, line_width=1,
+                annotation_text=f"Median xPts ({y_med:.1f})", annotation_position="top left",
+                annotation_font=dict(size=10, color=PLOTLY_ACCENT),
             )
             fig.add_vline(
-                x=x_med, line_dash="dot", line_color=PLOTLY_ACCENT,
-                annotation_text="Median Price", annotation_position="top right",
+                x=x_med, line_dash="dot", line_color=PLOTLY_ACCENT, line_width=1,
+                annotation_text=f"Median Price (£{x_med:.1f}M)", annotation_position="top right",
+                annotation_font=dict(size=10, color=PLOTLY_ACCENT),
             )
 
+            # Top picks — 5 labels, staggered positions to reduce overlap
+            label_positions = ["top center", "top right", "bottom right", "top left", "bottom center"]
             fig.add_trace(go.Scatter(
                 x=top_value["price"],
                 y=top_value["xpts_val"],
                 mode="markers+text",
                 text=top_value["player_name"].str.split().str[-1],
-                textposition="top center",
-                textfont=dict(size=10, color=PLOTLY_TEXT),
+                textposition=[label_positions[i % len(label_positions)] for i in range(len(top_value))],
+                textfont=dict(size=11, color=PLOTLY_PRIMARY, family="Space Mono"),
                 marker=dict(
-                    size=12,
+                    size=14,
                     symbol="diamond",
-                    color=_hex_to_rgba(PLOTLY_PRIMARY, 0.15),
-                    line=dict(color=PLOTLY_PRIMARY, width=1.8),
+                    color=_hex_to_rgba(PLOTLY_PRIMARY, 0.18),
+                    line=dict(color=PLOTLY_PRIMARY, width=2),
                 ),
-                name="Top Value",
+                name="Top Picks",
                 hoverinfo="skip",
             ))
 
+            # Your Squad — bright white fill so stars are visible on dark bg
             squad_pool = plot_df[plot_df["player_id"].isin(data["my_player_ids"])]
             if not squad_pool.empty:
                 fig.add_trace(go.Scatter(
                     x=squad_pool["price"],
                     y=squad_pool["xpts_val"],
-                    mode="markers",
-                    marker=dict(size=16, color=PLOTLY_SURFACE, symbol="star",
-                                line=dict(color=PLOTLY_PRIMARY, width=2)),
+                    mode="markers+text",
+                    text=squad_pool["player_name"].str.split().str[-1],
+                    textposition="bottom center",
+                    textfont=dict(size=9, color=PLOTLY_WARNING),
+                    marker=dict(
+                        size=14,
+                        color=PLOTLY_WARNING,
+                        symbol="star",
+                        line=dict(color="#ffffff", width=1),
+                    ),
                     name="Your Squad",
                     hovertext=squad_pool["player_name"],
+                    hoverinfo="text",
                 ))
 
             fig.update_layout(
                 **PLOTLY_THEME,
-                height=470,
-                margin=dict(l=10, r=10, t=22, b=32),
-                legend_title_text="Role",
+                height=490,
+                margin=dict(l=10, r=10, t=30, b=32),
+                legend_title_text="",
+                legend=dict(
+                    orientation="v",
+                    x=1.01, y=1,
+                    font=dict(size=11),
+                ),
             )
             st.plotly_chart(
                 fig, use_container_width=True,
                 config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True},
             )
-            st.caption(f"Objective mode: {mode}. Y-axis uses {'expected_pts' if 'expected_pts' in plot_df.columns else 'predicted_pts'}. Diamonds mark top picks for the selected objective.")
+
+            # Quadrant explanation so the chart is self-explanatory
+            st.caption(
+                f"**Top-right** = expensive & high xPts · "
+                f"**Top-left** = great value · "
+                f"**Bottom-right** = expensive underperformers · "
+                f"Reference lines use active-player medians only (xPts > 0.5). "
+                f"⬦ = top 5 by {mode.lower()} · ★ = your squad · "
+                f"Objective: **{mode}**."
+            )
 
             render_section_header(f"Top Picks by {mode}")
             top_strip = top_value.sort_values("objective_score", ascending=False).head(6).copy()
@@ -6787,11 +7063,11 @@ elif page == "AI Analyst":
             _cilp_1  = cached_ilp_transfers(my_team, others, float(bank_balance), n_transfers=1)
             _cilp_2  = cached_ilp_transfers(my_team, others, float(bank_balance), n_transfers=2)
             _croll   = cached_rolling_advice(
-                my_team, others, float(bank_balance), int(transfers_made),
+                my_team, others, float(bank_balance), int(free_transfers),
                 json.dumps(chip_info, default=str), int(current_gw),
                 json.dumps(_cilp_1, default=str),
             )
-            _chits   = cached_hit_analysis(my_team, others, float(bank_balance), int(transfers_made))
+            _chits   = cached_hit_analysis(my_team, others, float(bank_balance), int(free_transfers))
         except Exception:
             _cilp_1 = _cilp_2 = _croll = None
             _chits  = []
@@ -6805,7 +7081,7 @@ elif page == "AI Analyst":
                     enriched_df=enriched_df,
                     xi_result=xi_result,
                     bank_balance=bank_balance,
-                    transfers_made=transfers_made,
+                    free_transfers=free_transfers,
                     available_chips=available_chips,
                     current_gw=current_gw,
                     news_map=news_map,

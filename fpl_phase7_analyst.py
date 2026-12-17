@@ -1381,7 +1381,7 @@ def format_sources_display(sources: list[dict],
 # ─────────────────────────────────────────
 
 def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
-                         bank_balance: float, transfers_made: int,
+                         bank_balance: float, free_transfers: int,
                          available_chips: list, current_gw: int) -> str:
     def _xpts_local(row) -> float:
         try:
@@ -1398,7 +1398,7 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
     lines = [f"=== MY SQUAD — GW{current_gw + 1} ==="]
     lines.append(
         f"Bank: £{bank_balance:.1f}M | "
-        f"{'1 Free Transfer' if transfers_made == 0 else 'FT Used'} | "
+        f"Free transfers: {int(free_transfers)} | "
         f"Chips: {', '.join(available_chips) if available_chips else 'None'}"
     )
     if xi_result:
@@ -1678,7 +1678,7 @@ def _prioritised_truncate(context_parts: list[str], max_chars: int) -> str:
 # ─────────────────────────────────────────
 
 def assemble_context(question: str, my_team, others, enriched_df,
-                      xi_result, bank_balance, transfers_made,
+                      xi_result, bank_balance, free_transfers,
                       available_chips, current_gw, news_map, chance_map,
                       season, deadline_status, bootstrap=None,
                       ilp_1=None, ilp_2=None,
@@ -1695,7 +1695,7 @@ def assemble_context(question: str, my_team, others, enriched_df,
 
     # Squad context
     context_parts.append(build_squad_context(
-        my_team, xi_result, bank_balance, transfers_made,
+        my_team, xi_result, bank_balance, free_transfers,
         available_chips, current_gw
     ))
     context_parts[0] = f"[DEADLINE: {dl_text}]\n\n" + context_parts[0]
@@ -1881,7 +1881,7 @@ def _set_cached(key: str, resp: str):
 # ─────────────────────────────────────────
 
 def run_analyst(question: str, my_team, others, enriched_df,
-                xi_result, bank_balance, transfers_made,
+                xi_result, bank_balance, free_transfers,
                 available_chips, current_gw, news_map, chance_map,
                 bootstrap=None, chat_history=None, ilp_1=None,
                 ilp_2=None, roll_advice=None, hit_transfers=None,
@@ -1912,7 +1912,7 @@ def run_analyst(question: str, my_team, others, enriched_df,
     context, sources, contradictions, staleness = assemble_context(
         question=question, my_team=my_team, others=others,
         enriched_df=enriched_df, xi_result=xi_result,
-        bank_balance=bank_balance, transfers_made=transfers_made,
+        bank_balance=bank_balance, free_transfers=free_transfers,
         available_chips=available_chips, current_gw=current_gw,
         news_map=news_map, chance_map=chance_map, season=season,
         deadline_status=deadline_status, bootstrap=bootstrap,

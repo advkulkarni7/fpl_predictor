@@ -340,7 +340,7 @@ def run_global_pipeline():
     bootstrap = fetch_bootstrap()
     fixtures_df = fetch_fixtures()
     current_gw = fetch_current_gw(bootstrap)
-    history_df = build_player_history_df(bootstrap, refresh=False)
+    history_df = build_player_history_df(bootstrap, refresh=False, fixtures_df=fixtures_df)
     models = train_models(history_df)
     pred_df = build_current_features(
         bootstrap,
