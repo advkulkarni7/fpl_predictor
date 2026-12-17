@@ -670,3 +670,77 @@ Caveat: the 100% from the second week back (Saka 7.5 in GW19) is generous for a 
 - **Midfield mix:** Gross 4.09 → 4.93, Tavernier 4.88 → 5.32 for GW16.
 - **Top-20 overlap with the current files:** GK 20, DEF 18, MID 17, FWD 17.
 - **Tests:** all 7 pages render; full suite passes (62, including tests for date parsing, GW mapping and the ramp); `data/` restored.
+
+---
+
+# Phase 2, item 3: goalkeepers and clean sheets
+
+Written 2026-12-17 on branch `phase2`. Baseline = current `main` (lean minutes model, MID 40% old + 60% v2, GK 100% v2).
+- Scripts: `analysis/exp_cleansheets.py`, `analysis/exp_saves.py`, `analysis/exp_gk_mix.py`.
+- Results: `analysis/out/exp_cleansheets.csv`, `exp_saves.csv`, `exp_gk_mix_*`.
+- The switches stay in `fpl_model_v2.py`, off by default, so these runs can be repeated: `DEF_SHRINK`, `CS_DISPERSION`, `SAVES_MODEL`.
+
+## 1. Team model (clean sheets)
+
+**Dixon-Coles can't help clean sheets.** Its correction re-weights only the 0-0, 1-0, 0-1 and 1-1 scores among themselves. Summed over the opponent's 0-goal row it cancels: e^(−λ)(1 − λμρ) + λe^(−λ)(1 + μρ) = e^(−λ)(1 + λ). So P(clean sheet) stays exactly e^(−μ). As the low-score correction for clean sheets, overdispersed goals (negative binomial) were tested instead: P(CS) = (1 + λ/r)^(−r), which raises the chance of 0 goals most for teams expected to score a lot.
+
+**Team-level screen** (walk-forward, 75% odds blend). Skill = 1 − Brier ÷ Brier of the league clean-sheet rate from earlier GWs.
+
+| Config | 2025/26 skill | 2026/27 skill | 2025/26 goal deviance | 2026/27 goal deviance |
+|---|---|---|---|---|
+| **Current** | **0.081** | 0.015 | 0.8976 | 0.9034 |
+| Memory 180 days (was 90) | 0.081 | 0.015 | 0.8975 | 0.9033 |
+| Defensive shrink 4 | 0.081 | 0.013 | 0.8971 | 0.9048 |
+| Defensive shrink 10 | 0.080 | 0.012 | 0.8967 | 0.9061 |
+| Negative binomial r = 10 | 0.074 | 0.021 | 0.8976 | 0.9034 |
+| Negative binomial r = 5 | 0.062 | 0.021 | 0.8976 | 0.9034 |
+| Shrink 4 + NB 10 | 0.073 | 0.019 | 0.8971 | 0.9048 |
+
+- **2025/26 is already well calibrated:** teams given under 20% kept clean sheets 13% of the time, against 15% predicted.
+- **The weak-defence shortfall is this season only:** 22% observed against 16% predicted, over 87 team-matches, about 1.5 standard errors.
+- **Overdispersion trades seasons:** it fixes this season slightly but over-predicts weak teams in 2025/26 (16% predicted, 7% observed).
+- **Shrinkage and memory change nothing or make things slightly worse.**
+- **Verdict:** none improves both seasons. Dropped without the full pipeline run.
+
+## 2. Saves from shots on target
+
+**What was tried.** Shots on target faced per team-match = saves + goals conceded, for both seasons and last season's prior. A shots-on-target attack/defence model was fitted like the goals model. Expected saves = expected shots on target against − expected goals against.
+
+Results for keepers with 60+ minutes:
+
+| | Saves ranking 2025/26 | Saves ranking 2026/27 | MAE 2025/26 | MAE 2026/27 | Save-points MAE 2025/26 | Save-points MAE 2026/27 |
+|---|---|---|---|---|---|---|
+| **Current (saves per opponent xG × keeper's own rate)** | **0.241** | **0.253** | 1.400 | 1.491 | **0.532** | 0.569 |
+| Shots-on-target model | 0.164 | 0.239 | 1.397 | 1.495 | 0.544 | **0.565** |
+
+- **Ranking is worse on both seasons; errors are about equal.**
+- **Likely reason:** the current method carries each keeper's own saves-per-xG history (how many shots his defence lets through), which a team-level shots model loses.
+- **Verdict:** dropped.
+
+## 3. Goalkeeper mix (v2 vs per-90), with v2 unchanged
+
+| v2 share | 0 | 0.3 | 0.5 | 0.7 | 0.8 | **0.9** | 1.0 (was) |
+|---|---|---|---|---|---|---|---|
+| 2025/26 GK ranking | 0.289 | 0.333 | 0.345 | 0.366 | 0.372 | **0.375** | 0.372 |
+| 2026/27 GK ranking | 0.329 | 0.338 | 0.323 | 0.319 | 0.302 | **0.285** | 0.276 |
+
+- **Ranking test:**
+
+  | Position | 2025/26 | 2026/27 |
+  |---|---|---|
+  | GK | +0.003 (−0.007 to +0.012) | +0.008 (−0.007 to +0.022) |
+  | All | +0.001 | +0.002 |
+
+  No other position changes.
+- **Replay:** +0.31 points per GW (−0.01 to +0.68). Not worse.
+- **Verdict: kept,** GK = 90% v2 + 10% per-90. It's a small gain on both seasons and not significant on either.
+- **The seasons pull in different directions:** 2025/26's best is about 90% v2, this season's about 30%. Goalkeeper ranking stays the weakest position (0.375 and 0.285). Nothing tried here moves it much.
+- **Tracking:** the goalkeeper two-season average was updated to 0.352.
+
+## Local check
+
+- **Precompute:** v2 `ok`.
+- **Top goalkeepers:** Trafford 4.57, Verbruggen 4.46, Tzolakis 4.17, Raya 3.98.
+- **Captain:** Haaland (cap EV 13.9).
+- **Top-20 overlap with the live files:** GK 20, DEF 18, MID 17, FWD 17.
+- **Tests:** all 9 smoke tests pass on the new files; full suite passes (70); `data/` restored.
