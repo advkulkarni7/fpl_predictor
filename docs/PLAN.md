@@ -120,3 +120,18 @@ Tasks and per-task log: `docs/OVERNIGHT_PLAN.md`. Morning summary: `docs/OVERNIG
 - Items 1–4 and the first walk-forward are done in `analysis/model_v2.py` and `analysis/walk_forward_v2.py`. Results and design are in `docs/MODEL_CHECK.md` ("Model v2").
 - Result: best overall, but only narrowly and not statistically clear. Clean-sheet chances have no skill.
 - Not wired into the app. Boosts not started; waiting for review.
+
+### Next model steps
+
+Now, before any other boosts:
+
+- [ ] v2.1 Bigger test: the same walk-forward over 2025/26 (GW4–38, 2024/25 as the prior) for v2, the fixed old model and points per 90, with bootstrap intervals.
+- [ ] v2.2 Boost 1, market odds: historical EPL match odds (football-data.co.uk, 1X2 and over/under 2.5) turned into each team's expected goals and blended into the team model. Check clean-sheet calibration and goalkeeper ranking.
+- [ ] v2.3 Calibration: shrink team ratings and player goal chances where they're overconfident (clean sheets, the 20–40% goal range).
+- [ ] v2.4 Blend: a per-position mix of v2 and points per 90, weights chosen on 2025/26 and checked on this season. Report which model wins per position on both seasons.
+
+After that (not started):
+
+- [ ] A. Season replay: simulate following the app every GW of 2025/26 and this season (transfers, captain, chips, hits), and compare total points with simple strategies and with the actual 2026/27 season of team 5558831 so far.
+- [ ] B. Multi-week planner: one optimiser for transfers, hits, banked free transfers and chips over the next 6–8 GWs, using v2's per-fixture projections. Open-source FPL solvers (e.g. sertalpbilal/FPL-Optimization-Tools) show the approach.
+- [ ] C. Live inputs: player goalscorer/assist odds and team news for minutes, as optional live adjustments, if a reliable source is available.
