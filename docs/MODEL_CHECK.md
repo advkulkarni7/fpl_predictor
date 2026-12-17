@@ -137,4 +137,131 @@ Limits of the transfer test:
 
 ## Tier 2 model experiments
 
-See the "Tier 2" section appended below, if it ran.
+Overnight, only the off-by-one fix was done (`82393bc`, merged). Its results are the "fixed" column above.
+
+---
+
+# Model v2: points per fixture, the way FPL scores them (branch `model-v2`)
+
+Written 2026-12-17. Code: `analysis/model_v2.py`; walk-forward: `analysis/walk_forward_v2.py`; outputs: `analysis/out/wf_v2_*.csv`. **Not wired into the app.** Items 1–4 and the first walk-forward only; the boosts (odds, XGBoost correction, live extras) are not started.
+
+## Verdict in plain language
+
+- **v2 is the best model overall, but only narrowly, and the margins are within noise.**
+  - Ranking within position (active players): 0.410, against the fixed model's 0.382 and points-per-90's 0.404.
+  - Captain from your squad: 5.8 base points per GW, against 5.2 (fixed) and 6.7 (your own picks).
+  - Recommended transfer, actual gain the next GW: +4.6 (gained 91% of the time), against +3.0 (82%).
+  - Points of its predicted top 20: 4.3 per player, the best of any predictor.
+- **None of these wins is statistically clear on 12 gameweeks.** For example, the ranking gain over the fixed model is +0.028 with a 95% interval of −0.014 to +0.076, and v2 is better in only 25 of 48 GW-position cells.
+- **Where it helps:** goalkeepers, compared with the old model (0.27 vs 0.16), though still below points per 90 (0.33). Defenders improve slightly. The q10–q90 ranges are much better for regular starters: 85–88% coverage against fixed's 65–80%, now slightly too wide rather than too narrow.
+- **Where it doesn't:** midfield ranking is a touch below the fixed model (0.49 vs 0.50), and MAE is slightly worse (1.99 vs 1.97). **Clean-sheet chances have no skill:** the Brier score is 0.201 against 0.201 for simply using the league rate. "To score" chances do have skill (0.201 vs 0.219).
+- **Recommendation:** v2 is a reasonable base for item 5 (any-GW and 8-week projections, captaincy, goalkeepers), because it projects any fixture directly and is at least as good as the alternatives. On its own, though, it doesn't justify replacing the app's model yet. Fix the clean-sheet weakness first (see "Next"), then decide.
+
+## Design
+
+**1. Team model.**
+- **Ratings:** each team has an attack and a defence rating, plus one home-advantage term. They are fitted by weighted Poisson regression on a target of 0.6 × xG + 0.4 × goals per team-match.
+- **Weighting:** this season's matches carry an exponential time decay with a 90-day half-life.
+- **Priors:** a ridge penalty (strength 6) pulls each rating towards last season's. Last season's ratings come from a light-ridge fit to all 380 matches of 2025/26 (vaastav/Fantasy-Premier-League: fixtures plus per-match player xG summed by team).
+- **Promoted teams:** Coventry, Ipswich and Hull start at the average of the three relegated teams (Burnley, West Ham, Wolves).
+- **Per fixture:** expected goals λ for each side; clean-sheet chance exp(−λ_opp); to-score chance 1 − exp(−λ).
+
+**2. Minutes model.**
+- Three logistic regressions, P(start), P(appear) and P(60+), refitted each GW on earlier GWs.
+- Features: started last match; start rate over the last 3 and 6 matches and the season; appearance rate over the last 6; minutes per start over the last 6; last season's starts / 38; days since the team's previous PL match; history length; goalkeeper flag.
+- Not used in the backtest: injury flags and chance of playing (no history of them exists), and European fixtures (not in the data).
+- Live mode multiplies the probabilities by the current chance of playing.
+
+**3. Player shares.**
+- Each player's xG (and xA) as a share of his team's xG (and xA) while he was on the pitch: Σ player xG / Σ (team xG × minutes / 90).
+- Weights: the last 6 GWs count 2×, the rest of this season 1×, last season 0.5×. Last season is matched by full name: 475 of 683 players.
+- Shrinkage: towards the position's pooled share, with 2 team-xG units of prior.
+- Not in the backtest: a +0.05 xG/90 bump for first-choice penalty takers, used live only, because the set-piece order is current information.
+- **Rates for other scoring:** defensive-contribution hit rate per 60+ appearance, bonus per appearance, yellow and red cards per 90, and goalkeeper saves per unit of opponent xG. Each is shrunk towards its position rate with 4 pseudo-appearances.
+
+**4. Points (2026/27 scoring)** per player-fixture:
+
+| Component | Formula |
+|---|---|
+| Appearance | 1 × P(1–59 min) + 2 × P(60+) |
+| Goals | (GK 10 / DEF 6 / MID 5 / FWD 4) × xG, where xG = share × λ_team × expected minutes / 90 |
+| Assists | 3 × xA (FPL assists matched xA closely in the smoke test: 31 vs 30.7) |
+| Clean sheet | (4 / 4 / 1 / 0) × P(60+) × exp(−λ_opp) |
+| Goals conceded (GK/DEF) | −E[⌊G/2⌋] with G ~ Poisson(λ_opp) |
+| Saves (GK) | E[⌊S/3⌋] with S ~ Poisson(save ratio × λ_opp) |
+| Defensive contribution | 2 × P(60+) × DC hit rate (DEF ≥10, MID/FWD ≥12) |
+| Bonus | P(appear) × bonus rate × √(this fixture's attacking/defensive return ÷ an average fixture's) |
+| Cards | −(yellow/90 + 3 × red/90) × expected minutes / 90 |
+
+- Doubles add up and blanks score zero, because every fixture is projected separately.
+- A Monte Carlo simulation (1,000 draws) gives the q10–q90 range.
+
+**Hyper-parameters** were chosen in advance, not tuned on the walk-forward: xG weight 0.6, half-life 90 days, prior strength 6, recent window 6 GWs.
+
+## Walk-forward GW4–15 (no look-ahead)
+
+The rows are the same 8,060 player-GWs as before, so the numbers sit side by side with the fixed model and the baselines.
+
+**Rank correlation within position, active players:**
+
+| Position | prod | fixed | **v2** | last5 | ppg90 |
+|---|---|---|---|---|---|
+| GK | 0.155 | 0.158 | 0.266 | 0.316 | **0.329** |
+| DEF | 0.284 | 0.369 | **0.388** | 0.367 | 0.371 |
+| MID | 0.410 | **0.503** | 0.488 | 0.417 | 0.442 |
+| FWD | 0.396 | **0.498** | 0.497 | 0.443 | 0.472 |
+| All | 0.311 | 0.382 | **0.410** | 0.386 | 0.404 |
+
+**MAE, active players:** v2 1.99, fixed 1.97, ppg90 2.14. For goalkeepers, v2 is best (2.16).
+
+**Top-20:** v2 found 14.2% of each GW's top 20 (last5 15.4%, fixed 10.8%). Its picks averaged **4.33** actual points, the best of any predictor.
+
+**Captain from team 5558831's squad** (average base points):
+
+| Best possible | Your captain | prod | fixed | **v2** | ppg90 |
+|---|---|---|---|---|---|
+| 10.9 | 6.7 | 3.5 | 5.2 | **5.8** | 3.8 |
+
+**Recommended single transfer** (11 decisions):
+
+| Predictor | Predicted gain | Actual gain, next GW | Actual gain, 3 GWs | Share positive |
+|---|---|---|---|---|
+| v2 | 3.4 | **4.6** | 9.2 | **91%** |
+| fixed | 4.8 | 3.0 | 9.3 | 82% |
+
+v2 is the only predictor that doesn't over-promise.
+
+**q10–q90 coverage (target 80%):**
+
+| Players | v2 | fixed |
+|---|---|---|
+| Active | 85–88% | 65–80% |
+| All | 90–96% | |
+
+v2's ranges are slightly too wide where fixed's were too narrow.
+
+**Is it significant?** These are paired differences in rank correlation across 48 GW-position cells, with a bootstrap 95% interval:
+
+| Comparison | Mean difference | 95% interval | v2 better in |
+|---|---|---|---|
+| v2 − fixed | +0.028 | −0.014 to +0.076 | 25/48 |
+| v2 − ppg90 | +0.006 | −0.022 to +0.036 | 30/48 |
+
+Neither is clear. The captain gain over fixed comes from three good weeks (+7, +6, +5) against two bad ones (−5, −3).
+
+## Calibration
+
+| Probability | Brier (model) | Baseline | Verdict |
+|---|---|---|---|
+| Player scores (n = 8,060) | 0.0311 | 0.0347 (overall rate) | Skill (+10%). Well calibrated below 20%; over-confident at 20–40% (predicted 0.24/0.34, observed 0.21/0.27) |
+| Player starts | 0.093 | 0.220 | Good and well calibrated in every bin |
+| Team keeps a clean sheet (n = 240) | 0.201 | 0.201 (team rate), 0.201 (league rate) | **No skill.** Under-predicts weak defences (predicted 0.16, observed 0.24) |
+| Team scores | 0.201 | 0.219 (team rate) | Skill, but over-confident at the top (0.84 predicted vs 0.77 observed) |
+| Team goals | MAE 0.95 | – | Mean λ 1.45 vs actual 1.39: about 4% too high |
+
+## Next (before or alongside the boosts)
+
+- **Clean sheets:** the Poisson exp(−λ) assumption looks too extreme, with too few clean sheets for weak sides and too many for strong ones. Try more shrinkage of defence ratings, or calibrate the clean-sheet chance directly. Market odds (boost 1) are the most likely fix.
+- **Goalkeepers:** v2 still trails points per 90. Saves and clean-sheet calibration are the likely gaps.
+- **Overall goal level:** λ runs about 4% high. Add a league-level scaling term fitted on recent weeks.
+- **Item 5** (8-week projections, captain, goalkeepers in the app) is not started.
