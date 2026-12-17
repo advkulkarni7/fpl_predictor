@@ -96,8 +96,9 @@ def history(transfers_by_gw, chips_played=(), start_gw=1):
 
 def test_ft_estimate_matches_team_5558831_after_gw15():
     # entry/5558831/history/ as of 2026-12-17: wildcard GW6, no hits.
+    # The FPL app shows 1 free transfer for GW16 (with 0 made).
     h = history([0, 1, 0, 2, 1, 0, 0, 1, 1, 2, 1, 1, 1, 1, 1], chips_played=[("wildcard", 6)])
-    assert estimate_free_transfers(h) == 2
+    assert estimate_free_transfers(h) == 1
 
 
 def test_ft_bank_caps_at_five():
@@ -109,13 +110,17 @@ def test_hit_resets_bank_then_adds_one():
     assert estimate_free_transfers(history([0, 3])) == 1
 
 
-def test_wildcard_week_keeps_banked_transfers():
-    # GW2-3 roll to 3 FT; wildcard in GW4 keeps them and adds 1.
-    assert estimate_free_transfers(history([0, 0, 0, 7], chips_played=[("wildcard", 4)])) == 4
+def test_wildcard_week_keeps_banked_transfers_without_adding_one():
+    # GW2-3 roll to 3 FT; the GW4 wildcard keeps those 3 but adds nothing.
+    assert estimate_free_transfers(history([0, 0, 0, 7], chips_played=[("wildcard", 4)])) == 3
 
 
-def test_free_hit_week_keeps_banked_transfers():
-    assert estimate_free_transfers(history([0, 0, 9], chips_played=[("freehit", 3)])) == 3
+def test_free_hit_week_keeps_banked_transfers_without_adding_one():
+    assert estimate_free_transfers(history([0, 0, 9], chips_played=[("freehit", 3)])) == 2
+
+
+def test_week_after_wildcard_adds_one_again():
+    assert estimate_free_transfers(history([0, 0, 0, 7, 0], chips_played=[("wildcard", 4)])) == 4
 
 
 def test_late_joiner_starts_with_one_ft():
@@ -277,3 +282,22 @@ def test_transfer_check_uses_selling_price():
     # 6.0 - 5.3 = 0.7 needed, only 0.5 in the bank (current price would wrongly allow it)
     v = check_transfer_validity(squad(out_p), out_p, in_p, bank_balance=0.5)
     assert any("Over budget" in x for x in v)
+
+
+# ── Transfer record (manager scorecard) ───────────────────────────────────────
+
+from fpl_phase1_model import score_transfers  # noqa: E402
+
+
+def test_score_transfers_one_and_three_gw_gains():
+    pts = {5: {1: 2, 2: 9}, 6: {1: 6, 2: 1}, 7: {1: 0, 2: 5}, 8: {1: 3, 2: 3}}
+    rows = score_transfers([tr(2, 60, 5, out_pid=1)], [], pts, last_finished_gw=8)
+    assert rows == [{"event": 5, "player_in": 2, "player_out": 1, "gain_1gw": 7, "gain_3gw": 7, "wildcard": False}]
+
+
+def test_score_transfers_waits_for_three_finished_gws_and_skips_free_hit():
+    pts = {9: {1: 1, 2: 4}, 10: {1: 2, 2: 2}}
+    chips = [{"name": "freehit", "event": 8}, {"name": "wildcard", "event": 9}]
+    rows = score_transfers([tr(2, 60, 8, out_pid=1), tr(2, 60, 9, out_pid=1)], chips, pts, last_finished_gw=10)
+    assert len(rows) == 1                      # the Free Hit transfer in GW8 is skipped
+    assert rows[0]["gain_1gw"] == 3 and rows[0]["gain_3gw"] is None and rows[0]["wildcard"]
