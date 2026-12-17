@@ -2297,6 +2297,11 @@ def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float 
     return age_hours <= float(max_age_hours), snapshot_meta
 
 
+def _db_snapshots_configured() -> bool:
+    """DB snapshots are optional: only try them when a DATABASE_URL is set."""
+    return bool(HAS_SNAPSHOT_META_DB and os.getenv("DATABASE_URL"))
+
+
 class _StaleSnapshot(Exception):
     """Raised internally when the newest DB snapshot is past DB_SNAPSHOT_MAX_AGE_HOURS."""
 
@@ -2411,7 +2416,7 @@ def load_all_data(team_id: int, refresh: bool = False):
 
     transfer_info = fetch_transfer_info(team_id, current_gw)
 
-    if not refresh and HAS_SNAPSHOT_META_DB and load_latest_ready_snapshot_bundle:
+    if not refresh and _db_snapshots_configured() and load_latest_ready_snapshot_bundle:
         try:
             # Cheap metadata check first: skip downloading a stale bundle entirely.
             _latest_meta = get_latest_ready_snapshot() if get_latest_ready_snapshot else None
@@ -3635,7 +3640,7 @@ except Exception as e:
     st.stop()
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
-if snapshot_meta is None and HAS_SNAPSHOT_META_DB and get_latest_ready_snapshot:
+if snapshot_meta is None and _db_snapshots_configured() and get_latest_ready_snapshot:
     try:
         snapshot_meta = get_latest_ready_snapshot()
     except Exception:
