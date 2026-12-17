@@ -391,6 +391,59 @@ def build_cs_probability_map(history_df: pd.DataFrame) -> dict:
 # 5. CHIP STATUS  (half-season wildcard fix, v4)
 # ─────────────────────────────────────────
 
+_CHIP_LABELS = {"wildcard": "Wildcard", "freehit": "Free Hit",
+                "bboost": "Bench Boost", "3xc": "Triple Captain"}
+
+
+def compute_chip_availability(chips_played: list, bootstrap_chips: list | None,
+                              current_gw: int) -> dict:
+    """
+    Pure chip rules, no network. Every chip is issued once per half; a chip is
+    available if the target GW (next deadline, current_gw + 1, capped at 38)
+    lies in one of its windows and it has not been played inside that window.
+
+    chips_played:    entry/{id}/history/ "chips" ([{"name", "event"}, ...])
+    bootstrap_chips: bootstrap-static "chips" ([{"name", "start_event",
+                     "stop_event"}, ...]); missing -> GW1-19 / GW20-38
+    Returns available_chips (labels), chip_expiry (label -> last GW),
+    chips_used (name -> [GW, ...]) and chip_target_gw.
+    """
+    target_gw = min(int(current_gw) + 1, 38)
+    windows: dict = {}
+    for c in bootstrap_chips or []:
+        try:
+            windows.setdefault(c["name"], []).append((int(c["start_event"]), int(c["stop_event"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    for name in _CHIP_LABELS:
+        if not windows.get(name):
+            windows[name] = [(1, _WILDCARD_SPLIT_GW - 1), (_WILDCARD_SPLIT_GW, 38)]
+
+    chips_used: dict = {}
+    for c in chips_played or []:
+        if not isinstance(c, dict):
+            continue
+        gw = int(c.get("event") or 0)
+        if gw > 0:  # only count chips actually played in a real GW
+            chips_used.setdefault(c.get("name", ""), []).append(gw)
+
+    available_chips: list = []
+    chip_expiry: dict = {}
+    for name, label in _CHIP_LABELS.items():
+        window = next(((a, b) for a, b in windows[name] if a <= target_gw <= b), None)
+        if window is None:
+            continue  # chip not playable in the target GW's half
+        if any(window[0] <= g <= window[1] for g in chips_used.get(name, [])):
+            continue  # already played in this half
+        if name == "wildcard":
+            half_label = "first half" if window[1] < _WILDCARD_SPLIT_GW else "second half"
+            label = f"{label} ({half_label})"
+        available_chips.append(label)
+        chip_expiry[label] = int(window[1])
+    return {"available_chips": available_chips, "chip_expiry": chip_expiry,
+            "chips_used": chips_used, "chip_target_gw": target_gw}
+
+
 def build_chip_status(team_id: int,
                        bootstrap: dict,
                        fixtures_df: pd.DataFrame,
@@ -405,49 +458,21 @@ def build_chip_status(team_id: int,
     split. Availability is judged for the next deadline (current_gw + 1),
     because that is the gameweek any decision made now applies to.
     """
-    BASE_URL        = "https://fantasy.premierleague.com/api"
-    available_chips: list = []
-    chip_expiry: dict = {}   # available chip label -> last GW it can be played
-    chips_used: dict = {}
-    chip_labels = {"wildcard": "Wildcard", "freehit": "Free Hit",
-                   "bboost": "Bench Boost", "3xc": "Triple Captain"}
-    target_gw = min(int(current_gw) + 1, 38)
-
-    # Chip windows: {chip_name: [(start, stop), ...]}
-    windows: dict = {}
-    for c in (bootstrap or {}).get("chips", []) or []:
-        try:
-            windows.setdefault(c["name"], []).append((int(c["start_event"]), int(c["stop_event"])))
-        except (KeyError, TypeError, ValueError):
-            continue
-    for name in chip_labels:
-        if not windows.get(name):
-            windows[name] = [(1, _WILDCARD_SPLIT_GW - 1), (_WILDCARD_SPLIT_GW, 38)]
-
+    BASE_URL = "https://fantasy.premierleague.com/api"
+    chips_played: list = []
     try:
         r = requests.get(f"{BASE_URL}/entry/{team_id}/history/", timeout=REQUEST_TIMEOUT_SECONDS)
         r.raise_for_status()
-        for c in r.json().get("chips", []) or []:
-            if not isinstance(c, dict):
-                continue
-            gw = int(c.get("event") or 0)
-            if gw > 0:  # only count chips actually played in a real GW
-                chips_used.setdefault(c.get("name", ""), []).append(gw)
-
-        for name, label in chip_labels.items():
-            window = next(((a, b) for a, b in windows[name] if a <= target_gw <= b), None)
-            if window is None:
-                continue  # chip not playable in the target GW's half
-            if any(window[0] <= g <= window[1] for g in chips_used.get(name, [])):
-                continue  # already played in this half
-            if name == "wildcard":
-                half_label = "first half" if window[1] < _WILDCARD_SPLIT_GW else "second half"
-                label = f"{label} ({half_label})"
-            available_chips.append(label)
-            chip_expiry[label] = int(window[1])
-
+        chips_played = r.json().get("chips", []) or []
+        chip_state = compute_chip_availability(chips_played, (bootstrap or {}).get("chips"), current_gw)
     except Exception as e:
         log.warning(f"Could not fetch chip status: {e}")
+        chip_state = {"available_chips": [], "chip_expiry": {}, "chips_used": {},
+                      "chip_target_gw": min(int(current_gw) + 1, 38)}
+    available_chips = chip_state["available_chips"]
+    chip_expiry = chip_state["chip_expiry"]
+    chips_used = chip_state["chips_used"]
+    target_gw = chip_state["chip_target_gw"]
 
     gws     = range(current_gw + 1, current_gw + 1 + FIXTURE_LOOKAHEAD)
     dgw_gws = []

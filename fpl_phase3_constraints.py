@@ -199,8 +199,10 @@ def check_transfer_validity(squad_df: pd.DataFrame,
         violations.append(
             f"Position mismatch: {player_out['position']} -> {player_in['position']}"
         )
-    cost_diff = player_in["price"] - player_out["price"]
-    if cost_diff > bank_balance:
+    # Prices are in £0.1M steps; round so float noise (8.3 - 8.0 = 0.30000000000000071)
+    # cannot reject a transfer that exactly fits the bank.
+    cost_diff = round(float(player_in["price"]) - float(player_out["price"]), 1)
+    if cost_diff > round(float(bank_balance), 1):
         violations.append(
             f"Over budget by £{cost_diff - bank_balance:.1f}M "
             f"(need £{cost_diff:.1f}M, have £{bank_balance:.1f}M)"
@@ -283,7 +285,7 @@ def get_ilp_optimal_transfers(my_team_enriched: pd.DataFrame,
             other_enriched["position"] == p_out["position"]
         ]
         for _, p_in in same_pos.iterrows():
-            cost_diff = p_in["price"] - p_out["price"]
+            cost_diff = round(float(p_in["price"]) - float(p_out["price"]), 1)
             if cost_diff > bank_balance + 0.5:
                 continue
             if p_in["player_id"] in my_team_enriched["player_id"].values:
