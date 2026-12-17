@@ -1,0 +1,17 @@
+variant,position,subset,coverage
+fixed,Defender,all,0.868421052631579
+fixed,Defender,active,0.8042226487523992
+fixed,Forward,all,0.830168776371308
+fixed,Forward,active,0.7267441860465116
+fixed,Goalkeeper,all,0.890625
+fixed,Goalkeeper,active,0.6484375
+fixed,Midfielder,all,0.8121869782971619
+fixed,Midfielder,active,0.7572332730560579
+v2,Defender,all,0.8985507246376812
+v2,Defender,active,0.8528470889315419
+v2,Forward,all,0.9166666666666666
+v2,Forward,active,0.8604651162790697
+v2,Goalkeeper,all,0.9553571428571429
+v2,Goalkeeper,active,0.859375
+v2,Midfielder,all,0.9115191986644408
+v2,Midfielder,active,0.8774864376130199
