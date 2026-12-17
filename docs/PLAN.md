@@ -13,6 +13,12 @@ Progress notes for each step are at the bottom of this file.
 - [x] 1.6 Plan the first-half chips in the chip advice: Free Hit, Bench Boost and Triple Captain expire after GW19, one chip per GW.
 - [x] 1.7 `precompute.yaml`: run `git pull --rebase` before `git push`.
 
+## Step 1b: smaller fixes before Step 2
+
+- [x] 1b.1 Season Tracker: build the value trend from `entry/{id}/history/` (value and bank per GW) instead of `squad_value_history.json`.
+- [x] 1b.2 Refresh Data button: re-fetch only my team's data. Full rebuilds happen only in the GitHub workflow. Keep the fallback for missing `data/` files.
+- [ ] 1b.3 Test, show the diff, and wait for OK.
+
 ## Step 2: study this season's player data
 
 No app code changes. Scripts in `analysis/` (gitignore its cache), write-up in `docs/PLAYER_DATA.md`.
@@ -86,3 +92,10 @@ Decisions:
 - The bot's first run under the new workflow (`d86a0e4`) committed `data/model_metrics.json` and did not commit `fpl_model.pkl`.
 
 **Step 1 complete.** Next session: Step 2 (player data study). Fill in the Step 4 must-haves before Step 4.
+
+## Step 1b
+
+### Done (not committed, waiting for review)
+
+- 1b.1: Season Tracker value trend now comes from `entry/{id}/history/`. `fetch_transfer_info` already downloads it and now returns `value_history` (per-GW `value` and `bank` in £M; the API's `value` includes the bank). `track_squad_value(value_history)` builds the trend from those rows, with no file reads or writes. Before, it rewrote `squad_value_history.json` on every page load, so the trend only covered GWs when someone opened the app, and Streamlit Cloud wiped the file on every restart. The page shows Team Value (incl. bank), Starting Value (GW1 or the GW the team joined), Total Change, and a chart of team value with bank bars. The phase3 CLI uses the same function. Removed the `SQUAD_VALUE_LOG` setting (`config.example.py`, phase3 import). Team 5558831: £100.0M at GW1 → £103.2M at GW15 (incl. £4.4M bank), 15 GWs plotted.
+- 1b.2: Refresh Data clears only the per-team cache (`load_all_data`) and the free-transfer estimate, then reloads. That re-fetches picks, bank, value history and chips and re-reads `data/`. It no longer clears every cache or runs the full pipeline. Removed the `refresh` parameter and the `force_refresh_once` flag. The full pipeline now runs only when the `data/` files are missing or unreadable. The stale-data warning no longer says Refresh rebuilds projections. Refresh also re-estimates free transfers, replacing a manual value. Test: Refresh took 4 s, stayed on Precomputed File, and FT went from a manual 4 back to the estimate of 2.

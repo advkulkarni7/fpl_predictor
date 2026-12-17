@@ -388,6 +388,13 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
             "transfers_made":     transfers_made,
             "transfer_status":    status,
             "free_transfers_est": estimate_free_transfers(payload_json),
+            # Per-GW team value (squad + bank) and bank, in £M, from GW1 or the
+            # GW the team joined. Drives the Season Tracker value trend.
+            "value_history": [
+                {"gw": int(r["event"]), "value": r["value"] / 10, "bank": r["bank"] / 10}
+                for r in payload_json.get("current", []) or []
+                if r.get("event") is not None and r.get("value") is not None
+            ],
         }
         return payload
     except Exception as e:
@@ -397,6 +404,7 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
             "transfers_made":  0,
             "transfer_status": "Unknown (defaulting to 1 free transfer)",
             "free_transfers_est": 1,
+            "value_history":   [],
         }
 
 # ─────────────────────────────────────────

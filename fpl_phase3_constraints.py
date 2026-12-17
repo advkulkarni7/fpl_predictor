@@ -125,7 +125,6 @@ try:
         POSITION_LIMITS,
         MAX_DOUBLE_TRANSFER_CANDIDATES,
         TRANSFER_LOG_FILE,
-        SQUAD_VALUE_LOG,
         HIT_COST_PTS,
         DIFFERENTIAL_THRESH,
     )
@@ -139,7 +138,6 @@ except ImportError:
     }
     MAX_DOUBLE_TRANSFER_CANDIDATES = 40
     TRANSFER_LOG_FILE              = "transfer_history.json"
-    SQUAD_VALUE_LOG                = "squad_value_history.json"
     HIT_COST_PTS                   = 4
     DIFFERENTIAL_THRESH            = 15
 
@@ -1344,70 +1342,42 @@ def get_differential_picks(other_enriched: pd.DataFrame,
 # 13. SQUAD VALUE TRACKER
 # ─────────────────────────────────────────
 
-def track_squad_value(my_team_enriched: pd.DataFrame,
-                       bootstrap: dict,
-                       current_gw: int,
-                       team_data: dict = None) -> dict:
-    """Track squad sell value GW-by-GW."""
-    players_raw   = bootstrap["elements"]
-    now_price_map = {p["id"]: p["now_cost"] / 10 for p in players_raw}
-    sell_price_map: dict = {}
-    if team_data and "picks" in team_data:
-        for pick in team_data.get("picks", []):
-            pid = pick.get("element")
-            sp  = pick.get("selling_price")
-            if pid and sp is not None:
-                sell_price_map[pid] = sp / 10
-
-    current_value = round(
-        sum(
-            sell_price_map.get(int(pid), now_price_map.get(int(pid), 0))
-            for pid in my_team_enriched["player_id"]
-        ), 1
+def track_squad_value(value_history: list) -> dict:
+    """
+    Team value GW-by-GW from entry/{id}/history/ rows
+    ({"gw", "value", "bank"} in £M; value includes the bank).
+    Baseline is the first GW in the history (GW1, or the GW the team joined).
+    """
+    rows = sorted(
+        (r for r in (value_history or []) if r.get("gw") is not None),
+        key=lambda r: int(r["gw"]),
     )
-    history: dict = {}
-    if Path(SQUAD_VALUE_LOG).exists():
-        with open(SQUAD_VALUE_LOG, "r") as f:
-            history = json.load(f)
-    norm: dict = {}
-    for k, v in history.items():
-        try:
-            norm[str(int(k))] = round(float(v), 1)
-        except (TypeError, ValueError):
-            continue
-    history = norm
-    history[str(int(current_gw))] = float(current_value)
-    with open(SQUAD_VALUE_LOG, "w") as f:
-        json.dump(history, f, indent=2)
-
-    baseline_gw_str = min(history.keys(), key=int)
-    baseline_gw     = int(baseline_gw_str)
-    baseline_value  = float(history[baseline_gw_str])
-    total_change    = round(float(current_value) - baseline_value, 1)
-
-    sorted_gws     = sorted(history.keys(), key=int)
-    weekly_changes: dict = {}
-    for i in range(1, len(sorted_gws)):
-        pg = sorted_gws[i - 1]
-        cg = sorted_gws[i]
-        weekly_changes[cg] = round(float(history[cg]) - float(history[pg]), 1)
-
+    if not rows:
+        return {}
+    history = {str(int(r["gw"])): round(float(r["value"]), 1) for r in rows}
+    bank_history = {str(int(r["gw"])): round(float(r.get("bank", 0.0)), 1) for r in rows}
+    gws = list(history.keys())
+    weekly_changes = {
+        gws[i]: round(history[gws[i]] - history[gws[i - 1]], 1) for i in range(1, len(gws))
+    }
     return {
-        "current_value":  float(current_value),
-        "baseline_value": baseline_value,
-        "baseline_gw":    baseline_gw,
-        "current_gw":     int(current_gw),
-        "total_change":   total_change,
+        "current_value":  history[gws[-1]],
+        "current_bank":   bank_history[gws[-1]],
+        "baseline_value": history[gws[0]],
+        "baseline_gw":    int(gws[0]),
+        "current_gw":     int(gws[-1]),
+        "total_change":   round(history[gws[-1]] - history[gws[0]], 1),
         "history":        history,
+        "bank_history":   bank_history,
         "weekly_changes": weekly_changes,
     }
 
 
 def print_squad_value_tracking(value_data: dict) -> None:
-    """Print squad value trend over time."""
+    """Print team value (squad + bank) trend over time."""
     sign = "+" if value_data["total_change"] >= 0 else ""
     print(
-        f"\n  Squad value since GW{value_data['baseline_gw']}: "
+        f"\n  Team value since GW{value_data['baseline_gw']}: "
         f"£{value_data['baseline_value']}M  ->  £{value_data['current_value']}M  "
         f"({sign}{value_data['total_change']}M overall)"
     )
@@ -2278,10 +2248,11 @@ def run_phase3(team_id: int = TEAM_ID,
     print(f"\n{'=' * 75}")
     print("  SQUAD VALUE TRACKING (Over Time)")
     print(f"{'=' * 75}")
-    squad_value_data = track_squad_value(
-        my_team_enriched, bootstrap, current_gw, team_data=team_data
-    )
-    print_squad_value_tracking(squad_value_data)
+    squad_value_data = track_squad_value(transfer_info.get("value_history", []))
+    if squad_value_data:
+        print_squad_value_tracking(squad_value_data)
+    else:
+        print("  No value history available.")
 
     # ── Wildcard / Free Hit ────────────────────────────────────────
     available_chips = chip_info.get("available_chips", [])
