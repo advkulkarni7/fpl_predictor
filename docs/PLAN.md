@@ -197,7 +197,11 @@ After that (not started):
   - A typed FT number is kept until the team changes or the gameweek moves on (Refresh no longer resets it).
   - Refresh Data crash fixed. Phase 1 had put `_attach_sell_price` between `@st.cache_data` and `load_all_data`, which also left `load_all_data` uncached; the decorator is back. Smoke tests now click Refresh and change the FT box.
   - Bank input relabelled "Bank override (leave at 0 to use your FPL bank)".
-- [ ] 2.3 Goalkeepers and clean sheets (low-score correction, saves from shots on target)
+- [x] 2.3 Goalkeepers and clean sheets.
+  - Dixon-Coles can't change clean-sheet chances (shown in MODEL_CHECK).
+  - Defensive shrinkage, longer memory and negative-binomial goals don't improve both seasons. This season's weak-defence clean-sheet shortfall isn't in 2025/26.
+  - Saves from shots on target ranked keepers worse than the current saves-per-xG.
+  - Kept only GK mix 90% v2 + 10% per-90: GK +0.003 / +0.008 (n.s.), replay +0.31.
 - [ ] 2.4 Defensive-contribution threshold chance from rate per 90
 - [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
 - [ ] 2.6 Penalties, set pieces, top forwards ~12% low
