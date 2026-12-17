@@ -1,0 +1,227 @@
+"""
+Chip planner: schedule the remaining chips of the current half across the
+gameweeks left before they expire, one chip per gameweek.
+
+The model only projects the next gameweek (expected_pts). Later gameweeks are
+projected by scaling each player's next-GW xPts with that gameweek's fixture
+difficulty (gw{n}_difficulty, ~1 easy .. 5 hard), 0 for a blank and x2 for a
+double. These are rough planning numbers, not forecasts.
+
+Chip value in a gameweek (points gained over not playing the chip):
+  Bench Boost    -> projected points of the 4 bench players
+  Triple Captain -> projected points of the best captain in the XI
+  Free Hit       -> best one-week XI from all players within the squad budget
+                    (max 3 per club) minus the squad's own best XI, captains
+                    included on both sides
+
+The plan picks one chip per gameweek to maximise total gain. Chips whose
+window ends inside the projected horizon must be played (an unplayed chip is
+lost); chips whose window runs past it may be held.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+
+import pandas as pd
+
+PLANNABLE_CHIPS = ("Free Hit", "Bench Boost", "Triple Captain")
+
+_POS_LIMITS = {  # position -> (min, max) in a starting XI
+    "Goalkeeper": (1, 1),
+    "Defender": (3, 5),
+    "Midfielder": (2, 5),
+    "Forward": (1, 3),
+}
+_MIN_PRICE = 4.0          # cheapest player price, for budget feasibility
+_FH_BENCH_RESERVE = 17.0  # money kept back for a cheap Free Hit bench (GK + 3)
+# Picking the top projected XI from ~700 players selects the most over-projected
+# ones, so the raw Free Hit gain is an optimistic upper bound. Shrink it.
+_FH_SHRINK = 0.5
+
+
+def _num(v, default: float = 0.0) -> float:
+    try:
+        f = float(v)
+        return default if math.isnan(f) else f
+    except (TypeError, ValueError):
+        return default
+
+
+def _difficulty_mult(d: float) -> float:
+    # Gentle slope: next-GW xPts already prices in its own fixture, and the
+    # ratio between two GWs amplifies any slope (max ratio here 1.25/0.75).
+    return min(1.25, max(0.75, 1.0 + 0.08 * (3.0 - d)))
+
+
+def _fixture_factor(row, gw: int) -> float:
+    """Number of fixtures x difficulty multiplier for one player in one GW."""
+    opp = str(row.get(f"gw{gw}_opponent", "") or "")
+    if not opp or opp == "BLANK" or opp.lower() == "nan":
+        return 0.0
+    n_fix = 2 if "&" in opp else 1
+    return n_fix * _difficulty_mult(_num(row.get(f"gw{gw}_difficulty"), 3.0))
+
+
+def project_gw_points(df: pd.DataFrame, gw: int, next_gw: int) -> pd.Series:
+    """Projected points for every row of df in gameweek gw."""
+    def _one(row) -> float:
+        base = _num(row.get("expected_pts"), _num(row.get("predicted_pts")))
+        if base <= 0:
+            return 0.0
+        if gw == next_gw:
+            return base
+        ref = _fixture_factor(row, next_gw)
+        if ref <= 0:  # blank next GW: no reference fixture, assume an average one
+            ref = 1.0
+        return base * _fixture_factor(row, gw) / ref
+    return df.apply(_one, axis=1)
+
+
+def _best_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
+             club_cap: int | None = None) -> pd.DataFrame:
+    """Greedy best valid XI by points, optionally under a budget and club cap."""
+    picked: list = []
+    pos_count = {p: 0 for p in _POS_LIMITS}
+    club_count: dict = {}
+    spent = 0.0
+    for idx, row in df.sort_values(pts_col, ascending=False).iterrows():
+        pos = row.get("position")
+        if pos not in _POS_LIMITS or pos_count[pos] >= _POS_LIMITS[pos][1]:
+            continue
+        club = row.get("team_name")
+        if club_cap is not None and club_count.get(club, 0) >= club_cap:
+            continue
+        price = _num(row.get("price"), _MIN_PRICE)
+        slots_after = 11 - len(picked) - 1
+        if budget is not None and spent + price + slots_after * _MIN_PRICE > budget:
+            continue
+        mins_after = sum(
+            max(0, lo - (pos_count[p] + (1 if p == pos else 0)))
+            for p, (lo, _) in _POS_LIMITS.items()
+        )
+        if mins_after > slots_after:
+            continue
+        picked.append(idx)
+        pos_count[pos] += 1
+        club_count[club] = club_count.get(club, 0) + 1
+        spent += price
+        if len(picked) == 11:
+            break
+    return df.loc[picked]
+
+
+def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
+                      gws: list, next_gw: int, bank: float) -> dict:
+    """{chip: {gw: {"gain": float, "detail": str}}} for the plannable chips."""
+    values: dict = {c: {} for c in PLANNABLE_CHIPS}
+    squad_budget = float(pd.to_numeric(my_team["price"], errors="coerce").fillna(0).sum()) + float(bank)
+    fh_budget = squad_budget - _FH_BENCH_RESERVE
+    pool = all_players.copy()
+
+    for gw in gws:
+        squad = my_team.copy()
+        squad["_p"] = project_gw_points(squad, gw, next_gw)
+        xi = _best_xi(squad, "_p")
+        bench = squad.drop(index=xi.index)
+        cap = xi.loc[xi["_p"].idxmax()] if not xi.empty else None
+        cap_pts = float(cap["_p"]) if cap is not None else 0.0
+        own_total = float(xi["_p"].sum()) + cap_pts
+
+        values["Bench Boost"][gw] = {
+            "gain": round(float(bench["_p"].sum()), 1),
+            "detail": ", ".join(str(n) for n in bench.sort_values("_p", ascending=False)["player_name"].head(4)),
+        }
+        cap_detail = ""
+        if cap is not None:
+            opp = str(cap.get(f"gw{gw}_opponent", "") or "")
+            cap_detail = f"{cap['player_name']}" + (" (double)" if "&" in opp else f" vs {opp}" if opp else "")
+        values["Triple Captain"][gw] = {"gain": round(cap_pts, 1), "detail": cap_detail}
+
+        pool["_p"] = project_gw_points(pool, gw, next_gw)
+        fh_xi = _best_xi(pool[pool["_p"] > 0.5], "_p", budget=fh_budget, club_cap=3)
+        fh_total = float(fh_xi["_p"].sum()) + (float(fh_xi["_p"].max()) if not fh_xi.empty else 0.0)
+        n_blank = int((xi["_p"] <= 0).sum())
+        values["Free Hit"][gw] = {
+            "gain": round(max(0.0, fh_total - own_total) * _FH_SHRINK, 1),
+            "detail": f"{n_blank} of your XI blank" if n_blank else "vs your best XI",
+        }
+    return values
+
+
+def plan_chips(my_team: pd.DataFrame, all_players: pd.DataFrame, chip_info: dict,
+               current_gw: int, bank: float) -> dict | None:
+    """
+    Schedule the available Free Hit / Bench Boost / Triple Captain chips.
+
+    Returns None when no plannable chip is available, else a dict with:
+      horizon      list of GWs considered
+      expires_gw   last GW the chips can be played (window end)
+      plan         [{"chip", "gw", "gain", "detail"}] sorted by gw (gw None = not played)
+      values       {chip: {gw: {"gain", "detail"}}}
+      this_gw      {"chip", "gain", "detail"} planned for the next deadline, or None
+      next_gw      the next deadline's GW
+      must_use     True when the chips expire inside the horizon
+    """
+    available = list(chip_info.get("available_chips", []) or [])
+    expiry = dict(chip_info.get("chip_expiry", {}) or {})
+    chips = [c for c in PLANNABLE_CHIPS if c in available]
+    if not chips or my_team is None or my_team.empty:
+        return None
+
+    next_gw = int(chip_info.get("chip_target_gw") or (int(current_gw) + 1))
+    projected = sorted(
+        int(c[2:].split("_")[0]) for c in my_team.columns
+        if c.startswith("gw") and c.endswith("_difficulty") and c[2:].split("_")[0].isdigit()
+    )
+    last_projected = max([g for g in projected if g >= next_gw], default=next_gw)
+    expires_gw = max(int(expiry.get(c, 38)) for c in chips)
+    horizon = list(range(next_gw, min(expires_gw, last_projected) + 1))
+    must_use = expires_gw <= last_projected
+
+    values = chip_values_by_gw(my_team, all_players, horizon, next_gw, bank)
+
+    # One chip per GW: try every assignment of chips to distinct GWs (or None).
+    slots = horizon + [None] * len(chips)
+    best_total, best_assign = -1.0, None
+    for assign in set(itertools.permutations(slots, len(chips))):
+        total, ok = 0.0, True
+        for chip, gw in zip(chips, assign):
+            chip_end = int(expiry.get(chip, 38))
+            if gw is None:
+                # Holding is only free if the chip outlives the projected horizon.
+                if chip_end <= last_projected and len(horizon) >= len(chips):
+                    ok = False
+                    break
+                continue
+            if gw > chip_end:
+                ok = False
+                break
+            total += values[chip][gw]["gain"]
+        if ok and total > best_total:
+            best_total, best_assign = total, assign
+    if best_assign is None:
+        best_assign = tuple([None] * len(chips))
+
+    plan = []
+    for chip, gw in zip(chips, best_assign):
+        v = values[chip].get(gw, {}) if gw is not None else {}
+        plan.append({
+            "chip": chip, "gw": gw,
+            "gain": float(v.get("gain", 0.0)),
+            "detail": str(v.get("detail", "")),
+            "expires_gw": int(expiry.get(chip, 38)),
+        })
+    plan.sort(key=lambda r: (r["gw"] is None, r["gw"] or 0))
+    this_gw = next((r for r in plan if r["gw"] == next_gw), None)
+
+    return {
+        "horizon": horizon,
+        "expires_gw": expires_gw,
+        "plan": plan,
+        "values": values,
+        "this_gw": this_gw,
+        "next_gw": next_gw,
+        "must_use": must_use,
+    }
