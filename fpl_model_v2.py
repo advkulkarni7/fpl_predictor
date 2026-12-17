@@ -52,6 +52,10 @@ RECENT_GWS = 6
 W_RECENT, W_SEASON, W_LAST = 2.0, 1.0, 0.5
 RATE_PSEUDO_APPS = 4.0     # prior pseudo-appearances for DC / bonus / card rates
 N_SIMS = 1000
+# Phase 2 item 3 switches (defaults = behaviour before item 3)
+DEF_SHRINK = 0.0           # extra ridge pulling defence ratings towards the league average
+CS_DISPERSION = None       # None = Poisson goals against; r = negative binomial (more 0s for high lambda)
+SAVES_MODEL = "xg"         # "xg": saves per unit of opponent xG; "sot": shots-on-target model
 
 POS_SHORT = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
@@ -117,6 +121,7 @@ def load_data() -> Data:
     tm = pd.DataFrame(tm)
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(
         tm.set_index(["fixture", "team"])["xg"]).values
+    tm = _add_sot(tm, pm)
 
     players = pd.DataFrame([{"player_id": e["id"], "pos": POS_SHORT[e["element_type"]],
                              "name": f"{e['first_name']} {e['second_name']}"} for e in boot["elements"]]).set_index("player_id")
@@ -161,6 +166,7 @@ def load_vaastav_season(season: str, prior_season: str) -> Data:
                        "xg": float(xg.get((f.id, t), 0.0))})
     tm = pd.DataFrame(tm)
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
+    tm = _add_sot(tm, pm)
     players = (pm.sort_values("kickoff").groupby("player_id").agg(pos=("pos", "last"), name=("name", "last")))
     ls_tm, ls_player = _load_last_season(players, CACHE / f"vaastav_{prior_season}")
     return Data(None, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
@@ -183,11 +189,16 @@ def _load_last_season(players, ls_dir):
         for home in (True, False):
             t, o = (f.team_h, f.team_a) if home else (f.team_a, f.team_h)
             tname, oname = ls_names[t], ls_names[o]
-            rows.append({"team_name": tname, "opp_name": oname, "home": home,
+            rows.append({"fixture": f.id, "team_name": tname, "opp_name": oname, "home": home,
+                         "conceded": f.team_a_score if home else f.team_h_score,
                          "kickoff": pd.Timestamp(f.kickoff_time),
                          "goals": f.team_h_score if home else f.team_a_score,
                          "xg": float(xg.get((f.id, tname), np.nan))})
     ls_tm = pd.DataFrame(rows).dropna(subset=["xg"])
+    ls_saves = m.groupby(["fixture", "team"])["saves"].sum()
+    ls_tm["sot_faced"] = ls_tm.set_index(["fixture", "team_name"]).index.map(ls_saves).fillna(0).values + ls_tm["conceded"]
+    ls_tm["sot_for"] = ls_tm.set_index(["fixture", "opp_name"]).index.map(
+        ls_tm.set_index(["fixture", "team_name"])["sot_faced"]).values
 
     # Team xG per fixture, to express each player's xG as a share of team xG on the pitch.
     m["team_xg"] = m.set_index(["fixture", "team"]).index.map(xg).values
@@ -216,9 +227,20 @@ def _load_last_season(players, ls_dir):
     return ls_tm, ls_player
 
 
+def _add_sot(tm: pd.DataFrame, pm: pd.DataFrame) -> pd.DataFrame:
+    """Shots on target per team-match: faced = the team's saves + goals conceded; for = the
+    opponent's faced. Built from player rows (saves) and the fixture score."""
+    saves = pm.groupby(["fixture", "team"])["saves"].sum()
+    tm = tm.copy()
+    tm["saves"] = tm.set_index(["fixture", "team"]).index.map(saves).fillna(0).values
+    tm["sot_faced"] = tm["saves"] + tm["conceded"]
+    tm["sot_for"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["sot_faced"]).values
+    return tm
+
+
 # ── 1. Team model ─────────────────────────────────────────────────────────────
 
-def _fit_poisson_ratings(att, dfn, home, y, w, teams, prior_a, prior_d, lam):
+def _fit_poisson_ratings(att, dfn, home, y, w, teams, prior_a, prior_d, lam, def_shrink=0.0):
     """Weighted Poisson log-linear ratings with ridge towards priors."""
     n = len(teams)
     idx = {t: i for i, t in enumerate(teams)}
@@ -232,13 +254,14 @@ def _fit_poisson_ratings(att, dfn, home, y, w, teams, prior_a, prior_d, lam):
         a, d = theta[2:2 + n], theta[2 + n:]
         eta = mu + h * home + a[ai] + d[di]
         lam_ = np.exp(eta)
-        loss = np.sum(w * (lam_ - y * eta)) + lam * (np.sum((a - pa) ** 2) + np.sum((d - pd_) ** 2))
+        loss = (np.sum(w * (lam_ - y * eta)) + lam * (np.sum((a - pa) ** 2) + np.sum((d - pd_) ** 2))
+                + def_shrink * np.sum(d ** 2))
         r = w * (lam_ - y)
         g = np.zeros_like(theta)
         g[0] = r.sum()
         g[1] = (r * home).sum()
         g[2:2 + n] = np.bincount(ai, r, n) + 2 * lam * (a - pa)
-        g[2 + n:] = np.bincount(di, r, n) + 2 * lam * (d - pd_)
+        g[2 + n:] = np.bincount(di, r, n) + 2 * lam * (d - pd_) + 2 * def_shrink * d
         return loss, g
 
     theta0 = np.concatenate([[np.log(max(y.mean(), 0.1)), 0.1], pa, pd_])
@@ -276,7 +299,33 @@ def fit_team_model(data: Data, before: pd.Timestamp, prior) -> dict:
     w = np.power(0.5, age / HALF_LIFE_DAYS).values
     y = XG_WEIGHT * tm["xg"].values + (1 - XG_WEIGHT) * tm["goals"].values
     return _fit_poisson_ratings(tm.team.values, tm.opp.values, tm.home.values.astype(float), y, w,
-                                teams, prior_a, prior_d, PRIOR_STRENGTH)
+                                teams, prior_a, prior_d, PRIOR_STRENGTH, def_shrink=DEF_SHRINK)
+
+
+def last_season_sot_prior(data: Data) -> tuple[dict, dict]:
+    """Attack/defence ratings for shots on target from last season (promoted = relegated average)."""
+    ls = data.ls_tm.dropna(subset=["sot_for"])
+    teams = sorted(set(ls.team_name))
+    r = _fit_poisson_ratings(ls.team_name.values, ls.opp_name.values, ls.home.values.astype(float),
+                             ls["sot_for"].values.astype(float), np.ones(len(ls)), teams, {}, {}, LS_PRIOR_STRENGTH)
+    relegated = [t for t in teams if t not in set(data.team_names.values())]
+    ra = np.mean([r["att"][t] for t in relegated]) if relegated else 0.0
+    rd = np.mean([r["def"][t] for t in relegated]) if relegated else 0.0
+    return ({tid: r["att"].get(n, ra) for tid, n in data.team_names.items()},
+            {tid: r["def"].get(n, rd) for tid, n in data.team_names.items()})
+
+
+def fit_sot_model(data: Data, before: pd.Timestamp, prior) -> dict:
+    """Shots-on-target ratings, fitted like the goals model (time decay, ridge to last season)."""
+    tm = data.tm[(data.tm["kickoff"] < before)].dropna(subset=["sot_for"])
+    teams = sorted(data.team_names)
+    pa, pdf = prior
+    if tm.empty:
+        return {"mu": np.log(4.3), "home": 0.1, "att": dict(pa), "def": dict(pdf)}
+    age = (before - tm["kickoff"]).dt.total_seconds() / 86400
+    w = np.power(0.5, age / HALF_LIFE_DAYS).values
+    return _fit_poisson_ratings(tm.team.values, tm.opp.values, tm.home.values.astype(float),
+                                tm["sot_for"].values.astype(float), w, teams, pa, pdf, PRIOR_STRENGTH)
 
 
 def fixture_lambdas(model: dict, fixtures: pd.DataFrame) -> pd.DataFrame:
@@ -284,8 +333,8 @@ def fixture_lambdas(model: dict, fixtures: pd.DataFrame) -> pd.DataFrame:
     out = fixtures[["id", "event", "team_h", "team_a", "kickoff"]].copy()
     out["lam_h"] = np.exp(model["mu"] + model["home"] + out.team_h.map(model["att"]) + out.team_a.map(model["def"]))
     out["lam_a"] = np.exp(model["mu"] + out.team_a.map(model["att"]) + out.team_h.map(model["def"]))
-    out["cs_h"], out["cs_a"] = np.exp(-out["lam_a"]), np.exp(-out["lam_h"])
-    out["score_h"], out["score_a"] = 1 - np.exp(-out["lam_h"]), 1 - np.exp(-out["lam_a"])
+    out["cs_h"], out["cs_a"] = cs_prob(out["lam_a"]), cs_prob(out["lam_h"])
+    out["score_h"], out["score_a"] = 1 - cs_prob(out["lam_h"]), 1 - cs_prob(out["lam_a"])
     return out
 
 
@@ -472,11 +521,44 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
 
 # ── 4. Points ─────────────────────────────────────────────────────────────────
 
+def cs_prob(lam):
+    """P(no goals conceded) for expected goals against lam: Poisson, or negative binomial when
+    CS_DISPERSION is set (overdispersed scoring gives more 0s, most for high lam)."""
+    lam = np.asarray(lam, dtype=float)
+    if CS_DISPERSION is None:
+        return np.exp(-lam)
+    r = float(CS_DISPERSION)
+    return (1.0 + lam / r) ** (-r)
+
+
+def _goals_pmf(lam, x):
+    lam = np.asarray(lam, dtype=float)[:, None]
+    if CS_DISPERSION is None:
+        return poisson.pmf(x[None, :], lam)
+    from scipy.stats import nbinom
+    r = float(CS_DISPERSION)
+    return nbinom.pmf(x[None, :], r, r / (r + lam))
+
+
+def _e_floor_div_goals(lam, k, nmax=15):
+    """E[floor(G/k)] for goals against G (Poisson or negative binomial)."""
+    x = np.arange(nmax + 1)
+    return (_goals_pmf(lam, x) * (x // k)[None, :]).sum(axis=1)
+
+
 def _e_floor_div(lam, k, nmax=15):
     """E[floor(X/k)] for X ~ Poisson(lam), vectorised."""
     x = np.arange(nmax + 1)
     pmf = poisson.pmf(x[None, :], np.asarray(lam)[:, None])
     return (pmf * (x // k)[None, :]).sum(axis=1)
+
+
+def _expected_saves(r: pd.DataFrame) -> pd.Series:
+    """Saves a keeper should make in a full match: shots on target faced minus goals conceded
+    (SAVES_MODEL "sot"), or his saves per unit of opponent xG times the expected goals against."""
+    if SAVES_MODEL == "sot" and "sot_against" in r.columns:
+        return (r["sot_against"] - r["lam_against"]).clip(lower=0.2)
+    return r["save_ratio"] * r["lam_against"]
 
 
 def expected_points(rows: pd.DataFrame, live: bool = False) -> pd.DataFrame:
@@ -489,7 +571,7 @@ def expected_points(rows: pd.DataFrame, live: bool = False) -> pd.DataFrame:
     r["xa"] = r["share_xa"] * r["lam_for"] * e_min / 90.0
     if live:
         r["xg"] += r.get("pen_bump", 0.0) * e_min / 90.0
-    cs = np.exp(-r["lam_against"])
+    cs = cs_prob(r["lam_against"])
     gpts = r["pos"].map(GOAL_PTS)
     cpts = r["pos"].map(CS_PTS)
     defn = r["pos"].isin(["GKP", "DEF"]).astype(float)
@@ -497,9 +579,10 @@ def expected_points(rows: pd.DataFrame, live: bool = False) -> pd.DataFrame:
     r["pts_goals"] = gpts * r["xg"]
     r["pts_assists"] = ASSIST_PTS * r["xa"]
     r["pts_cs"] = cpts * r["p_60"] * cs
-    r["pts_gc"] = -defn * r["p_60"] * _e_floor_div(r["lam_against"].values, 2)
+    r["pts_gc"] = -defn * r["p_60"] * _e_floor_div_goals(r["lam_against"].values, 2)
     gk = (r["pos"] == "GKP").astype(float)
-    r["pts_saves"] = gk * r["p_60"] * _e_floor_div((r["save_ratio"] * r["lam_against"]).values, 3)
+    r["exp_saves"] = _expected_saves(r)
+    r["pts_saves"] = gk * r["p_60"] * _e_floor_div(r["exp_saves"].values, 3)
     r["pts_dc"] = DC_PTS * r["p_60"] * r["dc_rate"].fillna(0)
     attack = r["pts_goals"] + r["pts_assists"] + r["pts_cs"] + r["pts_dc"]
     # Bonus: the player's bonus rate, scaled by how strong this fixture is for him
@@ -530,12 +613,16 @@ def simulate_quantiles(r: pd.DataFrame, seed: int = 0, q=(0.10, 0.90)) -> pd.Dat
     lam_for, lam_ag = r["lam_for"].values[:, None], r["lam_against"].values[:, None]
     g = rng.poisson(r["share_xg"].values[:, None] * lam_for * mins / 90.0)
     a = rng.poisson(r["share_xa"].values[:, None] * lam_for * mins / 90.0)
-    conceded = rng.poisson(np.broadcast_to(lam_ag, (n, S)))
+    if CS_DISPERSION is None:
+        conceded = rng.poisson(np.broadcast_to(lam_ag, (n, S)))
+    else:
+        rr = float(CS_DISPERSION)
+        conceded = rng.negative_binomial(rr, rr / (rr + np.broadcast_to(lam_ag, (n, S))))
     gpts = r["pos"].map(GOAL_PTS).values[:, None]
     cpts = r["pos"].map(CS_PTS).values[:, None]
     defn = r["pos"].isin(["GKP", "DEF"]).values[:, None]
     gk = (r["pos"] == "GKP").values[:, None]
-    saves = rng.poisson(r["save_ratio"].values[:, None] * lam_ag * np.ones((1, S)))
+    saves = rng.poisson(np.broadcast_to(r["exp_saves"].values[:, None], (n, S)))
     dc = rng.random((n, S)) < r["dc_rate"].fillna(0).values[:, None]
     bonus = np.minimum(rng.poisson(np.broadcast_to(r["pts_bonus"].values[:, None] / np.maximum(papp, 0.05), (n, S))), 3)
     pts = (np.where(state60, 2, np.where(statesub, 1, 0)) + gpts * g + ASSIST_PTS * a
@@ -551,6 +638,7 @@ class ModelV2:
         self.data = data or load_data()
         self.live_overrides = {}   # player_id -> news-based return info (live only)
         self.prior = last_season_prior(self.data)
+        self.sot_prior = last_season_sot_prior(self.data)
         self.feat = minutes_features(self.data)
 
     def predict_gw(self, k: int, live: bool = False, minutes_models=None,
@@ -586,8 +674,8 @@ class ModelV2:
                 cs = np.clip(np.exp(-lam[col]), 1e-4, 1 - 1e-4)
                 cs2 = 1 / (1 + np.exp(-(a + b * np.log(cs / (1 - cs)))))
                 lam[col] = -np.log(cs2)
-        lam["cs_h"], lam["cs_a"] = np.exp(-lam["lam_a"]), np.exp(-lam["lam_h"])
-        lam["score_h"], lam["score_a"] = 1 - np.exp(-lam["lam_h"]), 1 - np.exp(-lam["lam_a"])
+        lam["cs_h"], lam["cs_a"] = cs_prob(lam["lam_a"]), cs_prob(lam["lam_h"])
+        lam["score_h"], lam["score_a"] = 1 - cs_prob(lam["lam_h"]), 1 - cs_prob(lam["lam_a"])
         mm = minutes_models or fit_minutes_models(self.feat, as_of)
         rates = player_rates(d, before, as_of)
 
@@ -617,6 +705,9 @@ class ModelV2:
         home = rows["was_home"].astype(bool).values
         rows["lam_for"] = np.where(home, rows["fixture"].map(lam_i["lam_h"]), rows["fixture"].map(lam_i["lam_a"]))
         rows["lam_against"] = np.where(home, rows["fixture"].map(lam_i["lam_a"]), rows["fixture"].map(lam_i["lam_h"]))
+        if SAVES_MODEL == "sot":
+            sm = fixture_lambdas(fit_sot_model(d, before, self.sot_prior), fx).set_index("id")
+            rows["sot_against"] = np.where(home, rows["fixture"].map(sm["lam_a"]), rows["fixture"].map(sm["lam_h"]))
         rows = rows.join(rates.drop(columns="pos"), on="player_id")
         for c, v in [("share_xg", 0.0), ("share_xa", 0.0), ("dc_rate", 0.0), ("bonus_rate", 0.0),
                      ("yc90", 0.0), ("rc90", 0.0), ("save_ratio", 0.0)]:
@@ -690,9 +781,10 @@ VAASTAV_URL = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/
 
 # Next-GW predictor per position, chosen on 2025/26 and checked on 2026/27
 # (docs/MODEL_CHECK.md, "Two-season test", "Midfield mix" and "Phase 2, item 2b"):
-#   GKP v2 | DEF 0.9 v2 + 0.1 per-90 | MID 0.4 old model + 0.6 v2 | FWD 0.8 v2 + 0.2 per-90
-# (MID was 0.7 old + 0.3 v2 until the Phase 2 minutes change made v2 better for midfielders.)
-NEXT_GW_MIX = {"GKP": {"v2": 1.0}, "DEF": {"v2": 0.9, "ppg90": 0.1},
+#   GKP 0.9 v2 + 0.1 per-90 | DEF 0.9 v2 + 0.1 per-90 | MID 0.4 old model + 0.6 v2 | FWD 0.8 v2 + 0.2 per-90
+# (MID was 0.7 old + 0.3 v2 until the Phase 2 minutes change made v2 better for midfielders;
+#  GK was 1.0 v2 until Phase 2 item 3.)
+NEXT_GW_MIX = {"GKP": {"v2": 0.9, "ppg90": 0.1}, "DEF": {"v2": 0.9, "ppg90": 0.1},
                "MID": {"old": 0.4, "v2": 0.6}, "FWD": {"v2": 0.8, "ppg90": 0.2}}
 ODDS_WEIGHT = 0.75
 N_WEEKS = 8
@@ -764,6 +856,7 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
                        "xg": float(xg.get((f.id, t), 0.0))})
     tm = pd.DataFrame(tm)
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
+    tm = _add_sot(tm, pm)
     ls_tm, ls_player = _load_last_season(players, prior_dir)
     season = f"{int(prior_season_for(bootstrap)[:4]) + 1}-{str(int(prior_season_for(bootstrap)[:4]) + 2)[2:]}"
     return Data(bootstrap, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
