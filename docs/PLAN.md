@@ -141,3 +141,8 @@ After that (not started):
   - Midfield: the fixed old model wins. Goalkeepers: v2 wins on 2025/26, points per 90 this season.
   - Odds help team probabilities only. Calibration dropped (no out-of-sample gain).
 - Not committed yet; waiting for review. A–C not started.
+
+- Midfield mix (70% old + 30% v2) wins on both seasons.
+- The per-position predictor and 8-week projections are wired into `precompute.py` on `model-v2` (`fpl_model_v2.py`). The local run is sane and all 7 pages render on the new files; `data/` restored.
+- Waiting for OK to commit and merge.
+- Open: week-1 vs weeks-2–8 scale mismatch for midfielders in `proj_total`; old/v2 mix for forwards found but not adopted.

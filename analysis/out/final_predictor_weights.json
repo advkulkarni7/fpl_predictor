@@ -1,0 +1,10 @@
+{
+ "v2_weight_vs_ppg90": {
+  "Goalkeeper": 1.0,
+  "Defender": 0.9,
+  "Midfielder": 0.7,
+  "Forward": 0.8
+ },
+ "mid_old_weight": 0.7,
+ "odds_weight": 0.75
+}
