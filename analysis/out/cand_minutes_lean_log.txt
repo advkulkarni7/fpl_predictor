@@ -1,0 +1,31 @@
+[2025-26] v2 with minutes_lean: 23s
+[2026-27] v2 with minutes_lean: 9s
+
+== Two-season ranking test (production mix, active players) ==
+ season   position   base   cand    diff   ci_lo  ci_hi cand_wins  v2_base  v2_cand
+2025-26 Goalkeeper 0.3604 0.3724  0.0121 -0.0057 0.0311     18/35   0.3604   0.3724
+2025-26   Defender 0.4289 0.4616  0.0326  0.0232 0.0424     28/35   0.4272   0.4604
+2025-26 Midfielder 0.5027 0.5222  0.0195  0.0150 0.0239     32/35   0.4711   0.5258
+2025-26    Forward 0.5219 0.5625  0.0406  0.0230 0.0592     28/35   0.5137   0.5609
+2025-26        All 0.4535 0.4797  0.0262  0.0193 0.0338   106/140   0.4431   0.4799
+2026-27 Goalkeeper 0.2772 0.2764 -0.0008 -0.0185 0.0185      5/12   0.2772   0.2764
+2026-27   Defender 0.3887 0.4136  0.0249  0.0105 0.0400     10/12   0.3806   0.4069
+2026-27 Midfielder 0.5133 0.5301  0.0168  0.0119 0.0218     12/12   0.4849   0.5327
+2026-27    Forward 0.5052 0.5736  0.0684  0.0379 0.1004     10/12   0.5007   0.5760
+2026-27        All 0.4211 0.4484  0.0273  0.0156 0.0400     37/48   0.4108   0.4480
+  [2025-26] start GW4 done
+  [2025-26] start GW8 done
+  [2025-26] start GW12 done
+  [2025-26] start GW16 done
+  [2025-26] start GW20 done
+  [2025-26] start GW24 done
+  [2026-27] start GW4 done
+  [2026-27] start GW6 done
+  [2026-27] start GW8 done
+  [2026-27] start GW10 done
+
+== Replay guardrail (app, paired vs baseline, points/GW) ==
+       scope  cells  base_per_gw  cand_per_gw  diff  ci_lo  ci_hi cand_better
+both seasons     20        56.87        58.50  1.63   0.40   2.99       15/20
+     2025-26     12        58.91        59.46  0.55  -0.45   1.60        8/12
+     2026-27      8        53.82        57.06  3.24   0.90   5.76         7/8

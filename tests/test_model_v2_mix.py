@@ -27,7 +27,8 @@ def test_mix_weights_per_position():
     out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
     assert out.loc[1, "expected_pts"] == pytest.approx(2.0)                      # GK: v2
     assert out.loc[2, "expected_pts"] == pytest.approx(0.9 * 3.0 + 0.1 * 10.0)   # DEF
-    assert out.loc[3, "expected_pts"] == pytest.approx(0.7 * 5.0 + 0.3 * 4.0)    # MID: old + v2
+    w = v2.NEXT_GW_MIX["MID"]
+    assert out.loc[3, "expected_pts"] == pytest.approx(w["old"] * 5.0 + w["v2"] * 4.0)    # MID: old + v2
     assert out.loc[4, "expected_pts"] == pytest.approx(0.8 * 5.0 + 0.2 * 10.0)   # FWD
 
 
@@ -89,6 +90,40 @@ def test_weeks_after_next_use_the_same_scale():
     a, b = v2.TO_ACTUAL["MID"]["v2"]
     assert out.loc[3, "proj_gw17"] == pytest.approx(round(a + b * 3.0, 2))
     a_o, b_o = v2.TO_ACTUAL["MID"]["old"]
-    want16 = 0.7 * (a_o + b_o * 5.0) + 0.3 * (a + b * 4.0)
+    w = v2.NEXT_GW_MIX["MID"]
+    want16 = w["old"] * (a_o + b_o * 5.0) + w["v2"] * (a + b * 4.0)
     assert out.loc[3, "proj_gw16"] == pytest.approx(round(want16, 2))
     assert out.loc[4, "proj_gw17"] == 0.0   # blank stays 0
+
+
+# ── FPL news return dates (live only) ────────────────────────────────────────
+
+NOW = pd.Timestamp("2026-12-17T12:00:00Z")
+
+
+def test_parse_return_date_formats_and_year_rollover():
+    assert v2.parse_return_date("Thigh injury - Expected back 27 Dec", NOW) == pd.Timestamp("2026-12-27", tz="UTC")
+    assert v2.parse_return_date("Suspended until 27 Dec", NOW) == pd.Timestamp("2026-12-27", tz="UTC")
+    assert v2.parse_return_date("Ankle injury - Expected back 16 Jan", NOW) == pd.Timestamp("2027-01-16", tz="UTC")
+    assert v2.parse_return_date("Knee injury - Unknown return date", NOW) is None
+
+
+def test_news_returns_maps_date_to_gameweek():
+    boot = {"events": [{"id": 16, "deadline_time": "2026-12-19T11:00:00Z"},
+                       {"id": 17, "deadline_time": "2026-12-26T11:00:00Z"},
+                       {"id": 18, "deadline_time": "2026-12-29T18:00:00Z"}],
+            "elements": [{"id": 1, "status": "i", "news": "Thigh injury - Expected back 27 Dec", "web_name": "Saka"},
+                         {"id": 2, "status": "s", "news": "Suspended until 27 Dec", "web_name": "Murillo"},
+                         {"id": 3, "status": "i", "news": "Knee injury - Expected back 18 Dec", "web_name": "Back"},
+                         {"id": 4, "status": "a", "news": "", "web_name": "Fit"}]}
+    r = v2.news_returns(boot, next_gw=16, now=NOW)
+    assert r[1]["return_gw"] == 17 and not r[1]["suspended"]   # deadline 26 Dec >= 27 Dec - 1 day
+    assert r[2]["return_gw"] == 17 and r[2]["suspended"]
+    assert 3 not in r and 4 not in r                           # back by the next deadline / not flagged
+
+
+def test_return_ramp():
+    inj = {"return_gw": 17, "suspended": False}
+    assert [v2.return_ramp(inj, k) for k in (16, 17, 18, 19)] == [0.0, 0.5, 0.75, 1.0]
+    sus = {"return_gw": 17, "suspended": True}
+    assert [v2.return_ramp(sus, k) for k in (16, 17)] == [0.0, 1.0]
