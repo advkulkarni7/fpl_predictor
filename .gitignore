@@ -15,3 +15,4 @@ qa_artifacts/
 /data/fpl_model.pkl
 analysis/cache/
 analysis/out/walk_forward_predictions.csv
+analysis/out/wf_v2_player_fixtures.csv
