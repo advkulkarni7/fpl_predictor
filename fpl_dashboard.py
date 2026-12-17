@@ -1670,9 +1670,16 @@ def render_sidebar_settings(
         if desired_theme != str(st.session_state.get("ui_theme", "dark")).lower():
             st.session_state["ui_theme"] = desired_theme
             st.rerun()
-        if st.button("Refresh Data", use_container_width=True, type="primary", key="sidebar_refresh_data"):
-            st.cache_data.clear()
-            st.session_state["force_refresh_once"] = True
+        if st.button(
+            "Refresh Data", use_container_width=True, type="primary", key="sidebar_refresh_data",
+            help="Re-fetch your team (picks, bank, value, chips, free transfers). "
+                 "Projections come from the scheduled GitHub workflow.",
+        ):
+            # Team data only: drop the per-team caches and reload. Projections are
+            # re-read from data/; full rebuilds happen only in the GitHub workflow.
+            load_all_data.clear()
+            _cached_free_transfer_estimate.clear()
+            st.session_state.pop("cfg_free_transfers_team", None)  # re-estimate FTs
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
@@ -2212,8 +2219,10 @@ def _build_runtime_from_precomputed_files(
 
 
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
-def load_all_data(team_id: int, refresh: bool = False):
-    """Load all data from FPL API and run full pipeline. Cached for 5 mins."""
+def load_all_data(team_id: int):
+    """Team data live from the FPL API, projections from the data/ files.
+    Cached for 5 mins per team; Refresh Data clears this cache. Runs the full
+    pipeline only when the data/ files are missing or unreadable."""
     data_warnings: list[str] = []
     bootstrap   = fetch_bootstrap()
     fixtures_df = fetch_fixtures()
@@ -2224,44 +2233,44 @@ def load_all_data(team_id: int, refresh: bool = False):
 
     transfer_info = fetch_transfer_info(team_id, current_gw)
 
-    if not refresh:
-        # Normal path: the data/ files committed by the precompute job, whatever
-        # their age. The live pipeline only runs on Refresh, or as a last resort
-        # when the files are missing or unreadable.
-        try:
-            is_fresh, file_snapshot_meta = _precompute_is_fresh(
-                meta_path=PRECOMPUTE_META_PATH,
-                data_path=(PRECOMPUTE_FIXTURE_SCORES_PATH if PRECOMPUTE_FIXTURE_SCORES_PATH.exists() else PRECOMPUTE_PREDICTIONS_PATH),
+    # Normal path: the data/ files committed by the precompute job, whatever
+    # their age. The live pipeline only runs as a last resort, when the files
+    # are missing or unreadable.
+    try:
+        is_fresh, file_snapshot_meta = _precompute_is_fresh(
+            meta_path=PRECOMPUTE_META_PATH,
+            data_path=(PRECOMPUTE_FIXTURE_SCORES_PATH if PRECOMPUTE_FIXTURE_SCORES_PATH.exists() else PRECOMPUTE_PREDICTIONS_PATH),
+        )
+        if file_snapshot_meta is not None:
+            precomputed_runtime = _build_runtime_from_precomputed_files(
+                bootstrap=bootstrap,
+                fixtures_df=fixtures_df,
+                current_gw=current_gw,
+                team_id=team_id,
+                team_data=team_data,
+                transfer_info=transfer_info,
+                snapshot_meta=file_snapshot_meta,
             )
-            if file_snapshot_meta is not None:
-                precomputed_runtime = _build_runtime_from_precomputed_files(
-                    bootstrap=bootstrap,
-                    fixtures_df=fixtures_df,
-                    current_gw=current_gw,
-                    team_id=team_id,
-                    team_data=team_data,
-                    transfer_info=transfer_info,
-                    snapshot_meta=file_snapshot_meta,
-                )
-                if precomputed_runtime is not None:
-                    file_warn = list(file_snapshot_meta.get("warnings", []) or [])
-                    precomputed_runtime["data_warnings"] = data_warnings + file_warn
-                    precomputed_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
-                    if not is_fresh:
-                        _age_h = (
-                            datetime.now(timezone.utc)
-                            - _coerce_snapshot_datetime(file_snapshot_meta["created_at"])
-                        ).total_seconds() / 3600.0
-                        precomputed_runtime["stale_notice"] = (
-                            f"Projections are {_age_h:.0f} h old (fresh means under "
-                            f"{DATA_FRESH_MAX_HOURS} h), so the scheduled update may have stopped. "
-                            "Click Refresh Data in Settings to rebuild them live (slow)."
-                        )
-                    return precomputed_runtime
-        except Exception as e:
-            data_warnings.append(f"Precomputed file path failed; using live pipeline. Detail: {e}")
+            if precomputed_runtime is not None:
+                file_warn = list(file_snapshot_meta.get("warnings", []) or [])
+                precomputed_runtime["data_warnings"] = data_warnings + file_warn
+                precomputed_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
+                if not is_fresh:
+                    _age_h = (
+                        datetime.now(timezone.utc)
+                        - _coerce_snapshot_datetime(file_snapshot_meta["created_at"])
+                    ).total_seconds() / 3600.0
+                    precomputed_runtime["stale_notice"] = (
+                        f"Projections are {_age_h:.0f} h old (fresh means under "
+                        f"{DATA_FRESH_MAX_HOURS} h), so the scheduled update may have stopped. "
+                        "Your team data is live; player projections update when the "
+                        "GitHub precompute workflow next succeeds."
+                    )
+                return precomputed_runtime
+    except Exception as e:
+        data_warnings.append(f"Precomputed file path failed; using live pipeline. Detail: {e}")
 
-    history_df = build_player_history_df(bootstrap, refresh=refresh, fixtures_df=fixtures_df)
+    history_df = build_player_history_df(bootstrap, fixtures_df=fixtures_df)
     models     = train_models(history_df)
     rmse_map   = get_rmse_from_models(models)
 
@@ -3299,8 +3308,6 @@ if "cfg_bank_override" not in st.session_state:
     st.session_state["cfg_bank_override"] = 0.0
 if "cfg_show_qa_panel" not in st.session_state:
     st.session_state["cfg_show_qa_panel"] = False
-if "force_refresh_once" not in st.session_state:
-    st.session_state["force_refresh_once"] = False
 if "ui_theme" not in st.session_state:
     st.session_state["ui_theme"] = "dark"
 _ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
@@ -3403,8 +3410,7 @@ if "run" not in st.session_state:
     st.session_state["run"] = False
 
 try:
-    force_refresh_now = bool(st.session_state.pop("force_refresh_once", False))
-    data = load_all_data(int(team_id_input), refresh=force_refresh_now)
+    data = load_all_data(int(team_id_input))
 except Exception as e:
     st.error(f"Failed to load data: {e}")
     st.info("Check your team ID and internet connection, then click Refresh Data.")
@@ -6326,8 +6332,10 @@ elif page == "Season Tracker":
     )
 
     # ── Shared data computation (used across all three tabs) ──────────────────
-    value_data = track_squad_value(my_team, bootstrap, current_gw, team_data=team_data)
+    # Team value (squad + bank) per GW, straight from entry/{id}/history/.
+    value_data = track_squad_value(transfer_info.get("value_history", [])) or {}
     history    = value_data.get("history", {})
+    bank_history = value_data.get("bank_history", {})
     try:
         baseline_gw_num = int(value_data.get("baseline_gw", current_gw))
     except (TypeError, ValueError):
@@ -6421,8 +6429,9 @@ elif page == "Season Tracker":
     with tab_season:
         # Value metrics
         _sc1, _sc2, _sc3 = st.columns(3)
-        _sc1.metric("Current Squad Value", f"\u00a3{current_value_num:.1f}M")
-        _sc2.metric("Baseline Value",       f"\u00a3{baseline_value_num:.1f}M", f"GW{baseline_gw_num}")
+        _sc1.metric("Team Value", f"\u00a3{current_value_num:.1f}M",
+                    f"incl. \u00a3{float(value_data.get('current_bank', 0.0)):.1f}M bank", delta_color="off")
+        _sc2.metric("Starting Value",  f"\u00a3{baseline_value_num:.1f}M", f"GW{baseline_gw_num}", delta_color="off")
         _sc3.metric("Total Change",         f"{change_sign}{total_change_num:.1f}M")
         render_stat_cards([
             {"label": "Value Delta",         "value": f"{change_sign}{total_change_num:.1f}M", "delta": "Since baseline",         "tone": "positive" if total_change_num >= 0 else "danger"},
@@ -6456,6 +6465,7 @@ elif page == "Season Tracker":
         if len(history) > 1:
             _gws_hist  = sorted(history.keys(), key=int)
             _vals_hist = [float(history[g]) for g in _gws_hist]
+            _bank_hist = [float(bank_history.get(g, 0.0)) for g in _gws_hist]
             _fig_val   = go.Figure()
             _fig_val.add_trace(go.Scatter(
                 x=[f"GW{g}" for g in _gws_hist],
@@ -6463,10 +6473,16 @@ elif page == "Season Tracker":
                 mode="lines+markers",
                 line=dict(color=PLOTLY_PRIMARY, width=2.5),
                 marker=dict(size=8, color=PLOTLY_PRIMARY, line=dict(color=PLOTLY_SURFACE, width=1.5)),
-                fill="tozeroy",
-                fillcolor=_hex_to_rgba(PLOTLY_PRIMARY, 0.08),
-                hovertemplate="<b>%{x}</b><br>Value: \u00a3%{y:.1f}M<extra></extra>",
-                name="Squad Value",
+                hovertemplate="<b>%{x}</b><br>Team value: \u00a3%{y:.1f}M<extra></extra>",
+                name="Team value (squad + bank)",
+            ))
+            _fig_val.add_trace(go.Bar(
+                x=[f"GW{g}" for g in _gws_hist],
+                y=_bank_hist,
+                yaxis="y2",
+                marker_color=_hex_to_rgba(PLOTLY_ACCENT, 0.35),
+                hovertemplate="<b>%{x}</b><br>Bank: \u00a3%{y:.1f}M<extra></extra>",
+                name="Bank",
             ))
             _fig_val.add_hline(
                 y=baseline_value_num, line_dash="dash", line_color=PLOTLY_ACCENT,
@@ -6475,13 +6491,17 @@ elif page == "Season Tracker":
             )
             _fig_val.update_layout(
                 **PLOTLY_THEME, height=300,
-                title=dict(text="Squad Value Over Time", font=dict(color=PLOTLY_ACCENT, size=13, family="Space Mono")),
-                yaxis_title="Value (\u00a3M)",
+                title=dict(text="Team Value and Bank by Gameweek", font=dict(color=PLOTLY_ACCENT, size=13, family="Space Mono")),
+                yaxis_title="Team value (\u00a3M)",
+                yaxis_range=[min(_vals_hist) - 0.5, max(_vals_hist) + 0.5],
+                yaxis2=dict(title="Bank (\u00a3M)", overlaying="y", side="right", showgrid=False,
+                            range=[0, max(max(_bank_hist), 1.0) * 3]),
+                legend=dict(orientation="h", y=-0.2),
                 margin=dict(l=10, r=10, t=50, b=30),
             )
             st.plotly_chart(_fig_val, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
-            st.info("Run the app across multiple gameweeks to see your value trend.")
+            st.info("The value trend appears once your team has played two gameweeks.")
 
         # Period comparison
         if len(history) >= 10 and not np.isnan(last5_avg) and not np.isnan(prior5_avg):

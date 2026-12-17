@@ -38,7 +38,6 @@ MAX_DOUBLE_TRANSFER_CANDIDATES = 40
 
 # ── Phase 3 constants ─────────────────────────────────────────────
 TRANSFER_LOG_FILE   = "transfer_history.json"
-SQUAD_VALUE_LOG     = "squad_value_history.json"
 HIT_COST_PTS        = 4
 DIFFERENTIAL_THRESH = 15
 
