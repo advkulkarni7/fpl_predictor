@@ -339,8 +339,11 @@ def estimate_free_transfers(history_json: dict) -> int:
     """
     Estimate free transfers available for the next deadline from
     entry/{id}/history/. Rules (2024/25 onwards): +1 FT per gameweek, banked
-    up to MAX_FREE_TRANSFERS; transfers beyond the bank are hits (bank -> 0);
-    Wildcard / Free Hit weeks keep the bank untouched. Transfers already made
+    up to MAX_FREE_TRANSFERS; transfers beyond the bank are hits (bank -> 0).
+    Wildcard / Free Hit weeks keep the bank exactly as it was: the transfers
+    are free, but no +1 is added for that week. (Checked against the FPL app:
+    team 5558831, Wildcard in GW6, shows 1 FT for GW16; adding +1 on the
+    Wildcard week gave 2.) Transfers already made
     for the upcoming GW (before its deadline) and one-off FT top-ups are not
     visible here, which is why the dashboard lets the user override this.
     """
@@ -358,8 +361,9 @@ def estimate_free_transfers(history_json: dict) -> int:
         if ft is None:
             ft = 1  # first GW played: squad picked for free, 1 FT for next GW
             continue
-        if gw not in reset_chip_gws:
-            ft = max(0, ft - int(row.get("event_transfers") or 0))
+        if gw in reset_chip_gws:
+            continue                      # Wildcard / Free Hit: bank kept, no +1
+        ft = max(0, ft - int(row.get("event_transfers") or 0))
         ft = min(MAX_FREE_TRANSFERS, ft + 1)
     return int(ft)
 

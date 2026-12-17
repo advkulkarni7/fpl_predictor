@@ -192,6 +192,11 @@ After that (not started):
   - My Squad strip and a player-by-player expander (bought / now / sells for);
   - "sells £x (now £y)" next to every outgoing player in the Transfer Planner.
 - [x] Reload safeguard (`backend_reload.py`): stale backend modules are reloaded after a deploy, and an ImportError triggers a full reload and one retry, so a push no longer needs a manual reboot. Verified by loading the pre-Phase-1 `fpl_phase1_model` into memory and running today's dashboard: it recovers.
+- [x] Free-transfer and sidebar fixes (for the next push):
+  - FT estimate: Wildcard / Free Hit weeks keep the bank but add no +1. That rule gave team 5558831 an extra FT since its GW6 Wildcard; now 1 for GW16, matching the FPL app. Test with the real history.
+  - A typed FT number is kept until the team changes or the gameweek moves on (Refresh no longer resets it).
+  - Refresh Data crash fixed. Phase 1 had put `_attach_sell_price` between `@st.cache_data` and `load_all_data`, which also left `load_all_data` uncached; the decorator is back. Smoke tests now click Refresh and change the FT box.
+  - Bank input relabelled "Bank override (leave at 0 to use your FPL bank)".
 - [ ] 2.3 Goalkeepers and clean sheets (low-score correction, saves from shots on target)
 - [ ] 2.4 Defensive-contribution threshold chance from rate per 90
 - [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
