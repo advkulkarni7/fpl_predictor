@@ -73,6 +73,7 @@ class Data:
     deadlines: dict
     players: pd.DataFrame = None  # index player_id: pos, name
     odds: pd.DataFrame = None     # per fixture id: lam_h_mkt, lam_a_mkt (optional)
+    season: str = ""              # e.g. "2026-27"
 
 
 def load_data() -> Data:
@@ -119,7 +120,7 @@ def load_data() -> Data:
     players = pd.DataFrame([{"player_id": e["id"], "pos": POS_SHORT[e["element_type"]],
                              "name": f"{e['first_name']} {e['second_name']}"} for e in boot["elements"]]).set_index("player_id")
     ls_tm, ls_player = _load_last_season(players, LS_DIR)
-    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players)
+    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season="2026-27")
 
 
 VAASTAV_POS = {"GK": "GKP", "GKP": "GKP", "DEF": "DEF", "MID": "MID", "FWD": "FWD", "AM": "MID"}
@@ -161,7 +162,7 @@ def load_vaastav_season(season: str, prior_season: str) -> Data:
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
     players = (pm.sort_values("kickoff").groupby("player_id").agg(pos=("pos", "last"), name=("name", "last")))
     ls_tm, ls_player = _load_last_season(players, CACHE / f"vaastav_{prior_season}")
-    return Data(None, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players)
+    return Data(None, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
 
 
 def _load_last_season(players, ls_dir):
@@ -291,6 +292,22 @@ def fixture_lambdas(model: dict, fixtures: pd.DataFrame) -> pd.DataFrame:
 
 MIN_FEATURES = ["start_last1", "start_frac3", "start_frac6", "start_frac_season", "app_frac6",
                 "min_per_start6", "ls_start_rate", "rest_days", "n_prev", "is_gk"]
+# Phase 2 item 2 candidates: congestion, European weeks, injury returns, in-match rotation, team churn.
+MIN_FEATURES_EXTRA = ["team_matches_10d", "next_gap", "in_europe", "zero_streak", "returning",
+                      "mins_last1", "sub_frac6", "team_churn"]
+# Phase 2 item 2 (kept): in-match minutes and injury returns. Congestion, European weeks and team
+# churn were tested and added nothing (docs/MODEL_CHECK.md, "Phase 2, item 2").
+MIN_FEATURES_LEAN = MIN_FEATURES + ["zero_streak", "returning", "mins_last1", "sub_frac6"]
+MINUTES_FEATURES = MIN_FEATURES_LEAN  # features used by the minutes models
+MINUTES_KIND = "logit"                # "logit" or "hgb" (gradient-boosted trees)
+
+# Clubs in European competition (more midweek games, more rotation), by season.
+EUROPE = {
+    "2025-26": {"Arsenal", "Liverpool", "Man City", "Chelsea", "Newcastle", "Spurs",   # UCL
+                "Aston Villa", "Nott'm Forest", "Crystal Palace"},                     # UEL, UECL
+    "2026-27": {"Arsenal", "Man City", "Man Utd", "Aston Villa", "Liverpool",           # UCL
+                "Bournemouth", "Sunderland", "Crystal Palace", "Brighton"},             # UEL, UECL
+}
 
 
 def minutes_features(data: Data) -> pd.DataFrame:
@@ -322,18 +339,68 @@ def minutes_features(data: Data) -> pd.DataFrame:
     rest = team_ko.set_index(["team", "kickoff"])["prev"]
     prev = pd.Series(pm.set_index(["team", "kickoff"]).index.map(rest), index=pm.index)
     pm["rest_days"] = ((pm["kickoff"] - pd.to_datetime(prev, utc=True)).dt.total_seconds() / 86400).clip(2, 14).fillna(7) / 7.0
+    _add_extra_minutes_features(pm, data, team_ko, sh, started, app)
     pm["y_start"] = started
     pm["y_app"] = app
     pm["y_60"] = (pm["minutes"] >= 60).astype(float)
     return pm
 
 
-def fit_minutes_models(feat: pd.DataFrame, before_round: int) -> dict:
+def _add_extra_minutes_features(pm, data, team_ko, sh, started, app):
+    """Congestion, European weeks, injury returns, in-match rotation and team churn (all pre-match)."""
+    # Team PL matches in the previous 10 days, and days to the team's next PL match.
+    tk = team_ko.copy()
+    tk["next"] = tk.groupby("team")["kickoff"].shift(-1)
+    cnt = []
+    for _, g in tk.groupby("team"):
+        ko = g["kickoff"].values
+        cnt.append(pd.Series([int(((ko < k) & (ko >= k - np.timedelta64(10, "D"))).sum()) for k in ko], index=g.index))
+    tk["m10"] = pd.concat(cnt)
+    idx = pm.set_index(["team", "kickoff"]).index
+    tki = tk.set_index(["team", "kickoff"])
+    pm["team_matches_10d"] = pd.Series(idx.map(tki["m10"]), index=pm.index).fillna(0).values / 3.0
+    nxt = pd.to_datetime(pd.Series(idx.map(tki["next"]), index=pm.index), utc=True)
+    pm["next_gap"] = ((nxt - pm["kickoff"]).dt.total_seconds() / 86400).clip(2, 14).fillna(7) / 7.0
+    eu = EUROPE.get(getattr(data, "season", ""), set())
+    pm["in_europe"] = pm["team"].map(data.team_names).isin(eu).astype(float)
+    # Consecutive games without minutes before this one (injury / dropped), and returning regulars.
+    zero = (pm["minutes"] <= 0).astype(int)
+    def streak(s):
+        out, run = [], 0
+        for v in s.shift(1).fillna(0).astype(int):
+            run = run + 1 if v else 0
+            out.append(run)
+        return pd.Series(out, index=s.index)
+    pm["zero_streak"] = zero.groupby(pm["player_id"]).transform(streak).clip(upper=5) / 5.0
+    pm["returning"] = (pm["zero_streak"] > 0).astype(float) * pm["start_frac_season"]
+    pm["mins_last1"] = sh(pm["minutes"].astype(float)).fillna(0) / 90.0
+    sub = ((app > 0) & (started <= 0)).astype(float)
+    pm["sub_frac6"] = sh(sub).groupby(pm["player_id"]).rolling(6, min_periods=1).mean().reset_index(level=0, drop=True).fillna(0)
+    # Team churn: share of the team's starters who changed between its previous two matches
+    # (rotation, or a new manager reshaping the side). Lagged so it is known before kick-off.
+    st = pm[pm["starts"] > 0].groupby(["team", "kickoff"])["player_id"].apply(frozenset).reset_index()
+    st = st.sort_values(["team", "kickoff"])
+    st["prev_set"] = st.groupby("team")["player_id"].shift(1)
+    st["churn"] = [1 - len(a & b) / 11.0 if isinstance(b, frozenset) else np.nan
+                   for a, b in zip(st["player_id"], st["prev_set"])]
+    st["churn_prev"] = st.groupby("team")["churn"].shift(1)
+    churn = st.set_index(["team", "kickoff"])["churn_prev"]
+    pm["team_churn"] = pd.Series(idx.map(churn), index=pm.index).fillna(0.2).values
+
+
+def fit_minutes_models(feat: pd.DataFrame, before_round: int, features=None, kind=None) -> dict:
+    features = features or MINUTES_FEATURES
+    kind = kind or MINUTES_KIND
     tr = feat[(feat["round"] < before_round) & (feat["round"] >= 2)]
-    models = {}
+    models = {"features": features}
     for y in ["y_start", "y_app", "y_60"]:
-        m = LogisticRegression(C=1.0, max_iter=500)
-        m.fit(tr[MIN_FEATURES].values, tr[y].values)
+        if kind == "hgb":
+            from sklearn.ensemble import HistGradientBoostingClassifier
+            m = HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_leaf_nodes=15,
+                                               min_samples_leaf=40, l2_regularization=1.0, random_state=0)
+        else:
+            m = LogisticRegression(C=1.0, max_iter=1000)
+        m.fit(tr[features].values, tr[y].values)
         models[y] = m
     return models
 
@@ -527,7 +594,7 @@ class ModelV2:
             rows = self._live_rows(k, lam)
         else:
             rows = self.feat[self.feat["round"] == k].copy()
-        Xm = rows[MIN_FEATURES].values
+        Xm = rows[mm.get("features", MIN_FEATURES)].values
         rows["p_start"] = mm["y_start"].predict_proba(Xm)[:, 1]
         rows["p_app"] = np.maximum(mm["y_app"].predict_proba(Xm)[:, 1], rows["p_start"])
         rows["p_60"] = np.minimum(mm["y_60"].predict_proba(Xm)[:, 1], rows["p_app"])
@@ -556,7 +623,7 @@ class ModelV2:
         r["lo"], r["hi"] = q["lo"], q["hi"]
         return r, lam
 
-    def _live_rows(self, k, lam):
+    def _live_rows(self, k, lam):  # noqa: C901
         """Synthetic pre-match rows for a future GW (features from all played matches)."""
         d = self.data
         f = self.feat.sort_values(["player_id", "kickoff"])
@@ -584,10 +651,26 @@ class ModelV2:
                     "min_per_start6": float((tail(mins, 6) * s6).sum() / max(s6.sum(), 1)) / 90.0 if s6.sum() else 0.0,
                     "ls_start_rate": float(d.ls_player["ls_starts"].get(pid, 0) / 38.0) if pid in d.ls_player.index else 0.0,
                     "rest_days": 1.0, "n_prev": min(len(st), 6) / 6.0, "is_gk": float(e["element_type"] == 1),
+                    **_live_minutes_extras(st, ap, mins),
                     "chance": e["chance_of_playing_next_round"], "status": e.get("status", "a"),
                     "pen_bump": 0.05 if e.get("penalties_order") == 1 else 0.0,
                 })
         return pd.DataFrame(rows)
+
+
+def _live_minutes_extras(started, appeared, minutes) -> dict:
+    """The lean minutes features for a future GW, from all played matches (same formulas as
+    minutes_features, evaluated after the last match)."""
+    zs = 0
+    for v in minutes[::-1]:
+        if v > 0:
+            break
+        zs += 1
+    sf = float(np.mean(started)) if len(started) else 0.0
+    sub = ((np.asarray(appeared) > 0) & (np.asarray(started) <= 0)).astype(float)
+    return {"zero_streak": min(zs, 5) / 5.0, "returning": float(zs > 0) * sf,
+            "mins_last1": float(minutes[-1]) / 90.0 if len(minutes) else 0.0,
+            "sub_frac6": float(sub[-6:].mean()) if len(sub) else 0.0}
 
 
 # ── Production (used by precompute.py) ────────────────────────────────────────
@@ -606,11 +689,12 @@ N_WEEKS = 8
 # points = a + b * prediction for players with minutes in their last 3 GWs (zero stays zero),
 # fitted on 2025/26 and checked on 2026/27 (analysis/rescale.py, docs/MODEL_CHECK.md "Scale").
 # Without it the old model runs ~15% low for midfielders, so GW+1 sat below weeks 2-8.
+# v2's row was refitted after the Phase 2 minutes change (analysis/out/cand_minutes_lean_v2_affine.json).
 TO_ACTUAL = {
-    "GKP": {"old": (1.214, 0.678), "v2": (-0.226, 1.169), "ppg90": (1.076, 0.563)},
-    "DEF": {"old": (0.751, 0.830), "v2": (0.266, 0.919), "ppg90": (0.946, 0.552)},
-    "MID": {"old": (0.805, 0.839), "v2": (0.368, 0.838), "ppg90": (0.908, 0.585)},
-    "FWD": {"old": (1.005, 0.809), "v2": (0.387, 0.868), "ppg90": (1.049, 0.551)}
+    "GKP": {"old": (1.214, 0.678), "v2": (-0.380, 1.161), "ppg90": (1.076, 0.563)},
+    "DEF": {"old": (0.751, 0.830), "v2": (0.125, 0.928), "ppg90": (0.946, 0.552)},
+    "MID": {"old": (0.805, 0.839), "v2": (0.112, 0.917), "ppg90": (0.908, 0.585)},
+    "FWD": {"old": (1.005, 0.809), "v2": (0.137, 0.943), "ppg90": (1.049, 0.551)}
 }
 
 
@@ -669,7 +753,8 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
     tm = pd.DataFrame(tm)
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
     ls_tm, ls_player = _load_last_season(players, prior_dir)
-    return Data(bootstrap, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players)
+    season = f"{int(prior_season_for(bootstrap)[:4]) + 1}-{str(int(prior_season_for(bootstrap)[:4]) + 2)[2:]}"
+    return Data(bootstrap, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
 
 
 def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, odds_api_key: str | None = None):

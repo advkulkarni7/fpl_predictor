@@ -178,7 +178,10 @@ After that (not started):
   - App ≈ v2 (tied), and both beat old, per-90, form and hold by 2–10 pts/GW.
   - From your GW3 squad, the app with Wildcard only scores 690 vs your 645.
   - Baseline for pass/fail in `docs/MODEL_CHECK.md`. Waiting for OK.
-- [ ] 2.2 Minutes (rotation, congestion, injury returns, manager changes)
+- [x] 2.2 Minutes: in-match minutes + injury-return features kept.
+  - Ranking +0.026 / +0.027; replay +1.6 pts/GW (+0.4 to +3.0).
+  - Congestion, Europe and churn added nothing.
+  - Follow-ups: re-choose the midfield mix weight; news-based return dates (item C).
 - [ ] 2.3 Goalkeepers and clean sheets (low-score correction, saves from shots on target)
 - [ ] 2.4 Defensive-contribution threshold chance from rate per 90
 - [ ] 2.5 BPS-based bonus (2026/27 BPS rules)

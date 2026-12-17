@@ -56,7 +56,7 @@ HALVES = [(1, 19), (20, 38)]
 
 # ── Data ──────────────────────────────────────────────────────────────────────
 
-def season_data(season: str):
+def season_data(season: str, v2_path=None):
     """Per player-GW actual points / minutes / price / team, plus walk-forward predictions."""
     d = mv.load_vaastav_season("2025-26", "2024-25") if season == "2025-26" else mv.load_data()
     pm = d.pm
@@ -71,8 +71,10 @@ def season_data(season: str):
     pos = d.players["pos"].map(POS_LONG)
 
     base = pd.read_csv(OUT / f"bt_base_{season}.csv")
-    v2 = pd.read_csv(OUT / f"bt_v2_{season}.csv")
-    v2 = v2[v2.tag == "odds0.75"].groupby(["player_id", "round"])["xpts"].sum().rename("v2").reset_index()
+    v2 = pd.read_csv(v2_path or OUT / f"bt_v2_{season}.csv")
+    if v2_path is None:
+        v2 = v2[v2.tag == "odds0.75"]
+    v2 = v2.groupby(["player_id", "round"])["xpts"].sum().rename("v2").reset_index()
     p = base.merge(v2, on=["player_id", "round"], how="left").fillna({"v2": 0.0})
     p["pos"] = p["position"].map(POS_SHORT)
     act = p["active"].astype(bool).values

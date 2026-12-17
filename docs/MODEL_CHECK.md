@@ -543,3 +543,78 @@ These are the baseline values for app points per GW, averaged over starts:
 - **Fresh starts use £100m at the start GW's prices.**
 - **No injury or news knowledge beyond the predictions.**
 - **The comparison with you** is one path from one starting squad.
+
+---
+
+# Phase 2, item 2: minutes
+
+Written 2026-12-17 on branch `phase2`.
+- Scripts: `analysis/exp_minutes.py` (minutes accuracy), `analysis/run_candidate.py` + `analysis/evaluate_change.py` (ranking test and replay guardrail).
+- Results: `analysis/out/exp_minutes.csv`, `cand_minutes*_ranking.csv`, `cand_minutes*_replay.csv`, logs `cand_minutes*_log.txt`.
+
+**Tried.** New pre-match features for the start / appear / 60+ models:
+
+| Group | Features |
+|---|---|
+| Congestion (festive period) | Team PL matches in the previous 10 days; days to the team's next match |
+| European weeks | Club in Europe this season |
+| Injury returns | Streak of games without minutes; that streak × the player's usual start rate |
+| In-match rotation | Minutes in his last match; share of the last 6 appearances off the bench |
+| Manager changes / rotation | Team churn: share of starters changed between the team's previous two matches |
+
+Each was tried with logistic regression and with gradient-boosted trees.
+
+**Minutes accuracy** (walk-forward, Brier score, lower is better):
+
+| | Current | Logistic + new | Boosted | Boosted + new |
+|---|---|---|---|---|
+| 2025/26 start | 0.0842 | **0.0766** | 0.0817 | 0.0768 |
+| 2025/26 60+ | 0.0866 | **0.0788** | 0.0833 | 0.0792 |
+| 2026/27 start | 0.0926 | **0.0846** | 0.0923 | 0.0871 |
+| 2026/27 60+ | 0.0975 | **0.0899** | 0.0970 | 0.0925 |
+
+The boosted model added nothing beyond the new features and was worse this season.
+
+**Ablation** (start Brier with all new features, then with one group removed):
+
+| Season | All new | − Europe | − churn | − returns | − congestion | − in-match |
+|---|---|---|---|---|---|---|
+| 2025/26 | 0.0766 | 0.0766 | 0.0766 | 0.0778 | 0.0764 | 0.0815 |
+| 2026/27 | 0.0846 | 0.0846 | 0.0846 | 0.0858 | 0.0845 | 0.0906 |
+
+- **The gain comes from in-match minutes (most) and injury returns.**
+- **Congestion, European weeks and team churn add nothing** with PL-only data. European fixtures and manager-change dates aren't in the data, and the proxies didn't capture them.
+- **Kept, the lean set:** the current features + streak, returning, minutes last match, sub share.
+
+**Two-season ranking test** (production mix, active players, paired vs baseline):
+
+| Position | 2025/26: base → new | Difference (95% interval) | 2026/27: base → new | Difference (95% interval) |
+|---|---|---|---|---|
+| GK | 0.360 → 0.372 | +0.012 (−0.006 to +0.031) | 0.277 → 0.276 | −0.001 (−0.019 to +0.019) |
+| DEF | 0.429 → 0.462 | +0.033 (+0.023 to +0.042) | 0.389 → 0.414 | +0.025 (+0.011 to +0.040) |
+| MID | 0.503 → 0.522 | +0.020 (+0.015 to +0.024) | 0.513 → 0.530 | +0.017 (+0.012 to +0.022) |
+| FWD | 0.522 → 0.563 | +0.041 (+0.023 to +0.059) | 0.505 → 0.574 | +0.068 (+0.038 to +0.100) |
+| **All** | **0.454 → 0.480** | **+0.026 (+0.019 to +0.034)** | **0.421 → 0.448** | **+0.027 (+0.016 to +0.040)** |
+
+- Outfield positions improve clearly on both seasons.
+- Goalkeepers are unchanged: +0.012 and −0.001, both well inside the noise, because GK minutes barely vary.
+
+**Replay guardrail** (app, baseline starts, paired, points per GW):
+
+| Scope | Cells | Base | New | Difference (95% interval) | New better |
+|---|---|---|---|---|---|
+| Both seasons | 20 | 56.87 | 58.50 | **+1.63 (+0.40 to +2.99)** | 15/20 |
+| 2025/26 | 12 | 58.91 | 59.46 | +0.55 (−0.45 to +1.60) | 8/12 |
+| 2026/27 | 8 | 53.82 | 57.06 | +3.24 (+0.90 to +5.76) | 7/8 |
+
+**Verdict: kept.** The ranking test improves for every outfield position on both seasons, no position is worse, and the replay rises.
+
+**Wired into production:**
+- `fpl_model_v2.MINUTES_FEATURES = MIN_FEATURES_LEAN`.
+- The same four features are computed for live future-GW rows (`_live_minutes_extras`).
+- v2's row of `TO_ACTUAL` was refitted on 2025/26 for the new predictions.
+- Local precompute: v2 `ok` for all players; captain Haaland (cap EV 13.9); GW16/GW17 levels by position still match; all 7 pages render; full suite passes (59).
+
+**Follow-ups found:**
+- **The midfield mix may now be too old-heavy.** v2 alone now ranks midfielders better than the old model (0.526 vs 0.492 on 2025/26), so the 70% old / 30% v2 weight should be re-chosen.
+- **Long-injured players returning soon are under-projected.** Saka, back 27 Dec, projects 0.1–0.2 in GW17–19. The streak feature can't see return dates, which come from FPL news; this belongs to item C (live team news).
