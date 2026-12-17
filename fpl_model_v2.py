@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -548,6 +549,7 @@ def simulate_quantiles(r: pd.DataFrame, seed: int = 0, q=(0.10, 0.90)) -> pd.Dat
 class ModelV2:
     def __init__(self, data: Data | None = None):
         self.data = data or load_data()
+        self.live_overrides = {}   # player_id -> news-based return info (live only)
         self.prior = last_season_prior(self.data)
         self.feat = minutes_features(self.data)
 
@@ -604,6 +606,11 @@ class ModelV2:
             ahead = max(0, k - as_of)
             ch = (rows["chance"].fillna(100) / 100.0 + 0.25 * ahead).clip(upper=1.0)
             ch = ch.where(rows.get("status", "a") != "u", 0.0)
+            if self.live_overrides:   # FPL news gives a return date: use its ramp instead
+                ov = rows["player_id"].map(lambda pid: return_ramp(self.live_overrides[pid], k)
+                                           if pid in self.live_overrides else np.nan)
+                ch = ov.where(ov.notna(), ch)
+            rows["chance_used"] = ch.values
             for c in ["p_start", "p_app", "p_60"]:
                 rows[c] *= ch
         lam_i = lam.set_index("id")
@@ -634,6 +641,10 @@ class ModelV2:
         played = f.copy()
         for pid, e in el.items():
             hist = played[played.player_id == pid]
+            if pid in self.live_overrides and len(hist):
+                # role before the absence: drop the trailing run of zero-minute games
+                nz = np.flatnonzero(hist["minutes"].values > 0)
+                hist = hist.iloc[: nz[-1] + 1] if len(nz) else hist
             games = fx[(fx.team_h == e["team"]) | (fx.team_a == e["team"])]
             for _, g in games.iterrows():
                 st = hist["y_start"].values
@@ -678,10 +689,11 @@ def _live_minutes_extras(started, appeared, minutes) -> dict:
 VAASTAV_URL = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/master/data/{season}/{file}"
 
 # Next-GW predictor per position, chosen on 2025/26 and checked on 2026/27
-# (docs/MODEL_CHECK.md, "Two-season test" and "Midfield mix"):
-#   GKP v2 | DEF 0.9 v2 + 0.1 per-90 | MID 0.7 old model + 0.3 v2 | FWD 0.8 v2 + 0.2 per-90
+# (docs/MODEL_CHECK.md, "Two-season test", "Midfield mix" and "Phase 2, item 2b"):
+#   GKP v2 | DEF 0.9 v2 + 0.1 per-90 | MID 0.4 old model + 0.6 v2 | FWD 0.8 v2 + 0.2 per-90
+# (MID was 0.7 old + 0.3 v2 until the Phase 2 minutes change made v2 better for midfielders.)
 NEXT_GW_MIX = {"GKP": {"v2": 1.0}, "DEF": {"v2": 0.9, "ppg90": 0.1},
-               "MID": {"old": 0.7, "v2": 0.3}, "FWD": {"v2": 0.8, "ppg90": 0.2}}
+               "MID": {"old": 0.4, "v2": 0.6}, "FWD": {"v2": 0.8, "ppg90": 0.2}}
 ODDS_WEIGHT = 0.75
 N_WEEKS = 8
 
@@ -837,6 +849,54 @@ def ppg90_live(history_df: pd.DataFrame, bootstrap: dict) -> pd.Series:
     return (base * chance.reindex(base.index).fillna(100) / 100).rename("ppg90")
 
 
+NEWS_RETURN_RE = re.compile(r"(?:Expected back|until)\s+(\d{1,2})\s+([A-Z][a-z]{2})")
+
+
+def parse_return_date(news: str, now: pd.Timestamp):
+    """'Thigh injury - Expected back 27 Dec' / 'Suspended until 27 Dec' -> UTC date (or None)."""
+    m = NEWS_RETURN_RE.search(news or "")
+    if not m:
+        return None
+    try:
+        d = pd.Timestamp(f"{m.group(1)} {m.group(2)} {now.year}", tz="UTC")
+    except ValueError:
+        return None
+    if d < now - pd.Timedelta(days=60):      # e.g. 'Expected back 3 Jan' read in December
+        d = d.replace(year=d.year + 1)
+    return d
+
+
+def news_returns(bootstrap: dict, next_gw: int, now=None) -> dict:
+    """Flagged players whose FPL news gives a return date after the next deadline.
+    {player_id: {"return_gw", "suspended", "news", "name"}}"""
+    now = pd.Timestamp(now or pd.Timestamp.now(tz="UTC"))
+    events = sorted(bootstrap["events"], key=lambda e: e["id"])
+    out = {}
+    for e in bootstrap["elements"]:
+        if e.get("status") not in ("i", "s", "d", "n"):
+            continue
+        d = parse_return_date(e.get("news", ""), now)
+        if d is None:
+            continue
+        gw = next((ev["id"] for ev in events if pd.Timestamp(ev["deadline_time"]) >= d - pd.Timedelta(days=1)), None)
+        if gw is None or gw <= next_gw:
+            continue
+        out[e["id"]] = {"return_gw": int(gw), "suspended": e.get("status") == "s", "news": e.get("news", ""),
+                        "name": e.get("web_name", str(e["id"]))}
+    return out
+
+
+def return_ramp(info: dict, k: int) -> float:
+    """Chance of playing in GW k for a player expected back in info['return_gw']:
+    0 before; suspended -> 1.0 from the return GW; injured -> 0.5, 0.75, then 1.0."""
+    r = info["return_gw"]
+    if k < r:
+        return 0.0
+    if info.get("suspended"):
+        return 1.0
+    return {0: 0.5, 1: 0.75}.get(k - r, 1.0)
+
+
 def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.DataFrame, next_gw: int,
                  prior_dir: Path, odds_api_key: str | None = None, n_weeks: int = N_WEEKS) -> tuple[pd.DataFrame, dict]:
     """v2 projections per player for next_gw .. next_gw + n_weeks - 1 (as of the next deadline).
@@ -846,6 +906,8 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     odds, source = upcoming_market_lambdas(fixtures_df[fixtures_df["finished"] != True], data.team_names, odds_api_key)
     data.odds = odds
     m = ModelV2(data)
+    # Live-only: FPL news return dates ("Expected back 27 Dec") replace the generic recovery ramp.
+    m.live_overrides = news_returns(bootstrap, next_gw)
     last_gw = max(e["id"] for e in bootstrap["events"])
     weeks = [g for g in range(next_gw, next_gw + n_weeks) if g <= last_gw]
     mm = fit_minutes_models(m.feat, next_gw)
@@ -856,12 +918,16 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
                               odds_weight=ODDS_WEIGHT if odds is not None else 0.0)
         if odds is not None:
             with_odds += int(odds.reindex(lam["id"])["lam_h_mkt"].notna().sum())
-        per = r.groupby("player_id").agg(x=("xpts", "sum"), lo=("lo", "sum"), hi=("hi", "sum"))
+        per = r.groupby("player_id").agg(x=("xpts", "sum"), lo=("lo", "sum"), hi=("hi", "sum"),
+                                         ch=("chance_used", "first"))
         out[f"v2_gw{gw}"] = per["x"].reindex(out.index).fillna(0.0)   # blank GW -> 0
+        out[f"ch_gw{gw}"] = per["ch"].reindex(out.index)
         if gw == next_gw:
             out["v2_lo"] = per["lo"].reindex(out.index).fillna(0.0)
             out["v2_hi"] = per["hi"].reindex(out.index).fillna(0.0)
-    info = {"weeks": weeks, "odds_source": source, "fixtures_with_odds": with_odds}
+    info = {"weeks": weeks, "odds_source": source, "fixtures_with_odds": with_odds,
+            "news_returns": [{"player": v["name"], "news": v["news"], "return_gw": v["return_gw"]}
+                             for v in m.live_overrides.values()]}
     return out, info
 
 
@@ -913,8 +979,12 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
             df[f"proj_gw{gw}"] = df["expected_pts"].round(2)
             continue
         col = pid.map(proj[f"v2_gw{gw}"]).fillna(0.0)
-        # same scale as GW+1: v2's rescale, with the chance of playing recovering 25 pts a week
+        # same scale as GW+1: v2's rescale with the chance of playing v2 used that week
+        # (generic 25-pts-a-week recovery, or the FPL-news return ramp)
         ch_k = np.minimum(1.0, chance + 0.25 * (gw - next_gw))
+        if f"ch_gw{gw}" in proj:
+            used = pid.map(proj[f"ch_gw{gw}"]).values
+            ch_k = np.where(np.isnan(used), ch_k, used)
         scaled = col.values.copy()
         for pos in NEXT_GW_MIX:
             mask = (pos_short == pos).values

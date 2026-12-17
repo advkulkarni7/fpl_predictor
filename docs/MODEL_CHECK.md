@@ -618,3 +618,55 @@ The boosted model added nothing beyond the new features and was worse this seaso
 **Follow-ups found:**
 - **The midfield mix may now be too old-heavy.** v2 alone now ranks midfielders better than the old model (0.526 vs 0.492 on 2025/26), so the 70% old / 30% v2 weight should be re-chosen.
 - **Long-injured players returning soon are under-projected.** Saka, back 27 Dec, projects 0.1–0.2 in GW17–19. The streak feature can't see return dates, which come from FPL news; this belongs to item C (live team news).
+
+---
+
+# Phase 2, item 2b: midfield mix and FPL-news return dates
+
+Written 2026-12-17 on branch `phase2`. Baseline = item 2 (lean minutes model, MID 70% old + 30% v2).
+
+## Midfield mix (`analysis/exp_mid_mix.py`)
+
+After the minutes change, v2 alone ranks midfielders better than the old model (0.526 vs 0.492 on 2025/26). So the old-model share of the midfield mix was re-chosen on a 0–1 grid on 2025/26, then checked on 2026/27.
+
+| Old-model share | 0 | 0.2 | 0.3 | **0.4** | 0.5 | 0.7 (was) | 1.0 |
+|---|---|---|---|---|---|---|---|
+| 2025/26 MID ranking | 0.526 | 0.531 | 0.533 | **0.533** | 0.531 | 0.522 | 0.493 |
+| 2026/27 MID ranking | 0.533 | 0.538 | 0.539 | **0.539** | 0.538 | 0.530 | 0.504 |
+
+- **Ranking test:**
+
+  | Position | 2025/26 | 2026/27 |
+  |---|---|---|
+  | MID | +0.011 (+0.006 to +0.015) | +0.009 (+0.002 to +0.017) |
+  | All (other positions unchanged) | +0.003 | +0.002 |
+
+- **Replay:** +0.35 points per GW (−0.83 to +1.54), better in 11 of 20 cells. Not worse.
+- **Kept:** MID = 40% old + 60% v2 (`fpl_model_v2.NEXT_GW_MIX`).
+- **Tracking:** the two-season averages behind the tracking flags were updated to the current model (`tracking.TWO_SEASON_AVG`): GK 0.348, DEF 0.449, MID 0.535, FWD 0.565.
+
+## Return dates from FPL news (live only, cannot be backtested)
+
+**What it does.** Flagged players whose FPL news says "Expected back DD Mon" or "Suspended until DD Mon", with a date after the next deadline, get a return GW: the first GW whose deadline is on or after the date minus a day.
+- **Chance of playing:** 0 before the return GW. Suspensions: 100% from the return GW. Injuries: 50% in the return GW, 75% the week after, then 100%.
+- **Role on return:** minutes features come from the matches before the absence. The trailing zero-minute run is dropped, because the new streak feature would otherwise wipe out a regular's role.
+- **Scale:** the same per-week chance goes into the actual-points rescale for weeks 2–8.
+- **Recorded:** the list of adjusted players goes into `pipeline_meta.json` as `model_v2.news_returns`.
+
+**Local run, 2026-12-17:** 14 players adjusted.
+
+| Player | News | GW17 / GW18 / GW19 (before → after) |
+|---|---|---|
+| Saka | Thigh, back 27 Dec | 0.13 / 0.24 / 0.49 → 3.25 / 4.21 / 7.52 |
+| Murillo | Suspended until 27 Dec | 0.80 / 1.68 / 2.97 → 3.18 / 3.38 / 4.00 |
+| Okafor | Thigh, back 1 Jan | 0.47 / 0.95 / 1.54 → 0 / 0 / 1.12 |
+| Bobb, King, Talbi | Back 16 Jan | Now 0 until GW21 (before: small non-zero values) |
+
+Caveat: the 100% from the second week back (Saka 7.5 in GW19) is generous for a muscle injury. FPL usually updates the flag as the return nears, and the next run then uses its chance of playing.
+
+## Local precompute check (2026-12-17)
+
+- **Model:** v2 `ok`; captain Haaland (cap EV 13.9).
+- **Midfield mix:** Gross 4.09 → 4.93, Tavernier 4.88 → 5.32 for GW16.
+- **Top-20 overlap with the current files:** GK 20, DEF 18, MID 17, FWD 17.
+- **Tests:** all 7 pages render; full suite passes (62, including tests for date parsing, GW mapping and the ramp); `data/` restored.
