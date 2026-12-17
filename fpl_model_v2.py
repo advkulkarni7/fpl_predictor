@@ -602,6 +602,17 @@ NEXT_GW_MIX = {"GKP": {"v2": 1.0}, "DEF": {"v2": 0.9, "ppg90": 0.1},
 ODDS_WEIGHT = 0.75
 N_WEEKS = 8
 
+# Each source is put on the actual-points scale before mixing, per position:
+# points = a + b * prediction for players with minutes in their last 3 GWs (zero stays zero),
+# fitted on 2025/26 and checked on 2026/27 (analysis/rescale.py, docs/MODEL_CHECK.md "Scale").
+# Without it the old model runs ~15% low for midfielders, so GW+1 sat below weeks 2-8.
+TO_ACTUAL = {
+    "GKP": {"old": (1.214, 0.678), "v2": (-0.226, 1.169), "ppg90": (1.076, 0.563)},
+    "DEF": {"old": (0.751, 0.830), "v2": (0.266, 0.919), "ppg90": (0.946, 0.552)},
+    "MID": {"old": (0.805, 0.839), "v2": (0.368, 0.838), "ppg90": (0.908, 0.585)},
+    "FWD": {"old": (1.005, 0.809), "v2": (0.387, 0.868), "ppg90": (1.049, 0.551)}
+}
+
 
 def prior_season_for(bootstrap: dict) -> str:
     """'2025-26' for a 2026/27 bootstrap (season year from the first GW deadline)."""
@@ -769,6 +780,20 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     return out, info
 
 
+def to_actual(x, pos: str, src: str, active, chance):
+    """Rescale one source's predictions to actual points for one position.
+
+    Active players: chance * max(0, a + b * x / chance) - the chance of playing is taken out
+    before the rescale and put back after, so a 0% player stays at 0. Zero predictions (blank GW,
+    player left) stay 0; players with no recent minutes keep their raw value."""
+    x = np.asarray(x, dtype=float)
+    a, b = TO_ACTUAL[pos][src]
+    c = np.asarray(chance, dtype=float)
+    x0 = np.divide(x, c, out=np.zeros_like(x), where=c > 0)
+    y = np.where(np.asarray(active, dtype=bool), c * np.maximum(0.0, a + b * x0), x)
+    return np.where(x <= 0, 0.0, y)
+
+
 def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Series, next_gw: int) -> pd.DataFrame:
     """Final next-GW expected_pts per position (NEXT_GW_MIX) plus proj_gw{g} columns for every week.
 
@@ -782,11 +807,16 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
     df["xpts_old"] = df["expected_pts"]
     df["xpts_v2"] = v2_next
     df["ppg90"] = pid.map(ppg90).fillna(0.0)
+    col = lambda name, default: pd.to_numeric(df[name], errors="coerce").fillna(default) if name in df.columns \
+        else pd.Series(default, index=df.index, dtype=float)
+    active = (col("roll3_mins", 0.0) > 0).values
+    chance = (col("chance_of_playing", 100.0) / 100).clip(0, 1).values
     parts = {"old": df["xpts_old"].fillna(0.0), "v2": v2_next.fillna(0.0), "ppg90": df["ppg90"]}
     final = pd.Series(0.0, index=df.index)
     for pos, mix in NEXT_GW_MIX.items():
-        mask = pos_short == pos
-        final[mask] = sum(w * parts[src][mask] for src, w in mix.items())
+        mask = (pos_short == pos).values
+        for src, w in mix.items():
+            final[mask] += w * to_actual(parts[src].values[mask], pos, src, active[mask], chance[mask])
     df["pts_low_old"], df["pts_high_old"] = df["pts_low"], df["pts_high"]
     df.loc[have, "expected_pts"] = final[have].round(2)
     df.loc[have, "pts_low"] = pid[have].map(proj["v2_lo"]).round(2)
@@ -794,7 +824,16 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
     df["xpts_source"] = np.where(have, pos_short.map(lambda p: "+".join(f"{w:g}*{s}" for s, w in NEXT_GW_MIX.get(p, {}).items())), "old")
     weeks = sorted(int(c[5:]) for c in proj.columns if c.startswith("v2_gw"))
     for gw in weeks:
-        col = pid.map(proj[f"v2_gw{gw}"])
-        df[f"proj_gw{gw}"] = (df["expected_pts"] if gw == next_gw else col.fillna(0.0)).round(2)
+        if gw == next_gw:
+            df[f"proj_gw{gw}"] = df["expected_pts"].round(2)
+            continue
+        col = pid.map(proj[f"v2_gw{gw}"]).fillna(0.0)
+        # same scale as GW+1: v2's rescale, with the chance of playing recovering 25 pts a week
+        ch_k = np.minimum(1.0, chance + 0.25 * (gw - next_gw))
+        scaled = col.values.copy()
+        for pos in NEXT_GW_MIX:
+            mask = (pos_short == pos).values
+            scaled[mask] = to_actual(col.values[mask], pos, "v2", active[mask], ch_k[mask])
+        df[f"proj_gw{gw}"] = np.round(scaled, 2)
     df["proj_total"] = df[[f"proj_gw{gw}" for gw in weeks]].sum(axis=1).round(2)
     return df

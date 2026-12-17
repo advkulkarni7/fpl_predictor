@@ -406,3 +406,46 @@ Written 2026-12-17. Weights: `analysis/out/final_predictor_weights.json`. Calibr
 - **Tests:** all 7 pages render on the new files.
 - **Known issue:** midfielders' week 1 includes 70% of the lower-scaled old model, so GW16 totals (816 across all players) sit below GW17–23 (893–934). For example, Bruno Fernandes shows 3.3 in GW16 and 5.8 in GW17. This matters when 8-week totals are summed.
   - Fix options: rescale the old model to v2's level before mixing, or use v2 for week 1 in `proj_total`.
+
+---
+
+# Scale: every predictor on the actual-points scale before mixing
+
+Written 2026-12-17. Script: `analysis/rescale.py`. Log: `analysis/out/rescale_log.txt`. Scales: `analysis/out/affine_scales.json`, copied into `fpl_model_v2.TO_ACTUAL`.
+
+**Why.** The old model under-predicts by about 15–25% on average. Raw midfield-mix totals were 86% of actual points on 2025/26 and 84% on 2026/27. So GW+1, which uses the mix, sat below weeks 2–8, which are pure v2. Captaincy, the starting XI, transfers and chip squads all compare players across positions, so that offset would bias them all.
+
+**Two rescales were tried per position and per source (old, v2, per-90), fitted on 2025/26 and checked on 2026/27:**
+
+| | Predicted / actual totals (2026/27) | Top-50 actual / predicted (2026/27) | Top-50 share DEF / MID / FWD / GK (2026/27; actual 41 / 37 / 13 / 9%) | Rank change |
+|---|---|---|---|---|
+| Raw mix | GK 0.92, DEF 1.01, **MID 0.84**, FWD 0.96 | 1.09 / 0.94 / 0.95 / 1.00 | 45 / 31 / 18 / 6% | – |
+| Mean-matching (× actual mean ÷ predicted mean) | 0.93, 1.02, 0.98, 0.96 | GK 1.23, **MID 0.86** | 34 / **51** / 13 / 3% | 0.0000 |
+| **a + b × prediction on active players** | **0.99, 1.03, 1.01, 0.99** | GK 1.04, DEF 1.00, MID 0.98, FWD 1.12 | **37 / 38 / 13 / 12%** | −0.0016 (n.s.) |
+
+- **Mean-matching** fixes the totals, but inflates the top end: top midfielders are 12–14% over-predicted, and midfielders take half of each GW's top 50. The old model's shortfall is in the low end, not the top.
+- **The intercept-plus-slope fit (chosen)** fixes both the totals and the top end. It barely touches ranking within a position: −0.0005 on 2025/26, −0.0016 on 2026/27, neither significant.
+- **What it gives up:** active MAE gets slightly worse (1.85 → 1.88 and 1.84 → 1.88), because MAE rewards under-prediction on skewed points.
+- **Remaining gaps:** this season's top forwards are still under-predicted (1.12), and 2025/26's top 50 still holds slightly too many midfielders (44% vs 38%).
+
+**Fitted values** (2025/26, players with minutes in their last 3 GWs; points = a + b × prediction):
+
+| Position | old | v2 | per-90 |
+|---|---|---|---|
+| GK | +1.21 + 0.68x | −0.23 + 1.17x | +1.08 + 0.56x |
+| DEF | +0.75 + 0.83x | +0.27 + 0.92x | +0.95 + 0.55x |
+| MID | +0.81 + 0.84x | +0.37 + 0.84x | +0.91 + 0.58x |
+| FWD | +1.01 + 0.81x | +0.39 + 0.87x | +1.05 + 0.55x |
+
+**In production** (`fpl_model_v2.to_actual`):
+- **Active players** (minutes in their last 3 GWs) get chance × max(0, a + b × prediction ÷ chance). The chance of playing is taken out before the rescale and put back after, so a player at 0% stays at 0. Zero projections (blanks, players who left) stay 0, and players with no recent minutes keep their raw value.
+- **Weeks 2–8** use v2's rescale with the recovering chance of playing, so every week is on one scale.
+
+**Local precompute run (2026-12-17, no odds), compared with the live files:**
+- **GW16 vs GW17 totals by position:** MID 0.97, DEF 0.98, FWD 0.95, GK 1.01. Before the rescale, midfield's week 1 was about 10% low.
+- **Remaining differences come from fixtures:**
+  - Bruno Fernandes: 3.46 → 5.22, from Arsenal away (FDR 5) to Forest at home.
+  - Ødegaard: 5.64 → 4.44, from Man Utd at home to Palace away.
+- **Top-20 overlap with the live files:** GK 20, DEF 11, MID 15, FWD 19.
+- **Team 5558831:** captain **Haaland** (cap EV 13.24). The live files pick Hill (10.65). Squad total 58.0 xPts (live 40.0).
+- **Tests:** all 7 pages render on the new files; the full suite passes (48); `data/` restored.
