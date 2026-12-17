@@ -86,7 +86,9 @@ def _best_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
     pos_count = {p: 0 for p in _POS_LIMITS}
     club_count: dict = {}
     spent = 0.0
-    for idx, row in df.sort_values(pts_col, ascending=False).iterrows():
+    ranked = df.sort_values(pts_col, ascending=False)
+    # Pick by position, not index label, so duplicate labels can't add extra rows.
+    for idx, (_, row) in enumerate(ranked.iterrows()):
         pos = row.get("position")
         if pos not in _POS_LIMITS or pos_count[pos] >= _POS_LIMITS[pos][1]:
             continue
@@ -109,7 +111,7 @@ def _best_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
         spent += price
         if len(picked) == 11:
             break
-    return df.loc[picked]
+    return ranked.iloc[picked]
 
 
 def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
