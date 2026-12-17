@@ -146,3 +146,5 @@ After that (not started):
 - The per-position predictor and 8-week projections are wired into `precompute.py` on `model-v2` (`fpl_model_v2.py`). The local run is sane and all 7 pages render on the new files; `data/` restored.
 - Waiting for OK to commit and merge.
 - Open: week-1 vs weeks-2–8 scale mismatch for midfielders in `proj_total`; old/v2 mix for forwards found but not adopted.
+- Scale fixed: per-position a + b × prediction rescale to actual points (fitted on 2025/26, checked on 2026/27) before mixing and for weeks 2–8. Totals are within ±3% per position on both seasons; ranking unchanged; GW16 vs GW17 levels now match. See `docs/MODEL_CHECK.md` "Scale".
+- Waiting for OK to commit and merge.

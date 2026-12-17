@@ -1,0 +1,40 @@
+affine (a, b) on active players, 2025/26:
+                      old             v2          ppg90
+Goalkeeper  +1.21 + 0.68x  -0.23 + 1.17x  +1.08 + 0.56x
+Defender    +0.75 + 0.83x  +0.27 + 0.92x  +0.95 + 0.55x
+Midfielder  +0.81 + 0.84x  +0.37 + 0.84x  +0.91 + 0.58x
+Forward     +1.01 + 0.81x  +0.39 + 0.87x  +1.05 + 0.55x
+
+######## 2025-26 ########  actual top-50 share {'Defender': 0.402, 'Forward': 0.126, 'Goalkeeper': 0.09, 'Midfielder': 0.382}
+  raw     totals {'Goalkeeper': np.float64(0.987), 'Defender': np.float64(0.992), 'Midfielder': np.float64(0.861), 'Forward': np.float64(1.005)}
+          top-50 share {'Defender': 0.402, 'Midfielder': 0.381, 'Forward': 0.189, 'Goalkeeper': 0.029}
+          top-50 actual/pred {'Defender': 1.01, 'Forward': 0.96, 'Goalkeeper': 1.19, 'Midfielder': 1.01}
+          MAE active {'Goalkeeper': np.float64(1.891), 'Defender': np.float64(2.024), 'Midfielder': np.float64(1.688), 'Forward': np.float64(1.942)}
+          rank corr 0.4541
+  mean    totals {'Goalkeeper': np.float64(1.0), 'Defender': np.float64(1.0), 'Midfielder': np.float64(1.0), 'Forward': np.float64(1.0)}
+          top-50 share {'Midfielder': 0.564, 'Defender': 0.289, 'Forward': 0.136, 'Goalkeeper': 0.011}
+          top-50 actual/pred {'Defender': 1.01, 'Forward': 0.93, 'Goalkeeper': 1.13, 'Midfielder': 0.88}
+          MAE active {'Goalkeeper': np.float64(1.9), 'Defender': np.float64(2.029), 'Midfielder': np.float64(1.779), 'Forward': np.float64(1.937)}
+          rank corr 0.4538  (vs raw -0.0004, CI -0.0007 to -0.0001)
+  affine  totals {'Goalkeeper': np.float64(1.059), 'Defender': np.float64(1.016), 'Midfielder': np.float64(1.01), 'Forward': np.float64(1.022)}
+          top-50 share {'Defender': 0.343, 'Midfielder': 0.435, 'Forward': 0.14, 'Goalkeeper': 0.081}
+          top-50 actual/pred {'Defender': 1.05, 'Forward': 1.02, 'Goalkeeper': 1.02, 'Midfielder': 1.02}
+          MAE active {'Goalkeeper': np.float64(1.95), 'Defender': np.float64(2.054), 'Midfielder': np.float64(1.784), 'Forward': np.float64(1.959)}
+          rank corr 0.4536  (vs raw -0.0005, CI -0.0013 to +0.0003)
+
+######## 2026-27 ########  actual top-50 share {'Defender': 0.41, 'Forward': 0.132, 'Goalkeeper': 0.093, 'Midfielder': 0.365}
+  raw     totals {'Goalkeeper': np.float64(0.916), 'Defender': np.float64(1.008), 'Midfielder': np.float64(0.84), 'Forward': np.float64(0.962)}
+          top-50 share {'Defender': 0.45, 'Midfielder': 0.308, 'Forward': 0.18, 'Goalkeeper': 0.062}
+          top-50 actual/pred {'Defender': 0.94, 'Forward': 1.0, 'Goalkeeper': 1.09, 'Midfielder': 0.95}
+          MAE active {'Goalkeeper': np.float64(2.138), 'Defender': np.float64(2.059), 'Midfielder': np.float64(1.6), 'Forward': np.float64(2.027)}
+          rank corr 0.4227
+  mean    totals {'Goalkeeper': np.float64(0.928), 'Defender': np.float64(1.015), 'Midfielder': np.float64(0.975), 'Forward': np.float64(0.957)}
+          top-50 share {'Defender': 0.335, 'Midfielder': 0.508, 'Forward': 0.127, 'Goalkeeper': 0.03}
+          top-50 actual/pred {'Defender': 0.99, 'Forward': 1.06, 'Goalkeeper': 1.23, 'Midfielder': 0.86}
+          MAE active {'Goalkeeper': np.float64(2.145), 'Defender': np.float64(2.064), 'Midfielder': np.float64(1.684), 'Forward': np.float64(2.023)}
+          rank corr 0.4227  (vs raw +0.0000, CI -0.0005 to +0.0006)
+  affine  totals {'Goalkeeper': np.float64(0.988), 'Defender': np.float64(1.032), 'Midfielder': np.float64(1.006), 'Forward': np.float64(0.986)}
+          top-50 share {'Defender': 0.37, 'Midfielder': 0.377, 'Forward': 0.133, 'Goalkeeper': 0.12}
+          top-50 actual/pred {'Defender': 1.0, 'Forward': 1.12, 'Goalkeeper': 1.04, 'Midfielder': 0.98}
+          MAE active {'Goalkeeper': np.float64(2.187), 'Defender': np.float64(2.09), 'Midfielder': np.float64(1.703), 'Forward': np.float64(2.062)}
+          rank corr 0.4211  (vs raw -0.0016, CI -0.0036 to +0.0004)
