@@ -449,3 +449,97 @@ Written 2026-12-17. Script: `analysis/rescale.py`. Log: `analysis/out/rescale_lo
 - **Top-20 overlap with the live files:** GK 20, DEF 11, MID 15, FWD 19.
 - **Team 5558831:** captain **Haaland** (cap EV 13.24). The live files pick Hill (10.65). Squad total 58.0 xPts (live 40.0).
 - **Tests:** all 7 pages render on the new files; the full suite passes (48); `data/` restored.
+
+---
+
+# Phase 2, item 1: season replay (the pass/fail test)
+
+Written 2026-12-17 on branch `phase2`. Script: `analysis/season_replay.py`. Outputs: `analysis/out/replay_summary.csv`, `replay_variants.csv`, `replay_multistart*.csv`; logs `replay_log*.txt`.
+
+**What it does.** A simulated manager follows one predictor every GW, and the decisions are scored with actual FPL points.
+- **Predictions:** the walk-forward ones from `analysis/backtest.py` (no look-ahead), so the replay starts at GW4.
+- **Rules:** the same for every strategy; only the predictions differ.
+
+| Decision | Rule |
+|---|---|
+| Squad | An optimiser (ILP) maximises predicted XI points + captain + 0.1 × bench, within FPL selling value + bank, 2/5/5/3, max 3 per club |
+| Transfers | An extra free transfer if it adds ≥ 1 predicted point; a −4 hit only if it adds ≥ 5 |
+| XI and captain | Best formation by prediction; captain = top prediction, vice = second |
+| Scoring | FPL autosubs; vice-captain if the captain didn't play; Bench Boost counts all 15 |
+| Money and free transfers | Per-GW prices and FPL selling prices. Free transfers bank to 5 and are kept on Wildcard and Free Hit weeks |
+| Chips | One per GW, each once per half. Wildcard if a rebuild beats the best transfers by ≥ 8; Free Hit if a one-week squad beats the current one by ≥ 10; Bench Boost if the bench is predicted ≥ 9; Triple Captain if the captain is predicted ≥ 7. Unused chips are forced in the last four GWs of each half. The thresholds were set in advance, not tuned |
+
+**Strategies:**
+- **app:** the production per-position mix.
+- **v2:** v2 only.
+- **old:** the fixed old model.
+- **ppg90:** points per 90.
+- **last5:** form, the last-5 average.
+- **hold:** the app's initial squad, never transferred, with app captaincy plus Bench Boost and Triple Captain.
+
+All predictors are put on the actual-points scale, so one set of thresholds fits all.
+
+## Results
+
+**One path is noisy.** Starting fresh at GW4 with £100m, 2025/26 GW4–38:
+
+| | app | v2 | old | ppg90 | last5 | hold |
+|---|---|---|---|---|---|---|
+| With chips | 2011 | **2108** | 1890 | 1945 | 1864 | 1875 |
+| No chips | **2066** | 1972 | 1818 | 1883 | 1712 | 1839 |
+
+App and v2 swap places by about 95 points depending only on chip timing. One different transfer changes every later week.
+
+**So the pass/fail metric averages several start weeks:**
+- 2025/26 starts at GW4, 8, 12, 16, 20 and 24 (each to GW38); 2026/27 starts at GW4, 6, 8 and 10 (to GW15).
+- Every start is a fresh £100m squad, run both with and without chips.
+- Table values are points per GW averaged over the starts. The bracket shows how many starts the app won against that strategy.
+
+| Season, variant | **app** | v2 | old | ppg90 | last5 | hold |
+|---|---|---|---|---|---|---|
+| 2025/26, chips | **60.1** | 61.5 (2/6) | 55.0 (6/6) | 55.6 (6/6) | 50.0 (6/6) | 54.8 (6/6) |
+| 2025/26, no chips | **57.7** | 56.4 (4/6) | 52.4 (5/6) | 52.8 (6/6) | 48.4 (6/6) | 53.9 (6/6) |
+| 2026/27, chips | **55.2** | 54.6 (2/4) | 50.6 (3/4) | 48.2 (3/4) | 53.2 (3/4) | 51.4 (3/4) |
+| 2026/27, no chips | **52.5** | 52.4 (2/4) | 50.8 (2/4) | 46.6 (3/4) | 50.2 (3/4) | 49.8 (3/4) |
+
+**In plain language.**
+- **The model-driven app beats the simple strategies by 2–10 points per GW.** Against the old model it gains 1.7–5.3, against points per 90 4.5–7.0, against form chasing 2–10, and against holding the initial squad 2.7–5.3.
+- **App and v2-only are tied:** the gaps are −1.4, +1.3, +0.6 and +0.1 per GW, with each winning about half the starts. The replay can't separate them.
+- That's consistent with the ranking test, where the per-position mix was only about 0.01 better than v2.
+
+**Your season.** Starting from team 5558831's real GW3 squad and bank, GW4–15:
+
+| | Points GW4–15 | Chips used in the period |
+|---|---|---|
+| **Your actual** | 645 | Wildcard (GW6) |
+| App, Wildcard only (like for like) | **690 (+45, +3.8/GW)** | Wildcard (GW5) |
+| App, no chips | 696 | none |
+| App, all chips | 724 | Wildcard, Bench Boost, Triple Captain (you still hold BB, TC, FH) |
+| v2, Wildcard only | 657 | |
+| Old model, Wildcard only | 626 | |
+| Per-90, Wildcard only | 575 | |
+| Hold your GW3 squad | 593 | |
+
+Your 645 is ahead of points per 90, form chasing and holding. Following the app's transfers and captaincy would have scored about 45 more over 12 GWs with the same chip use.
+
+## How later changes are judged
+
+These are the baseline values for app points per GW, averaged over starts:
+
+| | Chips | No chips |
+|---|---|---|
+| 2025/26 | 60.13 | 57.70 |
+| 2026/27 | 55.18 | 52.46 |
+
+**Accepted as the guardrail (2026-12-17).**
+- **Main test:** the two-season ranking test stays the main test for any change.
+- **Replay check:** the replay is run on the same starts as this baseline, and the paired difference (new − baseline, points per GW) is reported with a 95% bootstrap interval over the start × variant cells.
+- **Pass:** a change passes if that interval doesn't sit clearly below zero. The aim is to make sure decisions don't get worse; 1 point per GW is within the noise seen between app and v2.
+
+## Limits
+
+- **Decisions use next-GW predictions only,** without multi-week planning: the backtest has no honest multi-week projections. That makes all strategies equally myopic.
+- **Chip thresholds are fixed rules,** not the app's chip planner.
+- **Fresh starts use £100m at the start GW's prices.**
+- **No injury or news knowledge beyond the predictions.**
+- **The comparison with you** is one path from one starting squad.
