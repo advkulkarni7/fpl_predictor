@@ -73,65 +73,80 @@ def _save_last_team_id(team_id: int | str):
     except Exception:
         pass
 
-try:
-    from fpl_phase1_model import (
-        fetch_bootstrap, fetch_fixtures, fetch_current_gw,
-        fetch_my_team, fetch_transfer_info,
-        build_player_history_df, build_current_features,
-        train_models, FEATURE_COLS,
-        compute_selling_prices, fetch_transfers, free_hit_played_in,
-        fetch_gw_points, score_transfers,
-    )
-    from fpl_phase2_fixtures import (
-        build_custom_difficulty, build_team_form,
-        build_opponent_scoring_map, build_chip_status,
-        build_fixture_run, build_player_fixture_scores,
-        FIXTURE_LOOKAHEAD,
-    )
-    from fpl_phase3_constraints import (
-        validate_squad, get_ilp_optimal_transfers,
-        get_valid_double_transfers, get_hit_transfer_analysis,
-        get_rolling_transfer_advice, get_differential_picks,
-        get_squad_value_breakdown, track_squad_value,
-    )
-    from fpl_phase4_optimizer import (
-        optimize_xi_ilp, score_all_formations,
-        compute_score_range, get_rmse_from_models,
-        xpts_captain_score,
-    )
+# ── Reload safeguard (backend_reload.py) ─────────────────────────────────────
+# After a push Streamlit Cloud reruns the new dashboard with the old phase modules still in memory;
+# reload the stale ones before importing, and reload all and retry once on an ImportError.
+from backend_reload import reload_stale as reload_backend_modules
+
+reload_backend_modules()
+
+for _import_attempt in range(2):
     try:
-        from config import TEAM_ID, VALID_FORMATIONS, POSITION_LIMITS
-    except ImportError:
-        # Streamlit Cloud-safe fallback: load repo-tracked config.example.py if config.py is absent.
-        _cfg_example = Path(__file__).with_name("config.example.py")
-        if _cfg_example.exists():
-            _spec = importlib.util.spec_from_file_location("_fpl_config_example", str(_cfg_example))
-            if _spec and _spec.loader:
-                _cfg_mod = importlib.util.module_from_spec(_spec)
-                _spec.loader.exec_module(_cfg_mod)
-                TEAM_ID = int(getattr(_cfg_mod, "TEAM_ID", 9179961))
-                VALID_FORMATIONS = getattr(_cfg_mod, "VALID_FORMATIONS", [
+        from fpl_phase1_model import (
+            fetch_bootstrap, fetch_fixtures, fetch_current_gw,
+            fetch_my_team, fetch_transfer_info,
+            build_player_history_df, build_current_features,
+            train_models, FEATURE_COLS,
+            compute_selling_prices, fetch_transfers, free_hit_played_in,
+            fetch_gw_points, score_transfers,
+        )
+        from fpl_phase2_fixtures import (
+            build_custom_difficulty, build_team_form,
+            build_opponent_scoring_map, build_chip_status,
+            build_fixture_run, build_player_fixture_scores,
+            FIXTURE_LOOKAHEAD,
+        )
+        from fpl_phase3_constraints import (
+            validate_squad, get_ilp_optimal_transfers,
+            get_valid_double_transfers, get_hit_transfer_analysis,
+            get_rolling_transfer_advice, get_differential_picks,
+            get_squad_value_breakdown, track_squad_value,
+        )
+        from fpl_phase4_optimizer import (
+            optimize_xi_ilp, score_all_formations,
+            compute_score_range, get_rmse_from_models,
+            xpts_captain_score,
+        )
+        try:
+            from config import TEAM_ID, VALID_FORMATIONS, POSITION_LIMITS
+        except ImportError:
+            # Streamlit Cloud-safe fallback: load repo-tracked config.example.py if config.py is absent.
+            _cfg_example = Path(__file__).with_name("config.example.py")
+            if _cfg_example.exists():
+                _spec = importlib.util.spec_from_file_location("_fpl_config_example", str(_cfg_example))
+                if _spec and _spec.loader:
+                    _cfg_mod = importlib.util.module_from_spec(_spec)
+                    _spec.loader.exec_module(_cfg_mod)
+                    TEAM_ID = int(getattr(_cfg_mod, "TEAM_ID", 9179961))
+                    VALID_FORMATIONS = getattr(_cfg_mod, "VALID_FORMATIONS", [
+                        (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
+                        (4, 5, 1), (5, 3, 2), (5, 4, 1),
+                    ])
+                    POSITION_LIMITS = getattr(_cfg_mod, "POSITION_LIMITS", {
+                        "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
+                    })
+                else:
+                    raise ImportError("Could not load config.example.py")
+            else:
+                TEAM_ID = 9179961
+                VALID_FORMATIONS = [
                     (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
                     (4, 5, 1), (5, 3, 2), (5, 4, 1),
-                ])
-                POSITION_LIMITS = getattr(_cfg_mod, "POSITION_LIMITS", {
+                ]
+                POSITION_LIMITS = {
                     "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
-                })
-            else:
-                raise ImportError("Could not load config.example.py")
-        else:
-            TEAM_ID = 9179961
-            VALID_FORMATIONS = [
-                (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
-                (4, 5, 1), (5, 3, 2), (5, 4, 1),
-            ]
-            POSITION_LIMITS = {
-                "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
-            }
-    BACKEND_AVAILABLE = True
-except ImportError as e:
-    BACKEND_AVAILABLE = False
-    IMPORT_ERROR = str(e)
+                }
+        BACKEND_AVAILABLE = True
+        break
+    except ImportError as e:
+        if _import_attempt == 0:
+            # Most likely a module kept in memory from before a deploy: reload all and retry once.
+            reload_backend_modules(force=True)
+            continue
+        BACKEND_AVAILABLE = False
+        IMPORT_ERROR = str(e)
+
+reload_backend_modules()   # stamp freshly imported modules with their load time
 
 # Optional advanced analytics imports (capability-gated to preserve compatibility)
 try:
@@ -2271,6 +2286,7 @@ def load_all_data(team_id: int):
         selling = {}
         data_warnings.append(f"Selling prices unavailable; current prices used for budgets. Detail: {e}")
     transfer_info["selling_prices"] = {pid: v["sell"] for pid, v in selling.items()}
+    transfer_info["selling_detail"] = selling
     transfer_info["selling_exact"] = bool(selling) and all(v["exact"] for v in selling.values())
 
     # Normal path: the data/ files committed by the precompute job, whatever
@@ -3538,8 +3554,16 @@ squad_selling_value = float(
     (my_team["sell_price"] if "sell_price" in my_team.columns else my_team["price"]).astype(float).sum()
 )
 money_available = squad_selling_value + float(bank_balance)
+MONEY_AVAILABLE_HELP = (
+    "What you could spend on a Wildcard or Free Hit, and the ceiling for any set of transfers: "
+    "the FPL selling prices of your 15 players plus the bank. A player sells for what you paid "
+    "plus half of any rise (rounded down to 0.1M), or today's price if it fell, so Money "
+    "available is usually below Team Value, which counts everyone at today's price. "
+    "My Squad lists each player's selling price."
+)
 sidebar_money_slot.markdown(
-    f"**Money available £{money_available:.1f}M**  \n"
+    f"**Money available £{money_available:.1f}M** "
+    f"<span title='{_safe_text(MONEY_AVAILABLE_HELP)}' style='opacity:0.6;cursor:help;'>&#9432;</span>  \n"
     f"<span style='font-size:0.78rem;opacity:0.8;'>squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M"
     + ("" if transfer_info.get("selling_exact") else " · selling prices approximate")
     + "</span>",
@@ -3956,10 +3980,32 @@ elif page == "My Squad":
             f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>Bench {bench_cover:.1f} xPts</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>£{bank_balance:.1f}M bank · {_ft_chip}</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;'>£{float(squad_sell_value):.1f}M sell value</span>"
+            f"<span style='font-size:0.78rem;color:#C4BCB5;' title='{_safe_text(MONEY_AVAILABLE_HELP)}'>"
+            f"£{money_available:.1f}M money available &#9432;</span>"
             "</div></div>",
             unsafe_allow_html=True,
         )
+    _sd = transfer_info.get("selling_detail") or {}
+    if _sd:
+        with st.expander(f"Money available £{money_available:.1f}M, player by player", expanded=False):
+            _names_sd = dict(zip(my_team["player_id"], my_team["player_name"]))
+            _pos_sd = dict(zip(my_team["player_id"], my_team["position"]))
+            _sd_df = pd.DataFrame([
+                {"Player": _names_sd.get(pid, str(pid)),
+                 "Pos": {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}.get(_pos_sd.get(pid), ""),
+                 "Bought": v["purchase"], "Now": v["now"], "Sells for": v["sell"],
+                 "Kept from rise": round(v["sell"] - v["purchase"], 1) if v["now"] > v["purchase"] else 0.0,
+                 "Lost to rule": round(v["now"] - v["sell"], 1)}
+                for pid, v in _sd.items()
+            ]).sort_values("Sells for", ascending=False)
+            st.dataframe(_sd_df, hide_index=True, use_container_width=True)
+            st.caption(
+                f"Squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M = "
+                f"£{money_available:.1f}M. FPL keeps half of any rise (rounded down to £0.1M); "
+                "a fall is taken in full. 'Bought' is your latest purchase price (Free Hit buys "
+                "ignored; start price for your original squad)."
+                + ("" if transfer_info.get("selling_exact") else " Some purchase prices are approximate.")
+            )
 
     st.divider()
 
@@ -5285,6 +5331,11 @@ elif page == "Transfer Planner":
         .set_index("player_name")["player_face"]
         .to_dict()
     )
+    # "sells £x (now £y)" for your players: transfers release the selling price, not today's price
+    _sell_note = {
+        r.player_name: f"sells \u00a3{float(r.sell_price):.1f}M (now \u00a3{float(r.price):.1f}M)"
+        for r in my_team.itertuples() if "sell_price" in my_team.columns
+    }
     transfer_team_name_map = (
         enriched_df[["player_name", "team_name"]]
         .drop_duplicates("player_name")
@@ -5626,7 +5677,8 @@ elif page == "Transfer Planner":
                         out_team,
                         transfer_face_map.get(t['out_name'], ''),
                         transfer_badge_map.get(t['out_name'], ''),
-                        f"{t['position']} | EV: +{float(t.get('total_ev', t['gain'])):.2f}",
+                        f"{t['position']} | EV: +{float(t.get('total_ev', t['gain'])):.2f}"
+                        + (f" | {_sell_note[t['out_name']]}" if t['out_name'] in _sell_note else ""),
                         'player-face-sm'
                     )}
                 </div>
@@ -5734,7 +5786,7 @@ elif page == "Transfer Planner":
                             out_team,
                             transfer_face_map.get(t['out_name'], ''),
                             transfer_badge_map.get(t['out_name'], ''),
-                            t['position'],
+                            t['position'] + (f" | {_sell_note[t['out_name']]}" if t['out_name'] in _sell_note else ""),
                             'player-face-sm'
                         )}
                     </div>

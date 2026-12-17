@@ -187,6 +187,11 @@ After that (not started):
   - Manager scorecard now uses the real transfer history: entry/{id}/transfers/ plus per-GW points from event/{gw}/live/, player in minus player out over that GW and the next two. Free Hit transfers excluded.
   - Team 5558831: 65% good, net +119 pts over 3 GWs.
   - Value Delta removed; Sell Value replaced by Money available (with explanation); arrows removed from the Team Value / Starting Value notes.
+- [x] Money available explained (for the next push):
+  - sidebar line with an ⓘ tooltip;
+  - My Squad strip and a player-by-player expander (bought / now / sells for);
+  - "sells £x (now £y)" next to every outgoing player in the Transfer Planner.
+- [x] Reload safeguard (`backend_reload.py`): stale backend modules are reloaded after a deploy, and an ImportError triggers a full reload and one retry, so a push no longer needs a manual reboot. Verified by loading the pre-Phase-1 `fpl_phase1_model` into memory and running today's dashboard: it recovers.
 - [ ] 2.3 Goalkeepers and clean sheets (low-score correction, saves from shots on target)
 - [ ] 2.4 Defensive-contribution threshold chance from rate per 90
 - [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
