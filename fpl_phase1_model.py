@@ -395,6 +395,8 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
                 for r in payload_json.get("current", []) or []
                 if r.get("event") is not None and r.get("value") is not None
             ],
+            "chips_played": payload_json.get("chips", []) or [],
+            "first_event": int((payload_json.get("current") or [{"event": 1}])[0]["event"]),
         }
         return payload
     except Exception as e:
@@ -405,7 +407,57 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
             "transfer_status": "Unknown (defaulting to 1 free transfer)",
             "free_transfers_est": 1,
             "value_history":   [],
+            "chips_played":    [],
+            "first_event":     1,
         }
+
+def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
+                           elements: dict, first_event: int = 1) -> dict:
+    """
+    Selling price per squad player (in £m), FPL's rule: purchase price plus half of any rise,
+    rounded down to £0.1m; the full current price if it fell.
+
+    Purchase price = cost at the player's most recent transfer in, ignoring transfers made in a
+    Free Hit GW (Free Hit squads revert). Players with no such transfer were in the initial
+    squad and cost their price when the team was created: the season start price for teams
+    created in GW1 (start = now_cost - cost_change_start). For teams created later that start
+    price is only an approximation.
+
+    transfers: entry/{id}/transfers/   chips_played: entry/{id}/history/ "chips"
+    elements:  {id: bootstrap element}  (needs now_cost, cost_change_start; tenths of £m)
+    Returns {player_id: {"purchase": £m, "now": £m, "sell": £m, "exact": bool}}.
+    """
+    fh_events = {int(c.get("event") or 0) for c in chips_played or [] if c.get("name") == "freehit"}
+    last_buy: dict = {}
+    for t in sorted(transfers or [], key=lambda t: (int(t.get("event") or 0), str(t.get("time", "")))):
+        if int(t.get("event") or 0) in fh_events:
+            continue
+        last_buy[int(t["element_in"])] = int(t["element_in_cost"])
+    out = {}
+    for pid in squad_ids:
+        e = elements.get(int(pid))
+        if e is None:
+            continue
+        now = int(e["now_cost"])
+        exact = True
+        if int(pid) in last_buy:
+            buy = last_buy[int(pid)]
+        else:
+            buy = now - int(e.get("cost_change_start", 0) or 0)
+            exact = int(first_event) <= 1
+        sell = now if now <= buy else buy + (now - buy) // 2
+        out[int(pid)] = {"purchase": buy / 10, "now": now / 10, "sell": sell / 10, "exact": exact}
+    return out
+
+
+def fetch_transfers(team_id: int) -> list:
+    """All of the team's transfers this season (entry/{id}/transfers/)."""
+    return _request_json(f"{BASE_URL}/entry/{team_id}/transfers/", label=f"entry/{team_id}/transfers")
+
+
+def free_hit_played_in(chips_played: list, gw: int) -> bool:
+    return any(c.get("name") == "freehit" and int(c.get("event") or 0) == int(gw) for c in chips_played or [])
+
 
 # ─────────────────────────────────────────
 # 2. OPPONENT ENCODING (HASH-BASED)

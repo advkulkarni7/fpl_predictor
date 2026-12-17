@@ -221,3 +221,59 @@ def test_chip_plan_uses_one_chip_per_gw_and_none_after_expiry():
     assert len(set(gws)) == len(gws), "one chip per gameweek"
     assert all(16 <= g <= 19 for g in gws), "no chip after its GW19 expiry"
     assert plan["horizon"] == [16, 17, 18, 19]
+
+
+# ── Selling prices ────────────────────────────────────────────────────────────
+
+from fpl_phase1_model import compute_selling_prices  # noqa: E402
+
+
+def el(pid, now, change_start=0):
+    return {pid: {"id": pid, "now_cost": now, "cost_change_start": change_start}}
+
+
+def tr(pid, cost, event, out_pid=999):
+    return {"element_in": pid, "element_in_cost": cost, "element_out": out_pid, "element_out_cost": 50,
+            "event": event, "time": f"2026-09-{event:02d}T10:00:00Z"}
+
+
+def test_initial_squad_player_sells_from_start_price():
+    # started at 5.5, now 5.6: half of 0.1 rounds down to 0 -> 5.5
+    s = compute_selling_prices([], [], [1], el(1, 56, 1))
+    assert s[1] == {"purchase": 5.5, "now": 5.6, "sell": 5.5, "exact": True}
+
+
+def test_half_the_rise_rounded_down():
+    s = compute_selling_prices([tr(1, 49, 6)], [], [1], el(1, 57))
+    assert s[1]["sell"] == 5.3          # 4.9 + floor(0.8 / 2) = 5.3
+
+
+def test_price_fall_is_taken_in_full():
+    s = compute_selling_prices([tr(1, 56, 6)], [], [1], el(1, 54))
+    assert s[1]["sell"] == 5.4
+
+
+def test_rebought_player_uses_latest_purchase():
+    s = compute_selling_prices([tr(1, 70, 3), tr(1, 65, 7)], [], [1], el(1, 69))
+    assert s[1]["purchase"] == 6.5 and s[1]["sell"] == 6.7
+
+
+def test_wildcard_buys_count_free_hit_buys_do_not():
+    chips = [{"name": "wildcard", "event": 6}, {"name": "freehit", "event": 9}]
+    s = compute_selling_prices([tr(1, 60, 6), tr(1, 66, 9)], chips, [1], el(1, 64))
+    assert s[1]["purchase"] == 6.0      # the Free Hit purchase in GW9 is reverted
+    assert s[1]["sell"] == 6.2
+
+
+def test_late_joiner_initial_squad_is_flagged_approximate():
+    s = compute_selling_prices([], [], [1], el(1, 60, 2), first_event=10)
+    assert s[1]["exact"] is False
+
+
+def test_transfer_check_uses_selling_price():
+    out_p = pd.Series({"player_id": 1, "player_name": "Out", "position": "Midfielder", "team_name": "A",
+                       "price": 5.7, "sell_price": 5.3})
+    in_p = player(99, price=6.0, club="Z")
+    # 6.0 - 5.3 = 0.7 needed, only 0.5 in the bank (current price would wrongly allow it)
+    v = check_transfer_validity(squad(out_p), out_p, in_p, bank_balance=0.5)
+    assert any("Over budget" in x for x in v)
