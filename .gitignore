@@ -14,3 +14,4 @@ shap_*.png
 qa_artifacts/
 /data/fpl_model.pkl
 analysis/cache/
+analysis/out/walk_forward_predictions.csv

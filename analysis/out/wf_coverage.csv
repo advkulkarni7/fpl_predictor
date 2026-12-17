@@ -1,0 +1,17 @@
+variant,position,subset,coverage,n
+prod,Defender,all,0.858886346300534,2622
+prod,Defender,active,0.7863083813179782,1563
+prod,Forward,all,0.8280590717299579,948
+prod,Forward,active,0.7170542635658915,516
+prod,Goalkeeper,all,0.8872767857142857,896
+prod,Goalkeeper,active,0.63671875,256
+prod,Midfielder,all,0.7893711741791876,3594
+prod,Midfielder,active,0.719258589511754,2212
+fixed,Defender,all,0.868421052631579,2622
+fixed,Defender,active,0.8042226487523992,1563
+fixed,Forward,all,0.830168776371308,948
+fixed,Forward,active,0.7267441860465116,516
+fixed,Goalkeeper,all,0.890625,896
+fixed,Goalkeeper,active,0.6484375,256
+fixed,Midfielder,all,0.8121869782971619,3594
+fixed,Midfielder,active,0.7572332730560579,2212
