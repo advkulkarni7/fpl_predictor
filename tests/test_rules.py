@@ -96,8 +96,9 @@ def history(transfers_by_gw, chips_played=(), start_gw=1):
 
 def test_ft_estimate_matches_team_5558831_after_gw15():
     # entry/5558831/history/ as of 2026-12-17: wildcard GW6, no hits.
+    # The FPL app shows 1 free transfer for GW16 (with 0 made).
     h = history([0, 1, 0, 2, 1, 0, 0, 1, 1, 2, 1, 1, 1, 1, 1], chips_played=[("wildcard", 6)])
-    assert estimate_free_transfers(h) == 2
+    assert estimate_free_transfers(h) == 1
 
 
 def test_ft_bank_caps_at_five():
@@ -109,13 +110,17 @@ def test_hit_resets_bank_then_adds_one():
     assert estimate_free_transfers(history([0, 3])) == 1
 
 
-def test_wildcard_week_keeps_banked_transfers():
-    # GW2-3 roll to 3 FT; wildcard in GW4 keeps them and adds 1.
-    assert estimate_free_transfers(history([0, 0, 0, 7], chips_played=[("wildcard", 4)])) == 4
+def test_wildcard_week_keeps_banked_transfers_without_adding_one():
+    # GW2-3 roll to 3 FT; the GW4 wildcard keeps those 3 but adds nothing.
+    assert estimate_free_transfers(history([0, 0, 0, 7], chips_played=[("wildcard", 4)])) == 3
 
 
-def test_free_hit_week_keeps_banked_transfers():
-    assert estimate_free_transfers(history([0, 0, 9], chips_played=[("freehit", 3)])) == 3
+def test_free_hit_week_keeps_banked_transfers_without_adding_one():
+    assert estimate_free_transfers(history([0, 0, 9], chips_played=[("freehit", 3)])) == 2
+
+
+def test_week_after_wildcard_adds_one_again():
+    assert estimate_free_transfers(history([0, 0, 0, 7, 0], chips_played=[("wildcard", 4)])) == 4
 
 
 def test_late_joiner_starts_with_one_ft():

@@ -1659,7 +1659,7 @@ def render_sidebar_settings(
         if st.button("Find your ID?", use_container_width=True, key="open_team_id_help"):
             st.session_state["show_team_id_help"] = True
         st.number_input(
-            "Bank (£M)",
+            "Bank override (leave at 0 to use your FPL bank)",
             key="cfg_bank_override",
             step=0.1,
             min_value=0.0,
@@ -1673,8 +1673,9 @@ def render_sidebar_settings(
             step=1,
             help=(
                 "Free transfers for the next deadline. Pre-filled from your FPL history "
-                "(+1 per GW, max 5, kept on Wildcard/Free Hit). Lower it if you have "
-                "already made transfers for the upcoming gameweek."
+                "(+1 per GW, max 5; Wildcard and Free Hit weeks keep your bank but add none). "
+                "A number you type is kept until you change team or the gameweek moves on; "
+                "lower it if you have already made transfers for the upcoming gameweek."
             ),
         )
         dark_now = str(st.session_state.get("ui_theme", "dark")).lower() == "dark"
@@ -1690,14 +1691,13 @@ def render_sidebar_settings(
             st.rerun()
         if st.button(
             "Refresh Data", use_container_width=True, type="primary", key="sidebar_refresh_data",
-            help="Re-fetch your team (picks, bank, value, chips, free transfers). "
+            help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
                  "Projections come from the scheduled GitHub workflow.",
         ):
             # Team data only: drop the per-team caches and reload. Projections are
             # re-read from data/; full rebuilds happen only in the GitHub workflow.
             load_all_data.clear()
-            _cached_free_transfer_estimate.clear()
-            st.session_state.pop("cfg_free_transfers_team", None)  # re-estimate FTs
+            _cached_free_transfer_estimate.clear()   # a typed FT number is kept (see below)
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
@@ -2236,7 +2236,6 @@ def _build_runtime_from_precomputed_files(
     }
 
 
-@st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def _attach_sell_price(my_team: pd.DataFrame, transfer_info: dict) -> pd.DataFrame:
     """sell_price column on the squad: FPL selling price where known, else current price."""
     if not isinstance(my_team, pd.DataFrame) or my_team.empty:
@@ -2252,6 +2251,7 @@ def _with_selling_prices(runtime: dict, transfer_info: dict) -> dict:
     return runtime
 
 
+@st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int):
     """Team data live from the FPL API, projections from the data/ files.
     Cached for 5 mins per team; Refresh Data clears this cache. Runs the full
@@ -3084,24 +3084,26 @@ def chip_plan_summary(plan: dict | None) -> str:
 
 
 @st.cache_data(ttl=600, show_spinner=False)
-def _cached_free_transfer_estimate(team_id: int) -> int:
-    """Raises on failure so a failed request is never cached."""
+def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
+    """(estimated FTs, the GW they are for). Raises on failure so a failed request is never cached."""
     import requests
     from fpl_phase1_model import estimate_free_transfers
     r = requests.get(
         f"https://fantasy.premierleague.com/api/entry/{int(team_id)}/history/", timeout=10
     )
     r.raise_for_status()
-    return int(np.clip(estimate_free_transfers(r.json()), 0, 5))
+    hist = r.json()
+    last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
+    return int(np.clip(estimate_free_transfers(hist), 0, 5)), last_gw + 1
 
 
-def _estimate_free_transfers_for_team(team_id: int) -> int:
-    """Free transfers for the next deadline, estimated from entry/{id}/history/ (fallback 1)."""
+def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
+    """(free transfers for the next deadline, that GW) from entry/{id}/history/; (1, None) on failure."""
     try:
         return _cached_free_transfer_estimate(int(team_id))
     except Exception as e:
         logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
-        return 1
+        return 1, None
 
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -3374,9 +3376,17 @@ if "cfg_show_qa_panel" not in st.session_state:
 if "ui_theme" not in st.session_state:
     st.session_state["ui_theme"] = "dark"
 _ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
-if _ft_team > 0 and st.session_state.get("cfg_free_transfers_team") != _ft_team:
-    st.session_state["cfg_free_transfers"] = _estimate_free_transfers_for_team(_ft_team)
-    st.session_state["cfg_free_transfers_team"] = _ft_team
+if _ft_team > 0:
+    # Fill the Free transfers box from the estimate only for a new team or a new gameweek;
+    # a number you typed is kept otherwise (Refresh Data included).
+    _ft_est, _ft_gw = _estimate_free_transfers_for_team(_ft_team)
+    _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
+    _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
+    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state:
+        st.session_state["cfg_free_transfers"] = _ft_est
+        st.session_state["cfg_free_transfers_team"] = _ft_team
+    if _ft_gw is not None:
+        st.session_state["cfg_free_transfers_gw"] = _ft_gw
 if "cfg_free_transfers" not in st.session_state:
     st.session_state["cfg_free_transfers"] = 1
 if "ui_settings_expanded" not in st.session_state:
