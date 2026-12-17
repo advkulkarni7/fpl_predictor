@@ -88,35 +88,44 @@ except ImportError:
     NEST_ASYNCIO_OK = False
 
 try:
-    from config import (
-        GROQ_API_KEY, NEWSAPI_KEY, API_FOOTBALL_KEY,
-        TRANSFER_LOG_FILE, ODDS_API_KEY,
-    )
-except ImportError:
-    GROQ_API_KEY      = ""
-    NEWSAPI_KEY       = ""
-    API_FOOTBALL_KEY  = ""
-    ODDS_API_KEY      = ""
-    TRANSFER_LOG_FILE = "transfer_history.json"
-
-try:
     import config as _cfg_mod
 except Exception:
     _cfg_mod = None
 
 
+def _is_set(val) -> bool:
+    """A real value: not empty and not a template placeholder ('your_key_here', 'gsk_...')."""
+    txt = str(val or "").strip()
+    return bool(txt) and not (txt.lower().startswith("your_") or txt.endswith("...") or "_here" in txt.lower())
+
+
 def _cfg_or_env(name: str, default: str = "") -> str:
+    """A setting from the environment, Streamlit secrets (Streamlit Cloud) or config.py, in that order."""
     env_val = os.getenv(name)
-    if env_val is not None and str(env_val).strip() != "":
+    if _is_set(env_val):
         return str(env_val).strip()
+    try:
+        import streamlit as _st
+        sec_val = _st.secrets.get(name)
+        if _is_set(sec_val):
+            return str(sec_val).strip()
+    except Exception:
+        pass
     if _cfg_mod is not None:
         try:
-            cfg_val = getattr(_cfg_mod, name)
-            if cfg_val is not None and str(cfg_val).strip() != "":
+            cfg_val = getattr(_cfg_mod, name, None)
+            if _is_set(cfg_val):
                 return str(cfg_val).strip()
         except Exception:
             pass
     return default
+
+
+GROQ_API_KEY      = _cfg_or_env("GROQ_API_KEY", "")
+NEWSAPI_KEY       = _cfg_or_env("NEWSAPI_KEY", "")
+API_FOOTBALL_KEY  = _cfg_or_env("API_FOOTBALL_KEY", "")
+ODDS_API_KEY      = _cfg_or_env("ODDS_API_KEY", "")
+TRANSFER_LOG_FILE = _cfg_or_env("TRANSFER_LOG_FILE", "transfer_history.json")
 
 log = logging.getLogger(__name__)
 
@@ -1169,7 +1178,7 @@ def fetch_understat_xg(player_name: str,
     """
     if not UNDERSTAT_OK:
         return {"source": "Understat", "trust": "MEDIUM",
-                "content": "understat not installed. Run: pip install understat nest_asyncio",
+                "content": "Understat data unavailable.",
                 "available": False}
 
     # Check cache first
@@ -1444,33 +1453,38 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
     return "\n".join(lines)
 
 
-def build_transfer_context(ilp_1, ilp_2, roll_advice, hit_transfers) -> str:
-    lines = ["=== TRANSFER ANALYSIS ==="]
-    if roll_advice:
-        lines.append(f"Advice: {roll_advice.get('recommendation','?')}")
-        for r in roll_advice.get("reasons", []):
+def build_transfer_context(transfers: dict | None) -> str:
+    """The Transfer Planner's numbers (transfer_maths): every gain is the change in the best XI's
+    points, re-picked after the move with the captain counted twice."""
+    t = transfers or {}
+    lines = ["=== TRANSFER ANALYSIS (gains = change in best-XI points, captain counted twice) ==="]
+    if t.get("recommendation"):
+        lines.append(f"Advice: {t['recommendation']} ({t.get('free_transfers', '?')} free transfers)")
+        for r in t.get("reasons", []):
             lines.append(f"  — {r}")
-    if ilp_1 and ilp_1.get("transfers"):
-        t = ilp_1["transfers"][0]
-        lines.append(
-            f"1-Transfer: OUT {t['out_name']} → IN {t['in_name']} | "
-            f"5GW +{ilp_1.get('total_gain',0)} | "
-            f"Next GW +{ilp_1.get('total_next_gain',0)} | "
-            f"Cost {ilp_1.get('total_cost',0):+.1f}M"
-        )
-    if ilp_2 and ilp_2.get("transfers") and len(ilp_2["transfers"]) == 2:
-        t1, t2 = ilp_2["transfers"][0], ilp_2["transfers"][1]
-        lines.append(
-            f"2-Transfer: {t1['out_name']}→{t1['in_name']} + "
-            f"{t2['out_name']}→{t2['in_name']} | "
-            f"Total 5GW +{ilp_2.get('total_gain',0)}"
-        )
-    if hit_transfers:
-        h = hit_transfers[0]
-        lines.append(
-            f"Hit transfer: OUT {h['replace']} → IN {h['player_in']} "
-            f"(net after -4: +{h.get('net_value',0):.1f})"
-        )
+
+    def _move(m):
+        return (f"OUT {m['out_name']} → IN {m['in_name']} | Next GW {float(m['gain_next']):+.2f} pts | "
+                f"5 GWs {float(m['gain_5gw']):+.1f} pts | Cost {float(m['cost']):+.1f}M")
+
+    if t.get("best_next"):
+        lines.append("Best single move (next GW): " + _move(t["best_next"]))
+    if t.get("best_5gw") and t.get("best_5gw") != t.get("best_next"):
+        lines.append("Best single move over 5 GWs: " + _move(t["best_5gw"]))
+    p = t.get("best_pair")
+    if p:
+        hit_txt = f"after a -{int(p['hit'])} hit" if int(p["hit"]) else "no hit"
+        lines.append(f"Best 2 moves: {p['moves']} | Next GW {float(p['net_next']):+.2f} pts | "
+                     f"5 GWs {float(p['net_5gw']):+.1f} pts | {hit_txt}")
+    hits = t.get("hits") or []
+    if hits:
+        for h in hits[:3]:
+            lines.append(
+                f"Hit option: {h['moves']} (-{int(h['hit'])}) | Next GW after hit {float(h['net_next']):+.2f} | "
+                f"5 GWs after hit {float(h['net_5gw']):+.1f}"
+            )
+    elif int(t.get("free_transfers", 1) or 0) < 2:
+        lines.append("No move beats the best free option after a hit.")
     return "\n".join(lines)
 
 
@@ -1681,8 +1695,7 @@ def assemble_context(question: str, my_team, others, enriched_df,
                       xi_result, bank_balance, free_transfers,
                       available_chips, current_gw, news_map, chance_map,
                       season, deadline_status, bootstrap=None,
-                      ilp_1=None, ilp_2=None,
-                      roll_advice=None, hit_transfers=None) -> tuple[str, list[dict], list[str], list[str]]:
+                      transfers=None) -> tuple[str, list[dict], list[str], list[str]]:
     """
     Returns (context_str, all_sources, contradictions, staleness_warnings).
     """
@@ -1707,9 +1720,7 @@ def assemble_context(question: str, my_team, others, enriched_df,
 
     # Transfer context
     if intent["about_transfer"] or intent["about_captain"] or intent["about_hit"]:
-        context_parts.append(build_transfer_context(
-            ilp_1, ilp_2, roll_advice, hit_transfers or []
-        ))
+        context_parts.append(build_transfer_context(transfers))
 
     # Comparison context
     if intent["about_comparison"] and len(intent["player_names"]) >= 2:
@@ -1788,13 +1799,15 @@ def assemble_context(question: str, my_team, others, enriched_df,
 # LLM CALL
 # ─────────────────────────────────────────
 
+LLM_FAILED = "Sorry, the analyst couldn't answer just now. Please try again in a minute."
+
 def call_groq(question: str, context: str,
               chat_history: list[dict] = None,
               stream: bool = False):
     if not GROQ_OK:
-        return "Groq not installed. Run: pip install groq"
+        return LLM_FAILED
     if not GROQ_API_KEY:
-        return "GROQ_API_KEY not set in config.py"
+        return "GROQ_API_KEY not set"
     try:
         client   = Groq(api_key=GROQ_API_KEY)
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -1818,14 +1831,14 @@ def call_groq(question: str, context: str,
             return resp.choices[0].message.content.strip()
     except Exception as e:
         log.error(f"Groq error: {e}")
-        return f"LLM error: {str(e)[:200]}"
+        return LLM_FAILED
 
 
 def call_gemini(question: str, context: str,
                 chat_history: list[dict] = None,
                 stream: bool = False):
     if not GEMINI_OK:
-        return "Gemini SDK not installed. Run: pip install google-genai"
+        return LLM_FAILED
     if not GEMINI_API_KEY:
         return "GEMINI_API_KEY not set"
     try:
@@ -1856,7 +1869,7 @@ def call_gemini(question: str, context: str,
         return str(resp)
     except Exception as e:
         log.error(f"Gemini error: {e}")
-        return f"LLM error: {str(e)[:200]}"
+        return LLM_FAILED
 
 
 # ─────────────────────────────────────────
@@ -1883,8 +1896,7 @@ def _set_cached(key: str, resp: str):
 def run_analyst(question: str, my_team, others, enriched_df,
                 xi_result, bank_balance, free_transfers,
                 available_chips, current_gw, news_map, chance_map,
-                bootstrap=None, chat_history=None, ilp_1=None,
-                ilp_2=None, roll_advice=None, hit_transfers=None,
+                bootstrap=None, chat_history=None, transfers=None,
                 use_stream=False) -> dict:
     """
     Main entry point. Returns full result dict.
@@ -1916,8 +1928,7 @@ def run_analyst(question: str, my_team, others, enriched_df,
         available_chips=available_chips, current_gw=current_gw,
         news_map=news_map, chance_map=chance_map, season=season,
         deadline_status=deadline_status, bootstrap=bootstrap,
-        ilp_1=ilp_1, ilp_2=ilp_2,
-        roll_advice=roll_advice, hit_transfers=hit_transfers,
+        transfers=transfers,
     )
 
     provider = str(ANALYST_PROVIDER or "groq").lower().strip()
@@ -1926,7 +1937,7 @@ def run_analyst(question: str, my_team, others, enriched_df,
     else:
         answer = call_groq(question, context, chat_history, stream=use_stream)
 
-    if not use_stream and isinstance(answer, str):
+    if not use_stream and isinstance(answer, str) and answer != LLM_FAILED:
         _set_cached(cache_key, answer)
 
     conf_label, conf_score = build_source_confidence(sources)
@@ -1951,6 +1962,9 @@ def run_analyst(question: str, my_team, others, enriched_df,
 # ─────────────────────────────────────────
 
 ANALYST_STATUS = {
+    # an LLM the analyst can actually call: SDK installed and its key set
+    "llm_ready":  (GEMINI_OK and bool(GEMINI_API_KEY)) if str(ANALYST_PROVIDER).strip() == "gemini"
+                  else (GROQ_OK and bool(GROQ_API_KEY)),
     "groq":       GROQ_OK,
     "gemini":     GEMINI_OK,
     "newsapi":    NEWSAPI_OK,
@@ -1974,5 +1988,4 @@ QUICK_QUESTIONS = [
     "Explain the top transfer recommendation",
     "How does my fixture run look for the next 5 GWs?",
     "Should I activate my bench boost this week?",
-    "Who is rising in price that I should buy now?",
 ]

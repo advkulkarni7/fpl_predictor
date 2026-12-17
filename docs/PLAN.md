@@ -213,29 +213,25 @@ After that (not started):
   - [x] A5 Multi-GW plan rebuilt on the same maths (move now counts 5 GWs, follow-up weeks 2–5); the same moves in another order count once. One confidence number: the decision banner (per-card confidences and the duplicate stat cards removed).
   - [x] A6 Speed: profiled the old backend (GW15 squad, data/ files): horizon plan 62.8 s, rolling advice 2.4 s, hit 2.0 s, double hit 1.8 s, ILP 0.8 s ×2. New maths: singles 0.03 s, pairs 0.2 s, horizon 0.25 s. Transfer Planner first render in the local app: 3.0 s (was 40–50 s), so no lazy loading needed.
   - [x] Tests for A1–A4: `tests/test_transfer_maths.py` (19) and a smoke test that Home and the Planner name the same move. Full suite: 90 passed.
-- QA now – part B: broken pieces
-  - [ ] B1 AI Analyst:
-    - read GROQ_API_KEY and the other keys with `_cfg_or_env`, like GEMINI_API_KEY, so Streamlit Cloud secrets work;
-    - with no key, show one friendly line and hide the questions;
-    - remove "pip install understat" and the diagnostics caption;
-    - only offer the DGW question when a double gameweek is coming.
-  - [ ] B2 Scout:
-    - set the price slider from the pool's real min and max (Haaland is £15.8m);
-    - leave the comparison empty until two players are picked;
-    - remove the duplicate Objective column and round Value/£.
-  - [ ] B3 `predicted_price_change` is −0.1 for 653 of 683 players. Hide Price Δ, Sell/Buy Watch, Strongest Rise/Fall and the price part of transfer EV until Phase 3's Price watch replaces it.
-  - [ ] B4 Season Tracker: remove the old "No transfer history yet… Transfer Planner" section.
-  - [ ] B5 Wrong Team ID: say "No FPL team found with ID X. Check the number in your FPL web address" and show the Team ID box right there. No raw errors on any page.
-  - [ ] B6 Captain card:
-    - no "TC" label unless Triple Captain is planned that week;
-    - the vice-captain's points if the captain misses should be double his points, not triple;
-    - explain Cap EV or show 2 × xPts.
-  - [ ] B7 Use expected_pts everywhere, including the XI picker and the formation table, and drop the Pred column. (Tzolakis 4.17 is benched behind Raya 4.0.)
-  - [ ] B8 Formatting: no "-0.0"; "+£1.9M" not "£+1.9M"; "75%" not "75.0%"; "No hits" not "None transfer costs".
-  - [ ] B9 News return dates: pick the return GW from the player's own team's match date, not the GW deadline.
-  - [ ] B10 Use FPL's short names (web_name) everywhere: lineup tiles, tables, chart labels and selectors. (Scout's chart shows Raya as "Martin".)
-  - [ ] B11 Hide developer text ("Source Precomputed File", "#file-precompute · Healthy", "Solver Optimal", "ILP-backed", and the RMSE/SHAP section) outside debug mode.
-  - [ ] Test every page with Team ID 5558831.
+- QA now – part B: broken pieces (branch `qa-fixes`)
+  - [x] B1 AI Analyst:
+    - keys (GROQ, NewsAPI, API-Football, Odds) read with `_cfg_or_env`: environment, then Streamlit secrets, then config.py; template placeholders ("your_..._here") count as no key;
+    - with no working key: one line ("The AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets.") and no questions or chat box;
+    - "pip install" text, the per-answer diagnostics caption and the context snapshot removed; LLM failures show a plain sentence (not cached);
+    - the DGW question only when a double gameweek is coming; the price question removed (B3);
+    - the analyst now gets the Transfer Planner's numbers (transfer_maths: best move next GW and over 5 GWs, best pair, hit options, the same recommendation); the old ILP/rolling/hit wrappers are gone from the dashboard.
+  - [x] B2 Scout: price slider from the pool's real min and max (£3.8M–£15.8M today, £0.1M steps); the comparison waits for two players; the Objective column removed; Value/£ to 2 dp.
+  - [x] B3 `SHOW_PRICE_PREDICTIONS = False`: the price-change column is dropped at load, so Price Δ, the ↑/↓ tags, Sell/Buy Watch and Strongest Rise/Fall are hidden (Shield Picks stays). Transfer EV no longer uses price changes since part A.
+  - [x] B4 Season Tracker: the old "Transfer History & Prediction Accuracy" section (local transfer_history.json) removed.
+  - [x] B5 Wrong Team ID: "No FPL team found with ID X. Check the number in your FPL web address", with a Team ID box and Load team button on the spot. Raw errors replaced on every page (load failure, pipeline warnings, backend import, Monte Carlo, captaincy differential, transfer history, analyst); details go to the log.
+  - [x] B6 Captain: TC label and 3× only when the chip plan plays Triple Captain this week; the vice's "if the captain misses" is 2 × xPts (3× only in a TC week, as FPL moves it); Home and My Squad show "2 × xPts = pts", and Cap EV is explained (2 × xPts + 0.15 × the high–low gap).
+  - [x] B7 expected_pts everywhere: the XI picker maximises next-GW expected_pts (it used combined_score × chance of playing; Tzolakis 4.17 now starts over Raya 4.01, and the XI matches transfer_maths exactly), the brute-force fallback and formation table too; the Pred column is gone from My Squad, Scout, Fixture Planner and chart hovers; Scout's filter is "Min xPts".
+  - [x] B8 Formatting helpers `_signed` (no "-0.0"), `_money_delta` ("+£1.9M"), `_pct` ("75%", "1.8%"); "No hits"; pending 3-GW transfer gains say "waiting".
+  - [x] B9 News return GW = first match of the player's own team on or after the return date (kickoff times), deadline rule only without fixtures. "Ineligible to face parent club" dates are the missed game, so counted from the next day. On today's data: Baleba GW24 → GW23 (Man Utd play on 1 Feb); takes effect at the next precompute run.
+  - [x] B10 FPL short names (web_name) everywhere, set once at load; names two players share get the club code ("Silva (FUL)"); full names kept in `full_name` for the AI Analyst's news search. Last-word name hacks removed.
+  - [x] B11 Developer text only with FPL_DEBUG_UI=1: the "Source" chip, the snapshot banner ("#file-precompute · Healthy") and the RMSE/SHAP section; "ILP-backed" and "Solver" went in part A.
+  - [x] Tested every page with Team ID 5558831 (local app + a page scan for "-0.0", "£+", "x.0%", NaN). Tests: `tests/test_qa_fixes.py`, wrong-ID smoke test, return-date test. Full suite: 96 passed.
+  - Seen, not fixed (not in B): Season Tracker's "Current Squad xPts" shows Q10/Q90 as sums over 15 players (14.9 / 135.0), which isn't a meaningful range.
 - [ ] 2.4 Defensive-contribution threshold chance from rate per 90
 - [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
 - [ ] 2.6 Penalties, set pieces, top forwards ~12% low

@@ -267,22 +267,10 @@ def optimize_xi_ilp(squad_df: pd.DataFrame,
     prob    = pulp.LpProblem("Starting_XI", pulp.LpMaximize)
     x       = [pulp.LpVariable(f"x_{i}", cat="Binary") for i in range(n)]
 
-    # Item 1 (v5): soft injury penalty — weight objective by p_plays_full.
-    # objective_i = combined_score_i * p_plays_full_i
-    # A player with p_plays_full=0.4 contributes 40% of their combined_score.
-    # Falls back to 1.0 (no penalty) when p_plays_full column absent.
-    has_p_full = "p_plays_full" in players.columns
-    def _obj_weight(i: int) -> float:
-        if not has_p_full:
-            return 1.0
-        val = players.loc[i, "p_plays_full"]
-        return float(val) if (val is not None and not pd.isna(val)) else 1.0
-
-    # Objective: maximise p_plays_full-weighted combined_score of starters
-    prob += pulp.lpSum(
-        players.loc[i, "combined_score"] * _obj_weight(i) * x[i]
-        for i in range(n)
-    )
+    # Objective: next GW's expected points of the starters. expected_pts already carries the
+    # chance of playing, so it is not weighted again (QA B7: the XI uses the shown xPts).
+    pts = players.apply(_xpts_base, axis=1)
+    prob += pulp.lpSum(float(pts[i]) * x[i] for i in range(n))
 
     # Exactly 11 starters
     prob += (pulp.lpSum(x) == 11, "squad_size")
@@ -504,12 +492,17 @@ def _build_result(starting_xi: pd.DataFrame,
 # 3. BRUTE-FORCE FALLBACK
 # ─────────────────────────────────────────
 
+def _pts_col(df: pd.DataFrame) -> str:
+    return "expected_pts" if "expected_pts" in df.columns else "predicted_pts"
+
+
 def best_combination(players_df: pd.DataFrame,
                       n: int,
-                      score_col: str = "combined_score") -> pd.DataFrame:
+                      score_col: str | None = None) -> pd.DataFrame:
     """Brute-force optimal combination of n players."""
     if len(players_df) < n:
         return players_df
+    score_col = score_col or _pts_col(players_df)
     best_score  = -999.0
     best_subset = None
     for combo in itertools.combinations(players_df.index, n):
@@ -561,7 +554,7 @@ def optimize_xi_bruteforce(squad_df: pd.DataFrame,
             best_combination(mids, mid_n),
             best_combination(fwds, fwd_n),
         ], ignore_index=True)
-        score = xi["combined_score"].sum()
+        score = xi[_pts_col(xi)].sum()
         if score > best_score:
             best_score = score
             bench_pool = squad_df[
@@ -598,18 +591,11 @@ def score_all_formations(squad_df: pd.DataFrame) -> list:
             best_combination(mids, mid_n),
             best_combination(fwds, fwd_n),
         ], ignore_index=True)
-        # v4: show expected_pts alongside predicted_pts
-        xpts_total = round(
-            xi["expected_pts"].sum() if "expected_pts" in xi.columns
-            else xi["predicted_pts"].sum(), 2
-        )
         results.append({
             "formation": formation_name(def_n, mid_n, fwd_n),
-            "pred_pts":  round(xi["predicted_pts"].sum(), 2),
-            "xpts":      xpts_total,
-            "combined":  round(xi["combined_score"].sum(), 2),
+            "xpts":      round(xi[_pts_col(xi)].sum(), 2),
         })
-    return sorted(results, key=lambda x: x["combined"], reverse=True)
+    return sorted(results, key=lambda x: x["xpts"], reverse=True)
 
 
 # ─────────────────────────────────────────
@@ -906,24 +892,15 @@ def _load_or_train_models(history_df: pd.DataFrame,
 # ─────────────────────────────────────────
 
 def print_formation_comparison(squad_df: pd.DataFrame) -> None:
-    """Print all formations ranked by combined score. v4: shows xPts column."""
+    """Print all formations ranked by next GW's expected points."""
     results = score_all_formations(squad_df)
-    has_xpts = any("xpts" in r for r in results)
-    print(f"\n{'=' * 75}")
+    print(f"\n{'=' * 40}")
     print("  FORMATION COMPARISON")
-    print(f"{'=' * 75}")
-    if has_xpts:
-        print(f"  {'Formation':<12}  {'xPts':>8}  {'Pred Pts':>10}  {'Combined':>10}")
-    else:
-        print(f"  {'Formation':<12}  {'Pred Pts':>10}  {'Combined':>10}")
-    print(f"  {'-' * 44}")
+    print(f"{'=' * 40}")
+    print(f"  {'Formation':<12}  {'xPts':>8}")
     for i, r in enumerate(results):
         marker = "  <- Optimal" if i == 0 else ""
-        if has_xpts:
-            print(f"  {r['formation']:<12}  {r.get('xpts', r['pred_pts']):>8}  "
-                  f"{r['pred_pts']:>10}  {r['combined']:>10}{marker}")
-        else:
-            print(f"  {r['formation']:<12}  {r['pred_pts']:>10}  {r['combined']:>10}{marker}")
+        print(f"  {r['formation']:<12}  {r['xpts']:>8}{marker}")
 
 
 def print_captain_mc(mc_results: list, triple_captain: bool = False) -> None:
