@@ -158,6 +158,11 @@ except ImportError:
     HAS_CS_PROB_MAP = False
 
 try:
+    from chip_planner import plan_chips
+except ImportError:
+    plan_chips = None
+
+try:
     from fpl_phase3_constraints import (
         run_monte_carlo_captain,
         get_captaincy_differential_analysis,
@@ -3186,6 +3191,37 @@ def cached_ilp_transfers(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank
     return get_ilp_optimal_transfers(my_team_df, others_df, bank_balance, n_transfers=n_transfers)
 
 
+CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC"}
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_chip_plan(my_team_df: pd.DataFrame, all_players_df: pd.DataFrame,
+                     chip_info_json: str, current_gw: int, bank_balance: float) -> dict | None:
+    if plan_chips is None:
+        return None
+    try:
+        return plan_chips(my_team_df, all_players_df, json.loads(chip_info_json or "{}"),
+                          int(current_gw), float(bank_balance))
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Chip plan failed: {e}")
+        return None
+
+
+def chip_plan_summary(plan: dict | None) -> str:
+    """'BB GW16 · FH GW17 · TC GW19' (+ chips that will not fit)."""
+    if not plan:
+        return ""
+    parts = [f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}" for r in plan["plan"] if r["gw"]]
+    unplayed = [CHIP_SHORT.get(r["chip"], r["chip"]) for r in plan["plan"] if not r["gw"]]
+    txt = " · ".join(parts)
+    if unplayed:
+        txt += (" · " if txt else "") + (
+            f"{'/'.join(unplayed)} won't fit before GW{plan['expires_gw']}"
+            if plan.get("must_use") else f"hold {'/'.join(unplayed)}"
+        )
+    return txt
+
+
 @st.cache_data(ttl=600, show_spinner=False)
 def _cached_free_transfer_estimate(team_id: int) -> int:
     """Raises on failure so a failed request is never cached."""
@@ -3677,6 +3713,9 @@ ft_long = f"{free_transfers} Free Transfer{'s' if free_transfers != 1 else ''}"
 available_chips = chip_info.get("available_chips", [])
 triple_captain = "Triple Captain" in available_chips
 bench_boost    = "Bench Boost" in available_chips
+chip_plan = cached_chip_plan(
+    my_team, enriched_df, json.dumps(chip_info, default=str), int(current_gw), float(bank_balance)
+)
 squad_violations = []
 try:
     squad_violations = validate_squad(my_team)
@@ -3860,7 +3899,26 @@ if page == "Home":
     _chip_sub    = "All chips used this half"
     _chip_color  = "#C4BCB5"  # muted
 
-    if bench_boost:
+    if chip_plan and chip_plan.get("plan"):
+        # Plan FH / BB / TC across the GWs left before they expire (one per GW).
+        _cp_now  = chip_plan.get("this_gw")
+        _cp_next = next((r for r in chip_plan["plan"] if r["gw"]), None)
+        _cp_exp  = f"expire after GW{chip_plan['expires_gw']}"
+        _chip_label = f"Chips ({_cp_exp})"
+        if _cp_now:
+            _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
+            _chip_sub    = f"+{_cp_now['gain']:.1f} proj · plan {chip_plan_summary(chip_plan)}"
+            _chip_color  = "#BFB48F"
+        elif _cp_next:
+            _chip_action = f"{CHIP_SHORT.get(_cp_next['chip'], _cp_next['chip'])} GW{_cp_next['gw']}"
+            _chip_sub    = f"No chip this GW · plan {chip_plan_summary(chip_plan)}"
+            _chip_color  = "#D5A46A"
+        else:
+            _chip_action = "HOLD CHIPS"
+            _chip_sub    = chip_plan_summary(chip_plan) or _cp_exp
+            _chip_color  = "#D5A46A"
+
+    elif bench_boost:
         # BB: worth using if bench has strong xPts and no blanks
         _bench_ev_home = (
             float(xi_result["bench"].apply(lambda r: _xpts(r), axis=1).sum())
@@ -4319,6 +4377,35 @@ elif page == "My Squad":
                     unsafe_allow_html=True,
                 )
 
+            # ── Chip plan across the GWs left in this half ────────────────────
+            if chip_plan and chip_plan.get("plan"):
+                _hz = chip_plan["horizon"]
+                st.markdown(
+                    f"**Chip plan GW{_hz[0]}–{_hz[-1]}** · one chip per GW · "
+                    f"FH/BB/TC expire after GW{chip_plan['expires_gw']}"
+                )
+                _plan_by_chip = {r["chip"]: r for r in chip_plan["plan"]}
+                _rows = []
+                for _chip_name, _gw_vals in chip_plan["values"].items():
+                    if _chip_name not in _plan_by_chip:
+                        continue
+                    _pr = _plan_by_chip[_chip_name]
+                    _row = {"Chip": _chip_name,
+                            "Planned": f"GW{_pr['gw']}" if _pr["gw"] else "Not played",
+                            "Expires": f"after GW{_pr['expires_gw']}"}
+                    for _g in _hz:
+                        _v = _gw_vals.get(_g, {}).get("gain", 0.0)
+                        _row[f"GW{_g}"] = f"{'▶ ' if _pr['gw'] == _g else ''}+{_v:.1f}"
+                    _row["Why"] = _pr["detail"] if _pr["gw"] else ""
+                    _rows.append(_row)
+                st.dataframe(pd.DataFrame(_rows), hide_index=True, use_container_width=True)
+                st.caption(
+                    "Projected points gained by playing each chip in each GW (▶ = planned). "
+                    "Later GWs scale next-GW xPts by fixture difficulty (blank = 0, double = x2); "
+                    "Free Hit is a budgeted best XI minus yours, halved for optimism. "
+                    "Rough planning numbers: re-check each week as projections update."
+                )
+
             # ── Bench Boost decision ──────────────────────────────────────────
             if bench_boost:
                 _bench_eval = (
@@ -4353,6 +4440,15 @@ elif page == "My Squad":
                         _bb_call, _bb_risk = "CONSIDER BENCH BOOST", "Medium"
                     else:
                         _bb_call, _bb_risk = "HOLD BENCH BOOST", "High"
+                    _bb_plan = next((r for r in (chip_plan or {}).get("plan", []) if r["chip"] == "Bench Boost"), None)
+                    if _bb_plan is not None:
+                        _bb_exp = f"expires after GW{_bb_plan['expires_gw']}"
+                        if _bb_plan["gw"] == chip_plan.get("next_gw"):
+                            _bb_call, _bb_risk = f"PLAY BENCH BOOST GW{_bb_plan['gw']}", "Low"
+                        elif _bb_plan["gw"]:
+                            _bb_call = f"SAVE FOR GW{_bb_plan['gw']} ({_bb_exp})"
+                        else:
+                            _bb_call = f"NO SLOT BEFORE EXPIRY ({_bb_exp})"
                     _bb_conf = float(np.clip(45 + 3.0 * _bb_score + 25.0 * _avg_rel - 9.0 * _bb_blanks, 35, 92))
                     render_decision_banner(
                         title="Bench Boost Decision",
@@ -4362,7 +4458,7 @@ elif page == "My Squad":
                             f"Bench EV (reliability-weighted): {_bench_ev:.2f}",
                             f"Raw bench xPts: {_bench_raw:.2f} | Avg reliability: {_avg_rel:.0%}",
                             f"Bench blanks next GW: {_bb_blanks}",
-                        ],
+                        ] + ([f"Chip plan: {chip_plan_summary(chip_plan)}"] if chip_plan else []),
                         risk_level=_bb_risk,
                     )
                     render_stat_cards([

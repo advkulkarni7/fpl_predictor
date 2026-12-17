@@ -407,6 +407,7 @@ def build_chip_status(team_id: int,
     """
     BASE_URL        = "https://fantasy.premierleague.com/api"
     available_chips: list = []
+    chip_expiry: dict = {}   # available chip label -> last GW it can be played
     chips_used: dict = {}
     chip_labels = {"wildcard": "Wildcard", "freehit": "Free Hit",
                    "bboost": "Bench Boost", "3xc": "Triple Captain"}
@@ -441,9 +442,9 @@ def build_chip_status(team_id: int,
                 continue  # already played in this half
             if name == "wildcard":
                 half_label = "first half" if window[1] < _WILDCARD_SPLIT_GW else "second half"
-                available_chips.append(f"{label} ({half_label})")
-            else:
-                available_chips.append(label)
+                label = f"{label} ({half_label})"
+            available_chips.append(label)
+            chip_expiry[label] = int(window[1])
 
     except Exception as e:
         log.warning(f"Could not fetch chip status: {e}")
@@ -462,6 +463,7 @@ def build_chip_status(team_id: int,
     return {
         "available_chips":         available_chips,
         "chips_used":              chips_used,
+        "chip_expiry":             chip_expiry,
         "chip_target_gw":          target_gw,
         "dgw_gws":                 dgw_gws,
         "free_hit_recommendation": fh_gw,

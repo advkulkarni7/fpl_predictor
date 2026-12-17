@@ -50,4 +50,7 @@ jobs:
             exit 0
           fi
           git commit -m "chore: refresh precomputed FPL artifacts"
-          git push
+          # Pick up any commits pushed while this run was working, so the push
+          # is a fast-forward instead of being rejected.
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
