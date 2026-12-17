@@ -112,3 +112,5 @@ Tasks and per-task log: `docs/OVERNIGHT_PLAN.md`. Morning summary: `docs/OVERNIG
 - Step 3 done: `docs/MODEL_CHECK.md` (walk-forward GW4–15, no look-ahead).
 - Tests: `tests/`, run instructions in `docs/TESTING.md`.
 - GW16 briefing: `docs/GW16_BRIEFING.md`.
+- Model fix on the branch: `82393bc` (off-by-one in next-GW features, opponent-strength lookup). Not verified by a full precompute run.
+- Not done overnight: 8-GW projections, Transfer Planner speed, selling prices, Step 4 audit. Found: the app overstates the budget by using current prices instead of selling prices (~£1.5–2m for team 5558831).
