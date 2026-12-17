@@ -1,0 +1,340 @@
+"""Transfer maths: score every transfer as the change in the best XI's points.
+
+"Player in minus player out" is wrong whenever the player sold was on the bench or the player
+bought would not start. What counts is how many points the best XI gains, re-picked after the swap
+with the captain's double points included. Everything here works on five weeks of points:
+next GW (expected_pts) and the four proj_gw weeks after it; a move's 5-GW gain sums the weekly
+best-XI changes.
+
+  point_columns(df)            the five weekly points columns
+  xi_points(squad)             best-XI points per week (captain included)
+  lineup(squad)                the best XI for next GW, by position, with the captain flagged
+  single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
+  pair_moves(...)              two-move options, with -4 per move beyond the free transfers
+  hit_options(...)             options that need a hit and beat the best free option
+  horizon_plans(...)           a move now plus a follow-up next GW; same moves in another order count once
+  recommendation(...)          USE NOW / BORDERLINE / ROLL from the best next-GW gain
+Budgets use selling prices (sell_price) for the players sold; at most 3 players per club.
+"""
+from __future__ import annotations
+
+from functools import reduce
+
+import numpy as np
+import pandas as pd
+
+HIT = 4
+MAX_PER_CLUB = 3
+MAX_FREE_TRANSFERS = 5
+POS = ("Goalkeeper", "Defender", "Midfielder", "Forward")
+# (GK, DEF, MID, FWD) for every legal FPL formation
+FORMATIONS = [(1, d, m, 10 - d - m) for d in range(3, 6) for m in range(2, 6) if 1 <= 10 - d - m <= 3]
+
+
+def hit_cost(n_moves: int, free_transfers: int) -> int:
+    return HIT * max(0, int(n_moves) - int(free_transfers))
+
+
+def point_columns(df: pd.DataFrame) -> list[str]:
+    """Next GW (expected_pts) followed by the next four proj_gw weeks: five weeks in all."""
+    weeks = sorted((c for c in df.columns if c.startswith("proj_gw") and c[7:].isdigit()),
+                   key=lambda c: int(c[7:]))
+    now = "expected_pts" if "expected_pts" in df.columns else "predicted_pts"
+    return [now] + weeks[1:5]
+
+
+def _matrix(df: pd.DataFrame, cols: list[str]) -> np.ndarray:
+    return df[cols].apply(pd.to_numeric, errors="coerce").fillna(0.0).to_numpy(dtype=float)
+
+
+def _prefix(vals: np.ndarray) -> np.ndarray:
+    """(..., n, W) -> (..., n+1, W): sum of the top k values for k = 0..n, per week."""
+    s = -np.sort(-vals, axis=-2)
+    zero = np.zeros(s.shape[:-2] + (1,) + s.shape[-1:])
+    return np.concatenate([zero, np.cumsum(s, axis=-2)], axis=-2)
+
+
+def _xi_from_prefix(pref: dict) -> np.ndarray:
+    """Best-XI points (captain doubled) from per-position top-k sums. Every formation starts the
+    best player in each position, so the captain is the best of the four position leaders."""
+    best = None
+    for counts in FORMATIONS:
+        if any(pref[p].shape[-2] - 1 < k for p, k in zip(POS, counts)):
+            continue
+        tot = reduce(np.add, (pref[p][..., k, :] for p, k in zip(POS, counts)))
+        best = tot if best is None else np.maximum(best, tot)
+    if best is None:
+        return np.zeros(1)
+    cap = reduce(np.maximum, (pref[p][..., 1, :] for p in POS if pref[p].shape[-2] > 1))
+    return best + cap
+
+
+def _squad_prefix(P: np.ndarray, pos: np.ndarray) -> dict:
+    return {p: _prefix(P[..., pos == p, :]) for p in POS}
+
+
+def xi_points(squad: pd.DataFrame, cols: list[str] | None = None) -> np.ndarray:
+    """Best-XI points per week (captain included) for a 15-man squad."""
+    cols = cols or point_columns(squad)
+    return _xi_from_prefix(_squad_prefix(_matrix(squad, cols), squad["position"].to_numpy()))
+
+
+def lineup(squad: pd.DataFrame, col: str | None = None) -> tuple[pd.DataFrame, float]:
+    """(best XI for one week in position order with a 'captain' column, XI points incl. captain)."""
+    col = col or point_columns(squad)[0]
+    sq = squad.reset_index(drop=True).copy()
+    sq["_pts"] = pd.to_numeric(sq[col], errors="coerce").fillna(0.0)
+    ranked = {p: sq[sq["position"] == p].sort_values("_pts", ascending=False, kind="stable") for p in POS}
+    best, best_tot = None, -1e9
+    for counts in FORMATIONS:
+        if any(len(ranked[p]) < k for p, k in zip(POS, counts)):
+            continue
+        xi = pd.concat([ranked[p].head(k) for p, k in zip(POS, counts)])
+        if xi["_pts"].sum() > best_tot + 1e-9:
+            best, best_tot = xi, xi["_pts"].sum()
+    if best is None:
+        return sq.head(0).assign(captain=False), 0.0
+    best = best.copy()
+    best["captain"] = False
+    best.loc[best["_pts"].idxmax(), "captain"] = True
+    total = float(best_tot + best["_pts"].max())
+    return best.drop(columns="_pts"), round(total, 2)
+
+
+def _sell_prices(squad: pd.DataFrame) -> np.ndarray:
+    price = pd.to_numeric(squad["price"], errors="coerce")
+    if "sell_price" in squad.columns:
+        return pd.to_numeric(squad["sell_price"], errors="coerce").fillna(price).to_numpy(float)
+    return price.to_numpy(float)
+
+
+def _name(df: pd.DataFrame) -> pd.Series:
+    return df["web_name"] if "web_name" in df.columns else df["player_name"]
+
+
+def single_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: list[str] | None = None,
+                 extra_budget: float = 0.0) -> pd.DataFrame:
+    """Every legal one-for-one swap with its best-XI gain next GW (gain_next) and over five weeks
+    (gain_5gw). extra_budget widens the price limit (used to build pairs, where the other move
+    can free money); rows whose own cost exceeds the bank are then marked fits_alone=False."""
+    cols = cols or point_columns(squad)
+    squad = squad.reset_index(drop=True)
+    owned = set(squad["player_id"])
+    pool = pool[~pool["player_id"].isin(owned)].reset_index(drop=True)
+    if squad.empty or pool.empty:
+        return pd.DataFrame()
+    P, Q = _matrix(squad, cols), _matrix(pool, cols)
+    pos, ppos = squad["position"].to_numpy(), pool["position"].to_numpy()
+    sell = _sell_prices(squad)
+    pprice = pd.to_numeric(pool["price"], errors="coerce").fillna(99.0).to_numpy(float).round(1)
+    clubs = squad["team_name"].value_counts().to_dict()
+    pclub = pool["team_name"].to_numpy()
+    club_now = np.array([clubs.get(c, 0) for c in pclub])
+    base_pref = _squad_prefix(P, pos)
+    base = _xi_from_prefix(base_pref)
+    out_names, in_names = _name(squad).to_numpy(), _name(pool).to_numpy()
+
+    parts = []
+    for i in range(len(squad)):
+        p = pos[i]
+        budget = round(float(sell[i]) + float(bank) + float(extra_budget), 1)
+        club_after = club_now - (pclub == squad.at[i, "team_name"])
+        idx = np.flatnonzero((ppos == p) & (pprice <= budget + 1e-6) & (club_after < MAX_PER_CLUB))
+        if not len(idx):
+            continue
+        same = np.flatnonzero(pos == p)
+        rest = P[same[same != i]]
+        stack = np.concatenate([np.broadcast_to(rest, (len(idx),) + rest.shape), Q[idx][:, None, :]], axis=1)
+        pref = dict(base_pref)
+        pref[p] = _prefix(stack)
+        gain = _xi_from_prefix(pref) - base
+        cost = (pprice[idx] - sell[i]).round(1)
+        parts.append(pd.DataFrame({
+            "out_id": squad.at[i, "player_id"], "out_name": out_names[i], "out_team": squad.at[i, "team_name"],
+            "in_row": idx, "in_id": pool["player_id"].to_numpy()[idx], "in_name": in_names[idx],
+            "in_team": pclub[idx], "position": p, "out_sell": round(float(sell[i]), 1),
+            "in_price": pprice[idx], "cost": cost, "fits_alone": cost <= round(float(bank), 1) + 1e-6,
+            "gain_next": gain[:, 0].round(2), "gain_5gw": gain.sum(axis=1).round(2),
+        }))
+    if not parts:
+        return pd.DataFrame()
+    out = pd.concat(parts, ignore_index=True)
+    for c_in, c_out in (("fixture_run_label", "fixture_run"), ("is_blank_next_gw", "is_blank"),
+                        ("double_gws", "double_gws"), ("predicted_price_change", "price_change"),
+                        ("pts_low", "in_pts_low"), ("pts_high", "in_pts_high")):
+        if c_in in pool.columns:
+            out[c_out] = pool[c_in].to_numpy()[out["in_row"]]
+    return out.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").reset_index(drop=True)
+
+
+def best_singles(singles: pd.DataFrame) -> tuple[dict | None, dict | None]:
+    """(best move for next GW, best move over 5 GWs) among swaps that fit the bank on their own."""
+    if singles is None or singles.empty:
+        return None, None
+    ok = singles[singles["fits_alone"]] if "fits_alone" in singles.columns else singles
+    if ok.empty:
+        return None, None
+    nxt = ok.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").iloc[0].to_dict()
+    five = ok.sort_values(["gain_5gw", "gain_next"], ascending=False, kind="stable").iloc[0].to_dict()
+    return nxt, five
+
+
+def _shortlist(singles: pd.DataFrame, per_out: int) -> pd.DataFrame:
+    keep = []
+    for _, g in singles.groupby("out_id", sort=False):
+        keep += [g.nlargest(per_out, "gain_next"), g.nlargest(per_out, "gain_5gw"),
+                 g[g["cost"] < 0].nlargest(2, "gain_5gw")]
+    return pd.concat(keep).drop_duplicates(["out_id", "in_id"]).reset_index(drop=True)
+
+
+def pair_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
+               cols: list[str] | None = None, per_out: int = 5, top_n: int = 10) -> pd.DataFrame:
+    """Two-move options scored together by the best-XI change, -4 per move beyond the free
+    transfers. Candidates are the strongest swaps for each player sold (next GW, 5 GWs, and two that
+    free money), so a downgrade that pays for an upgrade is found. Each set of moves appears once."""
+    cols = cols or point_columns(squad)
+    squad = squad.reset_index(drop=True)
+    pool_free = pool[~pool["player_id"].isin(set(squad["player_id"]))].reset_index(drop=True)
+    sell = _sell_prices(squad)
+    pos = squad["position"].to_numpy()
+    cheapest = pool_free.groupby("position")["price"].min().to_dict()
+    extra = max(0.0, max(float(sell[j]) - float(cheapest.get(pos[j], 99.0)) for j in range(len(squad))))
+    singles = single_moves(squad, pool_free, bank, cols, extra_budget=extra)
+    if singles.empty:
+        return pd.DataFrame()
+    sl = _shortlist(singles, per_out)
+    n = len(sl)
+    a, b = np.triu_indices(n, k=1)
+    out_id, in_id = sl["out_id"].to_numpy(), sl["in_id"].to_numpy()
+    keep = (out_id[a] != out_id[b]) & (in_id[a] != in_id[b])
+    cost = sl["cost"].to_numpy()
+    keep &= (cost[a] + cost[b]).round(1) <= round(float(bank), 1) + 1e-6
+    # club limit after both moves, checked for the two clubs bought into
+    clubs = squad["team_name"].value_counts().to_dict()
+    ot, it = sl["out_team"].to_numpy(), sl["in_team"].to_numpy()
+    base_cnt = np.array([clubs.get(c, 0) for c in it])
+    cnt_a = base_cnt[a] - (ot[a] == it[a]) - (ot[b] == it[a]) + 1 + (it[b] == it[a])
+    cnt_b = base_cnt[b] - (ot[a] == it[b]) - (ot[b] == it[b]) + 1 + (it[a] == it[b])
+    keep &= (cnt_a <= MAX_PER_CLUB) & (cnt_b <= MAX_PER_CLUB)
+    a, b = a[keep], b[keep]
+    if not len(a):
+        return pd.DataFrame()
+    P, Q = _matrix(squad, cols), _matrix(pool_free, cols)
+    row_of = {pid: k for k, pid in enumerate(squad["player_id"])}
+    ia = np.array([row_of[x] for x in out_id[a]])
+    ib = np.array([row_of[x] for x in out_id[b]])
+    in_row = sl["in_row"].to_numpy()
+    batch = np.broadcast_to(P, (len(a),) + P.shape).copy()
+    batch[np.arange(len(a)), ia] = Q[in_row[a]]
+    batch[np.arange(len(a)), ib] = Q[in_row[b]]
+    gain = _xi_from_prefix(_squad_prefix(batch, pos)) - xi_points(squad, cols)
+    h = hit_cost(2, free_transfers)
+    res = pd.DataFrame({
+        "moves": [f"{sl.at[x, 'out_name']} \u2192 {sl.at[x, 'in_name']} + {sl.at[y, 'out_name']} \u2192 {sl.at[y, 'in_name']}"
+                  for x, y in zip(a, b)],
+        "a": a, "b": b, "cost": (cost[a] + cost[b]).round(1),
+        "gain_next": gain[:, 0].round(2), "gain_5gw": gain.sum(axis=1).round(2), "hit": h,
+    })
+    res["net_next"] = (res["gain_next"] - h).round(2)
+    res["net_5gw"] = (res["gain_5gw"] - h).round(2)
+    best_next = res.sort_values(["net_next", "net_5gw"], ascending=False, kind="stable").head(top_n)
+    best_5 = res.sort_values(["net_5gw", "net_next"], ascending=False, kind="stable").head(top_n)
+    out = pd.concat([best_next, best_5]).drop_duplicates(["a", "b"]).copy()
+    out["transfers"] = [[sl.loc[x].to_dict(), sl.loc[y].to_dict()] for x, y in zip(out["a"], out["b"])]
+    return out.drop(columns=["a", "b"]).sort_values(["net_next", "net_5gw"], ascending=False,
+                                                     kind="stable").reset_index(drop=True)
+
+
+def hit_options(singles: pd.DataFrame, pairs: pd.DataFrame, free_transfers: int, top_n: int = 5) -> dict:
+    """Options that need a hit and beat the best option that needs none, next GW or over 5 GWs.
+    With 0 FTs the free option is to do nothing; with 1 FT it is the best single move; with
+    2+ FTs two moves are free, so nothing here needs a hit."""
+    ft = int(free_transfers)
+    rows = []
+    if ft <= 0 and singles is not None and not singles.empty:
+        ok = singles[singles["fits_alone"]] if "fits_alone" in singles.columns else singles
+        for r in ok.head(200).itertuples(index=False):
+            rows.append({"moves": f"{r.out_name} \u2192 {r.in_name}", "n_moves": 1, "cost": r.cost,
+                         "gain_next": r.gain_next, "gain_5gw": r.gain_5gw, "hit": hit_cost(1, ft)})
+    if ft <= 1 and pairs is not None and not pairs.empty:
+        for r in pairs.itertuples(index=False):
+            rows.append({"moves": r.moves, "n_moves": 2, "cost": r.cost, "gain_next": r.gain_next,
+                         "gain_5gw": r.gain_5gw, "hit": int(r.hit)})
+    free_next = free_5 = 0.0
+    if ft == 1:
+        nxt, five = best_singles(singles)
+        free_next = float(nxt["gain_next"]) if nxt else 0.0
+        free_5 = float(five["gain_5gw"]) if five else 0.0
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return {"options": df, "free_next": free_next, "free_5gw": free_5}
+    df["net_next"] = (df["gain_next"] - df["hit"]).round(2)
+    df["net_5gw"] = (df["gain_5gw"] - df["hit"]).round(2)
+    df = df[(df["net_next"] > free_next + 1e-9) | (df["net_5gw"] > free_5 + 1e-9)]
+    df = df.sort_values(["net_next", "net_5gw"], ascending=False, kind="stable").head(top_n)
+    return {"options": df.reset_index(drop=True), "free_next": free_next, "free_5gw": free_5}
+
+
+def apply_moves(squad: pd.DataFrame, pool: pd.DataFrame, moves: list[dict]) -> pd.DataFrame:
+    """The squad after the moves (dicts with out_id and in_id); a player bought sells at his price."""
+    for move in moves:
+        row = pool[pool["player_id"] == move["in_id"]].copy()
+        row["sell_price"] = row["price"]
+        keep = [c for c in squad.columns if c in row.columns]
+        squad = pd.concat([squad[squad["player_id"] != move["out_id"]][keep], row[keep]], ignore_index=True)
+    return squad
+
+
+def horizon_plans(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: list[str] | None = None,
+                  n_first: int = 8, top_n: int = 3) -> list[dict]:
+    """A move now plus the best follow-up next GW (one free transfer each week). A plan's value is
+    the 5-GW best-XI gain: the first move counts all five weeks, the second weeks 2-5. Plans with
+    the same moves in a different order count once."""
+    cols = cols or point_columns(squad)
+    singles = single_moves(squad, pool, bank, cols)
+    if singles.empty:
+        return []
+    first = singles[singles["fits_alone"]].nlargest(n_first, "gain_5gw")
+    plans, seen = [], set()
+    for m1 in first.to_dict("records"):
+        sq2 = apply_moves(squad, pool, [m1])
+        pool2 = pool[~pool["player_id"].isin([m1["in_id"], m1["out_id"]])]
+        s2 = single_moves(sq2, pool2, round(float(bank) - float(m1["cost"]), 1), cols)
+        m2 = None
+        if not s2.empty:
+            s2 = s2[s2["fits_alone"] & (s2["out_id"] != m1["in_id"])].copy()
+            s2["later"] = (s2["gain_5gw"] - s2["gain_next"]).round(2)
+            if not s2.empty and s2["later"].max() > 0:
+                m2 = s2.nlargest(1, "later").iloc[0].to_dict()
+        key = frozenset([(m1["out_id"], m1["in_id"])] + ([(m2["out_id"], m2["in_id"])] if m2 else []))
+        if key in seen:
+            continue
+        seen.add(key)
+        plans.append({
+            "w1": m1, "w2": m2,
+            "total_5gw": round(float(m1["gain_5gw"]) + (float(m2["later"]) if m2 else 0.0), 2),
+        })
+    plans.sort(key=lambda p: p["total_5gw"], reverse=True)
+    return plans[:top_n]
+
+
+def recommendation(best_next_gain: float, free_transfers: int, dgw_next_week_gw: int | None = None,
+                   squad_has_blank: bool = False) -> tuple[str, list[str]]:
+    """USE NOW / BORDERLINE / ROLL / NO FREE TRANSFERS from the best next-GW XI gain
+    (same thresholds as before: >= 2.0 use, < 0.5 roll)."""
+    ft = int(free_transfers)
+    g = float(best_next_gain or 0.0)
+    if ft <= 0:
+        return "NO FREE TRANSFERS", ["No free transfers left - any move costs a -4 hit (see Take a Hit)."]
+    if ft >= MAX_FREE_TRANSFERS and g > 0:
+        return "USE NOW", [f"You have {ft} free transfers (the maximum) - rolling would waste one."]
+    if dgw_next_week_gw:
+        return "ROLL", [f"DGW coming in GW{dgw_next_week_gw} - roll to have "
+                        f"{min(ft + 1, MAX_FREE_TRANSFERS)} free transfers."]
+    if squad_has_blank:
+        return "USE NOW", ["Squad player with a blank next GW - use your transfer."]
+    if g >= 2.0:
+        return "USE NOW", [f"Strong gain: your best XI scores {g:+.2f} pts more next GW - use your free transfer."]
+    if g < 0.5:
+        return "ROLL", [f"Best move adds only {g:+.2f} pts to your best XI next GW - roll."]
+    return "BORDERLINE", [f"Best move adds {g:+.2f} pts to your best XI next GW - your call."]
