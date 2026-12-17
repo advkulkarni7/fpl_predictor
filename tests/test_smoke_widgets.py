@@ -65,3 +65,23 @@ def test_home_and_transfer_planner_name_the_same_move():
         assert out_name in tab1 and in_name in tab1                   # 1 Transfer tab
     else:
         assert sub in tp                                              # same roll/hold reason
+
+
+@pytest.mark.smoke
+def test_wrong_team_id_says_so_and_offers_the_box():
+    """QA B5: a Team ID that doesn't exist gets a plain message and a Team ID box, no raw error."""
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.session_state["cfg_team_id"] = 999999999
+    at.session_state["entry_gate_done"] = True
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    errors = " ".join(str(e.value) for e in at.error)
+    assert "No FPL team found with ID 999999999" in errors
+    assert "404" not in errors and "http" not in errors.lower()
+    box = at.text_input(key="retry_team_id")
+    box.set_value(str(TEAM_ID))
+    at.button(key="retry_team_go").click()
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.session_state["cfg_team_id"] == TEAM_ID
+    assert f"Team {TEAM_ID}" in page_text(at)

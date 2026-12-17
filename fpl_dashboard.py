@@ -97,9 +97,7 @@ for _import_attempt in range(2):
             FIXTURE_LOOKAHEAD,
         )
         from fpl_phase3_constraints import (
-            validate_squad, get_ilp_optimal_transfers,
-            get_hit_transfer_analysis,
-            get_rolling_transfer_advice, get_differential_picks,
+            validate_squad, get_differential_picks,
             get_squad_value_breakdown, track_squad_value,
         )
         from fpl_phase4_optimizer import (
@@ -1933,7 +1931,11 @@ def render_top_status_bar(
     data_source_label: str,
     freshness_label: str,
     freshness_color: str,
+    show_source: bool = False,
 ):
+    # Kept on the bank chip's line: an empty line here would turn the rest into a code block
+    source_chip = (f'<span class="fpl-shell-chip">Source {_safe_text(data_source_label)}</span>'
+                   if show_source else "")
     page_title = get_current_page_title(page)
     st.markdown(
         f"""
@@ -1945,8 +1947,7 @@ def render_top_status_bar(
                 </div>
                 <div class="fpl-shell-chips">
                     <span class="fpl-shell-chip">Team {int(team_id)}</span>
-                    <span class="fpl-shell-chip">{_safe_text(bank_chip)}</span>
-                    <span class="fpl-shell-chip">Source {_safe_text(data_source_label)}</span>
+                    <span class="fpl-shell-chip">{_safe_text(bank_chip)}</span>{source_chip}
                     <span class="fpl-shell-chip" style="border-color:{_safe_text(freshness_color)}; color:{_safe_text(freshness_color)};">
                         Data {_safe_text(freshness_label)}
                     </span>
@@ -2279,7 +2280,8 @@ def load_all_data(team_id: int):
     except Exception as e:
         transfer_info.setdefault("transfers", [])
         selling = {}
-        data_warnings.append(f"Selling prices unavailable; current prices used for budgets. Detail: {e}")
+        logging.getLogger(__name__).warning(f"Selling prices failed: {e}")
+        data_warnings.append("Selling prices unavailable; current prices used for budgets.")
     transfer_info["selling_prices"] = {pid: v["sell"] for pid, v in selling.items()}
     transfer_info["selling_detail"] = selling
     transfer_info["selling_exact"] = bool(selling) and all(v["exact"] for v in selling.values())
@@ -2319,7 +2321,8 @@ def load_all_data(team_id: int):
                     )
                 return _with_selling_prices(precomputed_runtime, transfer_info)
     except Exception as e:
-        data_warnings.append(f"Precomputed file path failed; using live pipeline. Detail: {e}")
+        logging.getLogger(__name__).warning(f"Precomputed file path failed: {e}")
+        data_warnings.append("Precomputed data unavailable; built fresh from the FPL API.")
 
     history_df = build_player_history_df(bootstrap, fixtures_df=fixtures_df)
     models     = train_models(history_df)
@@ -2480,6 +2483,40 @@ def _xpts(row) -> float:
         return float(row.get("predicted_pts", 0.0))
     except Exception:
         return 0.0
+
+
+# The price-change model says -0.1 for almost every player (QA B3), so its numbers stay hidden
+# until Phase 3's Price watch replaces it.
+SHOW_PRICE_PREDICTIONS = False
+
+
+def _signed(x, dp: int = 1) -> str:
+    """'+1.2' / '-0.4' / '+0.0' (never '-0.0')."""
+    try:
+        r = round(float(x), dp)
+    except (TypeError, ValueError):
+        r = 0.0
+    return f"{(0.0 if r == 0 else r):+.{dp}f}"
+
+
+def _money_delta(x, dp: int = 1) -> str:
+    """'+£1.9M' / '-£0.4M' / '£0.0M'."""
+    try:
+        r = round(float(x), dp)
+    except (TypeError, ValueError):
+        r = 0.0
+    return f"{'+' if r > 0 else '-' if r < 0 else ''}\u00a3{abs(r):.{dp}f}M"
+
+
+def _pct(x, dp: int = 1) -> str:
+    """'75%' / '1.8%': a percentage without a trailing '.0'."""
+    try:
+        txt = f"{round(float(x), dp):.{dp}f}"
+    except (TypeError, ValueError):
+        return "?"
+    if "." in txt:
+        txt = txt.rstrip("0").rstrip(".")
+    return f"{'0' if txt in ('-0', '') else txt}%"
 
 
 def _price_tag(change: float) -> str:
@@ -2791,8 +2828,8 @@ def render_recommendation_card(
             <div class='kpi-label'>Recommendation</div>
             <div style='font-size:1rem; font-weight:800; color:var(--text); margin-bottom:0.35rem;'>{_safe_text(headline)}</div>
             <div style='display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:0.45rem;'>
-                <span class='xi-role'>Next GW: {impact_now:+.2f}</span>
-                <span class='xi-role'>5 GW: {impact_horizon:+.2f}</span>
+                <span class='xi-role'>Next GW: {_signed(impact_now, 2)}</span>
+                <span class='xi-role'>5 GW: {_signed(impact_horizon, 2)}</span>
                 <span class='xi-role' title='Confidence is signal strength from model agreement, gain margin, fixture context, and availability. It is not a guarantee.'>
                     Confidence: {confidence:.0f}% ⓘ
                 </span>
@@ -2889,7 +2926,8 @@ def render_home_decision_cards(
     transfer_call: str,
     transfer_move: str,
     captain_name: str,
-    captain_ev: float,
+    captain_sub: str,
+    cap_help: str,
     chip_label: str,
     chip_action: str,
     chip_sub: str,
@@ -2910,7 +2948,7 @@ def render_home_decision_cards(
             "<div class='fpl-card home-decision-card'>"
             "<div class='kpi-label'>Captain</div>"
             f"<div class='home-decision-value'>{_safe_text(_display_name(captain_name))}</div>"
-            f"<div class='home-decision-sub'>Cap EV {float(captain_ev):.1f}</div>"
+            f"<div class='home-decision-sub' title='{_safe_text(cap_help)}'>{_safe_text(captain_sub)} &#9432;</div>"
             "</div>",
             unsafe_allow_html=True,
         )
@@ -3030,11 +3068,6 @@ def render_loading_skeleton():
     )
 
 
-@st.cache_data(ttl=180, show_spinner=False)
-def cached_ilp_transfers(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank_balance: float, n_transfers: int):
-    return get_ilp_optimal_transfers(my_team_df, others_df, bank_balance, n_transfers=n_transfers)
-
-
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
 def _cached_gw_points(gw: int) -> dict:
     """Every player's points in a finished GW (they don't change once FPL has checked the data)."""
@@ -3093,26 +3126,6 @@ def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
     except Exception as e:
         logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
         return 1, None
-
-
-@st.cache_data(ttl=180, show_spinner=False)
-def cached_rolling_advice(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
-                           bank_balance: float, free_transfers: int,
-                           chip_info_json: str, current_gw: int,
-                           ilp_result_json: str) -> dict:
-    """Cached wrapper — serialise dicts to strings for cache key hashing."""
-    _chip = json.loads(chip_info_json) if chip_info_json else {}
-    _ilp  = json.loads(ilp_result_json) if ilp_result_json else None
-    return get_rolling_transfer_advice(
-        my_team_df, others_df, bank_balance, free_transfers,
-        _chip, current_gw, ilp_result=_ilp,
-    )
-
-
-@st.cache_data(ttl=180, show_spinner=False)
-def cached_hit_analysis(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
-                         bank_balance: float, free_transfers: int) -> list:
-    return get_hit_transfer_analysis(my_team_df, others_df, bank_balance, free_transfers)
 
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -3498,19 +3511,38 @@ if team_id_input <= 0:
 
 
 if not BACKEND_AVAILABLE:
-    st.error(f"Backend import failed: `{IMPORT_ERROR}`")
-    st.info("Make sure all phase files (fpl_phase1_model.py through fpl_phase4_optimizer.py) "
-            "and config.py are in the same directory as fpl_dashboard.py")
+    logging.getLogger(__name__).error(f"Backend import failed: {IMPORT_ERROR}")
+    st.error("Backend import failed: the app couldn't start. Please reload the page in a minute.")
     st.stop()
 
 if "run" not in st.session_state:
     st.session_state["run"] = False
 
+def _is_missing_team(err: Exception) -> bool:
+    """True when FPL answered 404 for this team (the ID doesn't exist)."""
+    resp = getattr(err, "response", None)
+    return getattr(resp, "status_code", None) == 404 or "404 Client Error" in str(err)
+
+
+def _use_typed_team_id():
+    digits = "".join(ch for ch in str(st.session_state.get("retry_team_id", "")) if ch.isdigit())
+    if digits:
+        st.session_state["cfg_team_id"] = int(digits)
+        st.session_state["cfg_team_id_text"] = digits
+
+
 try:
     data = load_all_data(int(team_id_input))
 except Exception as e:
-    st.error(f"Failed to load data: {e}")
-    st.info("Check your team ID and internet connection, then click Refresh Data.")
+    logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
+    if _is_missing_team(e):
+        st.error(f"No FPL team found with ID {int(team_id_input)}. Check the number in your FPL web address "
+                 "(fantasy.premierleague.com/entry/<ID>/event/...).")
+    else:
+        st.error("Couldn't load your FPL data just now. Check your connection and try again.")
+    _tid_col, _go_col = st.columns([3, 1])
+    _tid_col.text_input("FPL Team ID", value=str(int(team_id_input)), key="retry_team_id")
+    _go_col.button("Load team", on_click=_use_typed_team_id, use_container_width=True, key="retry_team_go")
     st.stop()
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
@@ -3546,8 +3578,9 @@ render_top_status_bar(
     data_source_label=data_source_label,
     freshness_label=data_freshness_label,
     freshness_color=data_freshness_color,
+    show_source=dev_mode,
 )
-if data_source != "live_pipeline" and snapshot_meta:
+if dev_mode and data_source != "live_pipeline" and snapshot_meta:
     render_snapshot_freshness_banner(snapshot_meta)
 if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
@@ -3573,6 +3606,57 @@ feature_capabilities = data.get("feature_capabilities", get_feature_capabilities
 advanced_pipeline_enabled = bool(data.get("advanced_pipeline_enabled", False))
 advanced_pipeline_error = str(data.get("advanced_pipeline_error", "") or "")
 cs_prob_map = data.get("cs_prob_map")
+
+# FPL's short names (web_name) everywhere (QA B10); names two players share get the club's
+# short code. The full name stays in full_name for the AI Analyst's news search.
+_short_name = {e["id"]: e.get("web_name") or "" for e in bootstrap.get("elements", [])}
+_team_short = {t["id"]: t.get("short_name", "") for t in bootstrap.get("teams", [])}
+_elem_team = {e["id"]: e.get("team") for e in bootstrap.get("elements", [])}
+_web = pd.Series({pid: nm for pid, nm in _short_name.items() if nm})
+_dupes = set(_web[_web.duplicated(keep=False)])
+_display_names = {pid: (f"{nm} ({_team_short.get(_elem_team.get(pid), '')})" if nm in _dupes else nm)
+                  for pid, nm in _web.items()}
+
+
+def _with_short_names(df):
+    if not isinstance(df, pd.DataFrame) or "player_id" not in df.columns or "player_name" not in df.columns:
+        return df
+    out = df.copy()
+    if "full_name" not in out.columns:
+        out["full_name"] = out["player_name"]
+    out["player_name"] = out["player_id"].map(_display_names).fillna(out["full_name"])
+    return out
+
+
+def _with_full_names(df):
+    """Frames for the AI Analyst: full names back in player_name (better news search)."""
+    if isinstance(df, pd.DataFrame) and "full_name" in df.columns:
+        return df.assign(player_name=df["full_name"])
+    if isinstance(df, pd.Series) and "full_name" in df.index:
+        out = df.copy()
+        out["player_name"] = out["full_name"]
+        return out
+    if isinstance(df, dict):
+        return {k: _with_full_names(v) for k, v in df.items()}
+    return df
+
+
+enriched_df = _with_short_names(enriched_df)
+my_team = _with_short_names(my_team)
+others = _with_short_names(others)
+if isinstance(xi_result, dict):
+    xi_result = {k: (_with_short_names(v) if isinstance(v, pd.DataFrame)
+                     else _with_short_names(v.to_frame().T).iloc[0] if isinstance(v, pd.Series) and "player_id" in v.index
+                     else v)
+                 for k, v in xi_result.items()}
+
+if not SHOW_PRICE_PREDICTIONS:
+    enriched_df = enriched_df.drop(columns=["predicted_price_change"], errors="ignore")
+    my_team = my_team.drop(columns=["predicted_price_change"], errors="ignore")
+    others = others.drop(columns=["predicted_price_change"], errors="ignore")
+    if isinstance(xi_result, dict):
+        xi_result = {k: (v.drop(columns=["predicted_price_change"], errors="ignore") if isinstance(v, pd.DataFrame) else v)
+                     for k, v in xi_result.items()}
 
 schema_issues = verify_runtime_schema(my_team, others, fixtures_df)
 if schema_issues:
@@ -3611,6 +3695,14 @@ triple_captain = "Triple Captain" in available_chips
 bench_boost    = "Bench Boost" in available_chips
 chip_plan = cached_chip_plan(
     my_team, enriched_df, json.dumps(chip_info, default=str), int(current_gw), float(bank_balance)
+)
+# Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough)
+tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
+CAP_MULT = 3 if tc_this_week else 2
+CAP_EV_HELP = (
+    "Cap EV ranks captains: 2 x xPts plus a small bonus for a higher ceiling "
+    "(0.15 x the gap between his high and low projections). The points you'd expect "
+    "from the armband are 2 x xPts (3 x in a Triple Captain week)."
 )
 squad_violations = []
 try:
@@ -3739,7 +3831,7 @@ if page == "Home":
             home_opts, free_transfers, chip_info, current_gw, my_team)
         best_transfer = home_opts.get("best_next")
         if transfer_call in {"USE NOW", "BORDERLINE"} and best_transfer:
-            transfer_move = f"{_move_text(best_transfer)} ({float(best_transfer['gain_next']):+.1f} pts)"
+            transfer_move = f"{_move_text(best_transfer)} ({_signed(float(best_transfer['gain_next']), 1)} pts)"
         elif transfer_reasons:
             transfer_move = str(transfer_reasons[0])
     except Exception:
@@ -3761,7 +3853,7 @@ if page == "Home":
             cap_df_home["player_id"].astype("Int64").map(chance_map).fillna(100).astype(float) / 100.0
         )
     cap_df_home["xpts_score"] = cap_df_home.apply(
-        lambda r: xpts_captain_score(r, triple_captain), axis=1
+        lambda r: xpts_captain_score(r, tc_this_week), axis=1
     )
     blank_mask_home = (
         cap_df_home["is_blank_next_gw"].fillna(False).astype(bool)
@@ -3770,16 +3862,14 @@ if page == "Home":
     )
     cap_pool_home = cap_df_home[~blank_mask_home]
     if not cap_pool_home.empty:
-        if "captain_ev" in cap_pool_home.columns:
-            top_cap_home = cap_pool_home.nlargest(1, "captain_ev").iloc[0]
-            captain_return = float(top_cap_home.get("captain_ev", 0.0))
-        else:
-            top_cap_home = cap_pool_home.nlargest(1, "xpts_score").iloc[0]
-            captain_return = float(_xpts(top_cap_home)) * 2.0
+        top_cap_home = cap_pool_home.nlargest(
+            1, "captain_ev" if "captain_ev" in cap_pool_home.columns else "xpts_score").iloc[0]
         captain_pick = str(top_cap_home["player_name"])
+        captain_sub = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = "
+                       f"{_xpts(top_cap_home) * CAP_MULT:.1f} pts" + (" (Triple Captain)" if tc_this_week else ""))
     else:
         captain_pick = "No clear captain"
-        captain_return = 0.0
+        captain_sub = "No captain with a fixture"
 
     # ── Chip card logic: pick the most relevant available chip ───────────────
     # Priority: Bench Boost > Triple Captain > Free Hit > Wildcard
@@ -3884,7 +3974,8 @@ if page == "Home":
         transfer_call=transfer_call,
         transfer_move=transfer_move,
         captain_name=captain_pick,
-        captain_ev=float(captain_return),
+        captain_sub=captain_sub,
+        cap_help=CAP_EV_HELP,
         chip_label=_chip_label,
         chip_action=_chip_action,
         chip_sub=_chip_sub,
@@ -4125,7 +4216,7 @@ elif page == "My Squad":
                         ) if news else "No injury news."
                         price_str = f"\u00a3{float(pr.get('price', 0)):.1f}M"
                         xpts_str = f"{_xpts(pr):.2f} xPts"
-                        own_str = f"{ownership_pct:.1f}% owned"
+                        own_str = f"{_pct(ownership_pct)} owned"
                         run_str = _safe_text(pr.get("fixture_run_label", "?"))
                         team_str = _safe_text(pr.get("team_name", ""))
                         pos_str = _safe_text(pr.get("position", ""))
@@ -4223,8 +4314,8 @@ elif page == "My Squad":
                                     f"{_safe_text(rep['player_name'])}</span>"
                                     f"</div>"
                                     f"<div style='text-align:right; flex-shrink:0;'>"
-                                    f"<span style='font-size:0.72rem; color:{gain_color}; font-weight:700;'>{gain:+.1f}pts</span>"
-                                    f"<span style='font-size:0.68rem; color:var(--muted); margin-left:0.3rem;'>£{cost_diff:+.1f}M</span>"
+                                    f"<span style='font-size:0.72rem; color:{gain_color}; font-weight:700;'>{_signed(gain, 1)}pts</span>"
+                                    f"<span style='font-size:0.68rem; color:var(--muted); margin-left:0.3rem;'>{_money_delta(cost_diff)}</span>"
                                     f"</div>"
                                     f"</div>"
                                 )
@@ -4233,7 +4324,7 @@ elif page == "My Squad":
 
                         # Plan transfer button
                         if st.button(
-                            f"Plan transfer for {selected_player.split()[-1]} →",
+                            f"Plan transfer for {selected_player} →",
                             key="squad_plan_transfer_btn",
                             use_container_width=True,
                             type="primary",
@@ -4245,23 +4336,16 @@ elif page == "My Squad":
             alt_forms = cached_score_all_formations(my_team)
             if alt_forms:
                 with st.expander("Formation alternatives", expanded=False):
-                    alt_df = pd.DataFrame(alt_forms)[["formation", "pred_pts", "combined"]].head(5).copy()
-                    best_pts = float(alt_df["pred_pts"].max()) if not alt_df.empty else 0.0
-                    alt_df["delta_vs_best"] = alt_df["pred_pts"] - best_pts
-                    alt_df = alt_df.rename(columns={
-                        "formation": "Formation",
-                        "pred_pts": "Predicted Pts",
-                        "combined": "Combined Score",
-                        "delta_vs_best": "Delta vs Best",
-                    })
+                    alt_df = pd.DataFrame(alt_forms)[["formation", "xpts"]].head(5).copy()
+                    alt_df["delta_vs_best"] = alt_df["xpts"] - float(alt_df["xpts"].max())
+                    alt_df = alt_df.rename(columns={"formation": "Formation", "xpts": "xPts", "delta_vs_best": "vs Best"})
                     render_insight_table(
                         alt_df,
-                        default_sort=("Predicted Pts", False),
+                        default_sort=("xPts", False),
                         row_density="compact",
                         column_config={
-                            "Predicted Pts": st.column_config.NumberColumn(format="%.2f"),
-                            "Combined Score": st.column_config.NumberColumn(format="%.2f"),
-                            "Delta vs Best": st.column_config.NumberColumn(format="%+.2f"),
+                            "xPts": st.column_config.NumberColumn(format="%.2f"),
+                            "vs Best": st.column_config.NumberColumn(format="%+.2f"),
                         },
                     )
 
@@ -4398,9 +4482,9 @@ elif page == "My Squad":
                 - 0.35 * (cap_df["blank_gws"].fillna(0).astype(float) if "blank_gws" in cap_df.columns else 0.0)
             )
             has_cap_ev = "captain_ev" in cap_df.columns
-            cap_df["xpts_score"] = cap_df.apply(lambda r: xpts_captain_score(r, triple_captain), axis=1)
+            cap_df["xpts_score"] = cap_df.apply(lambda r: xpts_captain_score(r, tc_this_week), axis=1)
             cap_df["_cap_sort"] = (
-                cap_df["captain_ev"].astype(float) * (1.5 if triple_captain else 1.0)
+                cap_df["captain_ev"].astype(float)
                 if has_cap_ev else cap_df["xpts_score"]
             )
             _blank_mask_cap = (
@@ -4409,7 +4493,8 @@ elif page == "My Squad":
                 else pd.Series(False, index=cap_df.index)
             )
             cap_df["vc_score"] = (cap_df["xpts_val"].astype(float) * cap_df["reliability"]).where(~_blank_mask_cap, 0.0)
-            cap_df["captain_expected_return"] = cap_df["xpts_val"].astype(float) * (3.0 if triple_captain else 2.0)
+            # The armband's points: 2 x xPts, 3 x in a Triple Captain week (FPL moves it to the vice too)
+            cap_df["captain_expected_return"] = cap_df["xpts_val"].astype(float) * CAP_MULT
             cap_df["captain_confidence"] = np.clip(45 + 25 * cap_df["reliability"] + 4 * cap_df["xpts_val"], 40, 95)
             if {"pts_low", "pts_high"}.issubset(cap_df.columns):
                 _spread_cap = (
@@ -4441,7 +4526,8 @@ elif page == "My Squad":
                     primary_action=f"Captain {_cap_row['player_name']} | VC {_vc_name}",
                     confidence=_cap_conf,
                     reasons=[
-                        f"{'Cap EV' if has_cap_ev else 'Expected return'}: {float(_cap_row.get('captain_ev', _cap_row.get('captain_expected_return', 0.0))):.1f}",
+                        f"Captain return {CAP_MULT} \u00d7 {_xpts(_cap_row):.2f} xPts = {float(_cap_row['captain_expected_return']):.1f} pts"
+                        + (f" \u00b7 Cap EV {float(_cap_row['captain_ev']):.1f} (adds a ceiling bonus)" if has_cap_ev else ""),
                         f"Reliability: {float(_cap_row.get('reliability', 1.0)):.0%} | Upside: {float(_cap_row.get('upside', 0.0)):.1f}",
                         _dgw_note,
                     ],
@@ -4450,25 +4536,24 @@ elif page == "My Squad":
                 render_stat_cards([
                     {"label": "Captain", "value": str(_cap_row["player_name"]), "delta": f"Conf {_cap_conf:.0f}% · {float(_cap_row.get('reliability',1.0)):.0%} reliability", "tone": "positive"},
                     {"label": "VC", "value": str(_vc_name), "delta": "Reliability-weighted backup", "tone": "neutral"},
-                    {"label": "Cap EV" if has_cap_ev else "Top Return", "value": f"{float(_cap_row.get('captain_ev', _cap_row.get('captain_expected_return', 0.0))):.1f}", "delta": "Expected captained return", "tone": "positive"},
+                    {"label": "Captain Return", "value": f"{float(_cap_row['captain_expected_return']):.1f} pts", "delta": f"{CAP_MULT} \u00d7 {_xpts(_cap_row):.2f} xPts", "tone": "positive", "help": CAP_EV_HELP},
                 ])
 
                 # Captain podium
                 st.markdown("**Captain Recommendations**")
-                _medals_list = ["TC Captain (3x)" if triple_captain else "Captain", "Vice Captain Option", "3rd Option"]
+                _medals_list = ["TC Captain (3x)" if tc_this_week else "Captain", "Vice Captain Option", "3rd Option"]
                 _cap_pod_cols = st.columns(3)
                 for _pi, (_, _prow) in enumerate(top3_cap.iterrows()):
                     with _cap_pod_cols[_pi % 3]:
-                        _pmult = 3 if (triple_captain and _pi == 0) else 2
+                        _pmult = CAP_MULT
                         _pdgw  = float(_prow.get("double_gws", 0) or 0) > 0
                         _pev_txt = (
-                            "Cap EV: " + format(float(_prow.get("captain_ev", 0.0)), ".1f")
-                            if has_cap_ev
-                            else "= " + str(round(_xpts(_prow) * _pmult, 2)) + " if captained"
+                            f"{_pmult} \u00d7 xPts = {_xpts(_prow) * _pmult:.1f} if captained"
+                            + (f" \u00b7 Cap EV {float(_prow.get('captain_ev', 0.0)):.1f}" if has_cap_ev else "")
                         )
                         _pflags = []
                         if _pdgw: _pflags.append("DGW")
-                        if triple_captain and _pi == 0: _pflags.append("TC 3x")
+                        if tc_this_week and _pi == 0: _pflags.append("TC 3x")
                         _psubline = _pev_txt + ("  " + "  ".join(_pflags) if _pflags else "")
                         _pname  = _safe_text(_prow.get("player_name", "Unknown"))
                         _pteam  = _safe_text(_prow.get("team_name", ""))
@@ -4508,7 +4593,7 @@ elif page == "My Squad":
                         f"<div style='font-size:0.8rem;color:#C4BCB5;margin-top:0.18rem;'>"
                         f"{_xpts(_vc_row2):.2f} xPts · {_vc_chance2}% reliability"
                         f" · {_safe_text(_vc_row2.get('fixture_run_label','?'))}"
-                        f" · VC return if captain misses: {float(_vc_row2.get('captain_expected_return',0.0)):.1f}"
+                        f" · if the captain misses: {CAP_MULT} \u00d7 {_xpts(_vc_row2):.2f} = {_xpts(_vc_row2) * CAP_MULT:.1f} pts"
                         f"</div></div>",
                         unsafe_allow_html=True,
                     )
@@ -4521,14 +4606,15 @@ elif page == "My Squad":
                         if _mc:
                             render_insight_table(pd.DataFrame([{
                                 "Player": r.get("player_name", "?"),
-                                "Win %": f"{float(r.get('win_prob', 0))*100:.1f}%",
+                                "Win %": f"{_pct(float(r.get('win_prob', 0))*100)}",
                                 "Cap EV": round(float(r.get("captain_ev", 0.0)), 2),
                                 "Gain vs Others": round(float(r.get("expected_captain_gain", 0.0)), 2),
                                 "Run": r.get("fixture_run", "?"),
                                 "DGW": "Yes" if float(r.get("double_gws", 0) or 0) > 0 else "No",
                             } for r in _mc[:5]]), row_density="compact")
                     except Exception as _e_mc:
-                        st.caption(f"Monte Carlo unavailable: {_e_mc}")
+                        logging.getLogger(__name__).warning(f"Monte Carlo failed: {_e_mc}")
+                        st.caption("Monte Carlo isn't available right now.")
 
             if feature_capabilities.get("captain_diff") and get_captaincy_differential_analysis:
                 with st.expander("Captaincy Differential (vs Average Manager)", expanded=False):
@@ -4545,7 +4631,8 @@ elif page == "My Squad":
                                 "Run": r.get("fixture_run", "?"),
                             } for r in _cdiff]), row_density="compact")
                     except Exception as _e_diff:
-                        st.caption(f"Captaincy differential unavailable: {_e_diff}")
+                        logging.getLogger(__name__).warning(f"Captaincy differential failed: {_e_diff}")
+                        st.caption("Captaincy differential isn't available right now.")
 
             # xPts bar chart
             st.divider()
@@ -4651,7 +4738,6 @@ elif page == "My Squad":
 
         disp_cols = [
             "player_face", "team_badge", "player_name", "position", "team_name", "price",
-            "predicted_pts"
         ]
         if "expected_pts" in my_team.columns:
             disp_cols.append("expected_pts")
@@ -4662,7 +4748,7 @@ elif page == "My Squad":
             disp_cols.append("predicted_price_change")
         disp = my_team[disp_cols].copy()
         disp["ownership"] = disp.index.map(
-            lambda i: f"{ownership_map.get(int(my_team.loc[i,'player_id']), 0):.1f}%"
+            lambda i: f"{_pct(ownership_map.get(int(my_team.loc[i,'player_id']), 0))}"
             if i in my_team.index else "?"
         )
         disp = disp.rename(columns={
@@ -4670,18 +4756,17 @@ elif page == "My Squad":
             "team_badge": "Badge",
             "player_name": "Player", "position": "Pos",
             "team_name": "Team", "price": "£",
-            "predicted_pts": "Pred", "expected_pts": "xPts", "pts_low": "Q10", "pts_high": "Q90",
+            "expected_pts": "xPts", "pts_low": "Q10", "pts_high": "Q90",
             "predicted_price_change": "Price Δ", "combined_score": "5GW Score",
             "avg_difficulty": "Avg Diff", "fixture_run_label": "Run",
             "blank_gws": "Blanks", "double_gws": "DGWs",
             "ownership": "Owned%"
-        }).sort_values("xPts" if "xPts" in disp.rename(columns={"expected_pts": "xPts"}).columns else "Pred", ascending=False)
+        }).sort_values("xPts" if "expected_pts" in my_team.columns else "5GW Score", ascending=False)
 
         st.dataframe(disp, use_container_width=True, hide_index=True,
                      column_config={
                          "Face": st.column_config.ImageColumn("Face", width="small"),
                          "Badge": st.column_config.ImageColumn("Badge", width="small"),
-                         "Pred": st.column_config.NumberColumn(format="%.2f"),
                          "xPts": st.column_config.NumberColumn(format="%.2f"),
                          "Q10": st.column_config.NumberColumn(format="%.2f"),
                          "Q90": st.column_config.NumberColumn(format="%.2f"),
@@ -4936,7 +5021,7 @@ elif page == "Fixture Planner":
             confidence=compute_fixture_decision_confidence(avg_diffs, next2, blank_counts),
             reasons=[
                 f"Avoid now: {', '.join(avoid_now['Team'].head(2).tolist())}",
-                f"Best 2-GW swing: {swing_row['Team']} ({swing_row['Swing (last2-first2)']:+.2f})",
+                f"Best 2-GW swing: {swing_row['Team']} ({_signed(swing_row['Swing (last2-first2)'], 2)})",
                 f"Sort mode: {sort_mode}",
             ],
             risk_level="Medium" if int(sum(blank_counts)) > 0 else "Low",
@@ -5051,21 +5136,21 @@ elif page == "Fixture Planner":
                 .nlargest(10, "combined_score")
                 [[
                     "player_face", "team_badge", "player_name", "team_name", "price",
-                    "predicted_pts", "avg_difficulty",
+                    "expected_pts", "avg_difficulty",
                     "fixture_run_label", "blank_gws",
                     "double_gws", "combined_score", "value_score"
                 ]]
                 .copy()
             )
             top["ownership"] = top.index.map(
-                lambda i: f"{ownership_map.get(int(others.loc[i,'player_id']),0):.1f}%"
+                lambda i: f"{_pct(ownership_map.get(int(others.loc[i,'player_id']),0))}"
                 if i in others.index else "?"
             )
             st.dataframe(top.rename(columns={
                 "player_face":"Face",
                 "team_badge":"Badge",
                 "player_name":"Player","team_name":"Team","price":"£",
-                "predicted_pts":"Pred","avg_difficulty":"Avg Diff",
+                "expected_pts":"xPts","avg_difficulty":"Avg Diff",
                 "fixture_run_label":"Run","blank_gws":"Blanks",
                 "double_gws":"DGWs","combined_score":"5GW Score",
                 "value_score":"Val/£M","ownership":"Owned%"
@@ -5150,7 +5235,7 @@ elif page == "Transfer Planner":
                     f" <span style='color:#C4BCB5;font-weight:400;'>IN</span>"
                     "</div>"
                     f"<div style='font-size:0.78rem;color:{_conf_col};margin-top:0.2rem;font-weight:700;'>"
-                    f"{_conf_gain:+.2f} xPts \u00a0\u00b7\u00a0 {_conf_cost:+.1f}M"
+                    f"{_signed(_conf_gain, 2)} xPts \u00a0\u00b7\u00a0 {_money_delta(_conf_cost)}"
                     "</div>"
                     "<div style='font-size:0.72rem;color:#C4BCB5;margin-top:0.12rem;'>"
                     "Scroll down to the transfer tabs for the before/after XI."
@@ -5233,8 +5318,8 @@ elif page == "Transfer Planner":
                             f"<div style='font-size:1.05rem;color:{_gain_hex};font-weight:800;'>"
                             f"{_arrow_sym}</div>"
                             f"<div style='font-size:0.62rem;color:{_gain_hex};font-weight:700;'>"
-                            f"{_gain:+.1f}</div>"
-                            f"<div style='font-size:0.58rem;color:#C4BCB5;'>{_cost_d:+.1f}M</div>"
+                            f"{_signed(_gain, 1)}</div>"
+                            f"<div style='font-size:0.58rem;color:#C4BCB5;'>{_money_delta(_cost_d)}</div>"
                             "</div>",
                             unsafe_allow_html=True,
                         )
@@ -5254,7 +5339,7 @@ elif page == "Transfer Planner":
                             f"<div style='font-size:0.66rem;color:#C4BCB5;'>"
                             f"{_rep_team} \u00b7 \u00a3{_rep_price:.1f}M</div>"
                             f"<div style='font-size:0.66rem;color:#BFB48F;font-weight:700;'>"
-                            f"{_rep_xpts:.2f} xPts \u00b7 {_rep_own:.1f}% owned</div>"
+                            f"{_rep_xpts:.2f} xPts \u00b7 {_pct(_rep_own)} owned</div>"
                             "</div></div></div>",
                             unsafe_allow_html=True,
                         )
@@ -5411,9 +5496,9 @@ elif page == "Transfer Planner":
             f"""
             <div class='kpi-block'>
                 <div class='kpi-label'>XI points next GW</div>
-                <div class='kpi-value' style='font-size:1.2rem;'>{pts_a - pts_b:+.2f}</div>
+                <div class='kpi-value' style='font-size:1.2rem;'>{_signed(pts_a - pts_b, 2)}</div>
                 <div class='kpi-delta'>{pts_b:.1f} \u2192 {pts_a:.1f} (captain counted twice)</div>
-                <div class='kpi-delta'>Over 5 GWs: {gain_5gw:+.1f} pts</div>
+                <div class='kpi-delta'>Over 5 GWs: {_signed(gain_5gw, 1)} pts</div>
             </div>
             """,
             unsafe_allow_html=True,
@@ -5454,11 +5539,11 @@ elif page == "Transfer Planner":
             """, unsafe_allow_html=True)
 
     def _gain_txt(m: dict) -> str:
-        return f"Next GW {float(m['gain_next']):+.1f} pts \u00b7 5 GW {float(m['gain_5gw']):+.1f} pts"
+        return f"Next GW {_signed(float(m['gain_next']), 1)} pts \u00b7 5 GW {_signed(float(m['gain_5gw']), 1)} pts"
 
     def _pair_txt(p: dict) -> str:
         hit_txt = f", \u2212{int(p['hit'])} hit included" if int(p["hit"]) else ""
-        return f"Next GW {float(p['net_next']):+.1f} pts \u00b7 5 GW {float(p['net_5gw']):+.1f} pts{hit_txt}"
+        return f"Next GW {_signed(float(p['net_next']), 1)} pts \u00b7 5 GW {_signed(float(p['net_5gw']), 1)} pts{hit_txt}"
 
     # ── Recommendation summary: the same best move as Home and the "1 Transfer" tab ──
     if rec in {"USE NOW", "BORDERLINE"} and best_next:
@@ -5495,7 +5580,7 @@ elif page == "Transfer Planner":
             "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;'>"
             "<span style='font-family:Space Mono;font-size:0.6rem;color:#C4BCB5;letter-spacing:0.1em;'>DIFFERENTIAL</span>"
             f"<span style='font-weight:700;font-size:0.82rem;'>{_safe_text(_d['player_name'])} "
-            f"({float(_d.get('ownership_pct', 0)):.1f}% owned)</span>"
+            f"({_pct(float(_d.get('ownership_pct', 0)))} owned)</span>"
             f"<span style='font-size:0.75rem;color:#C4BCB5;'>Run: {_safe_text(_d.get('fixture_run_label', '?'))}</span>"
             f"<span style='font-size:0.75rem;color:#BFB48F;'>{_safe_text(_d_txt)}</span>"
             "</div>"
@@ -5506,7 +5591,7 @@ elif page == "Transfer Planner":
         "<span style='font-family:Space Mono;font-size:0.62rem;color:#C4BCB5;letter-spacing:0.1em;'>RECOMMENDED</span>"
         f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_prim_label)}: {_safe_text(_prim_hl)}</span>"
         + (f"<span style='font-size:0.78rem;color:#BFB48F;font-weight:700;'>({_safe_text(_prim_nums)})</span>" if _prim_nums else "")
-        + (f"<span style='font-size:0.75rem;color:#C4BCB5;'>\u00a3{_prim_cost:+.1f}M</span>" if abs(_prim_cost) > 0.0001 else "")
+        + (f"<span style='font-size:0.75rem;color:#C4BCB5;'>{_money_delta(_prim_cost)}</span>" if abs(_prim_cost) > 0.0001 else "")
         + "</div>"
         + ("<div style='margin-top:0.28rem;font-size:0.78rem;color:#C4BCB5;'>"
            "<span style='font-family:Space Mono;font-size:0.6rem;letter-spacing:0.1em;'>ALT &nbsp;</span>"
@@ -5526,16 +5611,16 @@ elif page == "Transfer Planner":
             st.caption("One free transfer each week. The first move counts for 5 GWs, the follow-up for the 4 after it.")
             for i, plan in enumerate(_plans, 1):
                 w1, w2 = plan["w1"], plan["w2"]
-                st.markdown(f"**Plan {i}** \u00b7 5-GW gain `{float(plan['total_5gw']):+.1f} pts`")
+                st.markdown(f"**Plan {i}** \u00b7 5-GW gain `{_signed(float(plan['total_5gw']), 1)} pts`")
                 h1, h2 = st.columns(2)
                 h1.markdown(
                     f"GW{current_gw + 1}: `{w1['out_name']}` \u2192 `{w1['in_name']}` \u00b7 "
-                    f"{_gain_txt(w1)} \u00b7 cost `\u00a3{float(w1['cost']):+.1f}M`"
+                    f"{_gain_txt(w1)} \u00b7 cost `{_money_delta(float(w1['cost']))}`"
                 )
                 if w2:
                     h2.markdown(
                         f"GW{current_gw + 2}: `{w2['out_name']}` \u2192 `{w2['in_name']}` \u00b7 "
-                        f"GW{current_gw + 2}\u2013{current_gw + 5} `{float(w2['later']):+.1f} pts`"
+                        f"GW{current_gw + 2}\u2013{current_gw + 5} `{_signed(float(w2['later']), 1)} pts`"
                     )
                 else:
                     h2.markdown(f"GW{current_gw + 2}: no follow-up adds points.")
@@ -5549,21 +5634,21 @@ elif page == "Transfer Planner":
             t = best_next
             _move_cards(
                 t, "TRANSFER ",
-                f"<div class='transfer-gain'>{float(t['gain_next']):+.2f}</div>"
+                f"<div class='transfer-gain'>{_signed(float(t['gain_next']), 2)}</div>"
                 "<div style='font-size:0.65rem; color:var(--accent); font-family:Space Mono; letter-spacing:0.1em;'>PTS NEXT GW</div>"
-                f"<div style='font-size:0.8rem; color:var(--muted); margin-top:0.4rem;'>{float(t['gain_5gw']):+.1f} over 5 GWs</div>"
-                f"<div style='font-size:0.8rem; color:var(--muted);'>Cost: {float(t['cost']):+.1f}M</div>",
+                f"<div style='font-size:0.8rem; color:var(--muted); margin-top:0.4rem;'>{_signed(float(t['gain_5gw']), 1)} over 5 GWs</div>"
+                f"<div style='font-size:0.8rem; color:var(--muted);'>Cost: {_money_delta(float(t['cost']))}</div>",
             )
             if best_5 and not same_5:
                 st.markdown(
                     f"**Best over 5 GWs** (a different move): {_move_text(best_5)} \u2014 {_gain_txt(best_5)}, "
-                    f"cost \u00a3{float(best_5['cost']):+.1f}M."
+                    f"cost {_money_delta(float(best_5['cost']))}."
                 )
             render_stat_cards(
                 [
-                    {"label": "Next GW Gain", "value": f"{float(t['gain_next']):+.2f} pts", "delta": "Best XI, re-picked", "tone": "positive" if t["gain_next"] > 0 else "warning"},
-                    {"label": "5 GW Gain", "value": f"{float(t['gain_5gw']):+.1f} pts", "delta": "Sum of weekly best-XI changes", "tone": "positive" if t["gain_5gw"] > 0 else "warning"},
-                    {"label": "Net Cost", "value": f"\u00a3{float(t['cost']):+.1f}M", "delta": "Budget delta", "tone": "warning" if t["cost"] > 0 else "positive"},
+                    {"label": "Next GW Gain", "value": f"{_signed(float(t['gain_next']), 2)} pts", "delta": "Best XI, re-picked", "tone": "positive" if t["gain_next"] > 0 else "warning"},
+                    {"label": "5 GW Gain", "value": f"{_signed(float(t['gain_5gw']), 1)} pts", "delta": "Sum of weekly best-XI changes", "tone": "positive" if t["gain_5gw"] > 0 else "warning"},
+                    {"label": "Net Cost", "value": f"{_money_delta(float(t['cost']))}", "delta": "Budget delta", "tone": "warning" if t["cost"] > 0 else "positive"},
                 ],
                 compact=False,
             )
@@ -5577,16 +5662,16 @@ elif page == "Transfer Planner":
             for i, t in enumerate(p["transfers"], 1):
                 _move_cards(
                     t, f"T{i} - ",
-                    f"<div style='font-size:0.8rem; color:var(--muted);'>Cost: {float(t['cost']):+.1f}M</div>",
+                    f"<div style='font-size:0.8rem; color:var(--muted);'>Cost: {_money_delta(float(t['cost']))}</div>",
                 )
             if best_pair_5 and best_pair_5["moves"] != p["moves"]:
                 st.markdown(f"**Best over 5 GWs** (different moves): {best_pair_5['moves']} \u2014 {_pair_txt(best_pair_5)}.")
             render_stat_cards(
                 [
-                    {"label": "Next GW", "value": f"{float(p['net_next']):+.2f} pts", "delta": f"{float(p['gain_next']):+.2f} before the hit" if two_hit else "No hit", "tone": "positive" if p["net_next"] > 0 else "warning"},
-                    {"label": "5 GWs", "value": f"{float(p['net_5gw']):+.1f} pts", "delta": f"{float(p['gain_5gw']):+.1f} before the hit" if two_hit else "No hit", "tone": "positive" if p["net_5gw"] > 0 else "warning"},
+                    {"label": "Next GW", "value": f"{_signed(float(p['net_next']), 2)} pts", "delta": f"{_signed(float(p['gain_next']), 2)} before the hit" if two_hit else "No hit", "tone": "positive" if p["net_next"] > 0 else "warning"},
+                    {"label": "5 GWs", "value": f"{_signed(float(p['net_5gw']), 1)} pts", "delta": f"{_signed(float(p['gain_5gw']), 1)} before the hit" if two_hit else "No hit", "tone": "positive" if p["net_5gw"] > 0 else "warning"},
                     {"label": "Hit", "value": f"\u2212{two_hit}" if two_hit else "0", "delta": f"{ft_long}: \u22124 per extra move", "tone": "warning" if two_hit else "neutral"},
-                    {"label": "Net Cost", "value": f"\u00a3{float(p['cost']):+.1f}M", "delta": "Budget delta", "tone": "warning" if p["cost"] > 0 else "positive"},
+                    {"label": "Net Cost", "value": f"{_money_delta(float(p['cost']))}", "delta": "Budget delta", "tone": "warning" if p["cost"] > 0 else "positive"},
                 ],
                 compact=False,
             )
@@ -5612,8 +5697,8 @@ elif page == "Transfer Planner":
         else:
             _free_desc = (
                 "doing nothing" if int(free_transfers) <= 0
-                else f"your best free move: {float(_hits.get('free_next', 0)):+.1f} pts next GW, "
-                     f"{float(_hits.get('free_5gw', 0)):+.1f} over 5 GWs"
+                else f"your best free move: {_signed(float(_hits.get('free_next', 0)), 1)} pts next GW, "
+                     f"{_signed(float(_hits.get('free_5gw', 0)), 1)} over 5 GWs"
             )
             if _ho.empty:
                 st.info(f"No move worth a hit: none beats {_free_desc}, next GW or over 5 GWs, after the hit.")
@@ -5672,10 +5757,17 @@ elif page == "Scout":
 
     render_section_header("Scout")
 
+    # Price slider spans the pool's real prices (a stored range outside them is reset)
+    _price_lo = round(float(enriched_df["price"].min()), 1)
+    _price_hi = round(float(enriched_df["price"].max()), 1)
+    for _k in ("px_price_range", "px_price_range_widget"):
+        _v = st.session_state.get(_k)
+        if _v is not None and (float(_v[0]) < _price_lo or float(_v[1]) > _price_hi or float(_v[0]) > float(_v[1])):
+            st.session_state.pop(_k)
     if "px_pos_filter" not in st.session_state:
         st.session_state["px_pos_filter"] = []
     if "px_price_range" not in st.session_state:
-        st.session_state["px_price_range"] = (3.5, 15.0)
+        st.session_state["px_price_range"] = (_price_lo, _price_hi)
     if "px_min_pred" not in st.session_state:
         st.session_state["px_min_pred"] = 0.0
     if "px_search" not in st.session_state:
@@ -5698,11 +5790,11 @@ elif page == "Scout":
     with r_reset:
         if st.button("Reset filters", use_container_width=True):
             st.session_state["px_pos_filter"] = []
-            st.session_state["px_price_range"] = (3.5, 15.0)
+            st.session_state["px_price_range"] = (_price_lo, _price_hi)
             st.session_state["px_min_pred"] = 0.0
             st.session_state["px_search"] = ""
             st.session_state["px_pos_filter_widget"] = []
-            st.session_state["px_price_range_widget"] = (3.5, 15.0)
+            st.session_state["px_price_range_widget"] = (_price_lo, _price_hi)
             st.session_state["px_min_pred_widget"] = 0.0
             st.session_state["px_search_widget"] = ""
             st.rerun()
@@ -5713,9 +5805,10 @@ elif page == "Scout":
             ["Goalkeeper","Defender","Midfielder","Forward"],
             key="px_pos_filter_widget")
     with f2:
-        price_range = st.slider("Price Range (£M)", 3.5, 15.0, step=0.5, key="px_price_range_widget")
+        price_range = st.slider("Price Range (£M)", _price_lo, _price_hi, step=0.1, format="£%.1fM",
+                                key="px_price_range_widget")
     with f3:
-        min_pred = st.slider("Min Predicted Pts", 0.0, 15.0, step=0.5, key="px_min_pred_widget")
+        min_pred = st.slider("Min xPts", 0.0, 10.0, step=0.5, key="px_min_pred_widget")
     with f4:
         search = st.text_input("Search player name", key="px_search_widget")
 
@@ -5733,9 +5826,9 @@ elif page == "Scout":
     if pos_filter:
         pool = pool[pool["position"].isin(pos_filter)]
     pool = pool[
-        (pool["price"] >= price_range[0]) &
-        (pool["price"] <= price_range[1]) &
-        (pool["predicted_pts"] >= min_pred)
+        (pool["price"].round(1) >= price_range[0]) &
+        (pool["price"].round(1) <= price_range[1]) &
+        (pool.apply(_xpts, axis=1) >= min_pred)
     ]
     if search:
         pool = pool[pool["player_name"].str.contains(search, case=False, na=False)]
@@ -5800,11 +5893,9 @@ elif page == "Scout":
                     "team_name": True,
                     "price": ":.1f",
                     "xpts_val": ":.2f",
-                    "predicted_pts": ":.2f",
-                    "combined_score": ":.2f",
                     "fixture_run_label": True,
                     "ownership": ":.1f",
-                    "value_index": ":.3f",
+                    "value_index": ":.2f",
                 },
                 labels={"price": "Price (£M)", "xpts_val": "xPts"},
                 color_discrete_map=POSITION_COLOR_MAP,
@@ -5829,7 +5920,7 @@ elif page == "Scout":
                 x=top_value["price"],
                 y=top_value["xpts_val"],
                 mode="markers+text",
-                text=top_value["player_name"].str.split().str[-1],
+                text=top_value["player_name"],
                 textposition=[label_positions[i % len(label_positions)] for i in range(len(top_value))],
                 textfont=dict(size=11, color=PLOTLY_PRIMARY, family="Space Mono"),
                 marker=dict(
@@ -5849,7 +5940,7 @@ elif page == "Scout":
                     x=squad_pool["price"],
                     y=squad_pool["xpts_val"],
                     mode="markers+text",
-                    text=squad_pool["player_name"].str.split().str[-1],
+                    text=squad_pool["player_name"],
                     textposition="bottom center",
                     textfont=dict(size=9, color=PLOTLY_WARNING),
                     marker=dict(
@@ -5895,7 +5986,7 @@ elif page == "Scout":
             for i, (_, row) in enumerate(top_strip.iterrows(), 1):
                 with strip_cols[(i - 1) % len(strip_cols)]:
                     objective_label = (
-                        f"{float(row.get('value_index', 0.0)):.3f} value/£"
+                        f"{float(row.get('value_index', 0.0)):.2f} xPts/£M"
                         if mode == "Value"
                         else f"{float(row.get('xpts_val', _xpts(row))):.2f} xPts"
                         if mode == "Ceiling"
@@ -5928,20 +6019,15 @@ elif page == "Scout":
 
             shortlist_cols = [
                 "player_face", "team_badge", "player_name", "team_name", "position",
-                "price", "xpts_val", "predicted_pts", "value_index", "objective_score", "fixture_run_label"
+                "price", "xpts_val", "value_index", "fixture_run_label"
             ]
-            if "predicted_price_change" in top_value.columns:
-                shortlist_cols.append("predicted_price_change")
             shortlist = (
-                top_value[shortlist_cols]
+                top_value.sort_values("objective_score", ascending=False)[shortlist_cols]
                 .rename(columns={
                     "player_face": "Face", "team_badge": "Badge", "player_name": "Player",
                     "team_name": "Team", "position": "Pos", "price": "£",
-                    "xpts_val": "xPts", "predicted_pts": "Pred", "value_index": "Value/£",
-                    "objective_score": "Objective", "fixture_run_label": "Run",
-                    "predicted_price_change": "Price Δ",
+                    "xpts_val": "xPts", "value_index": "Value/£", "fixture_run_label": "Run",
                 })
-                .sort_values("Objective", ascending=False)
             )
             with st.expander("View shortlist table"):
                 st.dataframe(
@@ -5951,10 +6037,7 @@ elif page == "Scout":
                         "Badge": st.column_config.ImageColumn("Badge", width="small"),
                         "£": st.column_config.NumberColumn(format="£%.1f"),
                         "xPts": st.column_config.NumberColumn(format="%.2f"),
-                        "Pred": st.column_config.NumberColumn(format="%.2f"),
-                        "Value/£": st.column_config.NumberColumn(format="%.3f"),
-                        "Objective": st.column_config.NumberColumn(format="%.3f"),
-                        "Price Δ": st.column_config.NumberColumn(format="%+.2f"),
+                        "Value/£": st.column_config.NumberColumn(format="%.2f"),
                     },
                 )
 
@@ -5967,7 +6050,7 @@ elif page == "Scout":
                 x="differential_score", y="player_name",
                 orientation="h",
                 color="position",
-                hover_data=["team_name", "price", "predicted_pts",
+                hover_data=["team_name", "price",
                             "ownership_pct", "fixture_run_label"],
                 color_discrete_map=POSITION_COLOR_MAP,
                 labels={"differential_score": "Differential Score",
@@ -5985,15 +6068,16 @@ elif page == "Scout":
         all_names = sorted(enriched_df["player_name"].tolist())
         col1, col2 = st.columns(2)
         with col1:
-            p1_name = st.selectbox("Player A", all_names, index=0, key="p1")
+            p1_name = st.selectbox("Player A", all_names, index=None, placeholder="Pick a player", key="p1")
         with col2:
-            p2_name = st.selectbox("Player B", all_names,
-                                   index=min(1, len(all_names)-1), key="p2")
+            p2_name = st.selectbox("Player B", all_names, index=None, placeholder="Pick a player", key="p2")
 
         p1 = enriched_df[enriched_df["player_name"] == p1_name]
         p2 = enriched_df[enriched_df["player_name"] == p2_name]
 
-        if not p1.empty and not p2.empty:
+        if p1_name and p2_name and p1_name == p2_name:
+            st.info("Pick two different players.")
+        elif not p1.empty and not p2.empty:
             p1 = p1.iloc[0]
             p2 = p2.iloc[0]
 
@@ -6013,7 +6097,6 @@ elif page == "Scout":
 
             metrics = [
                 ("xPts",           _xpts(p1),                 _xpts(p2)),
-                ("Predicted Pts",  p1["predicted_pts"],       p2["predicted_pts"]),
                 ("Combined Score", p1["combined_score"],      p2["combined_score"]),
                 ("Price £M",       p1["price"],               p2["price"]),
                 ("Avg Difficulty", p1.get("avg_difficulty",3),p2.get("avg_difficulty",3)),
@@ -6030,11 +6113,11 @@ elif page == "Scout":
 
             fig = go.Figure()
             fig.add_trace(go.Bar(
-                name=p1_name.split()[-1], x=labels, y=vals_p1,
+                name=p1_name, x=labels, y=vals_p1,
                 marker_color=PLOTLY_PRIMARY,
             ))
             fig.add_trace(go.Bar(
-                name=p2_name.split()[-1], x=labels, y=vals_p2,
+                name=p2_name, x=labels, y=vals_p2,
                 marker_color=PLOTLY_ACCENT,
             ))
             fig.update_layout(**PLOTLY_THEME, barmode="group", height=380,
@@ -6047,13 +6130,13 @@ elif page == "Scout":
             for gw in gws:
                 gw_data.append({
                     "GW": f"GW{gw}",
-                    f"{p1_name.split()[-1]} Opp":
+                    f"{p1_name} Opp":
                         p1.get(f"gw{gw}_opponent", "?"),
-                    f"{p1_name.split()[-1]} Diff":
+                    f"{p1_name} Diff":
                         p1.get(f"gw{gw}_difficulty", "?"),
-                    f"{p2_name.split()[-1]} Opp":
+                    f"{p2_name} Opp":
                         p2.get(f"gw{gw}_opponent", "?"),
-                    f"{p2_name.split()[-1]} Diff":
+                    f"{p2_name} Diff":
                         p2.get(f"gw{gw}_difficulty", "?"),
                 })
             st.dataframe(pd.DataFrame(gw_data), use_container_width=True,
@@ -6088,10 +6171,10 @@ elif page == "Scout":
             verdict = p1_name if blended_score >= 0 else p2_name
             conf = float(np.clip(52 + abs(blended_score) * 18 + abs(p1_conf - p2_conf) * 0.2, 51, 93))
             reasons = [
-                f"xPts delta: {xpts_delta:+.2f}",
-                f"Avg difficulty edge (blank-aware): {diff_delta:+.2f}",
-                f"Blended edge score: {blended_score:+.2f}",
-                f"Swing {p1_name.split()[-1]}: {p1_swing:+.2f} | {p2_name.split()[-1]}: {p2_swing:+.2f}",
+                f"xPts delta: {_signed(xpts_delta, 2)}",
+                f"Avg difficulty edge (blank-aware): {_signed(diff_delta, 2)}",
+                f"Blended edge score: {_signed(blended_score, 2)}",
+                f"Swing {p1_name}: {_signed(p1_swing, 2)} | {p2_name}: {_signed(p2_swing, 2)}",
                 f"Blank penalty included ({p1_blanks} vs {p2_blanks})",
             ]
             render_decision_banner(
@@ -6106,17 +6189,17 @@ elif page == "Scout":
         disp_cols = ["player_face","team_badge","player_name","team_name","position","price"]
         if "expected_pts" in pool.columns:
             disp_cols.append("expected_pts")
-        disp_cols += ["predicted_pts","combined_score","value_score",
+        disp_cols += ["combined_score","value_score",
                      "fixture_run_label","blank_gws","double_gws"]
         if "predicted_price_change" in pool.columns:
             disp_cols.append("predicted_price_change")
         disp_pool = pool[disp_cols].rename(columns={
             "player_face":"Face","team_badge":"Badge",
             "player_name":"Player","team_name":"Team","position":"Pos",
-            "price":"£","expected_pts":"xPts","predicted_pts":"Pred","combined_score":"5GW",
+            "price":"£","expected_pts":"xPts","combined_score":"5GW",
             "value_score":"Val","fixture_run_label":"Run",
             "blank_gws":"Blanks","double_gws":"DGWs","predicted_price_change":"Price Δ",
-        }).sort_values("xPts" if "expected_pts" in pool.columns else "Pred", ascending=False)
+        }).sort_values("xPts" if "expected_pts" in pool.columns else "5GW", ascending=False)
         st.dataframe(
             disp_pool, use_container_width=True, hide_index=True,
             column_config={
@@ -6178,16 +6261,6 @@ elif page == "Season Tracker":
     else:
         last5_avg, prior5_avg = np.nan, np.nan
 
-    # App suggestion log (Model tab only)
-    _t_hist_loaded = []
-    try:
-        from pathlib import Path as _Path
-        if _Path("transfer_history.json").exists():
-            with open("transfer_history.json", encoding="utf-8") as _f:
-                _t_hist_loaded = json.load(_f)
-    except Exception:
-        _t_hist_loaded = []
-
     # Manager scorecard from your real transfers (entry/{id}/transfers/): for each transfer, the
     # player in's points minus the player out's, in that GW and over that GW plus the next two.
     _last_done = max([e["id"] for e in bootstrap.get("events", []) if e.get("finished")] or [0])
@@ -6208,7 +6281,7 @@ elif page == "Season Tracker":
         _net3 = float(_tr3["gain_3gw"].sum()) - _hits_pts
         manager_tone  = "positive" if transfer_hit_rate >= 55 else "warning" if transfer_hit_rate >= 40 else "danger"
         manager_value = f"{transfer_hit_rate:.0f}% good"
-        manager_delta = f"{len(_tr3)} transfers over 3 GWs \u00b7 net {_net3:+.0f} pts after hits"
+        manager_delta = f"{len(_tr3)} transfers over 3 GWs \u00b7 net {_signed(_net3, 0)} pts after hits"
     else:
         manager_tone  = "neutral"
         manager_value = "N/A"
@@ -6235,7 +6308,7 @@ elif page == "Season Tracker":
                     delta_color="off", delta_arrow="off")
         _sc3.metric("Total Change",         f"{change_sign}{total_change_num:.1f}M")
         render_stat_cards([
-            {"label": "Value Growth/GW",     "value": f"{value_eff:+.2f}M",                    "delta": "Trend per gameweek",      "tone": "positive" if value_eff >= 0 else "danger"},
+            {"label": "Value Growth/GW",     "value": f"{_money_delta(value_eff, 2)}",                    "delta": "Trend per gameweek",      "tone": "positive" if value_eff >= 0 else "danger"},
             {"label": "Money available",     "value": f"\u00a3{money_available:.1f}M",
              "delta": f"squad sells for \u00a3{squad_selling_value:.1f}M + bank \u00a3{float(bank_balance):.1f}M",
              "tone": "neutral",
@@ -6251,23 +6324,25 @@ elif page == "Season Tracker":
             _tr1 = _tr_df
             render_stat_cards([
                 {"label": "Next GW", "value": f"{(_tr1['gain_1gw'] > 0).mean() * 100:.0f}% good",
-                 "delta": f"{len(_tr1)} transfers \u00b7 {_tr1['gain_1gw'].sum():+.0f} pts", "tone": "neutral"},
+                 "delta": f"{len(_tr1)} transfers \u00b7 {_signed(_tr1['gain_1gw'].sum(), 0)} pts", "tone": "neutral"},
                 {"label": "Over 3 GWs", "value": f"{transfer_hit_rate:.0f}% good" if len(_tr3) else "N/A",
-                 "delta": f"{len(_tr3)} transfers \u00b7 {_tr3['gain_3gw'].sum():+.0f} pts" if len(_tr3) else "waiting for 3 finished GWs",
+                 "delta": f"{len(_tr3)} transfers \u00b7 {_signed(_tr3['gain_3gw'].sum(), 0)} pts" if len(_tr3) else "waiting for 3 finished GWs",
                  "tone": "neutral"},
-                {"label": "Hits taken", "value": f"-{_hits_pts} pts" if _hits_pts else "None", "delta": "transfer costs this season",
+                {"label": "Hits taken", "value": f"-{_hits_pts} pts" if _hits_pts else "No hits", "delta": "points spent on extra transfers this season" if _hits_pts else "this season",
                  "tone": "warning" if _hits_pts else "neutral"},
             ])
             _names = {e["id"]: e.get("web_name", str(e["id"])) for e in bootstrap.get("elements", [])}
             with st.expander("Your transfers, scored", expanded=False):
                 _show = _tr_df.assign(
                     GW=_tr_df["event"], Out=_tr_df["player_out"].map(_names), In=_tr_df["player_in"].map(_names),
-                    **{"Gain (GW)": _tr_df["gain_1gw"], "Gain (3 GWs)": _tr_df["gain_3gw"],
+                    **{"Gain (GW)": _tr_df["gain_1gw"], "Gain (3 GWs)": _tr_df["gain_3gw"].map(
+                           lambda v: "waiting" if pd.isna(v) else f"{int(v):+d}"),
                        "Wildcard": _tr_df["wildcard"].map({True: "yes", False: ""})},
                 )[["GW", "Out", "In", "Gain (GW)", "Gain (3 GWs)", "Wildcard"]].sort_values("GW", ascending=False)
                 st.dataframe(_show, hide_index=True, use_container_width=True)
         elif _tr_error:
-            st.caption(f"Transfer history unavailable: {_tr_error}")
+            logging.getLogger(__name__).warning(f"Transfer history unavailable: {_tr_error}")
+            st.caption("Your transfer history isn't available right now.")
 
         if "expected_pts" in my_team.columns:
             _xpts_tot = float(pd.to_numeric(my_team["expected_pts"], errors="coerce").fillna(0.0).sum())
@@ -6339,11 +6414,11 @@ elif page == "Season Tracker":
             else:
                 _hurt.append("Fixture run hardened in the latest 5 GW window.")
             if not np.isnan(transfer_hit_rate):
-                (_worked if transfer_hit_rate >= 50 else _hurt).append(f"Transfer hit rate at {transfer_hit_rate:.1f}%.")
+                (_worked if transfer_hit_rate >= 50 else _hurt).append(f"Transfer hit rate at {_pct(transfer_hit_rate)}.")
             if value_eff >= 0:
-                _worked.append(f"Squad value trend positive at {value_eff:+.2f}M/GW.")
+                _worked.append(f"Squad value trend positive at {_money_delta(value_eff, 2)}/GW.")
             else:
-                _hurt.append(f"Value trend negative at {value_eff:+.2f}M/GW.")
+                _hurt.append(f"Value trend negative at {_money_delta(value_eff, 2)}/GW.")
 
             render_section_header("What worked / what hurt")
             _wc, _hc = st.columns(2)
@@ -6393,18 +6468,15 @@ elif page == "Season Tracker":
                 st.plotly_chart(_fig_mov, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
                 render_stat_cards([
                     {"label": "Strongest Rise",
-                     "value": f"{_top_risers.iloc[0]['player_name']} {float(_top_risers.iloc[0]['predicted_price_change']):+.2f}M" if not _top_risers.empty else "None",
+                     "value": f"{_top_risers.iloc[0]['player_name']} {_money_delta(float(_top_risers.iloc[0]['predicted_price_change']), 2)}" if not _top_risers.empty else "None",
                      "delta": "Highest upside in market price trend", "tone": "positive"},
                     {"label": "Strongest Fall",
-                     "value": f"{_top_fallers.iloc[0]['player_name']} {float(_top_fallers.iloc[0]['predicted_price_change']):+.2f}M" if not _top_fallers.empty else "None",
+                     "value": f"{_top_fallers.iloc[0]['player_name']} {_money_delta(float(_top_fallers.iloc[0]['predicted_price_change']), 2)}" if not _top_fallers.empty else "None",
                      "delta": "Highest downside in market price trend", "tone": "danger" if not _top_fallers.empty else "neutral"},
                 ])
             else:
                 st.caption("No meaningful price movement signals detected this GW.")
-        else:
-            st.caption("Price movement model output not available (`predicted_price_change` missing).")
-
-        st.divider()
+            st.divider()
 
         # Ownership scatter
         if "player_id" in enriched_df.columns:
@@ -6422,7 +6494,7 @@ elif page == "Season Tracker":
             ) if not _squad_slice.empty else 0
 
             render_stat_cards([
-                {"label": "Avg Ownership (Squad)",  "value": f"{_squad_own_avg:.1f}%",  "delta": f"Pool avg {_pool_own_avg:.1f}%",        "tone": "positive" if _squad_own_avg < _pool_own_avg else "neutral"},
+                {"label": "Avg Ownership (Squad)",  "value": f"{_pct(_squad_own_avg)}",  "delta": f"Pool avg {_pct(_pool_own_avg)}",        "tone": "positive" if _squad_own_avg < _pool_own_avg else "neutral"},
                 {"label": "Squad Differentials",    "value": str(_diff_count),           "delta": "Owned <15% with above-median xPts",   "tone": "positive" if _diff_count >= 3 else "warning"},
                 {"label": "Squad Avg xPts",         "value": f"{_squad_xpts_avg:.2f}",   "delta": "Ownership-adjusted squad profile",    "tone": "neutral"},
             ])
@@ -6431,7 +6503,7 @@ elif page == "Season Tracker":
             _fig_own  = px.scatter(
                 _own_plot, x="ownership_pct", y="xpts_val", color="in_squad",
                 hover_name="player_name",
-                hover_data={"team_name": True, "position": True, "ownership_pct": ":.1f", "xpts_val": ":.2f", "predicted_pts": ":.2f"},
+                hover_data={"team_name": True, "position": True, "ownership_pct": ":.1f", "xpts_val": ":.2f"},
                 labels={"ownership_pct": "Ownership %", "xpts_val": "xPts", "in_squad": "In your squad"},
                 color_discrete_map={True: PLOTLY_PRIMARY, False: PLOTLY_ACCENT},
                 opacity=0.78,
@@ -6453,18 +6525,22 @@ elif page == "Season Tracker":
             _wl = enriched_df.copy()
             _wl["ownership_pct"]          = _wl["player_id"].astype("Int64").map(ownership_map).fillna(0.0).astype(float)
             _wl["xpts_val"]               = _wl.apply(lambda r: _xpts(r), axis=1).astype(float)
-            _wl["predicted_price_change"] = pd.to_numeric(_wl.get("predicted_price_change", 0.0), errors="coerce").fillna(0.0)
+            _wl["predicted_price_change"] = (pd.to_numeric(_wl["predicted_price_change"], errors="coerce").fillna(0.0)
+                                             if "predicted_price_change" in _wl.columns else 0.0)
             _wl["in_squad"]               = _wl["player_id"].astype("Int64").isin(set(data["my_player_ids"]))
             _sq_med   = float(_wl[_wl["in_squad"]]["xpts_val"].median()) if _wl["in_squad"].any() else 0.0
             _pool_q75 = float(_wl["xpts_val"].quantile(0.75)) if not _wl.empty else 0.0
 
+            if not SHOW_PRICE_PREDICTIONS:   # no price-based watch lists until Price watch (B3)
+                _wl = _wl.assign(predicted_price_change=0.0)
             _sell_w  = _wl[(_wl["in_squad"]) & (_wl["predicted_price_change"] <= -0.10) & (_wl["xpts_val"] <= _sq_med)].sort_values(["predicted_price_change","xpts_val"], ascending=[True,True]).head(6)
             _buy_w   = _wl[(~_wl["in_squad"]) & (_wl["predicted_price_change"] >= 0.10)  & (_wl["xpts_val"] >= _pool_q75)].sort_values(["xpts_val","predicted_price_change"], ascending=[False,False]).head(6)
             _shield  = _wl[(~_wl["in_squad"]) & (_wl["ownership_pct"] >= 35.0)           & (_wl["xpts_val"] >= _pool_q75)].sort_values(["ownership_pct","xpts_val"], ascending=[False,False]).head(6)
 
-            render_stat_cards([
+            render_stat_cards(([
                 {"label": "Sell Watch",    "value": str(len(_sell_w)), "delta": "Owned · fall risk + low xPts",           "tone": "warning" if len(_sell_w) > 0 else "neutral"},
                 {"label": "Buy Watch",     "value": str(len(_buy_w)),  "delta": "Not-owned · rise momentum + strong xPts","tone": "positive" if len(_buy_w) > 0 else "neutral"},
+            ] if SHOW_PRICE_PREDICTIONS else []) + [
                 {"label": "Shield Picks",  "value": str(len(_shield)), "delta": "High-owned EO threats outside squad",     "tone": "warning" if len(_shield) >= 2 else "neutral"},
             ])
 
@@ -6472,19 +6548,20 @@ elif page == "Season Tracker":
             _wl_cfg    = {"xPts": st.column_config.NumberColumn(format="%.2f"), "Price \u0394": st.column_config.NumberColumn(format="%+.2f"), "Owned%": st.column_config.NumberColumn(format="%.1f")}
             _wl_cols   = ["player_name","position","team_name","xpts_val","predicted_price_change","ownership_pct"]
 
-            _ww1, _ww2 = st.columns(2)
-            with _ww1:
-                st.markdown("**Sell Watch (Owned)**")
-                if _sell_w.empty:
-                    st.caption("No immediate sell-pressure flags.")
-                else:
-                    st.dataframe(_sell_w[_wl_cols].rename(columns=_wl_rename), use_container_width=True, hide_index=True, column_config=_wl_cfg)
-            with _ww2:
-                st.markdown("**Buy Watch (Not Owned)**")
-                if _buy_w.empty:
-                    st.caption("No high-conviction buy candidates.")
-                else:
-                    st.dataframe(_buy_w[_wl_cols].rename(columns=_wl_rename), use_container_width=True, hide_index=True, column_config=_wl_cfg)
+            if SHOW_PRICE_PREDICTIONS:
+                _ww1, _ww2 = st.columns(2)
+                with _ww1:
+                    st.markdown("**Sell Watch (Owned)**")
+                    if _sell_w.empty:
+                        st.caption("No immediate sell-pressure flags.")
+                    else:
+                        st.dataframe(_sell_w[_wl_cols].rename(columns=_wl_rename), use_container_width=True, hide_index=True, column_config=_wl_cfg)
+                with _ww2:
+                    st.markdown("**Buy Watch (Not Owned)**")
+                    if _buy_w.empty:
+                        st.caption("No high-conviction buy candidates.")
+                    else:
+                        st.dataframe(_buy_w[_wl_cols].rename(columns=_wl_rename), use_container_width=True, hide_index=True, column_config=_wl_cfg)
 
             if not _shield.empty:
                 with st.expander("Effective Ownership Shield (High-owned threats outside your squad)", expanded=False):
@@ -6551,138 +6628,94 @@ elif page == "Season Tracker":
                 )
             st.caption(f"GW{_last_gw} scored. Ranking = within-position rank correlation between projected and "
                        "actual points for players with recent minutes.")
-        st.divider()
-
-        # RMSE chart
-        render_section_header("Model Performance by Position")
-        _rmse_data = [
-            {
-                "Position": _pos,
-                "RMSE (pts)": round(_rmse, 3),
-                "Naive RMSE (pts)": (
-                    round(float(data["models"].get(_pos, {}).get("naive_baseline_rmse")), 3)
-                    if data["models"].get(_pos, {}).get("naive_baseline_rmse") is not None else np.nan
-                ),
-                "R2": round(data["models"].get(_pos, {}).get("r2", 0), 3),
-                "Beats Baseline": (
-                    "Yes" if data["models"].get(_pos, {}).get("beats_baseline") is True
-                    else "No" if data["models"].get(_pos, {}).get("beats_baseline") is False
-                    else "Unknown"
-                ),
-            }
-            for _pos, _rmse in rmse_map.items()
-        ]
-        if _rmse_data:
-            _rmse_df = pd.DataFrame(_rmse_data)
-            _fig_rmse = px.bar(
-                _rmse_df, x="Position", y="RMSE (pts)",
-                color="RMSE (pts)", color_continuous_scale=PLOTLY_RMSE_SCALE, text="RMSE (pts)",
-            )
-            _fig_rmse.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-            _fig_rmse.update_layout(**PLOTLY_THEME, height=300, showlegend=False,
-                                    coloraxis_showscale=False, margin=dict(l=10,r=10,t=20,b=30))
-            st.plotly_chart(_fig_rmse, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-            st.caption("RMSE = Root Mean Squared Error. Lower = more accurate. GK models typically most accurate due to consistent playing time.")
-            render_insight_table(
-                _rmse_df,
-                row_density="compact",
-                column_config={
-                    "RMSE (pts)": st.column_config.NumberColumn(format="%.3f"),
-                    "Naive RMSE (pts)": st.column_config.NumberColumn(format="%.3f"),
-                },
-            )
-            _under_baseline = _rmse_df[_rmse_df["Beats Baseline"] == "No"]
-            if not _under_baseline.empty:
-                st.warning(
-                    "Model under baseline for: "
-                    + ", ".join(_under_baseline["Position"].astype(str).tolist())
+        # Model internals (RMSE, SHAP): debug mode only (QA B11)
+        if dev_mode:
+            st.divider()
+            # RMSE chart
+            render_section_header("Model Performance by Position")
+            _rmse_data = [
+                {
+                    "Position": _pos,
+                    "RMSE (pts)": round(_rmse, 3),
+                    "Naive RMSE (pts)": (
+                        round(float(data["models"].get(_pos, {}).get("naive_baseline_rmse")), 3)
+                        if data["models"].get(_pos, {}).get("naive_baseline_rmse") is not None else np.nan
+                    ),
+                    "R2": round(data["models"].get(_pos, {}).get("r2", 0), 3),
+                    "Beats Baseline": (
+                        "Yes" if data["models"].get(_pos, {}).get("beats_baseline") is True
+                        else "No" if data["models"].get(_pos, {}).get("beats_baseline") is False
+                        else "Unknown"
+                    ),
+                }
+                for _pos, _rmse in rmse_map.items()
+            ]
+            if _rmse_data:
+                _rmse_df = pd.DataFrame(_rmse_data)
+                _fig_rmse = px.bar(
+                    _rmse_df, x="Position", y="RMSE (pts)",
+                    color="RMSE (pts)", color_continuous_scale=PLOTLY_RMSE_SCALE, text="RMSE (pts)",
                 )
+                _fig_rmse.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                _fig_rmse.update_layout(**PLOTLY_THEME, height=300, showlegend=False,
+                                        coloraxis_showscale=False, margin=dict(l=10,r=10,t=20,b=30))
+                st.plotly_chart(_fig_rmse, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+                st.caption("RMSE = Root Mean Squared Error. Lower = more accurate. GK models typically most accurate due to consistent playing time.")
+                render_insight_table(
+                    _rmse_df,
+                    row_density="compact",
+                    column_config={
+                        "RMSE (pts)": st.column_config.NumberColumn(format="%.3f"),
+                        "Naive RMSE (pts)": st.column_config.NumberColumn(format="%.3f"),
+                    },
+                )
+                _under_baseline = _rmse_df[_rmse_df["Beats Baseline"] == "No"]
+                if not _under_baseline.empty:
+                    st.warning(
+                        "Model under baseline for: "
+                        + ", ".join(_under_baseline["Position"].astype(str).tolist())
+                    )
 
-        # SHAP
-        with st.expander("SHAP Explainability (Top Features by Position)", expanded=False):
-            _shap_rows = []
-            _models_obj = data.get("models", {})
-            if isinstance(_models_obj, dict):
-                for _pos, _minfo in _models_obj.items():
-                    if not isinstance(_minfo, dict):
-                        continue
-                    _top_feats = _minfo.get("shap_top_features", {})
-                    if not isinstance(_top_feats, dict) or not _top_feats:
-                        continue
-                    for _feat, _val in _top_feats.items():
-                        try:
-                            _shap_rows.append({"Position": str(_pos), "Feature": str(_feat), "Mean |SHAP|": float(_val)})
-                        except Exception:
+            # SHAP
+            with st.expander("SHAP Explainability (Top Features by Position)", expanded=False):
+                _shap_rows = []
+                _models_obj = data.get("models", {})
+                if isinstance(_models_obj, dict):
+                    for _pos, _minfo in _models_obj.items():
+                        if not isinstance(_minfo, dict):
                             continue
-            if _shap_rows:
-                _shap_df = pd.DataFrame(_shap_rows).sort_values("Mean |SHAP|", ascending=False)
-                _fig_shap = px.bar(
-                    _shap_df, x="Mean |SHAP|", y="Feature", color="Position",
-                    orientation="h", facet_col="Position", facet_col_wrap=2,
-                    color_discrete_map=POSITION_COLOR_MAP,
-                )
-                _fig_shap.update_layout(**PLOTLY_THEME, height=520, showlegend=False, margin=dict(l=10,r=10,t=28,b=20))
-                _fig_shap.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
-                st.plotly_chart(_fig_shap, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-                st.dataframe(
-                    _shap_df.rename(columns={"Mean |SHAP|": "Mean SHAP"}),
-                    use_container_width=True, hide_index=True,
-                    column_config={"Mean SHAP": st.column_config.NumberColumn(format="%.4f")},
-                )
-                st.caption("Higher SHAP magnitude means greater influence on predicted points for that position model.")
-            else:
-                st.caption("SHAP feature importances are unavailable for this data source/run.")
-
-        st.divider()
-
-        # Transfer history accuracy
-        render_section_header("Transfer History & Prediction Accuracy")
-        if _t_hist_loaded:
-            _t_df2 = pd.DataFrame(_t_hist_loaded)
-            if "evaluated" not in _t_df2.columns:
-                st.warning("Transfer history schema changed: missing 'evaluated' column.")
-            else:
-                _eval2 = _t_df2[_t_df2["evaluated"] == True]
-                if not _eval2.empty:
-                    _fig_acc = go.Figure()
-                    _fig_acc.add_trace(go.Bar(x=_eval2["player_in"], y=_eval2["predicted_gain"], name="Predicted", marker_color=PLOTLY_ACCENT))
-                    _fig_acc.add_trace(go.Bar(x=_eval2["player_in"], y=_eval2["actual_gain"],    name="Actual",    marker_color=PLOTLY_PRIMARY))
-                    _fig_acc.update_layout(
-                        **PLOTLY_THEME, barmode="group", height=320,
-                        title=dict(text="Transfer Prediction Accuracy", font=dict(color=PLOTLY_ACCENT, size=13, family="Space Mono")),
-                        xaxis_tickangle=-30, margin=dict(l=10,r=10,t=50,b=80),
+                        _top_feats = _minfo.get("shap_top_features", {})
+                        if not isinstance(_top_feats, dict) or not _top_feats:
+                            continue
+                        for _feat, _val in _top_feats.items():
+                            try:
+                                _shap_rows.append({"Position": str(_pos), "Feature": str(_feat), "Mean |SHAP|": float(_val)})
+                            except Exception:
+                                continue
+                if _shap_rows:
+                    _shap_df = pd.DataFrame(_shap_rows).sort_values("Mean |SHAP|", ascending=False)
+                    _fig_shap = px.bar(
+                        _shap_df, x="Mean |SHAP|", y="Feature", color="Position",
+                        orientation="h", facet_col="Position", facet_col_wrap=2,
+                        color_discrete_map=POSITION_COLOR_MAP,
                     )
-                    st.plotly_chart(_fig_acc, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-                    _eval_disp = _eval2[["gw","player_out","player_in","predicted_gain","actual_gain"]].copy()
-                    _eval_disp["result"] = _eval_disp.apply(
-                        lambda r: "Good" if r["actual_gain"] >= r["predicted_gain"] * 0.7 else "Miss", axis=1
-                    )
+                    _fig_shap.update_layout(**PLOTLY_THEME, height=520, showlegend=False, margin=dict(l=10,r=10,t=28,b=20))
+                    _fig_shap.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
+                    st.plotly_chart(_fig_shap, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
                     st.dataframe(
-                        _eval_disp.rename(columns={"gw":"GW","player_out":"OUT","player_in":"IN","predicted_gain":"Predicted","actual_gain":"Actual","result":"Result"}).sort_values("GW", ascending=False),
+                        _shap_df.rename(columns={"Mean |SHAP|": "Mean SHAP"}),
                         use_container_width=True, hide_index=True,
+                        column_config={"Mean SHAP": st.column_config.NumberColumn(format="%.4f")},
                     )
+                    st.caption("Higher SHAP magnitude means greater influence on predicted points for that position model.")
                 else:
-                    _pending = len(_t_df2[_t_df2["evaluated"] == False])
-                    st.info(f"{_pending} transfer(s) logged but not yet evaluable (needs {FIXTURE_LOOKAHEAD}-GW horizon to complete).")
-
-                with st.expander("All logged suggestions", expanded=False):
-                    _wanted = ["gw","player_out","player_in","predicted_gain","evaluated"]
-                    _safe   = [_c for _c in _wanted if _c in _t_df2.columns]
-                    if len(_safe) >= 2:
-                        st.dataframe(
-                            _t_df2[_safe].rename(columns={"gw":"GW","player_out":"OUT","player_in":"IN","predicted_gain":"Predicted Gain","evaluated":"Evaluated"}),
-                            use_container_width=True, hide_index=True,
-                        )
-                    else:
-                        st.warning("Transfer history schema is incomplete.")
-        else:
-            st.info("No transfer history yet. Make some transfers via the Transfer Planner and they'll be tracked here automatically.")
+                    st.caption("SHAP feature importances are unavailable for this data source/run.")
 
 
 elif page == "AI Analyst":
     if not ANALYST_AVAILABLE:
-        st.error(f"Phase 7 backend not available: {ANALYST_ERROR}")
-        st.info("Run: pip install groq feedparser newsapi-python understat nest_asyncio")
+        logging.getLogger(__name__).warning(f"AI Analyst unavailable: {ANALYST_ERROR}")
+        st.info("The AI Analyst isn't available right now.")
         st.stop()
 
     if "analyst_messages" not in st.session_state:
@@ -6720,6 +6753,10 @@ elif page == "AI Analyst":
             else:
                 st.info(f"{_title}: {_message}")
 
+    if not ANALYST_STATUS.get("llm_ready", False):
+        st.info("The AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets.")
+        st.stop()
+
     # ── 2. Chat thread ─────────────────────────────────────────────────────────
     for _msg in st.session_state["analyst_messages"]:
         with st.chat_message(_msg["role"]):
@@ -6741,31 +6778,15 @@ elif page == "AI Analyst":
                         f"{_conf_label} ({_conf_score:.0f}%)</div></div>",
                         unsafe_allow_html=True,
                     )
-                    _meta = _msg.get("meta", {}) if isinstance(_msg.get("meta"), dict) else {}
-                    if _meta:
-                        _dl      = _meta.get("deadline_status") or {}
-                        _urgency = _dl.get("urgency", "UNKNOWN")
-                        _hours   = _dl.get("hours_remaining")
-                        _hrs_txt = "n/a" if _hours is None else f"{float(_hours):.1f}h"
-                        st.caption(
-                            " | ".join([
-                                f"Deadline: {_urgency} ({_hrs_txt})",
-                                f"Odds usage: {_meta.get('odds_usage', 'n/a')}",
-                                f"From cache: {'Yes' if _meta.get('cached') else 'No'}",
-                                f"Conflicts: {int(_meta.get('contradictions_count', 0))}",
-                                f"Stale sources: {int(_meta.get('staleness_count', 0))}",
-                            ])
-                        )
-                        _ctx = str(_meta.get("context_preview", "") or "")
-                        if _ctx:
-                            with st.expander("Context snapshot (truncated)", expanded=False):
-                                st.code(_ctx, language="text")
 
     # ── 3. Quick question chips — all visible, no expander ────────────────────
-    if QUICK_QUESTIONS:
+    # The DGW question only when a double gameweek is coming
+    _dgw_coming = any(int(g.get("gw", 0) or 0) > int(current_gw) for g in (chip_info or {}).get("dgw_gws", []) or [])
+    _questions = [q for q in QUICK_QUESTIONS if _dgw_coming or "DGW" not in q]
+    _quick_q = None
+    if _questions:
         _qq_cols = st.columns(4)
-        _quick_q = None
-        for _qi, _q in enumerate(QUICK_QUESTIONS[:8]):
+        for _qi, _q in enumerate(_questions[:8]):
             with _qq_cols[_qi % 4]:
                 if st.button(_q, use_container_width=True, key=f"qq_{_qi}"):
                     _quick_q = _q
@@ -6809,7 +6830,7 @@ elif page == "AI Analyst":
 
     # ── 7. Chat input (sticky bottom) + answer pipeline ───────────────────────
     _user_input = st.chat_input("Ask anything about your squad, transfers, captain, injuries...")
-    _question   = _quick_q if QUICK_QUESTIONS and _quick_q else _user_input
+    _question   = _quick_q or _user_input
 
     if _question:
         st.session_state["analyst_messages"].append({"role": "user", "content": _question})
@@ -6820,26 +6841,28 @@ elif page == "AI Analyst":
             for m in st.session_state["analyst_messages"][:-1]
         ]
         try:
-            _cilp_1  = cached_ilp_transfers(my_team, others, float(bank_balance), n_transfers=1)
-            _cilp_2  = cached_ilp_transfers(my_team, others, float(bank_balance), n_transfers=2)
-            _croll   = cached_rolling_advice(
-                my_team, others, float(bank_balance), int(free_transfers),
-                json.dumps(chip_info, default=str), int(current_gw),
-                json.dumps(_cilp_1, default=str),
-            )
-            _chits   = cached_hit_analysis(my_team, others, float(bank_balance), int(free_transfers))
+            _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
+            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team)
+            _tpairs = _topts.get("pairs")
+            _thits = (_topts.get("hits") or {}).get("options")
+            _analyst_transfers = {
+                "recommendation": _trec, "reasons": _treasons, "free_transfers": int(free_transfers),
+                "best_next": _topts.get("best_next"), "best_5gw": _topts.get("best_5gw"),
+                "best_pair": _tpairs.iloc[0].to_dict() if isinstance(_tpairs, pd.DataFrame) and not _tpairs.empty else None,
+                "hits": _thits.to_dict("records") if isinstance(_thits, pd.DataFrame) else [],
+            }
         except Exception:
-            _cilp_1 = _cilp_2 = _croll = None
-            _chits  = []
+            logging.getLogger(__name__).exception("Transfer numbers for the analyst failed")
+            _analyst_transfers = None
 
         with st.spinner("Fetching live data and consulting the analyst..."):
             try:
                 _result = run_analyst(
                     question=_question,
-                    my_team=my_team,
-                    others=others,
-                    enriched_df=enriched_df,
-                    xi_result=xi_result,
+                    my_team=_with_full_names(my_team),
+                    others=_with_full_names(others),
+                    enriched_df=_with_full_names(enriched_df),
+                    xi_result=_with_full_names(xi_result),
                     bank_balance=bank_balance,
                     free_transfers=free_transfers,
                     available_chips=available_chips,
@@ -6848,10 +6871,7 @@ elif page == "AI Analyst":
                     chance_map=chance_map,
                     bootstrap=bootstrap,
                     chat_history=_llm_history,
-                    ilp_1=_cilp_1,
-                    ilp_2=_cilp_2,
-                    roll_advice=_croll,
-                    hit_transfers=_chits,
+                    transfers=_analyst_transfers,
                 )
                 _clabel, _cscore = _result["confidence"]
                 st.session_state["analyst_messages"].append({
@@ -6860,19 +6880,12 @@ elif page == "AI Analyst":
                     "sources_display":  _result["source_display"],
                     "confidence_label": _clabel,
                     "confidence_score": _cscore,
-                    "meta": {
-                        "deadline_status":      _result.get("deadline_status", {}),
-                        "odds_usage":           _result.get("odds_usage", "n/a"),
-                        "cached":               bool(_result.get("cached", False)),
-                        "contradictions_count": len(_result.get("contradictions", []) or []),
-                        "staleness_count":      len(_result.get("staleness", []) or []),
-                        "context_preview":      str(_result.get("context_used", "") or "")[:800],
-                    },
                 })
             except Exception as _ae:
+                logging.getLogger(__name__).exception(f"Analyst failed: {_ae}")
                 st.session_state["analyst_messages"].append({
                     "role":             "assistant",
-                    "content":         f"Error running analyst: {_ae}",
+                    "content":          "Sorry, the analyst couldn't answer just now. Please try again in a minute.",
                     "sources_display":  "",
                     "confidence_label": "LOW",
                     "confidence_score": 0,

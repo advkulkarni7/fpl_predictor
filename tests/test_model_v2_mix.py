@@ -123,6 +123,29 @@ def test_news_returns_maps_date_to_gameweek():
     assert 3 not in r and 4 not in r                           # back by the next deadline / not flagged
 
 
+def test_news_return_gw_uses_own_team_match_date():
+    """QA B9: back on 27 Dec, but his team's GW17 game is on Boxing Day: he returns in GW18."""
+    boot = {"events": [{"id": 16, "deadline_time": "2026-12-19T11:00:00Z"},
+                       {"id": 17, "deadline_time": "2026-12-26T11:00:00Z"},
+                       {"id": 18, "deadline_time": "2026-12-29T18:00:00Z"}],
+            "elements": [{"id": 1, "team": 1, "status": "i", "news": "Thigh injury - Expected back 27 Dec", "web_name": "A"},
+                         {"id": 2, "team": 2, "status": "i", "news": "Thigh injury - Expected back 27 Dec", "web_name": "B"}]}
+    fx = pd.DataFrame([
+        {"event": 16, "team_h": 1, "team_a": 3, "kickoff_time": "2026-12-20T15:00:00Z"},
+        {"event": 17, "team_h": 1, "team_a": 4, "kickoff_time": "2026-12-26T15:00:00Z"},   # A misses this one
+        {"event": 17, "team_h": 2, "team_a": 5, "kickoff_time": "2026-12-27T16:30:00Z"},   # B is back for it
+        {"event": 18, "team_h": 6, "team_a": 1, "kickoff_time": "2026-12-30T20:00:00Z"},
+        {"event": 18, "team_h": 2, "team_a": 7, "kickoff_time": "2026-12-30T20:00:00Z"},
+    ])
+    r = v2.news_returns(boot, next_gw=16, now=NOW, fixtures_df=fx)
+    assert r[1]["return_gw"] == 18
+    assert r[2]["return_gw"] == 17
+    # loan player barred from facing his parent club: FPL's date is that game's date
+    boot["elements"] = [{"id": 3, "team": 2, "status": "n", "web_name": "C",
+                         "news": "Ineligible to face parent club - Expected back 27 Dec"}]
+    assert v2.news_returns(boot, next_gw=16, now=NOW, fixtures_df=fx)[3]["return_gw"] == 18
+
+
 def test_return_ramp():
     inj = {"return_gw": 17, "suspended": False}
     assert [v2.return_ramp(inj, k) for k in (16, 17, 18, 19)] == [0.0, 0.5, 0.75, 1.0]
