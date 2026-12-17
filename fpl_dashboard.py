@@ -73,64 +73,80 @@ def _save_last_team_id(team_id: int | str):
     except Exception:
         pass
 
-try:
-    from fpl_phase1_model import (
-        fetch_bootstrap, fetch_fixtures, fetch_current_gw,
-        fetch_my_team, fetch_transfer_info,
-        build_player_history_df, build_current_features,
-        train_models, FEATURE_COLS,
-        compute_selling_prices, fetch_transfers, free_hit_played_in,
-    )
-    from fpl_phase2_fixtures import (
-        build_custom_difficulty, build_team_form,
-        build_opponent_scoring_map, build_chip_status,
-        build_fixture_run, build_player_fixture_scores,
-        FIXTURE_LOOKAHEAD,
-    )
-    from fpl_phase3_constraints import (
-        validate_squad, get_ilp_optimal_transfers,
-        get_valid_double_transfers, get_hit_transfer_analysis,
-        get_rolling_transfer_advice, get_differential_picks,
-        get_squad_value_breakdown, track_squad_value,
-    )
-    from fpl_phase4_optimizer import (
-        optimize_xi_ilp, score_all_formations,
-        compute_score_range, get_rmse_from_models,
-        xpts_captain_score,
-    )
+# ── Reload safeguard (backend_reload.py) ─────────────────────────────────────
+# After a push Streamlit Cloud reruns the new dashboard with the old phase modules still in memory;
+# reload the stale ones before importing, and reload all and retry once on an ImportError.
+from backend_reload import reload_stale as reload_backend_modules
+
+reload_backend_modules()
+
+for _import_attempt in range(2):
     try:
-        from config import TEAM_ID, VALID_FORMATIONS, POSITION_LIMITS
-    except ImportError:
-        # Streamlit Cloud-safe fallback: load repo-tracked config.example.py if config.py is absent.
-        _cfg_example = Path(__file__).with_name("config.example.py")
-        if _cfg_example.exists():
-            _spec = importlib.util.spec_from_file_location("_fpl_config_example", str(_cfg_example))
-            if _spec and _spec.loader:
-                _cfg_mod = importlib.util.module_from_spec(_spec)
-                _spec.loader.exec_module(_cfg_mod)
-                TEAM_ID = int(getattr(_cfg_mod, "TEAM_ID", 9179961))
-                VALID_FORMATIONS = getattr(_cfg_mod, "VALID_FORMATIONS", [
+        from fpl_phase1_model import (
+            fetch_bootstrap, fetch_fixtures, fetch_current_gw,
+            fetch_my_team, fetch_transfer_info,
+            build_player_history_df, build_current_features,
+            train_models, FEATURE_COLS,
+            compute_selling_prices, fetch_transfers, free_hit_played_in,
+            fetch_gw_points, score_transfers,
+        )
+        from fpl_phase2_fixtures import (
+            build_custom_difficulty, build_team_form,
+            build_opponent_scoring_map, build_chip_status,
+            build_fixture_run, build_player_fixture_scores,
+            FIXTURE_LOOKAHEAD,
+        )
+        from fpl_phase3_constraints import (
+            validate_squad, get_ilp_optimal_transfers,
+            get_valid_double_transfers, get_hit_transfer_analysis,
+            get_rolling_transfer_advice, get_differential_picks,
+            get_squad_value_breakdown, track_squad_value,
+        )
+        from fpl_phase4_optimizer import (
+            optimize_xi_ilp, score_all_formations,
+            compute_score_range, get_rmse_from_models,
+            xpts_captain_score,
+        )
+        try:
+            from config import TEAM_ID, VALID_FORMATIONS, POSITION_LIMITS
+        except ImportError:
+            # Streamlit Cloud-safe fallback: load repo-tracked config.example.py if config.py is absent.
+            _cfg_example = Path(__file__).with_name("config.example.py")
+            if _cfg_example.exists():
+                _spec = importlib.util.spec_from_file_location("_fpl_config_example", str(_cfg_example))
+                if _spec and _spec.loader:
+                    _cfg_mod = importlib.util.module_from_spec(_spec)
+                    _spec.loader.exec_module(_cfg_mod)
+                    TEAM_ID = int(getattr(_cfg_mod, "TEAM_ID", 9179961))
+                    VALID_FORMATIONS = getattr(_cfg_mod, "VALID_FORMATIONS", [
+                        (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
+                        (4, 5, 1), (5, 3, 2), (5, 4, 1),
+                    ])
+                    POSITION_LIMITS = getattr(_cfg_mod, "POSITION_LIMITS", {
+                        "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
+                    })
+                else:
+                    raise ImportError("Could not load config.example.py")
+            else:
+                TEAM_ID = 9179961
+                VALID_FORMATIONS = [
                     (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
                     (4, 5, 1), (5, 3, 2), (5, 4, 1),
-                ])
-                POSITION_LIMITS = getattr(_cfg_mod, "POSITION_LIMITS", {
+                ]
+                POSITION_LIMITS = {
                     "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
-                })
-            else:
-                raise ImportError("Could not load config.example.py")
-        else:
-            TEAM_ID = 9179961
-            VALID_FORMATIONS = [
-                (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
-                (4, 5, 1), (5, 3, 2), (5, 4, 1),
-            ]
-            POSITION_LIMITS = {
-                "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
-            }
-    BACKEND_AVAILABLE = True
-except ImportError as e:
-    BACKEND_AVAILABLE = False
-    IMPORT_ERROR = str(e)
+                }
+        BACKEND_AVAILABLE = True
+        break
+    except ImportError as e:
+        if _import_attempt == 0:
+            # Most likely a module kept in memory from before a deploy: reload all and retry once.
+            reload_backend_modules(force=True)
+            continue
+        BACKEND_AVAILABLE = False
+        IMPORT_ERROR = str(e)
+
+reload_backend_modules()   # stamp freshly imported modules with their load time
 
 # Optional advanced analytics imports (capability-gated to preserve compatibility)
 try:
@@ -1643,7 +1659,7 @@ def render_sidebar_settings(
         if st.button("Find your ID?", use_container_width=True, key="open_team_id_help"):
             st.session_state["show_team_id_help"] = True
         st.number_input(
-            "Bank (£M)",
+            "Bank override (leave at 0 to use your FPL bank)",
             key="cfg_bank_override",
             step=0.1,
             min_value=0.0,
@@ -1657,8 +1673,9 @@ def render_sidebar_settings(
             step=1,
             help=(
                 "Free transfers for the next deadline. Pre-filled from your FPL history "
-                "(+1 per GW, max 5, kept on Wildcard/Free Hit). Lower it if you have "
-                "already made transfers for the upcoming gameweek."
+                "(+1 per GW, max 5; Wildcard and Free Hit weeks keep your bank but add none). "
+                "A number you type is kept until you change team or the gameweek moves on; "
+                "lower it if you have already made transfers for the upcoming gameweek."
             ),
         )
         dark_now = str(st.session_state.get("ui_theme", "dark")).lower() == "dark"
@@ -1674,14 +1691,13 @@ def render_sidebar_settings(
             st.rerun()
         if st.button(
             "Refresh Data", use_container_width=True, type="primary", key="sidebar_refresh_data",
-            help="Re-fetch your team (picks, bank, value, chips, free transfers). "
+            help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
                  "Projections come from the scheduled GitHub workflow.",
         ):
             # Team data only: drop the per-team caches and reload. Projections are
             # re-read from data/; full rebuilds happen only in the GitHub workflow.
             load_all_data.clear()
-            _cached_free_transfer_estimate.clear()
-            st.session_state.pop("cfg_free_transfers_team", None)  # re-estimate FTs
+            _cached_free_transfer_estimate.clear()   # a typed FT number is kept (see below)
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
@@ -2220,7 +2236,6 @@ def _build_runtime_from_precomputed_files(
     }
 
 
-@st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def _attach_sell_price(my_team: pd.DataFrame, transfer_info: dict) -> pd.DataFrame:
     """sell_price column on the squad: FPL selling price where known, else current price."""
     if not isinstance(my_team, pd.DataFrame) or my_team.empty:
@@ -2236,6 +2251,7 @@ def _with_selling_prices(runtime: dict, transfer_info: dict) -> dict:
     return runtime
 
 
+@st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int):
     """Team data live from the FPL API, projections from the data/ files.
     Cached for 5 mins per team; Refresh Data clears this cache. Runs the full
@@ -2259,14 +2275,18 @@ def load_all_data(team_id: int):
 
     # Selling prices (purchase price + half the rise) for every budget: transfers, chips, Free Hit.
     try:
+        transfers = fetch_transfers(team_id)
+        transfer_info["transfers"] = transfers
         selling = compute_selling_prices(
-            fetch_transfers(team_id), chips_played, my_player_ids,
+            transfers, chips_played, my_player_ids,
             {e["id"]: e for e in bootstrap["elements"]}, transfer_info.get("first_event", 1),
         )
     except Exception as e:
+        transfer_info.setdefault("transfers", [])
         selling = {}
         data_warnings.append(f"Selling prices unavailable; current prices used for budgets. Detail: {e}")
     transfer_info["selling_prices"] = {pid: v["sell"] for pid, v in selling.items()}
+    transfer_info["selling_detail"] = selling
     transfer_info["selling_exact"] = bool(selling) and all(v["exact"] for v in selling.values())
 
     # Normal path: the data/ files committed by the precompute job, whatever
@@ -2744,8 +2764,8 @@ def render_stat_cards(cards: list[dict], compact: bool | None = None):
             with cols[idx]:
                 st.markdown(
                     f"""
-                    <div class='kpi-block' style='text-align:left;'>
-                        <div class='kpi-label'>{_safe_text(card.get("label", ""))}</div>
+                    <div class='kpi-block' style='text-align:left;' title='{_safe_text(card.get("help", ""))}'>
+                        <div class='kpi-label'>{_safe_text(card.get("label", ""))}{" <span style='opacity:0.6;cursor:help;'>&#9432;</span>" if card.get("help") else ""}</div>
                         <div class='kpi-value' style='font-size:1.45rem; color:{tone_color};'>{_safe_text(card.get("value", ""))}</div>
                         <div class='kpi-delta'>{_safe_text(card.get("delta", ""))}</div>
                     </div>
@@ -3026,6 +3046,12 @@ def cached_ilp_transfers(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank
     return get_ilp_optimal_transfers(my_team_df, others_df, bank_balance, n_transfers=n_transfers)
 
 
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _cached_gw_points(gw: int) -> dict:
+    """Every player's points in a finished GW (they don't change once FPL has checked the data)."""
+    return fetch_gw_points(int(gw))
+
+
 CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC"}
 
 
@@ -3058,24 +3084,26 @@ def chip_plan_summary(plan: dict | None) -> str:
 
 
 @st.cache_data(ttl=600, show_spinner=False)
-def _cached_free_transfer_estimate(team_id: int) -> int:
-    """Raises on failure so a failed request is never cached."""
+def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
+    """(estimated FTs, the GW they are for). Raises on failure so a failed request is never cached."""
     import requests
     from fpl_phase1_model import estimate_free_transfers
     r = requests.get(
         f"https://fantasy.premierleague.com/api/entry/{int(team_id)}/history/", timeout=10
     )
     r.raise_for_status()
-    return int(np.clip(estimate_free_transfers(r.json()), 0, 5))
+    hist = r.json()
+    last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
+    return int(np.clip(estimate_free_transfers(hist), 0, 5)), last_gw + 1
 
 
-def _estimate_free_transfers_for_team(team_id: int) -> int:
-    """Free transfers for the next deadline, estimated from entry/{id}/history/ (fallback 1)."""
+def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
+    """(free transfers for the next deadline, that GW) from entry/{id}/history/; (1, None) on failure."""
     try:
         return _cached_free_transfer_estimate(int(team_id))
     except Exception as e:
         logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
-        return 1
+        return 1, None
 
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -3348,9 +3376,17 @@ if "cfg_show_qa_panel" not in st.session_state:
 if "ui_theme" not in st.session_state:
     st.session_state["ui_theme"] = "dark"
 _ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
-if _ft_team > 0 and st.session_state.get("cfg_free_transfers_team") != _ft_team:
-    st.session_state["cfg_free_transfers"] = _estimate_free_transfers_for_team(_ft_team)
-    st.session_state["cfg_free_transfers_team"] = _ft_team
+if _ft_team > 0:
+    # Fill the Free transfers box from the estimate only for a new team or a new gameweek;
+    # a number you typed is kept otherwise (Refresh Data included).
+    _ft_est, _ft_gw = _estimate_free_transfers_for_team(_ft_team)
+    _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
+    _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
+    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state:
+        st.session_state["cfg_free_transfers"] = _ft_est
+        st.session_state["cfg_free_transfers_team"] = _ft_team
+    if _ft_gw is not None:
+        st.session_state["cfg_free_transfers_gw"] = _ft_gw
 if "cfg_free_transfers" not in st.session_state:
     st.session_state["cfg_free_transfers"] = 1
 if "ui_settings_expanded" not in st.session_state:
@@ -3528,8 +3564,16 @@ squad_selling_value = float(
     (my_team["sell_price"] if "sell_price" in my_team.columns else my_team["price"]).astype(float).sum()
 )
 money_available = squad_selling_value + float(bank_balance)
+MONEY_AVAILABLE_HELP = (
+    "What you could spend on a Wildcard or Free Hit, and the ceiling for any set of transfers: "
+    "the FPL selling prices of your 15 players plus the bank. A player sells for what you paid "
+    "plus half of any rise (rounded down to 0.1M), or today's price if it fell, so Money "
+    "available is usually below Team Value, which counts everyone at today's price. "
+    "My Squad lists each player's selling price."
+)
 sidebar_money_slot.markdown(
-    f"**Money available £{money_available:.1f}M**  \n"
+    f"**Money available £{money_available:.1f}M** "
+    f"<span title='{_safe_text(MONEY_AVAILABLE_HELP)}' style='opacity:0.6;cursor:help;'>&#9432;</span>  \n"
     f"<span style='font-size:0.78rem;opacity:0.8;'>squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M"
     + ("" if transfer_info.get("selling_exact") else " · selling prices approximate")
     + "</span>",
@@ -3946,10 +3990,32 @@ elif page == "My Squad":
             f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>Bench {bench_cover:.1f} xPts</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>£{bank_balance:.1f}M bank · {_ft_chip}</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;'>£{float(squad_sell_value):.1f}M sell value</span>"
+            f"<span style='font-size:0.78rem;color:#C4BCB5;' title='{_safe_text(MONEY_AVAILABLE_HELP)}'>"
+            f"£{money_available:.1f}M money available &#9432;</span>"
             "</div></div>",
             unsafe_allow_html=True,
         )
+    _sd = transfer_info.get("selling_detail") or {}
+    if _sd:
+        with st.expander(f"Money available £{money_available:.1f}M, player by player", expanded=False):
+            _names_sd = dict(zip(my_team["player_id"], my_team["player_name"]))
+            _pos_sd = dict(zip(my_team["player_id"], my_team["position"]))
+            _sd_df = pd.DataFrame([
+                {"Player": _names_sd.get(pid, str(pid)),
+                 "Pos": {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}.get(_pos_sd.get(pid), ""),
+                 "Bought": v["purchase"], "Now": v["now"], "Sells for": v["sell"],
+                 "Kept from rise": round(v["sell"] - v["purchase"], 1) if v["now"] > v["purchase"] else 0.0,
+                 "Lost to rule": round(v["now"] - v["sell"], 1)}
+                for pid, v in _sd.items()
+            ]).sort_values("Sells for", ascending=False)
+            st.dataframe(_sd_df, hide_index=True, use_container_width=True)
+            st.caption(
+                f"Squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M = "
+                f"£{money_available:.1f}M. FPL keeps half of any rise (rounded down to £0.1M); "
+                "a fall is taken in full. 'Bought' is your latest purchase price (Free Hit buys "
+                "ignored; start price for your original squad)."
+                + ("" if transfer_info.get("selling_exact") else " Some purchase prices are approximate.")
+            )
 
     st.divider()
 
@@ -5275,6 +5341,11 @@ elif page == "Transfer Planner":
         .set_index("player_name")["player_face"]
         .to_dict()
     )
+    # "sells £x (now £y)" for your players: transfers release the selling price, not today's price
+    _sell_note = {
+        r.player_name: f"sells \u00a3{float(r.sell_price):.1f}M (now \u00a3{float(r.price):.1f}M)"
+        for r in my_team.itertuples() if "sell_price" in my_team.columns
+    }
     transfer_team_name_map = (
         enriched_df[["player_name", "team_name"]]
         .drop_duplicates("player_name")
@@ -5616,7 +5687,8 @@ elif page == "Transfer Planner":
                         out_team,
                         transfer_face_map.get(t['out_name'], ''),
                         transfer_badge_map.get(t['out_name'], ''),
-                        f"{t['position']} | EV: +{float(t.get('total_ev', t['gain'])):.2f}",
+                        f"{t['position']} | EV: +{float(t.get('total_ev', t['gain'])):.2f}"
+                        + (f" | {_sell_note[t['out_name']]}" if t['out_name'] in _sell_note else ""),
                         'player-face-sm'
                     )}
                 </div>
@@ -5724,7 +5796,7 @@ elif page == "Transfer Planner":
                             out_team,
                             transfer_face_map.get(t['out_name'], ''),
                             transfer_badge_map.get(t['out_name'], ''),
-                            t['position'],
+                            t['position'] + (f" | {_sell_note[t['out_name']]}" if t['out_name'] in _sell_note else ""),
                             'player-face-sm'
                         )}
                     </div>
@@ -6422,49 +6494,42 @@ elif page == "Season Tracker":
     else:
         last5_avg, prior5_avg = np.nan, np.nan
 
-    # Transfer history (shared between Season scorecard and Model tab)
-    _transfer_file            = "transfer_history.json"
-    transfer_hit_rate         = np.nan
-    pred_calibration          = np.nan
-    evaluated_transfer_count  = 0
-    min_evaluated_transfers   = 5
-    _t_hist_loaded            = []
+    # App suggestion log (Model tab only)
+    _t_hist_loaded = []
     try:
         from pathlib import Path as _Path
-        if _Path(_transfer_file).exists():
-            with open(_transfer_file, encoding="utf-8") as _f:
+        if _Path("transfer_history.json").exists():
+            with open("transfer_history.json", encoding="utf-8") as _f:
                 _t_hist_loaded = json.load(_f)
-            _t_df_score = pd.DataFrame(_t_hist_loaded)
-            if not _t_df_score.empty and "evaluated" in _t_df_score.columns:
-                _eval_df = _t_df_score[_t_df_score["evaluated"] == True].copy()
-                evaluated_transfer_count = int(len(_eval_df))
-                if (
-                    len(_eval_df) >= min_evaluated_transfers
-                    and {"actual_gain", "predicted_gain"}.issubset(_eval_df.columns)
-                ):
-                    transfer_hit_rate = float((_eval_df["actual_gain"] > 0).mean() * 100.0)
-                    _pred_err         = (_eval_df["actual_gain"] - _eval_df["predicted_gain"]).abs()
-                    pred_calibration  = float(max(0.0, 100.0 - _pred_err.mean() * 25.0))
     except Exception:
-        pass
+        _t_hist_loaded = []
 
-    value_eff              = float((current_value_num - baseline_value_num) / max(1.0, float(current_gw) - float(baseline_gw_num) + 1.0))
-    has_manager_score      = (not np.isnan(transfer_hit_rate)) and (not np.isnan(pred_calibration))
-    value_component        = float(np.clip(50.0 + 40.0 * value_eff, 0.0, 100.0))
-    if has_manager_score:
-        hit_component          = float(transfer_hit_rate)
-        calibration_component  = float(pred_calibration)
-        manager_score          = float(np.clip(
-            0.40 * hit_component + 0.35 * calibration_component + 0.25 * value_component,
-            0.0, 100.0,
-        ))
-        manager_tone   = "positive" if manager_score >= 70 else "warning" if manager_score >= 50 else "danger"
-        manager_value  = f"{manager_score:.0f}/100"
-        manager_delta  = f"Hit {hit_component:.0f} | Cal {calibration_component:.0f} | Value {value_component:.0f}"
+    # Manager scorecard from your real transfers (entry/{id}/transfers/): for each transfer, the
+    # player in's points minus the player out's, in that GW and over that GW plus the next two.
+    _last_done = max([e["id"] for e in bootstrap.get("events", []) if e.get("finished")] or [0])
+    _tr_list = transfer_info.get("transfers", []) or []
+    _tr_rows, _tr_error = [], ""
+    try:
+        _gws = sorted({g for t in _tr_list for g in range(int(t["event"]), int(t["event"]) + 3) if 1 <= g <= _last_done})
+        _gw_pts = {g: _cached_gw_points(g) for g in _gws}
+        _tr_rows = score_transfers(_tr_list, transfer_info.get("chips_played", []), _gw_pts, _last_done)
+    except Exception as _e:
+        _tr_error = str(_e)
+    _tr_df = pd.DataFrame(_tr_rows)
+    _tr3 = _tr_df[_tr_df["gain_3gw"].notna()] if not _tr_df.empty else _tr_df
+    _hits_pts = int(sum((transfer_info.get("hit_costs") or {}).values()))
+    value_eff = float((current_value_num - baseline_value_num) / max(1.0, float(current_gw) - float(baseline_gw_num) + 1.0))
+    transfer_hit_rate = float((_tr3["gain_3gw"] > 0).mean() * 100.0) if len(_tr3) else np.nan
+    if len(_tr3):
+        _net3 = float(_tr3["gain_3gw"].sum()) - _hits_pts
+        manager_tone  = "positive" if transfer_hit_rate >= 55 else "warning" if transfer_hit_rate >= 40 else "danger"
+        manager_value = f"{transfer_hit_rate:.0f}% good"
+        manager_delta = f"{len(_tr3)} transfers over 3 GWs \u00b7 net {_net3:+.0f} pts after hits"
     else:
-        manager_tone   = "neutral"
-        manager_value  = "N/A"
-        manager_delta  = f"Need >= {min_evaluated_transfers} evaluated transfers (have {evaluated_transfer_count})"
+        manager_tone  = "neutral"
+        manager_value = "N/A"
+        manager_delta = ("Transfer history unavailable" if _tr_error
+                         else "No transfers with 3 finished GWs yet")
 
     # ── Three tabs ─────────────────────────────────────────────────────────────
     tab_season, tab_market, tab_model = st.tabs([
@@ -6480,25 +6545,45 @@ elif page == "Season Tracker":
         # Value metrics
         _sc1, _sc2, _sc3 = st.columns(3)
         _sc1.metric("Team Value", f"\u00a3{current_value_num:.1f}M",
-                    f"incl. \u00a3{float(value_data.get('current_bank', 0.0)):.1f}M bank", delta_color="off")
-        _sc2.metric("Starting Value",  f"\u00a3{baseline_value_num:.1f}M", f"GW{baseline_gw_num}", delta_color="off")
+                    f"incl. \u00a3{float(value_data.get('current_bank', 0.0)):.1f}M bank",
+                    delta_color="off", delta_arrow="off")
+        _sc2.metric("Starting Value",  f"\u00a3{baseline_value_num:.1f}M", f"GW{baseline_gw_num}",
+                    delta_color="off", delta_arrow="off")
         _sc3.metric("Total Change",         f"{change_sign}{total_change_num:.1f}M")
         render_stat_cards([
-            {"label": "Value Delta",         "value": f"{change_sign}{total_change_num:.1f}M", "delta": "Since baseline",         "tone": "positive" if total_change_num >= 0 else "danger"},
             {"label": "Value Growth/GW",     "value": f"{value_eff:+.2f}M",                    "delta": "Trend per gameweek",      "tone": "positive" if value_eff >= 0 else "danger"},
-            {"label": "Sell Value",          "value": f"\u00a3{squad_sell_value:.1f}M",         "delta": "Sell-price estimate",     "tone": "neutral"},
-            {"label": "Manager Scorecard",   "value": manager_value,                             "delta": manager_delta,            "tone": manager_tone},
+            {"label": "Money available",     "value": f"\u00a3{money_available:.1f}M",
+             "delta": f"squad sells for \u00a3{squad_selling_value:.1f}M + bank \u00a3{float(bank_balance):.1f}M",
+             "tone": "neutral",
+             "help": "What you could spend on a Wildcard or Free Hit: the FPL selling prices of your 15 players "
+                     "(purchase price plus half of any rise, rounded down to \u00a30.1M) plus the bank. "
+                     "Team Value counts every player at today's price, so it is higher."
+                     + ("" if transfer_info.get("selling_exact") else " Selling prices are approximate.")},
+            {"label": "Manager Scorecard",   "value": manager_value,                             "delta": manager_delta,            "tone": manager_tone,
+             "help": "Your real transfers this season: for each, the player in's points minus the player out's over "
+                     "that GW and the next two (Free Hit transfers excluded). 'Good' = the player in outscored the player out."},
         ])
-        if has_manager_score:
+        if len(_tr_df):
+            _tr1 = _tr_df
             render_stat_cards([
-                {"label": "Transfer Hit Rate",       "value": f"{transfer_hit_rate:.1f}%",    "delta": "Evaluated positive gains",  "tone": "positive" if transfer_hit_rate >= 55 else "warning"},
-                {"label": "Prediction Calibration",  "value": f"{pred_calibration:.1f}%",     "delta": "Predicted vs realized",     "tone": "positive" if pred_calibration >= 65 else "warning"},
+                {"label": "Next GW", "value": f"{(_tr1['gain_1gw'] > 0).mean() * 100:.0f}% good",
+                 "delta": f"{len(_tr1)} transfers \u00b7 {_tr1['gain_1gw'].sum():+.0f} pts", "tone": "neutral"},
+                {"label": "Over 3 GWs", "value": f"{transfer_hit_rate:.0f}% good" if len(_tr3) else "N/A",
+                 "delta": f"{len(_tr3)} transfers \u00b7 {_tr3['gain_3gw'].sum():+.0f} pts" if len(_tr3) else "waiting for 3 finished GWs",
+                 "tone": "neutral"},
+                {"label": "Hits taken", "value": f"-{_hits_pts} pts" if _hits_pts else "None", "delta": "transfer costs this season",
+                 "tone": "warning" if _hits_pts else "neutral"},
             ])
-        else:
-            st.info(
-                f"Scorecard needs \u2265{min_evaluated_transfers} evaluated transfers "
-                f"(currently {evaluated_transfer_count})."
-            )
+            _names = {e["id"]: e.get("web_name", str(e["id"])) for e in bootstrap.get("elements", [])}
+            with st.expander("Your transfers, scored", expanded=False):
+                _show = _tr_df.assign(
+                    GW=_tr_df["event"], Out=_tr_df["player_out"].map(_names), In=_tr_df["player_in"].map(_names),
+                    **{"Gain (GW)": _tr_df["gain_1gw"], "Gain (3 GWs)": _tr_df["gain_3gw"],
+                       "Wildcard": _tr_df["wildcard"].map({True: "yes", False: ""})},
+                )[["GW", "Out", "In", "Gain (GW)", "Gain (3 GWs)", "Wildcard"]].sort_values("GW", ascending=False)
+                st.dataframe(_show, hide_index=True, use_container_width=True)
+        elif _tr_error:
+            st.caption(f"Transfer history unavailable: {_tr_error}")
 
         if "expected_pts" in my_team.columns:
             _xpts_tot = float(pd.to_numeric(my_team["expected_pts"], errors="coerce").fillna(0.0).sum())

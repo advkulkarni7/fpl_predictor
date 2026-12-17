@@ -339,8 +339,11 @@ def estimate_free_transfers(history_json: dict) -> int:
     """
     Estimate free transfers available for the next deadline from
     entry/{id}/history/. Rules (2024/25 onwards): +1 FT per gameweek, banked
-    up to MAX_FREE_TRANSFERS; transfers beyond the bank are hits (bank -> 0);
-    Wildcard / Free Hit weeks keep the bank untouched. Transfers already made
+    up to MAX_FREE_TRANSFERS; transfers beyond the bank are hits (bank -> 0).
+    Wildcard / Free Hit weeks keep the bank exactly as it was: the transfers
+    are free, but no +1 is added for that week. (Checked against the FPL app:
+    team 5558831, Wildcard in GW6, shows 1 FT for GW16; adding +1 on the
+    Wildcard week gave 2.) Transfers already made
     for the upcoming GW (before its deadline) and one-off FT top-ups are not
     visible here, which is why the dashboard lets the user override this.
     """
@@ -358,8 +361,9 @@ def estimate_free_transfers(history_json: dict) -> int:
         if ft is None:
             ft = 1  # first GW played: squad picked for free, 1 FT for next GW
             continue
-        if gw not in reset_chip_gws:
-            ft = max(0, ft - int(row.get("event_transfers") or 0))
+        if gw in reset_chip_gws:
+            continue                      # Wildcard / Free Hit: bank kept, no +1
+        ft = max(0, ft - int(row.get("event_transfers") or 0))
         ft = min(MAX_FREE_TRANSFERS, ft + 1)
     return int(ft)
 
@@ -397,6 +401,8 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
             ],
             "chips_played": payload_json.get("chips", []) or [],
             "first_event": int((payload_json.get("current") or [{"event": 1}])[0]["event"]),
+            "hit_costs": {int(r["event"]): int(r.get("event_transfers_cost") or 0)
+                          for r in payload_json.get("current", []) or [] if r.get("event") is not None},
         }
         return payload
     except Exception as e:
@@ -409,6 +415,7 @@ def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
             "value_history":   [],
             "chips_played":    [],
             "first_event":     1,
+            "hit_costs":       {},
         }
 
 def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
@@ -453,6 +460,39 @@ def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
 def fetch_transfers(team_id: int) -> list:
     """All of the team's transfers this season (entry/{id}/transfers/)."""
     return _request_json(f"{BASE_URL}/entry/{team_id}/transfers/", label=f"entry/{team_id}/transfers")
+
+
+def fetch_gw_points(gw: int) -> dict:
+    """Points of every player in one GW (event/{gw}/live/): {player_id: total_points}."""
+    data = _request_json(f"{BASE_URL}/event/{gw}/live/", label=f"event/{gw}/live")
+    return {int(e["id"]): int(e["stats"]["total_points"]) for e in data.get("elements", [])}
+
+
+def score_transfers(transfers: list, chips_played: list, gw_points: dict, last_finished_gw: int) -> list:
+    """
+    How each real transfer turned out: points of the player in minus the player out, in the GW of
+    the transfer and over that GW plus the next two. Free Hit transfers are skipped (that squad
+    reverts); Wildcard transfers count and are marked.
+
+    gw_points: {gw: {player_id: points}} for finished GWs.
+    Returns rows {event, player_in, player_out, gain_1gw, gain_3gw (None until GW+2 has finished),
+    wildcard}.
+    """
+    chip_by_gw = {int(c.get("event") or 0): c.get("name") for c in chips_played or []}
+    rows = []
+    for t in sorted(transfers or [], key=lambda t: (int(t.get("event") or 0), str(t.get("time", "")))):
+        gw = int(t.get("event") or 0)
+        if gw < 1 or gw > last_finished_gw or chip_by_gw.get(gw) == "freehit":
+            continue
+        pin, pout = int(t["element_in"]), int(t["element_out"])
+        diff = lambda g: gw_points.get(g, {}).get(pin, 0) - gw_points.get(g, {}).get(pout, 0)
+        rows.append({
+            "event": gw, "player_in": pin, "player_out": pout,
+            "gain_1gw": diff(gw),
+            "gain_3gw": sum(diff(g) for g in range(gw, gw + 3)) if gw + 2 <= last_finished_gw else None,
+            "wildcard": chip_by_gw.get(gw) == "wildcard",
+        })
+    return rows
 
 
 def free_hit_played_in(chips_played: list, gw: int) -> bool:
