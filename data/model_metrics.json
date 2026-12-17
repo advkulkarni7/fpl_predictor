@@ -1,0 +1,77 @@
+{
+  "generated_at": "2026-12-17T08:19:44.655145+00:00",
+  "positions": {
+    "Goalkeeper": {
+      "rmse": 1.9051895318651346,
+      "r2": 0.35108035802841187,
+      "cv_rmse": 1.548599191991638,
+      "cv_r2": 0.4792442321777344,
+      "naive_baseline_rmse": 1.8030757751914508,
+      "beats_baseline": false,
+      "cv_degraded": false,
+      "train_size": null,
+      "test_size": null,
+      "shap_top_features": {
+        "ewm3_mins": 0.9464,
+        "roll5_pts": 0.1108,
+        "roll3_saves": 0.0816,
+        "roll3_mins": 0.0722,
+        "opponent_encoded": 0.046
+      }
+    },
+    "Defender": {
+      "rmse": 2.0511678858006106,
+      "r2": 0.2606079578399658,
+      "cv_rmse": 2.211539579605539,
+      "cv_r2": 0.24507594108581543,
+      "naive_baseline_rmse": 2.1883188552077595,
+      "beats_baseline": true,
+      "cv_degraded": false,
+      "train_size": null,
+      "test_size": null,
+      "shap_top_features": {
+        "ewm3_mins": 0.6145,
+        "ewm3_pts": 0.3092,
+        "ewm5_pts": 0.1079,
+        "roll3_mins": 0.0943,
+        "roll5_pts": 0.0776
+      }
+    },
+    "Midfielder": {
+      "rmse": 2.1544414067139024,
+      "r2": 0.31784921884536743,
+      "cv_rmse": 2.0694076576203124,
+      "cv_r2": 0.25916963815689087,
+      "naive_baseline_rmse": 2.4811722273075194,
+      "beats_baseline": true,
+      "cv_degraded": false,
+      "train_size": null,
+      "test_size": null,
+      "shap_top_features": {
+        "ewm3_mins": 0.7925,
+        "ewm3_creativity": 0.2142,
+        "ewm3_threat": 0.1884,
+        "price": 0.1334,
+        "roll3_mins": 0.0925
+      }
+    },
+    "Forward": {
+      "rmse": 3.126094321333184,
+      "r2": 0.14835745096206665,
+      "cv_rmse": 2.326337826474347,
+      "cv_r2": 0.27409273386001587,
+      "naive_baseline_rmse": 3.264923004026622,
+      "beats_baseline": true,
+      "cv_degraded": false,
+      "train_size": null,
+      "test_size": null,
+      "shap_top_features": {
+        "ewm3_mins": 0.5383,
+        "ewm3_pts": 0.2947,
+        "roll3_threat": 0.1875,
+        "roll3_mins": 0.1396,
+        "roll5_pts": 0.1163
+      }
+    }
+  }
+}
