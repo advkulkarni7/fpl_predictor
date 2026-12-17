@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 # Order matters: later modules import from earlier ones.
 BACKEND_MODULES = ["fpl_phase1_model", "fpl_phase2_fixtures", "fpl_phase3_constraints",
                    "fpl_phase4_optimizer", "chip_planner", "fpl_model_v2", "tracking",
-                   "fpl_phase7_analyst"]
+                   "transfer_maths", "fpl_phase7_analyst"]
 STAMP = "_dashboard_loaded_at"
 
 
