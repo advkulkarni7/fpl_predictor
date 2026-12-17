@@ -350,3 +350,59 @@ Both calibrations were fitted on 2025/26 and checked on 2026/27.
 2. **Keep the market-odds blend** in v2's team model (75% market) for team expected goals and clean-sheet chances. Drop the calibration layers.
 3. **Clean-sheet chances are the weakest part on both seasons.** They're only slightly better than the league rate. Treat clean-sheet-driven decisions (defender and goalkeeper picks, Bench Boost value) with care.
 4. **Not wired into the app.** A–C in `docs/PLAN.md` are not started.
+
+---
+
+# Midfield mix and the production predictor
+
+Written 2026-12-17. Weights: `analysis/out/final_predictor_weights.json`. Calibration is dropped, so "v2" here means v2 with the 75% odds blend.
+
+**Midfield: 70% old model + 30% v2.**
+- This weight was chosen on 2025/26 from a 0–100% grid. It beats the old model alone on both seasons:
+
+  | Season | Mix | Old model | Difference (95% interval) |
+  |---|---|---|---|
+  | 2025/26 | 0.503 | 0.492 | +0.010 (+0.006 to +0.015) |
+  | 2026/27 | 0.513 | 0.504 | +0.010 (+0.001 to +0.020) |
+
+- It also clearly beats v2 alone for midfielders.
+
+**Final per-position predictor:**
+- **Weights:** GK 100% v2; DEF 90% v2 + 10% per-90; MID 70% old + 30% v2; FWD 80% v2 + 20% per-90. These were re-chosen with uncalibrated v2 and came out the same as before.
+- **Overall rank correlation:**
+  - 2025/26: **0.454**, against fixed 0.427, v2 0.443 and per-90 0.398. Clearly better than fixed (+0.027, +0.009 to +0.045) and than v2 (+0.011, +0.007 to +0.015).
+  - 2026/27: **0.423**, against fixed 0.389, v2 0.411 and per-90 0.404. Better than v2 (+0.012, +0.006 to +0.018). Against fixed, +0.034 (−0.006 to +0.079) is not significant on 12 GWs.
+- **Not adopted:** a 70% old + 30% v2 mix also scores higher for forwards (0.536 and 0.516, against 0.524 and 0.507 for the chosen v2/per-90 mix). It was found while testing midfield, not chosen in advance, so it should be confirmed separately before switching.
+
+**Wiring (branch `model-v2`).** The model lives in `fpl_model_v2.py`; `analysis/model_v2.py` is now a shim. Each `precompute.py` run does this:
+
+1. **Prior:** download last season's vaastav files into `.cache/` (gitignored).
+2. **Projections:** build v2's inputs from the same bootstrap, fixtures and history, then project GW+1 to GW+8 as of the next deadline.
+   - Chance of playing: as given for GW+1; later weeks recover by 25 points a week; players who have left score 0.
+3. **Upcoming odds**, used at 75% for team goals and clean sheets where available:
+   - first football-data.co.uk `fixtures.csv` (Premier League rows),
+   - then The Odds API (`ODDS_API_KEY`, one call of 2 credits per run),
+   - otherwise model only.
+   `pipeline_meta.json` records the odds source.
+4. **Next GW:** `expected_pts` becomes the per-position mix, and `pts_low`/`pts_high` become v2's q10/q90.
+   - The old values are kept as `xpts_old`, `pts_low_old` and `pts_high_old`.
+   - `xpts_v2`, `ppg90` and `xpts_source` (the mix used) are added.
+5. **8-week projections:** new columns `proj_gw{n}` for the next 8 GWs (week 1 = the final mix, weeks 2–8 = v2 per fixture) and `proj_total`.
+6. **Fallback:** if any of this fails, the old values stay, the run is marked degraded, and a warning is logged.
+
+**Local run on 2026-12-17** (no odds available: no key locally, and football-data had no Premier League rows yet):
+- **Coverage:** all 683 players got v2 projections for GW16–23. No empty columns; the 52 and 87 existing columns are unchanged, plus 15 new ones.
+- **Changes against the live files** (the fixed model):
+
+  | Position | Top-20 overlap | Notes |
+  |---|---|---|
+  | GK | 20 | |
+  | DEF | 11 | De Cuyper first at 6.0 |
+  | MID | 15 | Ødegaard first |
+  | FWD | 19 | Haaland 4.2 → 6.7 |
+
+- **Team 5558831:** the captain pick goes from Hill (cap EV 10.7) to **Haaland (14.8)**. Squad total 40.0 → 58.7 xPts.
+- **Overall level:** the mean `expected_pts` rose 0.99 → 1.19. That's v2's scale, which matched actual points in the backtest; the old model ran low.
+- **Tests:** all 7 pages render on the new files.
+- **Known issue:** midfielders' week 1 includes 70% of the lower-scaled old model, so GW16 totals (816 across all players) sit below GW17–23 (893–934). For example, Bruno Fernandes shows 3.3 in GW16 and 5.8 in GW17. This matters when 8-week totals are summed.
+  - Fix options: rescale the old model to v2's level before mixing, or use v2 for week 1 in `proj_total`.

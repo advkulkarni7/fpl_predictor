@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import pickle
 import traceback
 from datetime import datetime, timezone
@@ -31,7 +32,10 @@ from fpl_phase2_fixtures import (
     build_team_form,
 )
 
+import fpl_model_v2
+
 DATA_DIR = Path(__file__).resolve().parent / "data"
+PRIOR_CACHE_DIR = Path(__file__).resolve().parent / ".cache"   # last season's data for v2 priors (gitignored)
 PREDICTIONS_CSV = DATA_DIR / "fpl_predictions.csv"
 FIXTURE_SCORES_CSV = DATA_DIR / "player_fixture_scores.csv"
 PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
@@ -160,6 +164,29 @@ def run_pipeline() -> dict:
         pipeline_warnings.append(f"Price model unavailable: {exc}")
         print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
 
+    # Model v2: per-position next-GW predictor + 8-week per-fixture projections.
+    # On any failure the old model's values stay in place and the run is marked degraded.
+    v2_info = {"status": "not run"}
+    try:
+        next_gw = int(current_gw) + 1
+        prior_season = fpl_model_v2.prior_season_for(bootstrap)
+        prior_dir = fpl_model_v2.fetch_prior(prior_season, PRIOR_CACHE_DIR / f"vaastav_{prior_season}")
+        proj, info = fpl_model_v2.project_live(
+            bootstrap, fixtures_df, history_df, next_gw, prior_dir,
+            odds_api_key=os.environ.get("ODDS_API_KEY") or None,
+        )
+        ppg90 = fpl_model_v2.ppg90_live(history_df, bootstrap)
+        pred_df = fpl_model_v2.apply_next_gw_mix(pred_df, proj, ppg90, next_gw)
+        v2_info = {"status": "ok", "prior_season": prior_season, **info,
+                   "players_with_v2": int(pred_df["xpts_v2"].notna().sum())}
+        print(f"[{_iso_now()}] Model v2: {v2_info}")
+    except Exception as exc:
+        pipeline_status = "degraded"
+        v2_info = {"status": f"failed: {exc}"}
+        pipeline_warnings.append(f"Model v2 unavailable, old model used: {exc}")
+        print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
+        traceback.print_exc()
+
     custom_diff = build_custom_difficulty(history_df, bootstrap)
     team_form_map = build_team_form(history_df, bootstrap)
     opp_scoring_map = build_opponent_scoring_map(history_df)
@@ -209,6 +236,7 @@ def run_pipeline() -> dict:
         "enriched_df": enriched_df,
         "pipeline_status": pipeline_status,
         "pipeline_warnings": pipeline_warnings,
+        "model_v2": v2_info,
     }
 
 
@@ -278,6 +306,7 @@ def save_outputs(pipeline: dict) -> None:
         "status": str(pipeline.get("pipeline_status", "ready")),
         "warnings": list(pipeline.get("pipeline_warnings", []) or []),
         "current_gw": pipeline["current_gw"],
+        "model_v2": pipeline.get("model_v2", {}),
         "row_count_predictions": int(len(pred_df)),
         "row_count_fixture_scores": int(len(enriched_df)),
         "row_count_history": int(len(pipeline["history_df"])),
