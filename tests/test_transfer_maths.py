@@ -1,0 +1,233 @@
+"""Transfer maths (QA part A): every transfer scored as the change in the best XI's points."""
+import itertools
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import transfer_maths as tm
+
+POS_COUNTS = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
+
+
+def make_players(start_id, pts_by_pos, price=5.0, club_prefix="C", weeks=None):
+    """Rows with expected_pts and proj_gw1..5 (proj_gw1 = next GW = expected_pts)."""
+    rows, pid = [], start_id
+    for pos, pts_list in pts_by_pos.items():
+        for p in pts_list:
+            row = {"player_id": pid, "player_name": f"P{pid}", "position": pos,
+                   "team_name": f"{club_prefix}{pid}", "price": price, "expected_pts": p}
+            wk = (weeks or {}).get(pid, [p] * 5)
+            for k, v in enumerate(wk, 1):
+                row[f"proj_gw{k}"] = v
+            rows.append(row)
+            pid += 1
+    return pd.DataFrame(rows)
+
+
+def base_squad(weeks=None):
+    return make_players(1, {
+        "Goalkeeper": [4.0, 1.0],
+        "Defender": [4.0, 3.5, 3.0, 1.0, 0.5],
+        "Midfielder": [6.0, 5.0, 4.5, 4.0, 1.0],
+        "Forward": [7.0, 5.0, 2.0],
+    }, weeks=weeks)
+
+
+def brute_xi(pos, pts):
+    best = -1.0
+    for xi in itertools.combinations(range(len(pts)), 11):
+        c = {p: sum(pos[i] == p for i in xi) for p in tm.POS}
+        if c["Goalkeeper"] != 1 or not 3 <= c["Defender"] <= 5 or not 2 <= c["Midfielder"] <= 5 \
+                or not 1 <= c["Forward"] <= 3:
+            continue
+        s = sum(pts[i] for i in xi) + max(pts[i] for i in xi)
+        best = max(best, s)
+    return best
+
+
+# ── A1: best-XI change, not "in minus out" ──────────────────────────────────
+
+def test_xi_points_match_brute_force_on_random_squads():
+    rng = np.random.default_rng(0)
+    for _ in range(15):
+        sq = base_squad()
+        sq["expected_pts"] = rng.uniform(0, 8, len(sq)).round(2)
+        got = tm.xi_points(sq, ["expected_pts"])[0]
+        assert got == pytest.approx(brute_xi(sq["position"].tolist(), sq["expected_pts"].tolist()))
+
+
+def test_bench_swap_that_still_does_not_start_gains_nothing():
+    sq = base_squad()
+    # A defender who beats the bench defender (0.5) but not the starters: in minus out says +1.5.
+    pool = make_players(100, {"Defender": [2.0]})
+    s = tm.single_moves(sq, pool, bank=1.0)
+    row = s[(s["out_name"] == "P7") & (s["in_name"] == "P100")].iloc[0]
+    assert row["gain_next"] == pytest.approx(0.0)
+
+
+def test_selling_a_starter_for_a_better_player_counts_the_xi_change():
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.5]})
+    s = tm.single_moves(sq, pool, bank=1.0)
+    # Sell the 4.0 midfielder (a starter in the 3-4-3) for a 5.5 one: XI +1.5.
+    row = s[(s["out_name"] == "P11") & (s["in_name"] == "P100")].iloc[0]
+    assert row["gain_next"] == pytest.approx(
+        tm.xi_points(tm.apply_moves(sq, pool, [row]), ["expected_pts"])[0]
+        - tm.xi_points(sq, ["expected_pts"])[0])
+    assert row["gain_next"] == pytest.approx(1.5)
+
+
+def test_new_captain_counts_double():
+    sq = base_squad()
+    pool = make_players(100, {"Forward": [10.0]})
+    s = tm.single_moves(sq, pool, bank=1.0)
+    row = s[(s["out_name"] == "P15") & (s["in_name"] == "P100")].iloc[0]
+    # Best XI is 3-4-3, so the 2.0 forward starts. The 10.0 forward replaces him (+8) and takes the
+    # captaincy from the 7.0 forward (+3): +11, where "in minus out" says +8.
+    sq2 = tm.apply_moves(sq, pool, [row])
+    expected = brute_xi(sq2["position"].tolist(), sq2["expected_pts"].tolist()) - \
+        brute_xi(sq["position"].tolist(), sq["expected_pts"].tolist())
+    assert row["gain_next"] == pytest.approx(expected)
+    assert row["gain_next"] == pytest.approx(11.0)
+
+
+def test_budget_uses_selling_price_and_club_limit():
+    sq = base_squad()
+    sq["sell_price"] = sq["price"]
+    sq.loc[sq["player_name"] == "P12", "sell_price"] = 4.6     # a fallen price is taken in full
+    pool = make_players(100, {"Midfielder": [8.0]}, price=5.5)
+    assert tm.single_moves(sq, pool, bank=0.8).query("out_name == 'P12'").empty      # 5.5 > 4.6 + 0.8
+    assert not tm.single_moves(sq, pool, bank=0.9).query("out_name == 'P12'").empty  # exactly fits
+    # three players from one club already: a fourth from that club is not allowed
+    sq.loc[sq["player_name"].isin(["P1", "P3", "P8"]), "team_name"] = "Arsenal"
+    pool["team_name"] = "Arsenal"
+    s = tm.single_moves(sq, pool, bank=5.0)
+    assert set(s["out_name"]) == {"P8"}   # only selling an Arsenal player makes room
+
+
+def test_five_week_gain_sums_weekly_xi_changes():
+    weeks = {100: [5.5, 0.0, 0.0, 9.0, 5.5]}          # a blank in weeks 2-3
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.5]}, weeks=weeks)
+    cols = ["expected_pts", "proj_gw2", "proj_gw3", "proj_gw4", "proj_gw5"]
+    s = tm.single_moves(sq, pool, bank=1.0, cols=cols)
+    row = s[(s["out_name"] == "P11") & (s["in_name"] == "P100")].iloc[0]
+    sq2 = tm.apply_moves(sq, pool, [row])
+    want = sum(brute_xi(sq2["position"].tolist(), sq2[c].tolist()) - brute_xi(sq["position"].tolist(), sq[c].tolist())
+               for c in cols)
+    assert row["gain_5gw"] == pytest.approx(want)
+    assert row["gain_5gw"] != pytest.approx(5 * row["gain_next"])
+
+
+def test_point_columns_are_next_gw_then_four_more_weeks():
+    sq = base_squad()
+    assert tm.point_columns(sq) == ["expected_pts", "proj_gw2", "proj_gw3", "proj_gw4", "proj_gw5"]
+
+
+# ── A2: Before vs After XI ──────────────────────────────────────────────────
+
+def test_lineup_is_a_legal_xi_with_captain_and_matches_xi_points():
+    sq = base_squad()
+    xi, total = tm.lineup(sq, "expected_pts")
+    assert len(xi) == 11
+    counts = xi["position"].value_counts()
+    assert counts["Goalkeeper"] == 1 and 3 <= counts["Defender"] <= 5
+    assert xi["captain"].sum() == 1
+    assert xi.loc[xi["captain"], "expected_pts"].iloc[0] == xi["expected_pts"].max()
+    assert total == pytest.approx(tm.xi_points(sq, ["expected_pts"])[0])
+    assert list(dict.fromkeys(xi["position"])) == [p for p in tm.POS if p in set(xi["position"])]
+
+
+# ── A3: one best move, labelled 5-GW pick ───────────────────────────────────
+
+def test_best_singles_returns_next_gw_and_5gw_picks():
+    weeks = {100: [5.0] * 5, 101: [4.6, 9.0, 9.0, 9.0, 9.0]}
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.0, 4.6]}, weeks=weeks)
+    cols = ["expected_pts", "proj_gw2", "proj_gw3", "proj_gw4", "proj_gw5"]
+    s = tm.single_moves(sq, pool, bank=1.0, cols=cols)
+    nxt, five = tm.best_singles(s)
+    assert nxt["in_name"] == "P100"        # best next GW
+    assert five["in_name"] == "P101"       # better over five weeks: a different pick
+    assert nxt == s[s["fits_alone"]].iloc[0].to_dict()
+
+
+def test_recommendation_thresholds():
+    assert tm.recommendation(2.0, 1)[0] == "USE NOW"
+    assert tm.recommendation(1.0, 1)[0] == "BORDERLINE"
+    assert tm.recommendation(0.4, 1)[0] == "ROLL"
+    assert tm.recommendation(3.0, 0)[0] == "NO FREE TRANSFERS"
+    assert tm.recommendation(0.1, 5)[0] == "USE NOW"
+
+
+# ── A4: hits ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("ft,hit", [(0, 8), (1, 4), (2, 0), (3, 0)])
+def test_pair_moves_charge_four_per_move_beyond_free_transfers(ft, hit):
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.5], "Forward": [6.0]})
+    p = tm.pair_moves(sq, pool, bank=2.0, free_transfers=ft)
+    assert not p.empty
+    assert (p["hit"] == hit).all()
+    assert np.allclose(p["net_next"], p["gain_next"] - hit)
+    assert np.allclose(p["net_5gw"], p["gain_5gw"] - hit)
+
+
+def test_pair_gain_is_the_joint_xi_change():
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.5], "Forward": [6.0]})
+    p = tm.pair_moves(sq, pool, bank=2.0, free_transfers=1)
+    top = p.iloc[0]
+    sq2 = tm.apply_moves(sq, pool, top["transfers"])
+    assert top["gain_next"] == pytest.approx(
+        brute_xi(sq2["position"].tolist(), sq2["expected_pts"].tolist())
+        - brute_xi(sq["position"].tolist(), sq["expected_pts"].tolist()))
+
+
+def test_pair_found_when_a_downgrade_pays_for_an_upgrade():
+    sq = base_squad()
+    pool = pd.concat([make_players(100, {"Forward": [9.0]}, price=7.0),      # needs £2.0M more
+                      make_players(200, {"Defender": [0.4]}, price=3.0)])    # frees £2.0M
+    assert tm.single_moves(sq, pool, bank=0.0).query("in_name == 'P100'").empty
+    p = tm.pair_moves(sq, pool, bank=0.0, free_transfers=2)
+    assert p["moves"].str.contains("P100").any() and p["moves"].str.contains("P200").any()
+    assert (p["cost"] <= 0.0 + 1e-9).all()
+
+
+def test_hit_options_real_5gw_gain_and_beat_the_free_option():
+    weeks = {100: [5.0, 9.0, 9.0, 9.0, 9.0]}
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.0]}, weeks=weeks)
+    cols = ["expected_pts", "proj_gw2", "proj_gw3", "proj_gw4", "proj_gw5"]
+    s = tm.single_moves(sq, pool, bank=1.0, cols=cols)
+    h = tm.hit_options(s, pd.DataFrame(), free_transfers=0)
+    opt = h["options"].iloc[0]
+    assert opt["hit"] == 4
+    assert opt["gain_5gw"] != pytest.approx(opt["gain_next"])   # not a copy of next GW
+    assert opt["net_next"] == pytest.approx(opt["gain_next"] - 4)
+    assert opt["net_5gw"] > 0 > opt["net_next"]                # pays off only over 5 GWs: still listed
+    assert tm.hit_options(s, pd.DataFrame(), free_transfers=2)["options"].empty
+
+
+def test_hit_options_with_one_free_transfer_compare_against_best_single():
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.5], "Forward": [6.0]})
+    s = tm.single_moves(sq, pool, bank=2.0)
+    p = tm.pair_moves(sq, pool, bank=2.0, free_transfers=1)
+    h = tm.hit_options(s, p, free_transfers=1)
+    assert h["free_next"] == pytest.approx(tm.best_singles(s)[0]["gain_next"])
+    for r in h["options"].itertuples():
+        assert r.hit == 4 and (r.net_next > h["free_next"] or r.net_5gw > h["free_5gw"])
+
+
+# ── A5: multi-GW plans ──────────────────────────────────────────────────────
+
+def test_horizon_plans_drop_same_moves_in_another_order():
+    sq = base_squad()
+    pool = make_players(100, {"Midfielder": [5.5, 5.4], "Forward": [6.0, 5.9]})
+    plans = tm.horizon_plans(sq, pool, bank=3.0, n_first=8, top_n=10)
+    keys = [frozenset([(p["w1"]["out_id"], p["w1"]["in_id"])] +
+                      ([(p["w2"]["out_id"], p["w2"]["in_id"])] if p["w2"] else [])) for p in plans]
+    assert len(keys) == len(set(keys))
+    assert all(p["total_5gw"] >= q["total_5gw"] for p, q in zip(plans, plans[1:]))

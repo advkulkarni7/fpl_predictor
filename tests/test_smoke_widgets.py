@@ -44,3 +44,24 @@ def test_typed_free_transfers_are_used_and_survive_refresh():
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert at.session_state["cfg_free_transfers"] == typed      # kept, not reset to the estimate
+
+
+@pytest.mark.smoke
+def test_home_and_transfer_planner_name_the_same_move():
+    """QA A3: Home's transfer card, the Transfer Planner's top card and its 1 Transfer tab agree."""
+    import html
+    at = app()   # Home
+    home = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    sub = re.search(r"<div class='kpi-label'>Transfer</div>.*?home-decision-sub'>(.*?)</div>", home, re.S).group(1)
+    at.session_state["nav_page_radio"] = "Transfer Planner"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    if "\u2192" in sub:
+        move = sub.rsplit(" (", 1)[0]
+        out_name, in_name = [x.strip() for x in move.split("\u2192")]
+        assert f"Best now: {move}" in re.sub(r"<[^>]+>", "", tp)         # top card
+        tab1 = tp[tp.index("TRANSFER OUT"):]
+        assert out_name in tab1 and in_name in tab1                   # 1 Transfer tab
+    else:
+        assert sub in tp                                              # same roll/hold reason
