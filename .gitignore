@@ -13,3 +13,4 @@ shap_*.png
 /model_metrics.json
 qa_artifacts/
 /data/fpl_model.pkl
+analysis/cache/
