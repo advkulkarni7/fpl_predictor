@@ -1,9 +1,26 @@
 {
-  "generated_at": "2026-12-17T18:01:45.397979+00:00",
+  "generated_at": "2026-12-17T19:35:09.956656+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
   "current_gw": 15,
+  "model_v2": {
+    "status": "ok",
+    "prior_season": "2025-26",
+    "weeks": [
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23
+    ],
+    "odds_source": "none",
+    "fixtures_with_odds": 0,
+    "players_with_v2": 683
+  },
   "row_count_predictions": 683,
   "row_count_fixture_scores": 683,
   "row_count_history": 9950,
