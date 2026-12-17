@@ -171,6 +171,18 @@ log = logging.getLogger(__name__)
 # 1. SQUAD VALIDATION
 # ─────────────────────────────────────────
 
+def _sell(p_out) -> float:
+    """Money released by selling this squad player: his FPL selling price when known
+    (purchase price + half the rise, see fpl_phase1_model.compute_selling_prices), else his price."""
+    sp = p_out.get("sell_price") if hasattr(p_out, "get") else None
+    try:
+        if sp is not None and sp == sp:
+            return float(sp)
+    except (TypeError, ValueError):
+        pass
+    return float(p_out["price"])
+
+
 def validate_squad(squad_df: pd.DataFrame) -> list:
     """Check squad against FPL rules. Returns violations list."""
     violations = []
@@ -201,7 +213,7 @@ def check_transfer_validity(squad_df: pd.DataFrame,
         )
     # Prices are in £0.1M steps; round so float noise (8.3 - 8.0 = 0.30000000000000071)
     # cannot reject a transfer that exactly fits the bank.
-    cost_diff = round(float(player_in["price"]) - float(player_out["price"]), 1)
+    cost_diff = round(float(player_in["price"]) - _sell(player_out), 1)
     if cost_diff > round(float(bank_balance), 1):
         violations.append(
             f"Over budget by £{cost_diff - bank_balance:.1f}M "
@@ -285,7 +297,7 @@ def get_ilp_optimal_transfers(my_team_enriched: pd.DataFrame,
             other_enriched["position"] == p_out["position"]
         ]
         for _, p_in in same_pos.iterrows():
-            cost_diff = round(float(p_in["price"]) - float(p_out["price"]), 1)
+            cost_diff = round(float(p_in["price"]) - _sell(p_out), 1)
             if cost_diff > bank_balance + 0.5:
                 continue
             if p_in["player_id"] in my_team_enriched["player_id"].values:
@@ -432,7 +444,7 @@ def get_horizon_transfer_plan(my_team_enriched: pd.DataFrame,
                     "gain":      round(p_in["combined_score"] - p_out["combined_score"], 2),
                     "xpts_gain": ng,
                     "total_ev":  total_ev,
-                    "cost":      round(p_in["price"] - p_out["price"], 1),
+                    "cost":      round(p_in["price"] - _sell(p_out), 1),
                     "fixture_run": p_in.get("fixture_run_label", "?"),
                     "p_in_row":  p_in,
                     "p_out_row": p_out,
@@ -762,7 +774,7 @@ def get_hit_transfer_analysis(my_team_enriched: pd.DataFrame,
                     "combined_gain": combined_gain,
                     "total_ev":      total_ev,
                     "net_value":     net_value,
-                    "cost_diff":     round(p_in["price"] - p_out["price"], 1),
+                    "cost_diff":     round(p_in["price"] - _sell(p_out), 1),
                     "fixture_run":   p_in.get("fixture_run_label", "?"),
                     "value_score":   p_in.get("value_score", 0),
                     "is_blank":      p_in.get("is_blank_next_gw", False),
@@ -810,7 +822,7 @@ def get_double_hit_analysis(my_team_enriched: pd.DataFrame,
                 "out":        p_out, "in": p_in,
                 "xpts_gain":  xpts_gain,
                 "comb_gain":  round(p_in["combined_score"] - p_out["combined_score"], 2),
-                "cost":       round(p_in["price"] - p_out["price"], 1),
+                "cost":       round(p_in["price"] - _sell(p_out), 1),
             })
 
     singles.sort(key=lambda x: x["xpts_gain"], reverse=True)
@@ -925,7 +937,7 @@ def get_rolling_transfer_advice(my_team_enriched: pd.DataFrame,
                     "gain": gain,
                     "next_gain": ng,
                     "total_ev": ev,
-                    "cost_diff": round(float(p_in["price"]) - float(p_out["price"]), 1),
+                    "cost_diff": round(float(p_in["price"]) - _sell(p_out), 1),
                     "fixture_run": p_in.get("fixture_run_label", "?"),
                     "is_blank": bool(p_in.get("is_blank_next_gw", False)),
                     "in_pts_low": p_in.get("pts_low"),
@@ -1161,7 +1173,8 @@ def print_wildcard_diff(current_squad: pd.DataFrame,
     buy_df  = new_squad[new_squad["player_id"].isin(buy_ids)].copy()
     keep_df = current_squad[current_squad["player_id"].isin(keep_ids)].copy()
 
-    sell_total = sell_df["price"].sum() if not sell_df.empty else 0.0
+    sell_col   = "sell_price" if "sell_price" in sell_df.columns else "price"
+    sell_total = sell_df[sell_col].sum() if not sell_df.empty else 0.0
     buy_total  = buy_df["price"].sum()  if not buy_df.empty else 0.0
     net_cost   = round(buy_total - sell_total, 1)
 
@@ -1288,7 +1301,10 @@ def get_squad_value_breakdown(my_team_enriched: pd.DataFrame,
     for _, player in my_team_enriched.iterrows():
         pid        = int(player["player_id"])
         now_price  = now_price_map.get(pid, player["price"])
-        sell_price = sell_price_map.get(pid, now_price)
+        # selling price: picks (authenticated API only) > computed from transfers > current price
+        sell_price = sell_price_map.get(pid, player.get("sell_price", now_price))
+        if sell_price != sell_price:   # NaN
+            sell_price = now_price
         rows.append({
             "player_name":    player["player_name"],
             "position":       player["position"],
@@ -1555,7 +1571,7 @@ def get_valid_transfers(my_team_enriched: pd.DataFrame,
                 "position":          p_in["position"],
                 "team_in":           p_in["team_name"],
                 "price_in":          p_in["price"],
-                "cost_diff":         round(p_in["price"] - p_out["price"], 1),
+                "cost_diff":         round(p_in["price"] - _sell(p_out), 1),
                 "combined_gain":     gain,
                 "next_gw_gain":      next_gain,
                 "total_ev":          total_ev,
@@ -1665,7 +1681,7 @@ def get_valid_double_transfers(my_team_enriched: pd.DataFrame,
             ) if has_xpts else round(p_in["predicted_pts"] - p_out["predicted_pts"], 2)
             ev = _compute_transfer_price_ev(p_in, p_out, ng)
             singles.append({"out": p_out, "in": p_in, "gain": gain,
-                             "cost": round(p_in["price"] - p_out["price"], 1),
+                             "cost": round(p_in["price"] - _sell(p_out), 1),
                              "next_gain": ng, "total_ev": ev})
 
     singles = sorted(singles, key=lambda x: x["gain"], reverse=True)[:MAX_DOUBLE_TRANSFER_CANDIDATES]

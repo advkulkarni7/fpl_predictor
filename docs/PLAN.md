@@ -148,3 +148,26 @@ After that (not started):
 - Open: week-1 vs weeks-2–8 scale mismatch for midfielders in `proj_total`; old/v2 mix for forwards found but not adopted.
 - Scale fixed: per-position a + b × prediction rescale to actual points (fitted on 2025/26, checked on 2026/27) before mixing and for weeks 2–8. Totals are within ±3% per position on both seasons; ranking unchanged; GW16 vs GW17 levels now match. See `docs/MODEL_CHECK.md` "Scale".
 - Waiting for OK to commit and merge.
+
+## Phase 1 (branch `phase1`)
+
+- [ ] Later: add ODDS_API_KEY as a GitHub secret, then confirm pipeline_meta.json shows odds_source as The Odds API with fixtures_with_odds above 0.
+- [x] P1.1 Weekly accuracy tracking: keep each GW's final pre-deadline projections in data/; after each GW, score them against actual points (ranking, average error, predicted vs actual totals, by position) into data/model_tracking.csv; flag a position whose ranking stays below its two-season average for 3 weeks running; show the trend in Season Tracker.
+- [x] P1.2 Selling prices from entry/{id}/transfers/ and the GW history (Free Hit transfers reverted); selling value + bank for every budget (transfers, chip planner, Free Hit squad); "Money available" in the sidebar.
+
+### Phase 1 progress (not committed, waiting for review)
+
+- P1.1 tracking:
+  - `tracking.py`. Each precompute run writes the next GW's projections to `data/projections/gw{N}.csv` until that GW's deadline; once FPL marks the GW current, the file is frozen.
+  - Finished, data-checked GWs are scored once by position: ranking (final mix plus old, v2 and per-90 for comparison), active MAE, predicted vs actual totals. Results go to `data/model_tracking.csv`.
+  - A position is flagged after 3 tracked GWs in a row below its two-season average (GK 0.339, DEF 0.420, MID 0.506, FWD 0.520).
+  - The workflow commits both files; `pipeline_meta.json` has a `tracking` entry.
+  - Season Tracker → Model tab shows the trend chart, the latest GW and any flag.
+  - First scored GW will be GW16. Tested with synthetic data.
+- P1.2 selling prices:
+  - `compute_selling_prices` (phase 1): last non-Free-Hit purchase price or start price; sell = purchase + half the rise rounded down to £0.1m, or the full fall.
+  - Used for every outgoing player in phase-3 budgets (single, ILP, hits, doubles, horizon, value breakdown, wildcard) and in the chip planner's Free Hit budget.
+  - If the current GW was a Free Hit, plans start from the pre-Free-Hit squad.
+  - Sidebar shows "Money available".
+  - Team 5558831: squad sells for £96.4m + £4.4m bank = £100.8m. Before, budgets used £103.2m (current prices).
+- Correction: De Cuyper sells for £5.3m, not the £5.2m in the overnight briefing (float slip in that night's script).

@@ -79,6 +79,7 @@ try:
         fetch_my_team, fetch_transfer_info,
         build_player_history_df, build_current_features,
         train_models, FEATURE_COLS,
+        compute_selling_prices, fetch_transfers, free_hit_played_in,
     )
     from fpl_phase2_fixtures import (
         build_custom_difficulty, build_team_form,
@@ -1647,6 +1648,7 @@ def render_sidebar_settings(
             step=0.1,
             min_value=0.0,
         )
+        money_slot = st.empty()   # "Money available", filled once the team has loaded
         st.number_input(
             "Free transfers",
             key="cfg_free_transfers",
@@ -1689,7 +1691,7 @@ def render_sidebar_settings(
                 key="cfg_show_qa_panel",
                 help="Developer diagnostics for UI/runtime health.",
             )
-    return data_age_slot
+    return data_age_slot, money_slot
 
 
 def render_team_id_help_dialog():
@@ -2219,6 +2221,21 @@ def _build_runtime_from_precomputed_files(
 
 
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
+def _attach_sell_price(my_team: pd.DataFrame, transfer_info: dict) -> pd.DataFrame:
+    """sell_price column on the squad: FPL selling price where known, else current price."""
+    if not isinstance(my_team, pd.DataFrame) or my_team.empty:
+        return my_team
+    sp = transfer_info.get("selling_prices", {}) or {}
+    my_team = my_team.copy()
+    my_team["sell_price"] = my_team["player_id"].map(sp).fillna(my_team["price"]).astype(float)
+    return my_team
+
+
+def _with_selling_prices(runtime: dict, transfer_info: dict) -> dict:
+    runtime["my_team"] = _attach_sell_price(runtime.get("my_team"), transfer_info)
+    return runtime
+
+
 def load_all_data(team_id: int):
     """Team data live from the FPL API, projections from the data/ files.
     Cached for 5 mins per team; Refresh Data clears this cache. Runs the full
@@ -2232,6 +2249,25 @@ def load_all_data(team_id: int):
     my_player_ids = [p["element"] for p in team_data["picks"]]
 
     transfer_info = fetch_transfer_info(team_id, current_gw)
+
+    # Free Hit squads revert after the GW: plan from the squad before the Free Hit.
+    chips_played = transfer_info.get("chips_played", []) or []
+    if free_hit_played_in(chips_played, current_gw) and current_gw > 1:
+        team_data = fetch_my_team(team_id, current_gw - 1)
+        my_player_ids = [p["element"] for p in team_data["picks"]]
+        data_warnings.append(f"GW{current_gw} was a Free Hit: planning from your GW{current_gw - 1} squad.")
+
+    # Selling prices (purchase price + half the rise) for every budget: transfers, chips, Free Hit.
+    try:
+        selling = compute_selling_prices(
+            fetch_transfers(team_id), chips_played, my_player_ids,
+            {e["id"]: e for e in bootstrap["elements"]}, transfer_info.get("first_event", 1),
+        )
+    except Exception as e:
+        selling = {}
+        data_warnings.append(f"Selling prices unavailable; current prices used for budgets. Detail: {e}")
+    transfer_info["selling_prices"] = {pid: v["sell"] for pid, v in selling.items()}
+    transfer_info["selling_exact"] = bool(selling) and all(v["exact"] for v in selling.values())
 
     # Normal path: the data/ files committed by the precompute job, whatever
     # their age. The live pipeline only runs as a last resort, when the files
@@ -2266,7 +2302,7 @@ def load_all_data(team_id: int):
                         "Your team data is live; player projections update when the "
                         "GitHub precompute workflow next succeeds."
                     )
-                return precomputed_runtime
+                return _with_selling_prices(precomputed_runtime, transfer_info)
     except Exception as e:
         data_warnings.append(f"Precomputed file path failed; using live pipeline. Detail: {e}")
 
@@ -2345,6 +2381,7 @@ def load_all_data(team_id: int):
 
     xi_result = optimize_xi_ilp(my_team)
 
+    my_team = _attach_sell_price(my_team, transfer_info)
     return {
         "bootstrap":     bootstrap,
         "fixtures_df":   fixtures_df,
@@ -3367,7 +3404,7 @@ PAGE_ICONS = {
 with st.sidebar:
     st.markdown("### FPL AI Assistant")
     st.caption("Decision-first FPL workflow")
-    sidebar_data_age_slot = render_sidebar_settings(dev_mode=dev_mode)
+    sidebar_data_age_slot, sidebar_money_slot = render_sidebar_settings(dev_mode=dev_mode)
     st.divider()
     # Apply pending navigation before widget instantiation to avoid StreamlitAPIException
     _pending_nav = st.session_state.pop("_pending_nav", None)
@@ -3485,6 +3522,19 @@ if schema_issues:
     st.stop()
 
 bank_balance = bank_override if bank_override > 0 else transfer_info["bank_balance"]
+# Money available = what the squad sells for (FPL selling prices) + bank: the budget for a
+# Wildcard or Free Hit, and the ceiling for any set of transfers.
+squad_selling_value = float(
+    (my_team["sell_price"] if "sell_price" in my_team.columns else my_team["price"]).astype(float).sum()
+)
+money_available = squad_selling_value + float(bank_balance)
+sidebar_money_slot.markdown(
+    f"**Money available £{money_available:.1f}M**  \n"
+    f"<span style='font-size:0.78rem;opacity:0.8;'>squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M"
+    + ("" if transfer_info.get("selling_exact") else " · selling prices approximate")
+    + "</span>",
+    unsafe_allow_html=True,
+)
 free_transfers = int(st.session_state.get("cfg_free_transfers", 1))
 ft_short = f"{free_transfers} FT"
 ft_long = f"{free_transfers} Free Transfer{'s' if free_transfers != 1 else ''}"
@@ -4059,7 +4109,7 @@ elif page == "My Squad":
                     # ── Best replacements card ────────────────────────────────────
                     with col_replace:
                         player_pos = str(pr.get("position", ""))
-                        player_price = float(pr.get("price", 0))
+                        player_price = float(pr.get("sell_price", pr.get("price", 0)))
                         budget_for_replacement = player_price + bank_balance
 
                         same_pos = others[others["position"] == player_pos].copy()
@@ -4960,7 +5010,7 @@ elif page == "Transfer Planner":
         if not _focus_row_match.empty:
             _fr = _focus_row_match.iloc[0]
             _fp_pos    = str(_fr.get("position", ""))
-            _fp_price  = float(_fr.get("price", 0))
+            _fp_price  = float(_fr.get("sell_price", _fr.get("price", 0)))
             _fp_budget = _fp_price + bank_balance
             _fp_xpts   = float(_xpts(_fr))
             _fp_face   = _safe_text(_fr.get("player_face", ""))
@@ -6678,6 +6728,62 @@ elif page == "Season Tracker":
     # TAB 3 — MODEL
     # ══════════════════════════════════════════════════════════════════════════
     with tab_model:
+        # ── Weekly accuracy of the live projections (tracking.py) ─────────────
+        render_section_header("Weekly Accuracy of Live Projections")
+        _track_path = PRECOMPUTE_DIR / "model_tracking.csv"
+        _track = pd.read_csv(_track_path) if _track_path.exists() else pd.DataFrame()
+        if _track.empty:
+            st.info(
+                "No gameweek scored yet. Each GW's final pre-deadline projections are saved, then "
+                "scored against actual points once the GW is finished and FPL has confirmed bonus "
+                "points. The first scored GW will appear here."
+            )
+        else:
+            _pos_order = ["Goalkeeper", "Defender", "Midfielder", "Forward"]
+            _fig_tr = go.Figure()
+            for _i, _pos in enumerate(_pos_order):
+                _tp = _track[_track.position == _pos].sort_values("gw")
+                if _tp.empty:
+                    continue
+                _col = px.colors.qualitative.Set2[_i % 8]
+                _fig_tr.add_trace(go.Scatter(
+                    x=[f"GW{int(g)}" for g in _tp.gw], y=_tp.rank_final, mode="lines+markers", name=_pos,
+                    line=dict(color=_col, width=2.2),
+                    hovertemplate=f"<b>{_pos}</b> %{{x}}<br>Ranking %{{y:.2f}}<extra></extra>",
+                ))
+                _fig_tr.add_trace(go.Scatter(
+                    x=[f"GW{int(g)}" for g in _tp.gw], y=_tp.two_season_avg, mode="lines", name=f"{_pos} avg",
+                    line=dict(color=_col, width=1, dash="dash"), showlegend=False, hoverinfo="skip",
+                ))
+            _fig_tr.update_layout(
+                **PLOTLY_THEME, height=320,
+                title=dict(text="Ranking accuracy by GW (dashed = two-season average)",
+                           font=dict(color=PLOTLY_ACCENT, size=13, family="Space Mono")),
+                yaxis_title="Rank correlation (active players)", margin=dict(l=10, r=10, t=50, b=30),
+                legend=dict(orientation="h", y=-0.2),
+            )
+            st.plotly_chart(_fig_tr, use_container_width=True, config={"displayModeBar": False})
+            _last_gw = int(_track.gw.max())
+            _lt = _track[_track.gw == _last_gw].set_index("position").reindex(_pos_order).reset_index()
+            st.dataframe(pd.DataFrame({
+                "Position": _lt.position,
+                "Ranking": _lt.rank_final.round(2),
+                "Two-season avg": _lt.two_season_avg,
+                "Avg error (active)": _lt.mae_active.round(2),
+                "Predicted / actual total": _lt.pred_vs_actual.round(2),
+                "Old model": _lt.rank_old.round(2), "v2": _lt.rank_v2.round(2), "Per-90": _lt.rank_ppg90.round(2),
+            }), hide_index=True, use_container_width=True)
+            _flag_col = _track["flag_below_avg"].astype(bool) if "flag_below_avg" in _track.columns else False
+            _flagged = sorted(_track[(_track.gw == _last_gw) & _flag_col].position)
+            if _flagged:
+                st.warning(
+                    f"Below the two-season average for 3 GWs running: {', '.join(_flagged)}. "
+                    "Single-GW rankings are noisy, so treat this as a prompt to look, not proof the model broke."
+                )
+            st.caption(f"GW{_last_gw} scored. Ranking = within-position rank correlation between projected and "
+                       "actual points for players with recent minutes.")
+        st.divider()
+
         # RMSE chart
         render_section_header("Model Performance by Position")
         _rmse_data = [
