@@ -183,6 +183,10 @@ After that (not started):
   - Congestion, Europe and churn added nothing.
   - Follow-ups: re-choose the midfield mix weight; news-based return dates (item C).
 - [x] 2b Midfield mix re-chosen (40% old + 60% v2): MID ranking +0.011 / +0.009, replay +0.35 (n.s.). FPL-news return dates ramp the chance of playing (live only, recorded in `pipeline_meta.json`).
+- [x] Season Tracker fixes (for the next push):
+  - Manager scorecard now uses the real transfer history: entry/{id}/transfers/ plus per-GW points from event/{gw}/live/, player in minus player out over that GW and the next two. Free Hit transfers excluded.
+  - Team 5558831: 65% good, net +119 pts over 3 GWs.
+  - Value Delta removed; Sell Value replaced by Money available (with explanation); arrows removed from the Team Value / Starting Value notes.
 - [ ] 2.3 Goalkeepers and clean sheets (low-score correction, saves from shots on target)
 - [ ] 2.4 Defensive-contribution threshold chance from rate per 90
 - [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
