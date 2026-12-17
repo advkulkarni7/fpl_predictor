@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T19:35:09.956656+00:00",
+  "generated_at": "2026-12-17T22:20:38.918850+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -19,7 +19,89 @@
     ],
     "odds_source": "none",
     "fixtures_with_odds": 0,
+    "news_returns": [
+      {
+        "player": "Saka",
+        "news": "Thigh injury - Expected back 27 Dec",
+        "return_gw": 17
+      },
+      {
+        "player": "Garnacho",
+        "news": "Ineligible to face parent club - Expected back 21 Dec",
+        "return_gw": 17
+      },
+      {
+        "player": "Bobb",
+        "news": "Groin injury - Expected back 16 Jan",
+        "return_gw": 21
+      },
+      {
+        "player": "King",
+        "news": "Ankle injury - Expected back 16 Jan",
+        "return_gw": 21
+      },
+      {
+        "player": "Giles",
+        "news": "Calf injury - Expected back 26 Dec",
+        "return_gw": 17
+      },
+      {
+        "player": "Okafor",
+        "news": "Thigh injury - Expected back 1 Jan",
+        "return_gw": 19
+      },
+      {
+        "player": "Leoni",
+        "news": "Knee injury - Expected back 30 Dec",
+        "return_gw": 18
+      },
+      {
+        "player": "Endo",
+        "news": "Muscular injury - Expected back 30 Jan",
+        "return_gw": 23
+      },
+      {
+        "player": "Baleba",
+        "news": "Hamstring injury - Expected back 1 Feb",
+        "return_gw": 24
+      },
+      {
+        "player": "Murillo",
+        "news": "Suspended until 27 Dec",
+        "return_gw": 17
+      },
+      {
+        "player": "McAtee",
+        "news": "Hamstring injury - Expected back 2 Jan",
+        "return_gw": 19
+      },
+      {
+        "player": "Dominguez",
+        "news": "Muscular injury - Expected back 30 Dec",
+        "return_gw": 18
+      },
+      {
+        "player": "Ballard",
+        "news": "Hamstring injury - Expected back 2 Jan",
+        "return_gw": 19
+      },
+      {
+        "player": "Mundle",
+        "news": "Knee injury - Expected back 2 Jan",
+        "return_gw": 19
+      },
+      {
+        "player": "Talbi",
+        "news": "Hamstring injury - Expected back 16 Jan",
+        "return_gw": 21
+      }
+    ],
     "players_with_v2": 683
+  },
+  "tracking": {
+    "scored_gws": [],
+    "snapshot": "gw16.csv",
+    "flagged_positions": []
   },
   "row_count_predictions": 683,
   "row_count_fixture_scores": 683,
