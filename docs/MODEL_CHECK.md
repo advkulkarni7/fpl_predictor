@@ -265,3 +265,88 @@ Neither is clear. The captain gain over fixed comes from three good weeks (+7, +
 - **Goalkeepers:** v2 still trails points per 90. Saves and clean-sheet calibration are the likely gaps.
 - **Overall goal level:** λ runs about 4% high. Add a league-level scaling term fitted on recent weeks.
 - **Item 5** (8-week projections, captain, goalkeepers in the app) is not started.
+
+---
+
+# Two-season test, market odds, calibration and blend (v2.1–v2.4)
+
+Written 2026-12-17. Code: `analysis/backtest.py` (stages 1–4), `analysis/odds.py`. Parameters: `analysis/out/bt_params.json`. Logs: `analysis/out/bt_log_*.txt`.
+
+**Set-up.**
+
+- **2025/26:** GW4–38, 35 GWs, with 2024/25 as the prior. Data from vaastav/Fantasy-Premier-League. Deadlines are approximated as 90 minutes before each GW's first kickoff.
+- **2026/27:** GW4–15, 12 GWs, with 2025/26 as the prior.
+- **No look-ahead:** every model is refitted each GW on earlier data only.
+- **Parameters** (odds weight, calibration, blend weights) are **chosen on 2025/26 and checked on 2026/27**.
+- **Metric:** rank correlation within position for active players, per GW and position cell. Bootstrap 95% intervals are paired over cells: 140 cells in 2025/26, 48 in 2026/27.
+
+## Which model wins, per position
+
+Rank correlation, active players; higher is better. The winner in each row is in bold.
+
+| Position | 2025/26: fixed | ppg90 | v2 | v2 + odds | **blend** | 2026/27: fixed | ppg90 | v2 | v2 + odds | **blend** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GK | 0.284 | 0.289 | **0.366** | 0.360 | 0.364 | 0.184 | **0.329** | 0.266 | 0.277 | 0.270 |
+| DEF | 0.407 | 0.372 | 0.420 | 0.427 | **0.428** | 0.370 | 0.371 | 0.388 | 0.381 | **0.390** |
+| MID | **0.492** | 0.446 | 0.471 | 0.471 | 0.483 | **0.504** | 0.442 | 0.488 | 0.485 | 0.490 |
+| FWD | 0.526 | 0.485 | 0.514 | 0.514 | **0.527** | 0.497 | 0.472 | 0.497 | 0.501 | **0.509** |
+| All | 0.427 | 0.398 | 0.443 | 0.443 | **0.450** | 0.389 | 0.404 | 0.410 | 0.411 | **0.415** |
+
+**In plain language.**
+
+- **v2 clearly beats points per 90 on the long season.**
+  - Overall: +0.045, interval +0.026 to +0.063.
+  - It's better in every position. Goalkeepers gain most (+0.077, +0.019 to +0.134).
+- **Against the fixed old model, v2 is ahead overall but not clearly:** +0.015, interval −0.003 to +0.035.
+  - **Goalkeepers:** v2 is clearly better (+0.082, +0.020 to +0.148).
+  - **Midfielders:** the fixed old model is clearly better (−0.022, −0.034 to −0.010; v2 wins only 9 of 35 GWs).
+  - **Defenders and forwards:** level.
+- **The per-position blend of v2 and points per 90 is the best predictor on both seasons.**
+  - Weights chosen on 2025/26: GK 100% v2, DEF 90%, MID 70%, FWD 80%.
+  - On 2025/26 it beats fixed clearly: +0.023, +0.004 to +0.042.
+  - On this season it is again the best overall (0.415), though the 12-GW margins aren't significant. Against fixed: +0.026, −0.016 to +0.072.
+- **Goalkeepers disagree across seasons.** v2 wins on 35 GWs of 2025/26, while points per 90 wins this season (0.329 vs 0.27). The difference this season isn't significant (−0.059, −0.132 to +0.032). With 35 weeks against 12, the 2025/26 evidence carries more weight.
+- **MAE:** the fixed old model is best on both seasons (1.81 vs about 1.89). As noted earlier, MAE rewards predicting low values and says little about ranking.
+- **Top-20 hit rate:**
+  - 2025/26: v2 17.4%, fixed 13.6%, ppg90 14.0%.
+  - 2026/27: v2 final 14.6%, last5 15.4%, fixed 10.4%.
+- **q10–q90 coverage, active players (target 80%):** v2 85–91% (slightly wide); fixed 68–84% (narrow, especially goalkeepers at 68–70%).
+
+## Boost 1: market odds
+
+- **What it does:** the market-average 1X2 and over/under 2.5 odds (football-data.co.uk, pre-closing) are turned into each side's expected goals via Poisson, then blended log-linearly with the team model.
+- **Weight:** chosen on 2025/26 by how well team goals are predicted (Poisson deviance): **75% market**.
+
+| | 2025/26 goal deviance | 2025/26 CS Brier | 2026/27 goal deviance | 2026/27 CS Brier |
+|---|---|---|---|---|
+| League CS rate (baseline) | – | 0.1853 | – | 0.2012 |
+| v2 | 0.9096 | 0.1773 | 0.8987 | 0.2009 |
+| v2 + odds (75%) | **0.8976** | **0.1726** | 0.9034 | **0.1995** |
+
+- **Team level:** odds help on 2025/26 (better goal predictions and a lower clean-sheet Brier). This season they're mixed: clean sheets improve a little, goal predictions get slightly worse.
+- **Player level:** odds don't improve goalkeeper ranking (2025/26 0.366 → 0.360; 2026/27 0.266 → 0.277), or ranking overall (0.443 → 0.443; 0.410 → 0.411).
+- **Clean sheets this season remain at about the league rate (no skill).** Weak defences keep more clean sheets than either the model or the market expects (predicted 0.16, observed 0.23 in the lowest band).
+- **Verdict:** a small, real gain for team probabilities. Not a player-ranking win. Worth keeping for the clean-sheet and goal chances the planner will use.
+
+## Calibration
+
+Both calibrations were fitted on 2025/26 and checked on 2026/27.
+
+- **Clean-sheet chance:** logistic recalibration, logit p' = 0.05 + 1.17 × logit p.
+  - 2025/26 (in-sample): Brier 0.1726 → 0.1722.
+  - **2026/27: 0.1995 → 0.2020, worse than the league rate.** Implemented by adjusting each side's goals conceded, it also made team goal predictions worse (0.9034 → 0.9174).
+- **Player goal chance:** per-90 xG recalibrated as x' = 0.70 × x^0.85.
+  - 2025/26: it fixes the 20–40% over-confidence (0.30–0.40 band: predicted 0.34 → 0.33, observed 0.25 → 0.27), with Brier 0.0266 → 0.0265.
+  - **2026/27: Brier 0.0311 → 0.0312, no gain.** The 30–40% band holds only 36–55 cases.
+- **Verdict: drop both.** Neither helps out of sample. Rankings are unaffected either way (v2 + odds 0.443 vs final 0.444; 0.411 vs 0.409).
+
+## Recommendation
+
+1. **Use a per-position predictor:**
+   - Midfielders: the **fixed old model**, or a fixed/v2 blend (not tested yet).
+   - Defenders and forwards: the **v2/per-90 blend**.
+   - Goalkeepers: **v2**, but keep watching it against points per 90 this season.
+   - That combination beats every single model on both seasons.
+2. **Keep the market-odds blend** in v2's team model (75% market) for team expected goals and clean-sheet chances. Drop the calibration layers.
+3. **Clean-sheet chances are the weakest part on both seasons.** They're only slightly better than the league rate. Treat clean-sheet-driven decisions (defender and goalkeeper picks, Bench Boost value) with care.
+4. **Not wired into the app.** A–C in `docs/PLAN.md` are not started.

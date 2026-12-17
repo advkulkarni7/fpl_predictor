@@ -63,7 +63,7 @@ def _load_json(name):
 
 @dataclass
 class Data:
-    boot: dict
+    boot: dict | None             # FPL bootstrap (current season only; None for past seasons)
     fixtures: pd.DataFrame        # this season, all fixtures
     pm: pd.DataFrame              # this season player-match rows
     tm: pd.DataFrame              # this season team-match rows (finished)
@@ -71,6 +71,8 @@ class Data:
     ls_player: pd.DataFrame       # last season per-player aggregates (by this season's id)
     team_names: dict
     deadlines: dict
+    players: pd.DataFrame = None  # index player_id: pos, name
+    odds: pd.DataFrame = None     # per fixture id: lam_h_mkt, lam_a_mkt (optional)
 
 
 def load_data() -> Data:
@@ -114,14 +116,61 @@ def load_data() -> Data:
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(
         tm.set_index(["fixture", "team"])["xg"]).values
 
-    ls_tm, ls_player = _load_last_season(boot, team_names)
-    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines)
+    players = pd.DataFrame([{"player_id": e["id"], "pos": POS_SHORT[e["element_type"]],
+                             "name": f"{e['first_name']} {e['second_name']}"} for e in boot["elements"]]).set_index("player_id")
+    ls_tm, ls_player = _load_last_season(players, LS_DIR)
+    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players)
 
 
-def _load_last_season(boot, team_names):
-    m = pd.read_csv(LS_DIR / "gws__merged_gw.csv")
-    fxl = pd.read_csv(LS_DIR / "fixtures.csv")
-    tl = pd.read_csv(LS_DIR / "teams.csv")
+VAASTAV_POS = {"GK": "GKP", "GKP": "GKP", "DEF": "DEF", "MID": "MID", "FWD": "FWD", "AM": "MID"}
+
+
+def load_vaastav_season(season: str, prior_season: str) -> Data:
+    """A past season from vaastav/Fantasy-Premier-League (cached), with the season before as prior.
+    Deadlines are approximated as 90 minutes before each GW's first kickoff."""
+    d = CACHE / f"vaastav_{season}"
+    m = pd.read_csv(d / "gws__merged_gw.csv")
+    fx = pd.read_csv(d / "fixtures.csv")
+    teams = pd.read_csv(d / "teams.csv")
+    team_names = teams.set_index("id")["name"].to_dict()
+    name_to_id = {v: k for k, v in team_names.items()}
+    fx["kickoff"] = pd.to_datetime(fx["kickoff_time"], utc=True)
+    fx = fx.dropna(subset=["event"]).copy()
+    fx["event"] = fx["event"].astype(int)
+    deadlines = (fx.groupby("event")["kickoff"].min() - pd.Timedelta(minutes=90)).to_dict()
+    m = m.rename(columns={"element": "player_id"})
+    m["pos"] = m["position"].map(VAASTAV_POS)
+    m["team"] = m["team"].map(name_to_id)
+    for c in ["expected_goals", "expected_assists", "expected_goals_conceded", "threat", "creativity", "influence"]:
+        m[c] = pd.to_numeric(m[c], errors="coerce").fillna(0.0)
+    if "defensive_contribution" not in m.columns:
+        m["defensive_contribution"] = 0
+    m["kickoff"] = pd.to_datetime(m["kickoff_time"], utc=True)
+    pm = m.dropna(subset=["team", "pos"]).copy()
+    pm["team"] = pm["team"].astype(int)
+    xg = pm.groupby(["fixture", "team"])["expected_goals"].sum()
+    tm = []
+    for _, f in fx[fx["finished"] == True].iterrows():
+        for home in (True, False):
+            t, o = (f.team_h, f.team_a) if home else (f.team_a, f.team_h)
+            tm.append({"fixture": f.id, "event": f.event, "kickoff": f.kickoff, "team": t, "opp": o,
+                       "home": home, "goals": f.team_h_score if home else f.team_a_score,
+                       "conceded": f.team_a_score if home else f.team_h_score,
+                       "xg": float(xg.get((f.id, t), 0.0))})
+    tm = pd.DataFrame(tm)
+    tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
+    players = (pm.sort_values("kickoff").groupby("player_id").agg(pos=("pos", "last"), name=("name", "last")))
+    ls_tm, ls_player = _load_last_season(players, CACHE / f"vaastav_{prior_season}")
+    return Data(None, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players)
+
+
+def _load_last_season(players, ls_dir):
+    m = pd.read_csv(ls_dir / "gws__merged_gw.csv")
+    fxl = pd.read_csv(ls_dir / "fixtures.csv")
+    tl = pd.read_csv(ls_dir / "teams.csv")
+    has_dc = "defensive_contribution" in m.columns
+    if not has_dc:
+        m["defensive_contribution"] = 0
     ls_names = tl.set_index("id")["name"].to_dict()
     m["expected_goals"] = m["expected_goals"].astype(float)
     m["expected_assists"] = m["expected_assists"].astype(float)
@@ -149,18 +198,18 @@ def _load_last_season(boot, team_names):
     m["dc_hit"] = [(dc >= DC_THRESHOLD.get(p, 99)) and mins >= 60
                    for dc, p, mins in zip(m["defensive_contribution"], m["pos"], m["minutes"])]
     m["app60"] = m["minutes"] >= 60
+    m["dc_app60"] = m["app60"] if has_dc else False   # no DC rule before 2025/26: no DC prior
     m["app"] = m["minutes"] > 0
     agg = m.groupby("name").agg(
         ls_xg=("expected_goals", "sum"), ls_xa=("expected_assists", "sum"),
         ls_expo=("exposure", "sum"), ls_expo_a=("exposure_a", "sum"),
         ls_min=("minutes", "sum"), ls_starts=("starts", "sum"), ls_apps=("app", "sum"),
-        ls_app60=("app60", "sum"), ls_dc_hits=("dc_hit", "sum"), ls_bonus=("bonus", "sum"),
+        ls_app60=("app60", "sum"), ls_dc_app60=("dc_app60", "sum"), ls_dc_hits=("dc_hit", "sum"), ls_bonus=("bonus", "sum"),
         ls_saves=("saves", "sum"), ls_yc=("yellow_cards", "sum"), ls_rc=("red_cards", "sum"),
         ls_matches=("fixture", "nunique"),
     ).reset_index()
     # Match last season to this season's players by full name.
-    full = pd.DataFrame([{"player_id": e["id"], "name": f"{e['first_name']} {e['second_name']}"}
-                         for e in boot["elements"]])
+    full = players[["name"]].reset_index()
     ls_player = full.merge(agg, on="name", how="inner").drop(columns="name").set_index("player_id")
     return ls_tm, ls_player
 
@@ -318,7 +367,7 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
     cur = cur.reindex(ls.index).fillna(0.0)
     lw = W_LAST
     tot = lambda c, lc: cur[c] + lw * ls[lc].fillna(0)
-    pos = pd.Series({e["id"]: POS_SHORT[e["element_type"]] for e in data.boot["elements"]})
+    pos = data.players["pos"]
     out = pd.DataFrame(index=cur.index)
     out["pos"] = pos.reindex(out.index)
     num_xg, den_xg = tot("xg", "ls_xg"), tot("expo", "ls_expo")
@@ -333,7 +382,7 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
         out.loc[mask, "share_xg"] = (num_xg[mask] + k * prior_xg) / (den_xg[mask] + k)
         out.loc[mask, "share_xa"] = (num_xa[mask] + k * prior_xa) / (den_xa[mask] + k)
         # rates per 60+ appearance / per appearance, shrunk to position rate
-        a60 = tot("app60", "ls_app60")[mask]
+        a60 = tot("app60", "ls_dc_app60")[mask]
         apps = tot("apps", "ls_apps")[mask]
         hits = tot("dc_hits", "ls_dc_hits")[mask]
         bon = tot("bonus", "ls_bonus")[mask]
@@ -435,13 +484,38 @@ class ModelV2:
         self.prior = last_season_prior(self.data)
         self.feat = minutes_features(self.data)
 
-    def predict_gw(self, k: int, live: bool = False, minutes_models=None) -> pd.DataFrame:
-        """Expected points for every player-fixture in GW k, using data before GW k's deadline."""
+    def predict_gw(self, k: int, live: bool = False, minutes_models=None,
+                   odds_weight: float = 0.0, cs_cal=None, xg_cal=None) -> pd.DataFrame:
+        """Expected points for every player-fixture in GW k, using data before GW k's deadline.
+
+        odds_weight: share of the market's expected goals in a log-linear blend with the team model
+                     (needs data.odds; fixtures without odds keep the model value).
+        cs_cal:      (a, b) logistic recalibration of the clean-sheet chance, applied by
+                     adjusting each side's expected goals conceded so exp(-lam) matches it.
+        xg_cal:      (c, d) per-90 player xG recalibration x' = c * x**d.
+        """
         d = self.data
         before = d.deadlines[k]
         team_model = fit_team_model(d, before, self.prior)
         fx = d.fixtures[d.fixtures["event"] == k]
         lam = fixture_lambdas(team_model, fx)
+        lam["lam_h_model"], lam["lam_a_model"] = lam["lam_h"], lam["lam_a"]
+        if odds_weight > 0 and d.odds is not None:
+            mk = d.odds.reindex(lam["id"]).values
+            for j, col in enumerate(["lam_h", "lam_a"]):
+                mkt = mk[:, j]
+                ok = ~np.isnan(mkt)
+                v = lam[col].values.copy()
+                v[ok] = np.exp((1 - odds_weight) * np.log(v[ok]) + odds_weight * np.log(mkt[ok]))
+                lam[col] = v
+        if cs_cal is not None:
+            a, b = cs_cal
+            for col in ["lam_h", "lam_a"]:
+                cs = np.clip(np.exp(-lam[col]), 1e-4, 1 - 1e-4)
+                cs2 = 1 / (1 + np.exp(-(a + b * np.log(cs / (1 - cs)))))
+                lam[col] = -np.log(cs2)
+        lam["cs_h"], lam["cs_a"] = np.exp(-lam["lam_a"]), np.exp(-lam["lam_h"])
+        lam["score_h"], lam["score_a"] = 1 - np.exp(-lam["lam_h"]), 1 - np.exp(-lam["lam_a"])
         mm = minutes_models or fit_minutes_models(self.feat, k)
         rates = player_rates(d, before, k)
 
@@ -466,6 +540,10 @@ class ModelV2:
         for c, v in [("share_xg", 0.0), ("share_xa", 0.0), ("dc_rate", 0.0), ("bonus_rate", 0.0),
                      ("yc90", 0.0), ("rc90", 0.0), ("save_ratio", 0.0)]:
             rows[c] = rows[c].fillna(v)
+        if xg_cal is not None:
+            c_, d_ = xg_cal
+            x = (rows["share_xg"] * rows["lam_for"]).clip(lower=1e-6)
+            rows["share_xg"] = rows["share_xg"] * (c_ * x ** d_) / x
         r = expected_points(rows, live=live)
         q = simulate_quantiles(r, seed=k)
         r["lo"], r["hi"] = q["lo"], q["hi"]
