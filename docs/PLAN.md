@@ -132,7 +132,7 @@ Now, before any other boosts:
 
 After that (not started):
 
-- [ ] A. Season replay: simulate following the app every GW of 2025/26 and this season (transfers, captain, chips, hits), and compare total points with simple strategies and with the actual 2026/27 season of team 5558831 so far.
+- [x] A. Season replay: simulate following the app every GW of 2025/26 and this season (transfers, captain, chips, hits), and compare total points with simple strategies and with the actual 2026/27 season of team 5558831 so far.
 - [ ] B. Multi-week planner: one optimiser for transfers, hits, banked free transfers and chips over the next 6–8 GWs, using v2's per-fixture projections. Open-source FPL solvers (e.g. sertalpbilal/FPL-Optimization-Tools) show the approach.
 - [ ] C. Live inputs: player goalscorer/assist odds and team news for minutes, as optional live adjustments, if a reliable source is available.
 
@@ -171,3 +171,16 @@ After that (not started):
   - Sidebar shows "Money available".
   - Team 5558831: squad sells for £96.4m + £4.4m bank = £100.8m. Before, budgets used £103.2m (current prices).
 - Correction: De Cuyper sells for £5.3m, not the £5.2m in the overnight briefing (float slip in that night's script).
+
+## Phase 2 (branch `phase2`): accuracy sprint
+
+- [x] 2.1 Season replay (`analysis/season_replay.py`).
+  - App ≈ v2 (tied), and both beat old, per-90, form and hold by 2–10 pts/GW.
+  - From your GW3 squad, the app with Wildcard only scores 690 vs your 645.
+  - Baseline for pass/fail in `docs/MODEL_CHECK.md`. Waiting for OK.
+- [ ] 2.2 Minutes (rotation, congestion, injury returns, manager changes)
+- [ ] 2.3 Goalkeepers and clean sheets (low-score correction, saves from shots on target)
+- [ ] 2.4 Defensive-contribution threshold chance from rate per 90
+- [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
+- [ ] 2.6 Penalties, set pieces, top forwards ~12% low
+- [ ] 2.7 2023/24 as extra history
