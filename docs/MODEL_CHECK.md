@@ -137,4 +137,315 @@ Limits of the transfer test:
 
 ## Tier 2 model experiments
 
-See the "Tier 2" section appended below, if it ran.
+Overnight, only the off-by-one fix was done (`82393bc`, merged). Its results are the "fixed" column above.
+
+---
+
+# Model v2: points per fixture, the way FPL scores them (branch `model-v2`)
+
+Written 2026-12-17. Code: `analysis/model_v2.py`; walk-forward: `analysis/walk_forward_v2.py`; outputs: `analysis/out/wf_v2_*.csv`. **Not wired into the app.** Items 1–4 and the first walk-forward only; the boosts (odds, XGBoost correction, live extras) are not started.
+
+## Verdict in plain language
+
+- **v2 is the best model overall, but only narrowly, and the margins are within noise.**
+  - Ranking within position (active players): 0.410, against the fixed model's 0.382 and points-per-90's 0.404.
+  - Captain from your squad: 5.8 base points per GW, against 5.2 (fixed) and 6.7 (your own picks).
+  - Recommended transfer, actual gain the next GW: +4.6 (gained 91% of the time), against +3.0 (82%).
+  - Points of its predicted top 20: 4.3 per player, the best of any predictor.
+- **None of these wins is statistically clear on 12 gameweeks.** For example, the ranking gain over the fixed model is +0.028 with a 95% interval of −0.014 to +0.076, and v2 is better in only 25 of 48 GW-position cells.
+- **Where it helps:** goalkeepers, compared with the old model (0.27 vs 0.16), though still below points per 90 (0.33). Defenders improve slightly. The q10–q90 ranges are much better for regular starters: 85–88% coverage against fixed's 65–80%, now slightly too wide rather than too narrow.
+- **Where it doesn't:** midfield ranking is a touch below the fixed model (0.49 vs 0.50), and MAE is slightly worse (1.99 vs 1.97). **Clean-sheet chances have no skill:** the Brier score is 0.201 against 0.201 for simply using the league rate. "To score" chances do have skill (0.201 vs 0.219).
+- **Recommendation:** v2 is a reasonable base for item 5 (any-GW and 8-week projections, captaincy, goalkeepers), because it projects any fixture directly and is at least as good as the alternatives. On its own, though, it doesn't justify replacing the app's model yet. Fix the clean-sheet weakness first (see "Next"), then decide.
+
+## Design
+
+**1. Team model.**
+- **Ratings:** each team has an attack and a defence rating, plus one home-advantage term. They are fitted by weighted Poisson regression on a target of 0.6 × xG + 0.4 × goals per team-match.
+- **Weighting:** this season's matches carry an exponential time decay with a 90-day half-life.
+- **Priors:** a ridge penalty (strength 6) pulls each rating towards last season's. Last season's ratings come from a light-ridge fit to all 380 matches of 2025/26 (vaastav/Fantasy-Premier-League: fixtures plus per-match player xG summed by team).
+- **Promoted teams:** Coventry, Ipswich and Hull start at the average of the three relegated teams (Burnley, West Ham, Wolves).
+- **Per fixture:** expected goals λ for each side; clean-sheet chance exp(−λ_opp); to-score chance 1 − exp(−λ).
+
+**2. Minutes model.**
+- Three logistic regressions, P(start), P(appear) and P(60+), refitted each GW on earlier GWs.
+- Features: started last match; start rate over the last 3 and 6 matches and the season; appearance rate over the last 6; minutes per start over the last 6; last season's starts / 38; days since the team's previous PL match; history length; goalkeeper flag.
+- Not used in the backtest: injury flags and chance of playing (no history of them exists), and European fixtures (not in the data).
+- Live mode multiplies the probabilities by the current chance of playing.
+
+**3. Player shares.**
+- Each player's xG (and xA) as a share of his team's xG (and xA) while he was on the pitch: Σ player xG / Σ (team xG × minutes / 90).
+- Weights: the last 6 GWs count 2×, the rest of this season 1×, last season 0.5×. Last season is matched by full name: 475 of 683 players.
+- Shrinkage: towards the position's pooled share, with 2 team-xG units of prior.
+- Not in the backtest: a +0.05 xG/90 bump for first-choice penalty takers, used live only, because the set-piece order is current information.
+- **Rates for other scoring:** defensive-contribution hit rate per 60+ appearance, bonus per appearance, yellow and red cards per 90, and goalkeeper saves per unit of opponent xG. Each is shrunk towards its position rate with 4 pseudo-appearances.
+
+**4. Points (2026/27 scoring)** per player-fixture:
+
+| Component | Formula |
+|---|---|
+| Appearance | 1 × P(1–59 min) + 2 × P(60+) |
+| Goals | (GK 10 / DEF 6 / MID 5 / FWD 4) × xG, where xG = share × λ_team × expected minutes / 90 |
+| Assists | 3 × xA (FPL assists matched xA closely in the smoke test: 31 vs 30.7) |
+| Clean sheet | (4 / 4 / 1 / 0) × P(60+) × exp(−λ_opp) |
+| Goals conceded (GK/DEF) | −E[⌊G/2⌋] with G ~ Poisson(λ_opp) |
+| Saves (GK) | E[⌊S/3⌋] with S ~ Poisson(save ratio × λ_opp) |
+| Defensive contribution | 2 × P(60+) × DC hit rate (DEF ≥10, MID/FWD ≥12) |
+| Bonus | P(appear) × bonus rate × √(this fixture's attacking/defensive return ÷ an average fixture's) |
+| Cards | −(yellow/90 + 3 × red/90) × expected minutes / 90 |
+
+- Doubles add up and blanks score zero, because every fixture is projected separately.
+- A Monte Carlo simulation (1,000 draws) gives the q10–q90 range.
+
+**Hyper-parameters** were chosen in advance, not tuned on the walk-forward: xG weight 0.6, half-life 90 days, prior strength 6, recent window 6 GWs.
+
+## Walk-forward GW4–15 (no look-ahead)
+
+The rows are the same 8,060 player-GWs as before, so the numbers sit side by side with the fixed model and the baselines.
+
+**Rank correlation within position, active players:**
+
+| Position | prod | fixed | **v2** | last5 | ppg90 |
+|---|---|---|---|---|---|
+| GK | 0.155 | 0.158 | 0.266 | 0.316 | **0.329** |
+| DEF | 0.284 | 0.369 | **0.388** | 0.367 | 0.371 |
+| MID | 0.410 | **0.503** | 0.488 | 0.417 | 0.442 |
+| FWD | 0.396 | **0.498** | 0.497 | 0.443 | 0.472 |
+| All | 0.311 | 0.382 | **0.410** | 0.386 | 0.404 |
+
+**MAE, active players:** v2 1.99, fixed 1.97, ppg90 2.14. For goalkeepers, v2 is best (2.16).
+
+**Top-20:** v2 found 14.2% of each GW's top 20 (last5 15.4%, fixed 10.8%). Its picks averaged **4.33** actual points, the best of any predictor.
+
+**Captain from team 5558831's squad** (average base points):
+
+| Best possible | Your captain | prod | fixed | **v2** | ppg90 |
+|---|---|---|---|---|---|
+| 10.9 | 6.7 | 3.5 | 5.2 | **5.8** | 3.8 |
+
+**Recommended single transfer** (11 decisions):
+
+| Predictor | Predicted gain | Actual gain, next GW | Actual gain, 3 GWs | Share positive |
+|---|---|---|---|---|
+| v2 | 3.4 | **4.6** | 9.2 | **91%** |
+| fixed | 4.8 | 3.0 | 9.3 | 82% |
+
+v2 is the only predictor that doesn't over-promise.
+
+**q10–q90 coverage (target 80%):**
+
+| Players | v2 | fixed |
+|---|---|---|
+| Active | 85–88% | 65–80% |
+| All | 90–96% | |
+
+v2's ranges are slightly too wide where fixed's were too narrow.
+
+**Is it significant?** These are paired differences in rank correlation across 48 GW-position cells, with a bootstrap 95% interval:
+
+| Comparison | Mean difference | 95% interval | v2 better in |
+|---|---|---|---|
+| v2 − fixed | +0.028 | −0.014 to +0.076 | 25/48 |
+| v2 − ppg90 | +0.006 | −0.022 to +0.036 | 30/48 |
+
+Neither is clear. The captain gain over fixed comes from three good weeks (+7, +6, +5) against two bad ones (−5, −3).
+
+## Calibration
+
+| Probability | Brier (model) | Baseline | Verdict |
+|---|---|---|---|
+| Player scores (n = 8,060) | 0.0311 | 0.0347 (overall rate) | Skill (+10%). Well calibrated below 20%; over-confident at 20–40% (predicted 0.24/0.34, observed 0.21/0.27) |
+| Player starts | 0.093 | 0.220 | Good and well calibrated in every bin |
+| Team keeps a clean sheet (n = 240) | 0.201 | 0.201 (team rate), 0.201 (league rate) | **No skill.** Under-predicts weak defences (predicted 0.16, observed 0.24) |
+| Team scores | 0.201 | 0.219 (team rate) | Skill, but over-confident at the top (0.84 predicted vs 0.77 observed) |
+| Team goals | MAE 0.95 | – | Mean λ 1.45 vs actual 1.39: about 4% too high |
+
+## Next (before or alongside the boosts)
+
+- **Clean sheets:** the Poisson exp(−λ) assumption looks too extreme, with too few clean sheets for weak sides and too many for strong ones. Try more shrinkage of defence ratings, or calibrate the clean-sheet chance directly. Market odds (boost 1) are the most likely fix.
+- **Goalkeepers:** v2 still trails points per 90. Saves and clean-sheet calibration are the likely gaps.
+- **Overall goal level:** λ runs about 4% high. Add a league-level scaling term fitted on recent weeks.
+- **Item 5** (8-week projections, captain, goalkeepers in the app) is not started.
+
+---
+
+# Two-season test, market odds, calibration and blend (v2.1–v2.4)
+
+Written 2026-12-17. Code: `analysis/backtest.py` (stages 1–4), `analysis/odds.py`. Parameters: `analysis/out/bt_params.json`. Logs: `analysis/out/bt_log_*.txt`.
+
+**Set-up.**
+
+- **2025/26:** GW4–38, 35 GWs, with 2024/25 as the prior. Data from vaastav/Fantasy-Premier-League. Deadlines are approximated as 90 minutes before each GW's first kickoff.
+- **2026/27:** GW4–15, 12 GWs, with 2025/26 as the prior.
+- **No look-ahead:** every model is refitted each GW on earlier data only.
+- **Parameters** (odds weight, calibration, blend weights) are **chosen on 2025/26 and checked on 2026/27**.
+- **Metric:** rank correlation within position for active players, per GW and position cell. Bootstrap 95% intervals are paired over cells: 140 cells in 2025/26, 48 in 2026/27.
+
+## Which model wins, per position
+
+Rank correlation, active players; higher is better. The winner in each row is in bold.
+
+| Position | 2025/26: fixed | ppg90 | v2 | v2 + odds | **blend** | 2026/27: fixed | ppg90 | v2 | v2 + odds | **blend** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GK | 0.284 | 0.289 | **0.366** | 0.360 | 0.364 | 0.184 | **0.329** | 0.266 | 0.277 | 0.270 |
+| DEF | 0.407 | 0.372 | 0.420 | 0.427 | **0.428** | 0.370 | 0.371 | 0.388 | 0.381 | **0.390** |
+| MID | **0.492** | 0.446 | 0.471 | 0.471 | 0.483 | **0.504** | 0.442 | 0.488 | 0.485 | 0.490 |
+| FWD | 0.526 | 0.485 | 0.514 | 0.514 | **0.527** | 0.497 | 0.472 | 0.497 | 0.501 | **0.509** |
+| All | 0.427 | 0.398 | 0.443 | 0.443 | **0.450** | 0.389 | 0.404 | 0.410 | 0.411 | **0.415** |
+
+**In plain language.**
+
+- **v2 clearly beats points per 90 on the long season.**
+  - Overall: +0.045, interval +0.026 to +0.063.
+  - It's better in every position. Goalkeepers gain most (+0.077, +0.019 to +0.134).
+- **Against the fixed old model, v2 is ahead overall but not clearly:** +0.015, interval −0.003 to +0.035.
+  - **Goalkeepers:** v2 is clearly better (+0.082, +0.020 to +0.148).
+  - **Midfielders:** the fixed old model is clearly better (−0.022, −0.034 to −0.010; v2 wins only 9 of 35 GWs).
+  - **Defenders and forwards:** level.
+- **The per-position blend of v2 and points per 90 is the best predictor on both seasons.**
+  - Weights chosen on 2025/26: GK 100% v2, DEF 90%, MID 70%, FWD 80%.
+  - On 2025/26 it beats fixed clearly: +0.023, +0.004 to +0.042.
+  - On this season it is again the best overall (0.415), though the 12-GW margins aren't significant. Against fixed: +0.026, −0.016 to +0.072.
+- **Goalkeepers disagree across seasons.** v2 wins on 35 GWs of 2025/26, while points per 90 wins this season (0.329 vs 0.27). The difference this season isn't significant (−0.059, −0.132 to +0.032). With 35 weeks against 12, the 2025/26 evidence carries more weight.
+- **MAE:** the fixed old model is best on both seasons (1.81 vs about 1.89). As noted earlier, MAE rewards predicting low values and says little about ranking.
+- **Top-20 hit rate:**
+  - 2025/26: v2 17.4%, fixed 13.6%, ppg90 14.0%.
+  - 2026/27: v2 final 14.6%, last5 15.4%, fixed 10.4%.
+- **q10–q90 coverage, active players (target 80%):** v2 85–91% (slightly wide); fixed 68–84% (narrow, especially goalkeepers at 68–70%).
+
+## Boost 1: market odds
+
+- **What it does:** the market-average 1X2 and over/under 2.5 odds (football-data.co.uk, pre-closing) are turned into each side's expected goals via Poisson, then blended log-linearly with the team model.
+- **Weight:** chosen on 2025/26 by how well team goals are predicted (Poisson deviance): **75% market**.
+
+| | 2025/26 goal deviance | 2025/26 CS Brier | 2026/27 goal deviance | 2026/27 CS Brier |
+|---|---|---|---|---|
+| League CS rate (baseline) | – | 0.1853 | – | 0.2012 |
+| v2 | 0.9096 | 0.1773 | 0.8987 | 0.2009 |
+| v2 + odds (75%) | **0.8976** | **0.1726** | 0.9034 | **0.1995** |
+
+- **Team level:** odds help on 2025/26 (better goal predictions and a lower clean-sheet Brier). This season they're mixed: clean sheets improve a little, goal predictions get slightly worse.
+- **Player level:** odds don't improve goalkeeper ranking (2025/26 0.366 → 0.360; 2026/27 0.266 → 0.277), or ranking overall (0.443 → 0.443; 0.410 → 0.411).
+- **Clean sheets this season remain at about the league rate (no skill).** Weak defences keep more clean sheets than either the model or the market expects (predicted 0.16, observed 0.23 in the lowest band).
+- **Verdict:** a small, real gain for team probabilities. Not a player-ranking win. Worth keeping for the clean-sheet and goal chances the planner will use.
+
+## Calibration
+
+Both calibrations were fitted on 2025/26 and checked on 2026/27.
+
+- **Clean-sheet chance:** logistic recalibration, logit p' = 0.05 + 1.17 × logit p.
+  - 2025/26 (in-sample): Brier 0.1726 → 0.1722.
+  - **2026/27: 0.1995 → 0.2020, worse than the league rate.** Implemented by adjusting each side's goals conceded, it also made team goal predictions worse (0.9034 → 0.9174).
+- **Player goal chance:** per-90 xG recalibrated as x' = 0.70 × x^0.85.
+  - 2025/26: it fixes the 20–40% over-confidence (0.30–0.40 band: predicted 0.34 → 0.33, observed 0.25 → 0.27), with Brier 0.0266 → 0.0265.
+  - **2026/27: Brier 0.0311 → 0.0312, no gain.** The 30–40% band holds only 36–55 cases.
+- **Verdict: drop both.** Neither helps out of sample. Rankings are unaffected either way (v2 + odds 0.443 vs final 0.444; 0.411 vs 0.409).
+
+## Recommendation
+
+1. **Use a per-position predictor:**
+   - Midfielders: the **fixed old model**, or a fixed/v2 blend (not tested yet).
+   - Defenders and forwards: the **v2/per-90 blend**.
+   - Goalkeepers: **v2**, but keep watching it against points per 90 this season.
+   - That combination beats every single model on both seasons.
+2. **Keep the market-odds blend** in v2's team model (75% market) for team expected goals and clean-sheet chances. Drop the calibration layers.
+3. **Clean-sheet chances are the weakest part on both seasons.** They're only slightly better than the league rate. Treat clean-sheet-driven decisions (defender and goalkeeper picks, Bench Boost value) with care.
+4. **Not wired into the app.** A–C in `docs/PLAN.md` are not started.
+
+---
+
+# Midfield mix and the production predictor
+
+Written 2026-12-17. Weights: `analysis/out/final_predictor_weights.json`. Calibration is dropped, so "v2" here means v2 with the 75% odds blend.
+
+**Midfield: 70% old model + 30% v2.**
+- This weight was chosen on 2025/26 from a 0–100% grid. It beats the old model alone on both seasons:
+
+  | Season | Mix | Old model | Difference (95% interval) |
+  |---|---|---|---|
+  | 2025/26 | 0.503 | 0.492 | +0.010 (+0.006 to +0.015) |
+  | 2026/27 | 0.513 | 0.504 | +0.010 (+0.001 to +0.020) |
+
+- It also clearly beats v2 alone for midfielders.
+
+**Final per-position predictor:**
+- **Weights:** GK 100% v2; DEF 90% v2 + 10% per-90; MID 70% old + 30% v2; FWD 80% v2 + 20% per-90. These were re-chosen with uncalibrated v2 and came out the same as before.
+- **Overall rank correlation:**
+  - 2025/26: **0.454**, against fixed 0.427, v2 0.443 and per-90 0.398. Clearly better than fixed (+0.027, +0.009 to +0.045) and than v2 (+0.011, +0.007 to +0.015).
+  - 2026/27: **0.423**, against fixed 0.389, v2 0.411 and per-90 0.404. Better than v2 (+0.012, +0.006 to +0.018). Against fixed, +0.034 (−0.006 to +0.079) is not significant on 12 GWs.
+- **Not adopted:** a 70% old + 30% v2 mix also scores higher for forwards (0.536 and 0.516, against 0.524 and 0.507 for the chosen v2/per-90 mix). It was found while testing midfield, not chosen in advance, so it should be confirmed separately before switching.
+
+**Wiring (branch `model-v2`).** The model lives in `fpl_model_v2.py`; `analysis/model_v2.py` is now a shim. Each `precompute.py` run does this:
+
+1. **Prior:** download last season's vaastav files into `.cache/` (gitignored).
+2. **Projections:** build v2's inputs from the same bootstrap, fixtures and history, then project GW+1 to GW+8 as of the next deadline.
+   - Chance of playing: as given for GW+1; later weeks recover by 25 points a week; players who have left score 0.
+3. **Upcoming odds**, used at 75% for team goals and clean sheets where available:
+   - first football-data.co.uk `fixtures.csv` (Premier League rows),
+   - then The Odds API (`ODDS_API_KEY`, one call of 2 credits per run),
+   - otherwise model only.
+   `pipeline_meta.json` records the odds source.
+4. **Next GW:** `expected_pts` becomes the per-position mix, and `pts_low`/`pts_high` become v2's q10/q90.
+   - The old values are kept as `xpts_old`, `pts_low_old` and `pts_high_old`.
+   - `xpts_v2`, `ppg90` and `xpts_source` (the mix used) are added.
+5. **8-week projections:** new columns `proj_gw{n}` for the next 8 GWs (week 1 = the final mix, weeks 2–8 = v2 per fixture) and `proj_total`.
+6. **Fallback:** if any of this fails, the old values stay, the run is marked degraded, and a warning is logged.
+
+**Local run on 2026-12-17** (no odds available: no key locally, and football-data had no Premier League rows yet):
+- **Coverage:** all 683 players got v2 projections for GW16–23. No empty columns; the 52 and 87 existing columns are unchanged, plus 15 new ones.
+- **Changes against the live files** (the fixed model):
+
+  | Position | Top-20 overlap | Notes |
+  |---|---|---|
+  | GK | 20 | |
+  | DEF | 11 | De Cuyper first at 6.0 |
+  | MID | 15 | Ødegaard first |
+  | FWD | 19 | Haaland 4.2 → 6.7 |
+
+- **Team 5558831:** the captain pick goes from Hill (cap EV 10.7) to **Haaland (14.8)**. Squad total 40.0 → 58.7 xPts.
+- **Overall level:** the mean `expected_pts` rose 0.99 → 1.19. That's v2's scale, which matched actual points in the backtest; the old model ran low.
+- **Tests:** all 7 pages render on the new files.
+- **Known issue:** midfielders' week 1 includes 70% of the lower-scaled old model, so GW16 totals (816 across all players) sit below GW17–23 (893–934). For example, Bruno Fernandes shows 3.3 in GW16 and 5.8 in GW17. This matters when 8-week totals are summed.
+  - Fix options: rescale the old model to v2's level before mixing, or use v2 for week 1 in `proj_total`.
+
+---
+
+# Scale: every predictor on the actual-points scale before mixing
+
+Written 2026-12-17. Script: `analysis/rescale.py`. Log: `analysis/out/rescale_log.txt`. Scales: `analysis/out/affine_scales.json`, copied into `fpl_model_v2.TO_ACTUAL`.
+
+**Why.** The old model under-predicts by about 15–25% on average. Raw midfield-mix totals were 86% of actual points on 2025/26 and 84% on 2026/27. So GW+1, which uses the mix, sat below weeks 2–8, which are pure v2. Captaincy, the starting XI, transfers and chip squads all compare players across positions, so that offset would bias them all.
+
+**Two rescales were tried per position and per source (old, v2, per-90), fitted on 2025/26 and checked on 2026/27:**
+
+| | Predicted / actual totals (2026/27) | Top-50 actual / predicted (2026/27) | Top-50 share DEF / MID / FWD / GK (2026/27; actual 41 / 37 / 13 / 9%) | Rank change |
+|---|---|---|---|---|
+| Raw mix | GK 0.92, DEF 1.01, **MID 0.84**, FWD 0.96 | 1.09 / 0.94 / 0.95 / 1.00 | 45 / 31 / 18 / 6% | – |
+| Mean-matching (× actual mean ÷ predicted mean) | 0.93, 1.02, 0.98, 0.96 | GK 1.23, **MID 0.86** | 34 / **51** / 13 / 3% | 0.0000 |
+| **a + b × prediction on active players** | **0.99, 1.03, 1.01, 0.99** | GK 1.04, DEF 1.00, MID 0.98, FWD 1.12 | **37 / 38 / 13 / 12%** | −0.0016 (n.s.) |
+
+- **Mean-matching** fixes the totals, but inflates the top end: top midfielders are 12–14% over-predicted, and midfielders take half of each GW's top 50. The old model's shortfall is in the low end, not the top.
+- **The intercept-plus-slope fit (chosen)** fixes both the totals and the top end. It barely touches ranking within a position: −0.0005 on 2025/26, −0.0016 on 2026/27, neither significant.
+- **What it gives up:** active MAE gets slightly worse (1.85 → 1.88 and 1.84 → 1.88), because MAE rewards under-prediction on skewed points.
+- **Remaining gaps:** this season's top forwards are still under-predicted (1.12), and 2025/26's top 50 still holds slightly too many midfielders (44% vs 38%).
+
+**Fitted values** (2025/26, players with minutes in their last 3 GWs; points = a + b × prediction):
+
+| Position | old | v2 | per-90 |
+|---|---|---|---|
+| GK | +1.21 + 0.68x | −0.23 + 1.17x | +1.08 + 0.56x |
+| DEF | +0.75 + 0.83x | +0.27 + 0.92x | +0.95 + 0.55x |
+| MID | +0.81 + 0.84x | +0.37 + 0.84x | +0.91 + 0.58x |
+| FWD | +1.01 + 0.81x | +0.39 + 0.87x | +1.05 + 0.55x |
+
+**In production** (`fpl_model_v2.to_actual`):
+- **Active players** (minutes in their last 3 GWs) get chance × max(0, a + b × prediction ÷ chance). The chance of playing is taken out before the rescale and put back after, so a player at 0% stays at 0. Zero projections (blanks, players who left) stay 0, and players with no recent minutes keep their raw value.
+- **Weeks 2–8** use v2's rescale with the recovering chance of playing, so every week is on one scale.
+
+**Local precompute run (2026-12-17, no odds), compared with the live files:**
+- **GW16 vs GW17 totals by position:** MID 0.97, DEF 0.98, FWD 0.95, GK 1.01. Before the rescale, midfield's week 1 was about 10% low.
+- **Remaining differences come from fixtures:**
+  - Bruno Fernandes: 3.46 → 5.22, from Arsenal away (FDR 5) to Forest at home.
+  - Ødegaard: 5.64 → 4.44, from Man Utd at home to Palace away.
+- **Top-20 overlap with the live files:** GK 20, DEF 11, MID 15, FWD 19.
+- **Team 5558831:** captain **Haaland** (cap EV 13.24). The live files pick Hill (10.65). Squad total 58.0 xPts (live 40.0).
+- **Tests:** all 7 pages render on the new files; the full suite passes (48); `data/` restored.

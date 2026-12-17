@@ -1,0 +1,94 @@
+"""The next-GW per-position mix keeps existing columns and adds the weekly projections."""
+import numpy as np
+import pandas as pd
+import pytest
+
+import fpl_model_v2 as v2
+
+
+def frames():
+    pred = pd.DataFrame({
+        "player_id": [1, 2, 3, 4, 5],
+        "position": ["Goalkeeper", "Defender", "Midfielder", "Forward", "Forward"],
+        "expected_pts": [3.0, 4.0, 5.0, 6.0, 2.0],      # old model
+        "pts_low": [0.0] * 5, "pts_high": [8.0] * 5,
+        "captain_ev": [1.0] * 5,                         # an app column that must survive
+    })
+    proj = pd.DataFrame({
+        "v2_gw16": [2.0, 3.0, 4.0, 5.0], "v2_gw17": [1.0, 2.0, 3.0, 0.0],  # player 4 blanks in GW17
+        "v2_lo": [0.0] * 4, "v2_hi": [9.0] * 4,
+    }, index=[1, 2, 3, 4])                               # player 5 has no v2 projection
+    ppg90 = pd.Series({1: 10.0, 2: 10.0, 3: 10.0, 4: 10.0, 5: 10.0})
+    return pred, proj, ppg90
+
+
+def test_mix_weights_per_position():
+    pred, proj, ppg90 = frames()
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    assert out.loc[1, "expected_pts"] == pytest.approx(2.0)                      # GK: v2
+    assert out.loc[2, "expected_pts"] == pytest.approx(0.9 * 3.0 + 0.1 * 10.0)   # DEF
+    assert out.loc[3, "expected_pts"] == pytest.approx(0.7 * 5.0 + 0.3 * 4.0)    # MID: old + v2
+    assert out.loc[4, "expected_pts"] == pytest.approx(0.8 * 5.0 + 0.2 * 10.0)   # FWD
+
+
+def test_players_without_v2_keep_the_old_model():
+    pred, proj, ppg90 = frames()
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    assert out.loc[5, "expected_pts"] == 2.0 and out.loc[5, "xpts_source"] == "old"
+    assert out.loc[5, "pts_high"] == 8.0
+
+
+def test_columns_kept_and_weekly_projections_added():
+    pred, proj, ppg90 = frames()
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16)
+    assert set(pred.columns) <= set(out.columns)
+    for c in ["xpts_old", "xpts_v2", "ppg90", "proj_gw16", "proj_gw17", "proj_total", "xpts_source"]:
+        assert c in out.columns
+    o = out.set_index("player_id")
+    assert o.loc[3, "proj_gw16"] == o.loc[3, "expected_pts"]   # week 1 = the final mix
+    assert o.loc[4, "proj_gw17"] == 0.0                          # blank -> 0
+    assert o.loc[2, "proj_total"] == pytest.approx(o.loc[2, "proj_gw16"] + 2.0)
+    assert (out["captain_ev"] == 1.0).all()
+
+
+def test_prior_season_label():
+    boot = {"events": [{"deadline_time": "2026-08-21T17:30:00Z"}]}
+    assert v2.prior_season_for(boot) == "2025-26"
+
+
+# ── Rescale to actual points ─────────────────────────────────────────────────
+
+def test_to_actual_active_player_gets_affine_rescale():
+    a, b = v2.TO_ACTUAL["MID"]["old"]
+    y = v2.to_actual([3.0], "MID", "old", active=[True], chance=[1.0])
+    assert y[0] == pytest.approx(a + b * 3.0)
+
+
+def test_to_actual_keeps_injured_and_blank_at_zero():
+    # 0% chance -> 0 (no free intercept); zero prediction (blank / left club) -> 0
+    assert v2.to_actual([0.0], "DEF", "v2", active=[True], chance=[0.0])[0] == 0.0
+    assert v2.to_actual([0.0], "DEF", "v2", active=[True], chance=[1.0])[0] == 0.0
+
+
+def test_to_actual_takes_chance_out_and_puts_it_back():
+    a, b = v2.TO_ACTUAL["FWD"]["v2"]
+    # a 50% player predicted 2.0 (i.e. 4.0 if fit) -> 0.5 * (a + b * 4.0)
+    y = v2.to_actual([2.0], "FWD", "v2", active=[True], chance=[0.5])
+    assert y[0] == pytest.approx(0.5 * (a + b * 4.0))
+
+
+def test_to_actual_inactive_players_keep_raw_value():
+    assert v2.to_actual([1.3], "GKP", "v2", active=[False], chance=[1.0])[0] == pytest.approx(1.3)
+
+
+def test_weeks_after_next_use_the_same_scale():
+    pred, proj, ppg90 = frames()
+    pred["roll3_mins"] = 90.0
+    pred["chance_of_playing"] = 100
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    a, b = v2.TO_ACTUAL["MID"]["v2"]
+    assert out.loc[3, "proj_gw17"] == pytest.approx(round(a + b * 3.0, 2))
+    a_o, b_o = v2.TO_ACTUAL["MID"]["old"]
+    want16 = 0.7 * (a_o + b_o * 5.0) + 0.3 * (a + b * 4.0)
+    assert out.loc[3, "proj_gw16"] == pytest.approx(round(want16, 2))
+    assert out.loc[4, "proj_gw17"] == 0.0   # blank stays 0
