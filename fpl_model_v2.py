@@ -959,7 +959,19 @@ def parse_return_date(news: str, now: pd.Timestamp):
     return d
 
 
-def news_returns(bootstrap: dict, next_gw: int, now=None) -> dict:
+def return_gw_for_team(team_id: int, back: pd.Timestamp, fixtures_df: pd.DataFrame | None, events: list) -> int | None:
+    """The first GW in which the player's own team plays on or after the return date (QA B9).
+    Without fixtures, falls back to the first GW whose deadline is on or after the day before."""
+    if fixtures_df is not None and not fixtures_df.empty and "kickoff_time" in fixtures_df.columns:
+        f = fixtures_df[(fixtures_df["team_h"] == team_id) | (fixtures_df["team_a"] == team_id)]
+        f = f[f["event"].notna()]
+        ko = pd.to_datetime(f["kickoff_time"], utc=True, errors="coerce")
+        later = f[ko >= back.normalize()]
+        return int(later["event"].min()) if not later.empty else None
+    return next((ev["id"] for ev in events if pd.Timestamp(ev["deadline_time"]) >= back - pd.Timedelta(days=1)), None)
+
+
+def news_returns(bootstrap: dict, next_gw: int, now=None, fixtures_df: pd.DataFrame | None = None) -> dict:
     """Flagged players whose FPL news gives a return date after the next deadline.
     {player_id: {"return_gw", "suspended", "news", "name"}}"""
     now = pd.Timestamp(now or pd.Timestamp.now(tz="UTC"))
@@ -971,7 +983,10 @@ def news_returns(bootstrap: dict, next_gw: int, now=None) -> dict:
         d = parse_return_date(e.get("news", ""), now)
         if d is None:
             continue
-        gw = next((ev["id"] for ev in events if pd.Timestamp(ev["deadline_time"]) >= d - pd.Timedelta(days=1)), None)
+        if "ineligible" in (e.get("news") or "").lower():
+            # 'Ineligible to face parent club - Expected back 21 Dec': the date is the game he misses
+            d = d + pd.Timedelta(days=1)
+        gw = return_gw_for_team(e.get("team"), d, fixtures_df, events)
         if gw is None or gw <= next_gw:
             continue
         out[e["id"]] = {"return_gw": int(gw), "suspended": e.get("status") == "s", "news": e.get("news", ""),
@@ -1000,7 +1015,7 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     data.odds = odds
     m = ModelV2(data)
     # Live-only: FPL news return dates ("Expected back 27 Dec") replace the generic recovery ramp.
-    m.live_overrides = news_returns(bootstrap, next_gw)
+    m.live_overrides = news_returns(bootstrap, next_gw, fixtures_df=fixtures_df)
     last_gw = max(e["id"] for e in bootstrap["events"])
     weeks = [g for g in range(next_gw, next_gw + n_weeks) if g <= last_gw]
     mm = fit_minutes_models(m.feat, next_gw)
