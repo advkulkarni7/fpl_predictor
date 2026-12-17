@@ -719,6 +719,44 @@ def build_player_history_df(bootstrap: dict,
 # 6. POSITION-SPECIFIC FEATURE SETS
 # ─────────────────────────────────────────
 
+def next_gw_form_features(p_hist: pd.DataFrame, now_cost: float | None = None) -> dict:
+    """
+    Form features for the player's NEXT gameweek, computed with exactly the
+    training formulas (shift-then-roll) as if a new row were appended after the
+    last played GW. So they include the latest match.
+
+    The previous inference read the last row's own features, which are shifted
+    and therefore stop one GW short: GW16 projections ignored GW15. A walk-forward
+    check over GW4-15 (docs/MODEL_CHECK.md) found the corrected features better
+    for every position.
+    """
+    h = p_hist.sort_values("round")
+    num = lambda c: pd.to_numeric(h[c], errors="coerce").fillna(0.0) if c in h.columns \
+        else pd.Series(0.0, index=h.index)
+    tail_mean = lambda c, w: float(num(c).tail(w).mean()) if len(h) else 0.0
+    ewm_last = lambda c, span: float(num(c).ewm(span=span, adjust=False).mean().iloc[-1]) if len(h) else 0.0
+    mins3, pts3 = tail_mean("minutes", 3), tail_mean("total_points", 3)
+    last_value = float(num("value").iloc[-1]) if "value" in h.columns and len(h) else None
+    return {
+        "roll3_pts": tail_mean("total_points", 3), "roll5_pts": tail_mean("total_points", 5),
+        "roll3_mins": mins3,
+        "roll3_goals": tail_mean("goals_scored", 3), "roll3_assists": tail_mean("assists", 3),
+        "roll3_clean": tail_mean("clean_sheets", 3), "roll3_bonus": tail_mean("bonus", 3),
+        "roll3_threat": tail_mean("threat", 3), "roll3_creativity": tail_mean("creativity", 3),
+        "roll3_influence": tail_mean("influence", 3), "roll3_saves": tail_mean("saves", 3),
+        "roll3_yellows": tail_mean("yellow_cards", 3),
+        "ewm3_pts": ewm_last("total_points", 3), "ewm5_pts": ewm_last("total_points", 5),
+        "ewm3_mins": ewm_last("minutes", 3), "ewm3_goals": ewm_last("goals_scored", 3),
+        "ewm3_assists": ewm_last("assists", 3), "ewm3_threat": ewm_last("threat", 3),
+        "ewm3_creativity": ewm_last("creativity", 3),
+        "games_played": float((num("minutes") > 0).astype(int).tail(5).sum()),
+        "home_ratio": float(num("was_home").tail(5).mean()) if len(h) else 0.5,
+        "pts_per_90": (pts3 / mins3 * 90) if mins3 > 0 else 0.0,
+        # Training uses value.diff() (price change into that GW, in £0.1m units).
+        "price_change": (float(now_cost) - last_value) if (now_cost is not None and last_value is not None) else 0.0,
+    }
+
+
 FEATURES_COMMON = [
     # ── Rolling (equal-weight) form ───────────────────────────────
     "roll3_pts",
@@ -1483,7 +1521,7 @@ def build_current_features(bootstrap: dict,
         p_hist = history_df[history_df["player_id"] == pid].sort_values("round")
         if p_hist.empty:
             continue
-        last = p_hist.iloc[-1]
+        nf = next_gw_form_features(p_hist, now_cost=player.get("now_cost"))
 
         pos_name  = pos_map.get(player["element_type"], "Unknown")
         team_name = team_map.get(player["team"], "Unknown")
@@ -1512,7 +1550,8 @@ def build_current_features(bootstrap: dict,
         else:
             fixture = fixtures_next[0]
 
-        opp_strength = opp_strength_map.get(str(fixture["opponent_team"]), 1.0)
+        # Map keys are ints (opponent_team ids); the old str() lookup always missed -> 1.0.
+        opp_strength = opp_strength_map.get(int(fixture["opponent_team"]), 1.0)
         opp_encoded  = encode_opponent(fixture["opponent_team"])
 
         rows.append({
@@ -1533,31 +1572,31 @@ def build_current_features(bootstrap: dict,
             "opp_strength":        opp_strength,
             "difficulty":          fixture["difficulty"],
             # ── Rolling form features ─────────────────────────────
-            "roll3_pts":           last.get("roll3_pts",        0) or 0,
-            "roll5_pts":           last.get("roll5_pts",        0) or 0,
-            "roll3_mins":          last.get("roll3_mins",       0) or 0,
-            "pts_per_90":          last.get("pts_per_90",       0) or 0,
-            "roll3_goals":         last.get("roll3_goals",      0) or 0,
-            "roll3_assists":       last.get("roll3_assists",     0) or 0,
-            "roll3_clean":         last.get("roll3_clean",       0) or 0,
-            "roll3_bonus":         last.get("roll3_bonus",       0) or 0,
-            "roll3_threat":        last.get("roll3_threat",      0) or 0,
-            "roll3_creativity":    last.get("roll3_creativity",  0) or 0,
-            "roll3_influence":     last.get("roll3_influence",   0) or 0,
-            "roll3_saves":         last.get("roll3_saves",       0) or 0,
-            "roll3_yellows":       last.get("roll3_yellows",     0) or 0,
+            "roll3_pts":           nf.get("roll3_pts",        0) or 0,
+            "roll5_pts":           nf.get("roll5_pts",        0) or 0,
+            "roll3_mins":          nf.get("roll3_mins",       0) or 0,
+            "pts_per_90":          nf.get("pts_per_90",       0) or 0,
+            "roll3_goals":         nf.get("roll3_goals",      0) or 0,
+            "roll3_assists":       nf.get("roll3_assists",     0) or 0,
+            "roll3_clean":         nf.get("roll3_clean",       0) or 0,
+            "roll3_bonus":         nf.get("roll3_bonus",       0) or 0,
+            "roll3_threat":        nf.get("roll3_threat",      0) or 0,
+            "roll3_creativity":    nf.get("roll3_creativity",  0) or 0,
+            "roll3_influence":     nf.get("roll3_influence",   0) or 0,
+            "roll3_saves":         nf.get("roll3_saves",       0) or 0,
+            "roll3_yellows":       nf.get("roll3_yellows",     0) or 0,
             # ── EWMA form features ────────────────────────────────
-            "ewm3_pts":            last.get("ewm3_pts",         0) or 0,
-            "ewm5_pts":            last.get("ewm5_pts",         0) or 0,
-            "ewm3_mins":           last.get("ewm3_mins",        0) or 0,
-            "ewm3_goals":          last.get("ewm3_goals",       0) or 0,
-            "ewm3_assists":        last.get("ewm3_assists",      0) or 0,
-            "ewm3_threat":         last.get("ewm3_threat",       0) or 0,
-            "ewm3_creativity":     last.get("ewm3_creativity",   0) or 0,
+            "ewm3_pts":            nf.get("ewm3_pts",         0) or 0,
+            "ewm5_pts":            nf.get("ewm5_pts",         0) or 0,
+            "ewm3_mins":           nf.get("ewm3_mins",        0) or 0,
+            "ewm3_goals":          nf.get("ewm3_goals",       0) or 0,
+            "ewm3_assists":        nf.get("ewm3_assists",      0) or 0,
+            "ewm3_threat":         nf.get("ewm3_threat",       0) or 0,
+            "ewm3_creativity":     nf.get("ewm3_creativity",   0) or 0,
             # ── Derived / meta ────────────────────────────────────
-            "games_played":        last.get("games_played",      0) or 0,
-            "home_ratio":          last.get("home_ratio",       0.5) or 0.5,
-            "price_change":        last.get("price_change",      0) or 0,
+            "games_played":        nf.get("games_played",      0) or 0,
+            "home_ratio":          nf.get("home_ratio",       0.5) or 0.5,
+            "price_change":        nf.get("price_change",      0) or 0,
             "gw_number":           current_gw + 1,
             "selected_pct":        selected_pct,
             # ── Transfer momentum (info columns, not model features)
