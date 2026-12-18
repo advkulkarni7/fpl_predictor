@@ -3,7 +3,10 @@
 Streamlit reruns the dashboard script on every interaction but keeps imported modules in memory.
 After a push, Streamlit Cloud pulls the new files and reruns the new dashboard with the OLD phase
 modules, so new imports fail ("cannot import name ...") until a manual reboot. fpl_dashboard.py
-calls reload_stale() before its imports and reload_stale(force=True) after an ImportError.
+calls reload_stale() before its imports, reload_stale(force=True) after an ImportError, and
+reload_stale() again after all its backend imports to stamp them in the same rerun. A reloaded
+module's dependents (modules in the list that import it) are reloaded too, so they don't keep names
+from the old version.
 Keep this module small and stable: it is the one piece that cannot reload itself.
 """
 from __future__ import annotations
@@ -12,15 +15,16 @@ import hashlib
 import importlib
 import logging
 import os
+import re
 import sys
 import time
 
 log = logging.getLogger(__name__)
 
-# Order matters: later modules import from earlier ones.
+# The modules the dashboard imports, in dependency order: later ones import from earlier ones
+# (fpl_model_v2 and tracking are precompute-only).
 BACKEND_MODULES = ["fpl_phase1_model", "fpl_phase2_fixtures", "fpl_phase3_constraints",
-                   "fpl_phase4_optimizer", "chip_planner", "fpl_model_v2", "tracking",
-                   "transfer_maths", "fpl_phase7_analyst"]
+                   "transfer_maths", "chip_planner", "fpl_phase7_analyst"]
 STAMP = "_dashboard_loaded_at"
 HASH = "_dashboard_src_hash"   # the source a module was loaded from; file times alone missed a deploy
 
@@ -33,11 +37,21 @@ def _src_hash(path: str) -> str | None:
         return None
 
 
+def _imports(path: str, names) -> set[str]:
+    """Which of `names` the module at `path` imports (import X / from X import ...)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            src = f.read()
+    except OSError:
+        return set()
+    return {n for n in names if re.search(rf"^\s*(from|import)\s+{re.escape(n)}\b", src, re.M)}
+
+
 def reload_stale(modules=None, force: bool = False) -> list[str]:
     """Reload modules already in memory whose source file changed since they were loaded (newer file
     time, or different content: a deploy can leave file times that miss the change), or all of them
-    if force. Modules seen for the first time are stamped with their load time and source hash.
-    Returns the names reloaded."""
+    if force; then every later module in the list that imports a reloaded one. Modules seen for the
+    first time are stamped with their load time and source hash. Returns the names reloaded."""
     reloaded = []
     for name in modules or BACKEND_MODULES:
         mod = sys.modules.get(name)
@@ -50,7 +64,8 @@ def reload_stale(modules=None, force: bool = False) -> list[str]:
         stamp = getattr(mod, STAMP, None)
         old_hash, new_hash = getattr(mod, HASH, None), _src_hash(mod.__file__)
         changed = (stamp is not None and src_mtime > stamp) or (old_hash is not None and new_hash != old_hash)
-        if force or changed:
+        dep = mod.__file__ and (_imports(mod.__file__, reloaded) if reloaded else set())
+        if force or changed or dep:
             try:
                 mod = importlib.reload(mod)
                 reloaded.append(name)

@@ -126,3 +126,20 @@ def _ask_ai_buttons(page, monkeypatch, llm_ready):
 def test_ask_ai_box_only_with_an_ai_key(page, monkeypatch):
     assert _ask_ai_buttons(page, monkeypatch, llm_ready=False) == []
     assert len(_ask_ai_buttons(page, monkeypatch, llm_ready=True)) == 1
+
+
+@pytest.mark.smoke
+def test_every_backend_module_is_stamped_in_the_first_rerun():
+    """chip_planner and phase 7 are imported after the main block: they must be stamped in the same
+    rerun, or a deploy before the next rerun would go unnoticed until a reboot."""
+    import sys
+    import backend_reload
+    for name in backend_reload.BACKEND_MODULES:
+        mod = sys.modules.get(name)
+        if mod is not None:
+            for attr in (backend_reload.STAMP, backend_reload.HASH):
+                if hasattr(mod, attr):
+                    delattr(mod, attr)
+    app()
+    for name in backend_reload.BACKEND_MODULES:
+        assert getattr(sys.modules[name], backend_reload.STAMP, None) is not None, name

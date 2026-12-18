@@ -91,7 +91,6 @@ for _import_attempt in range(2):
         BACKEND_AVAILABLE = False
         IMPORT_ERROR = str(e)
 
-reload_backend_modules()   # stamp freshly imported modules with their load time
 
 try:
     from chip_planner import plan_chips
@@ -119,6 +118,8 @@ except ImportError as e:
     ANALYST_ERROR = str(e)
     ANALYST_STATUS = {}
     get_deadline_status = None
+
+reload_backend_modules()   # stamp every freshly imported backend module (chip_planner, phase 7 too)
 
 st.set_page_config(
     page_title="FPL AI Assistant",

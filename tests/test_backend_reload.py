@@ -46,7 +46,7 @@ def test_force_reload_recovers_a_missing_name(tmp_path, monkeypatch):
         sys.modules.pop("fake_backend_mod2", None)
 
 
-def test_backend_list_order_puts_phase1_first():
+def test_backend_list_order_puts_phase1_first():  # kept: see the dependency-order test below
     assert backend_reload.BACKEND_MODULES[0] == "fpl_phase1_model"
 
 
@@ -66,3 +66,35 @@ def test_changed_content_with_an_old_file_time_is_reloaded(tmp_path, monkeypatch
         assert backend_reload.reload_stale(["fake_backend_mod3"]) == []           # unchanged now
     finally:
         sys.modules.pop("fake_backend_mod3", None)
+
+
+def test_a_reloaded_module_reloads_the_modules_that_import_from_it(tmp_path, monkeypatch):
+    """phase 2 and 3 do 'from fpl_phase1_model import ...': if only phase 1 changed, they must not keep
+    names from the old phase 1."""
+    monkeypatch.syspath_prepend(str(tmp_path))
+    write(tmp_path / "dep_base.py", "X = 1\n", time.time() - 100)
+    write(tmp_path / "dep_user.py", "from dep_base import X\n", time.time() - 100)
+    write(tmp_path / "dep_other.py", "Y = 3\n", time.time() - 100)
+    importlib.invalidate_caches()
+    import dep_base, dep_user, dep_other  # noqa: F401,E401
+    names = ["dep_base", "dep_user", "dep_other"]
+    try:
+        assert backend_reload.reload_stale(names) == []
+        write(tmp_path / "dep_base.py", "X = 2\n", time.time() - 50)   # the source hash catches it
+        assert backend_reload.reload_stale(names) == ["dep_base", "dep_user"]   # dep_other is left alone
+        assert sys.modules["dep_user"].X == 2
+        write(tmp_path / "dep_user.py", "from dep_base import X\nZ = 1\n", time.time() - 40)
+        assert backend_reload.reload_stale(names) == ["dep_user"]               # nothing imports dep_user
+    finally:
+        for n in names:
+            sys.modules.pop(n, None)
+
+
+def test_backend_list_is_the_dashboards_modules_in_dependency_order():
+    from conftest import ROOT
+    mods = backend_reload.BACKEND_MODULES
+    assert "fpl_model_v2" not in mods and "tracking" not in mods and "fpl_phase4_optimizer" not in mods
+    assert {"chip_planner", "fpl_phase7_analyst", "transfer_maths"} <= set(mods)
+    for i, m in enumerate(mods):
+        deps = backend_reload._imports(str(ROOT / f"{m}.py"), mods)
+        assert deps <= set(mods[:i]), f"{m} imports {deps - set(mods[:i])}, listed after it"
