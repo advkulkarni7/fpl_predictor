@@ -2,10 +2,10 @@
 Chip planner: schedule the remaining chips of the current half across the
 gameweeks left before they expire, one chip per gameweek.
 
-The model only projects the next gameweek (expected_pts). Later gameweeks are
-projected by scaling each player's next-GW xPts with that gameweek's fixture
-difficulty (gw{n}_difficulty, ~1 easy .. 5 hard), 0 for a blank and x2 for a
-double. These are rough planning numbers, not forecasts.
+Each gameweek's projection is v2's own weekly number (proj_gw{n}: fixture by fixture, returning
+players' chance of playing, doubles summed, blanks 0, scaled per week ahead). Where those columns are
+missing (older data files, or a week past the 8 projected) the old fallback scales next-GW xPts by
+that week's fixture difficulty (gw{n}_difficulty), 0 for a blank and x2 for a double.
 
 Chip value in a gameweek (points gained over not playing the chip):
   Bench Boost    -> projected points of the 4 bench players
@@ -36,9 +36,10 @@ _POS_LIMITS = {  # position -> (min, max) in a starting XI
 }
 _MIN_PRICE = 4.0          # cheapest player price, for budget feasibility
 _FH_BENCH_RESERVE = 17.0  # money kept back for a cheap Free Hit bench (GK + 3)
-# Picking the top projected XI from ~700 players selects the most over-projected
-# ones, so the raw Free Hit gain is an optimistic upper bound. Shrink it.
-_FH_SHRINK = 0.5
+# Picking the top projected XI from ~700 players could favour over-projected ones, so the gain was
+# halved. Checked on past gameweeks (analysis/exp_fh_shrink.py): actual / predicted Free Hit gain
+# 1.03 (95% interval 0.71 to 1.32) over 186 XI-GWs, so no shrink is applied now.
+_FH_SHRINK = 1.0
 
 
 def _num(v, default: float = 0.0) -> float:
@@ -65,7 +66,19 @@ def _fixture_factor(row, gw: int) -> float:
 
 
 def project_gw_points(df: pd.DataFrame, gw: int, next_gw: int) -> pd.Series:
-    """Projected points for every row of df in gameweek gw."""
+    """Projected points for every row of df in gameweek gw: proj_gw{gw} when the data has it (empty
+    values fall back), else next-GW xPts scaled by fixture difficulty."""
+    fallback = _difficulty_projection(df, gw, next_gw)
+    col = f"proj_gw{gw}"
+    if col in df.columns:
+        v = pd.to_numeric(df[col], errors="coerce")
+        if v.notna().any():
+            return v.where(v.notna(), fallback).clip(lower=0.0)
+    return fallback
+
+
+def _difficulty_projection(df: pd.DataFrame, gw: int, next_gw: int) -> pd.Series:
+    """Fallback: next-GW xPts x (this week's fixtures and difficulty / next week's)."""
     def _one(row) -> float:
         base = _num(row.get("expected_pts"), _num(row.get("predicted_pts")))
         if base <= 0:
@@ -76,11 +89,54 @@ def project_gw_points(df: pd.DataFrame, gw: int, next_gw: int) -> pd.Series:
         if ref <= 0:  # blank next GW: no reference fixture, assume an average one
             ref = 1.0
         return base * _fixture_factor(row, gw) / ref
+    if df.empty:
+        return pd.Series(dtype=float, index=df.index)
     return df.apply(_one, axis=1)
 
 
 def _best_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
              club_cap: int | None = None) -> pd.DataFrame:
+    """Best valid XI by points, optionally under a budget and club cap: exact (PuLP) when a budget
+    or club cap applies, else greedy (exact without those limits)."""
+    if (budget is not None or club_cap is not None) and len(df) > 11:
+        exact = _best_xi_ilp(df, pts_col, budget, club_cap)
+        if exact is not None:
+            return exact
+    return _best_xi_greedy(df, pts_col, budget, club_cap)
+
+
+def _best_xi_ilp(df: pd.DataFrame, pts_col: str, budget: float | None, club_cap: int | None):
+    """Exact best XI by points (captain not included) under formation, budget and club limits.
+    The greedy version could paint itself into a corner and return fewer than 11 players."""
+    try:
+        import pulp
+    except ImportError:
+        return None
+    d = df.reset_index(drop=True)
+    pts = pd.to_numeric(d[pts_col], errors="coerce").fillna(0.0).values
+    price = pd.to_numeric(d.get("price", _MIN_PRICE), errors="coerce").fillna(_MIN_PRICE).values
+    prob = pulp.LpProblem("free_hit_xi", pulp.LpMaximize)
+    x = [pulp.LpVariable(f"x{i}", cat="Binary") for i in range(len(d))]
+    prob += pulp.lpSum(float(pts[i]) * x[i] for i in range(len(d)))
+    prob += pulp.lpSum(x) == 11
+    for pos, (lo, hi) in _POS_LIMITS.items():
+        idx = [i for i in range(len(d)) if d.at[i, "position"] == pos]
+        prob += pulp.lpSum(x[i] for i in idx) >= lo
+        prob += pulp.lpSum(x[i] for i in idx) <= hi
+    if budget is not None:
+        prob += pulp.lpSum(float(price[i]) * x[i] for i in range(len(d))) <= float(budget)
+    if club_cap is not None:
+        for club, g in d.groupby("team_name").groups.items():
+            prob += pulp.lpSum(x[i] for i in g) <= club_cap
+    prob.solve(pulp.PULP_CBC_CMD(msg=0))
+    if pulp.LpStatus[prob.status] != "Optimal":
+        return None
+    chosen = [i for i in range(len(d)) if (x[i].value() or 0) > 0.5]
+    return df.iloc[chosen].sort_values(pts_col, ascending=False)
+
+
+def _best_xi_greedy(df: pd.DataFrame, pts_col: str, budget: float | None = None,
+                    club_cap: int | None = None) -> pd.DataFrame:
     """Greedy best valid XI by points, optionally under a budget and club cap."""
     picked: list = []
     pos_count = {p: 0 for p in _POS_LIMITS}

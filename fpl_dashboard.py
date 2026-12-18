@@ -2516,8 +2516,8 @@ def _pct(x, dp: int = 1) -> str:
     return f"{'0' if txt in ('-0', '') else txt}%"
 
 
-START_HELP = ("Chance he starts the next gameweek, from the minutes model: his recent starts and minutes, "
-              "returns from injury and FPL's chance of playing. It doesn't know team news or a manager's plans.")
+START_HELP = ("Chance he starts GW{gw}, from the minutes model: his recent starts and minutes, returns "
+              "from injury and FPL's chance of playing. It doesn't know team news or a manager's plans.")
 
 
 def start_chance(row, gw=None):
@@ -2541,7 +2541,8 @@ def start_badge_html(row, gw=None) -> str:
     v = start_chance(row, gw)
     if v is None:
         return ""
-    return (f"<span class='xi-role' title='{_safe_text(START_HELP)}' style='cursor:help;'>"
+    help_txt = START_HELP.format(gw=int(gw or globals().get("NEXT_GW") or 0))
+    return (f"<span class='xi-role' title='{_safe_text(help_txt)}' style='cursor:help;'>"
             f"Starts {_pct(v * 100, 0)} &#9432;</span>")
 
 
@@ -4465,9 +4466,9 @@ elif page == "My Squad":
                 st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch")
                 st.caption(
                     "Projected points gained by playing each chip in each GW (▶ = planned). "
-                    "Later GWs scale next-GW xPts by fixture difficulty (blank = 0, double = x2); "
-                    "Free Hit is a budgeted best XI minus yours, halved for optimism. "
-                    "Rough planning numbers: re-check each week as projections update."
+                    "Each GW uses the model's own weekly projections (fixtures, returning players, "
+                    "doubles and blanks); Free Hit is the best XI your money buys minus your own. "
+                    "Later weeks are less certain: re-check each week as projections update."
                 )
 
             # ── Bench Boost decision ──────────────────────────────────────────
@@ -4525,10 +4526,21 @@ elif page == "My Squad":
                         ] + ([f"Chip plan: {chip_plan_summary(chip_plan)}"] if chip_plan else []),
                         risk_level=_bb_risk,
                     )
-                    _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r)}</span>"
-                                  for _, r in _bench_eval.iterrows() if start_badge_html(r)]
+                    # Start chances for the week Bench Boost is planned, with that week's bench
+                    _bb_gw = int(_bb_plan["gw"]) if _bb_plan is not None and _bb_plan.get("gw") else int(NEXT_GW)
+                    _bb_bench = _bench_eval
+                    if plan_chips is not None and _bb_gw != int(NEXT_GW):
+                        try:
+                            import chip_planner as _cp
+                            _sq = my_team.copy()
+                            _sq["_p"] = _cp.project_gw_points(_sq, _bb_gw, int(NEXT_GW))
+                            _bb_bench = _sq.drop(index=_cp._best_xi(_sq, "_p").index)
+                        except Exception:
+                            _bb_bench = _bench_eval
+                    _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
+                                  for _, r in _bb_bench.iterrows() if start_badge_html(r, _bb_gw)]
                     if _bb_starts:
-                        st.markdown("<div style='font-size:0.78rem;margin:-0.3rem 0 0.6rem;'>Bench: "
+                        st.markdown(f"<div style='font-size:0.78rem;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
                                     + "".join(_bb_starts) + "</div>", unsafe_allow_html=True)
                     render_stat_cards([
                         {"label": "Bench EV", "value": f"{_bench_ev:.2f}", "delta": "Reliability-weighted", "tone": "positive" if _bench_ev >= 10 else "warning"},
