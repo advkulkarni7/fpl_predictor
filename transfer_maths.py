@@ -101,6 +101,26 @@ def lineup(squad: pd.DataFrame, col: str | None = None) -> tuple[pd.DataFrame, f
     return best.drop(columns="_pts"), round(total, 2)
 
 
+def xi_total_range(xi: pd.DataFrame, col: str = "expected_pts", lo_col: str = "pts_low",
+                   hi_col: str = "pts_high", q=(0.10, 0.90), sims: int = 20000, seed: int = 0) -> tuple[float, float]:
+    """Range of the XI's total points (captain counted twice) by simulation: each player's points are
+    drawn from a split normal with his expected points as the centre and his own 10th / 90th
+    percentile projections setting the spread below and above (FPL points are skewed), floored at
+    -1; the XI's totals are summed per simulation and the q-quantiles of that total returned.
+    Players are treated as independent."""
+    rng = np.random.default_rng(seed)
+    mu = pd.to_numeric(xi[col], errors="coerce").fillna(0.0).values
+    lo = pd.to_numeric(xi[lo_col], errors="coerce").fillna(pd.Series(mu)).values if lo_col in xi else mu
+    hi = pd.to_numeric(xi[hi_col], errors="coerce").fillna(pd.Series(mu)).values if hi_col in xi else mu
+    sd_lo = np.maximum(mu - lo, 0.0) / 1.2816
+    sd_hi = np.maximum(hi - mu, 0.0) / 1.2816
+    z = rng.standard_normal((sims, len(mu)))
+    pts = np.maximum(mu + np.where(z < 0, sd_lo, sd_hi) * z, -1.0)
+    mult = np.where(xi["captain"].astype(bool).values, 2.0, 1.0) if "captain" in xi else np.ones(len(mu))
+    total = (pts * mult).sum(axis=1)
+    return float(np.quantile(total, q[0])), float(np.quantile(total, q[1]))
+
+
 def _sell_prices(squad: pd.DataFrame) -> np.ndarray:
     price = pd.to_numeric(squad["price"], errors="coerce")
     if "sell_price" in squad.columns:
