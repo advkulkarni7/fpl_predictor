@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T04:13:22.279146+00:00",
+  "generated_at": "2026-12-18T05:40:40.699603+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -99,9 +99,6 @@
     "players_with_v2": 683
   },
   "tracking": {
-    "moved_snapshots": [
-      "2026-27/gw16.csv"
-    ],
     "scored_gws": [],
     "snapshot": "gw16.csv",
     "flagged_positions": []
