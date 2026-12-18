@@ -430,6 +430,33 @@ Plan, baseline and design notes: `docs/OVERNIGHT_PLAN_1218.md`. Report: `docs/OV
 
 Review fixes (a separate strict review of the whole overnight diff): no "use" plan when the Free Hit is scheduled next GW; a Wildcard keeps its hold value while it can still be played after next GW; chips scheduled after the plan's 6 weeks stay scheduled; Home's transfer card text for Wildcard / Free Hit / borderline calls (`planner.first_week_line`); the Wildcard's gain on Home's chip card; the solver's errors caught; Use Chips' Free Hit solve cached; text slips. Full suite 239 passed; every page clean. Report: `docs/OVERNIGHT_REPORT_1218.md`.
 
+### Overnight follow-up fixes (branch `overnight-1218`, rebased onto `main` 39d797b, 2026-12-18) — done, waiting for OK
+
+Not merged or pushed. One commit per item. Some of the report's numbers above are superseded here (planner speed and precision, Home's transfer card).
+
+1. **Roll vs use precision** (`6514f06`): each solve stopped within 0.5% (~2 pts of ~360), more than many roll / use margins. Now HiGHS stops within 0.2 pts (`planner.GAP_ABS`, mip_abs_gap), and a call is close only when the runner-up's proven bound reaches the called plan's points (right even after a time-limit stop; limit now 20 s). Budget as one row per week in tenths (same plans). Team 5558831 (data of 3343769): use (−4 hit) 357.98 pts vs roll 356.32 over 6 GWs (objectives 365.37 / 363.64, bounds 365.55 / 363.83): USE NOW, not close; use solve 9.0 s, roll 7.2 s, 9.0 s side by side. 20 replay cases (`analysis/exp_planner_gap.py`): call = fully optimal call in 20/20 at 0.5% and at 0.2; 0.5% got the margin wrong by up to 0.84 pts, 0.2 by 0.00; 3.3 s a case (optimal 3.4, 0.5% 2.2).
+2. **Speed** (`2a7c87d`): nothing got a 0.2-pt plan under 3 s (HiGHS options, heuristics off, 5 or 4 GWs, 3–4 per position: 3–7 s for the two solves; the budget makes it hard: unlimited money solves in 0.5 s). So the fallback: the plan is made only on the Transfer Planner and Use Chips, kept per team and data version (hash of squad, pool, bank, FTs, chips, chip weeks; 256 kept, shared by sessions). Home and My Squad show it once made, else the one-week call / chip planner's weeks and one line: "The 6-GW plan (rolls, hits and chips together) is made on the Transfer Planner." The AI Analyst uses it when it exists (no longer plans on a question). Note: before the plan exists Home can give a different call (tonight one-week BORDERLINE "Konsa → Gabriel", the plan USE NOW with 2 moves and a hit).
+   Page times, first load / rerun in s (fresh process, the three versions interleaved, mean of 2):
+
+   | Page | Delivered overnight (0.5%) | Item 1 only (0.2 pts) | After item 2 |
+   |---|---|---|---|
+   | Home | 10.9 / 1.1 | 15.4 / 1.0 | 5.6 / 1.0 |
+   | My Squad | 10.8 / 1.2 | 15.6 / 1.2 | 6.2 / 1.4 |
+   | Fixture Planner | 5.6 / 1.0 | 5.8 / 1.0 | 5.8 / 1.0 |
+   | Transfer Planner | 10.7 / 1.2 | 15.9 / 1.2 | 16.2 / 1.1 |
+   | Use Chips | 10.3 / 1.0 | 14.5 / 1.0 | 15.2 / 1.2 |
+   | Scout | 5.8 / 1.0 | 5.6 / 1.0 | 5.6 / 1.0 |
+   | Season Tracker | 12.4 / 1.0 | 12.4 / 1.0 | 12.2 / 1.0 |
+   | AI Analyst | 5.4 / 0.9 | 5.6 / 1.0 | 5.4 / 0.9 |
+
+   The Transfer Planner and Use Chips pay ~10 s once per team and data version; after that every page reads the stored plan (Home 0.9 s in the same session).
+3. **Replay re-run** (`6c51bbf`, MODEL_CHECK.md): planner vs one-week rule, same starts, chips on and off: 1 pt per free transfer left +0.33 (−0.76 to +1.44), 10/20 better (was +0.48); 0 pts +0.13; 2 pts +0.08. New vs old planner cell by cell −0.14 (−0.71 to +0.41), 9/20 identical: noise. Kept the planner's calls and 1 pt.
+4. **Price-change history** (`9a229d5`): precompute appends FPL's price fields to `data/price_changes.csv` each run, only values changed since the player's last row (cost, progress in whole percent, likelihood for 3 nights, locked); the workflow commits it; a failure never fails the run. Estimate 3–5 MB for the season (two bootstraps 38 h apart: 437 of 683 players changed, 11 KB). To-do added: backtest after GW25.
+5. **Label** (`999fb93`): "60.4 xPts incl. autosubs" (My Squad) and "Starting XI xPts incl. autosubs" (Season Tracker); the ⓘ: "58.0 from your best XI plus 2.3 expected from autosubs: …".
+6. **PLAN.md to-dos** (`53aa8de`): the Wildcard in later weeks; the planner's chip timing in the replay.
+
+Results: full suite 245 passed (pytest exit 0); a clean venv from `requirements.txt` (+ pytest) installs highspy 1.16.1 and PuLP 3.3.0 and passes 245. Every page with Team 5558831 in one session, before and after the plan is made: no exceptions or slips.
+
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
 Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.
