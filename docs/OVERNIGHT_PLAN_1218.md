@@ -41,7 +41,7 @@ Progress:
 - [x] Phase 3 step 2 on `phase3b` (6 commits + PLAN.md log), not merged
 - [x] 1 Multi-week planner: code, tests and pages committed; replay results in the next commit
 - [x] 2 Use Chips page
-- [ ] 3 Bench order and autosubs
+- [x] 3 Bench order and autosubs
 - [ ] 4 Captain picks with ownership
 - [ ] 5 Price watch
 - [ ] 6 AI Analyst fixes
@@ -108,3 +108,27 @@ rerun) plus chip_planner's exact solvers. Back-end in small pure functions; the 
   before the planned BB week (`planner.bench_upgrades`: same position, affordable, club limit).
 - Tests: every squad shown is legal (FH XI: 11, formation, ≤ 3 per club, budget; WC: 15, 2/5/5/3,
   ≤ 3 per club, budget); the page in the smoke-test list.
+
+### 3. Bench order and autosubs
+
+**What:** pure functions in `transfer_maths.py`, used by `pick_xi` and `xi_total_and_range` (so My
+Squad and Season Tracker keep showing the same total).
+
+- Play chance per player next GW (FPL autosubs only on 0 minutes): 1 − (1 − start chance) × 0.58,
+  start chance from `start_gw{next}` (else `reliability`); a blank next GW is 0. 0.58 = the share of
+  a regular's non-starts with 0 minutes in 2025/26 (2,302 non-starts; the same for 2, 3 and 4 of the
+  previous 4 GWs started). Treating every non-start as 0 minutes gave team 5558831 ~4.0 autosub
+  points, this ~2.3.
+- `autosubs(...)`: FPL's rules for one outcome: the bench goalkeeper replaces an absent
+  goalkeeper; each absent outfield starter, in XI order, is replaced by the first bench outfield
+  player who played and keeps a legal formation (≥ 3 DEF, ≥ 2 MID, ≥ 1 FWD, max 5/5/3).
+- `autosub_points(xi, bench, ...)`: the exact expected autosub points: starters' absences per
+  position (Poisson-binomial counts) × the bench's 2^4 outcomes; a sub adds his points if he plays
+  (xPts / play chance). Checked against brute force over all 2^15 outcomes in the tests.
+- `best_bench(...)`: the outfield order (3! = 6) with the most expected autosub points (goalkeeper
+  last, as now). `pick_xi` uses it and returns `autosub_xpts`; `xi_total_and_range` adds it to the
+  total (range shifted by the same amount).
+- Flags: captain or vice-captain with a start chance under `LOW_START` (75%, FPL's yellow flag) gets
+  a warning line in My Squad's captain banner and Home's captain card.
+- Tests: the autosub rules (GK only for GK, formation limits, bench order), the expectation vs
+  enumeration, the best order, the flag.

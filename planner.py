@@ -41,7 +41,7 @@ HORIZON = 6               # GWs planned together (the data has 8 proj_gw weeks; 
 SHORTLIST_PER_POS = 5     # best players per position you don't own, by points over the horizon
 SHORTLIST_CHEAP = 1       # plus the cheapest one per position who scores (a downgrade that funds upgrades)
 BENCH_WEIGHT = 0.1        # bench points outside Bench Boost weeks: the season replay's squad rule
-FT_END_VALUE = 1.0        # points per free transfer left after the horizon (chosen with the replay)
+FT_END_VALUE = 1.0        # points per free transfer left after the horizon: the best of 0 / 1 / 2 in the replay (MODEL_CHECK.md)
 WC_HOLD_VALUE = 8.0       # keeping the Wildcard: the replay's Wildcard threshold (set in advance)
 TIME_LIMIT_S = 6.0        # per solve, a safety net: team 5558831's 6-GW solves take ~2-2.5 s each, ~3.8 s for
                           # all three side by side; at the limit the best plan found so far is used (logged)

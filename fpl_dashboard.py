@@ -2848,6 +2848,19 @@ def cached_transfer_options(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
             "pairs": pairs, "hits": tm.hit_options(singles, pairs, free_transfers)}
 
 
+def autosub_help(xi_result: dict | None) -> str:
+    """The ⓘ line for an XI total that includes autosubs."""
+    auto = float((xi_result or {}).get("autosub_xpts", 0.0) or 0.0)
+    return (f"Includes {_signed(auto, 1)} expected from autosubs: when a starter doesn't play, FPL brings on "
+            "your first bench player who did (bench ordered to get the most).")
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_xi_total(my_team_df: pd.DataFrame) -> tuple:
+    """tm.xi_total_and_range (its autosub sum takes ~0.1 s): the same numbers on My Squad and Season Tracker."""
+    return tm.xi_total_and_range(my_team_df)
+
+
 PLAN_VIEWS = {"use": "Use now", "roll": "Roll", "wildcard": "Wildcard now"}
 
 
@@ -3583,6 +3596,7 @@ if page == "Home":
         captain_pick = str(top_cap_home["player_name"])
         captain_sub = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = "
                        f"{_xpts(top_cap_home) * CAP_MULT:.1f} pts" + (" (Triple Captain)" if tc_this_week else ""))
+        captain_sub += "".join(f" \u00b7 \u26a0 {w}" for w in xi_result.get("start_warnings", []))
     else:
         captain_pick = "No clear captain"
         captain_sub = "No captain with a fixture"
@@ -3787,8 +3801,8 @@ elif page == "My Squad":
     if squad_violations:
         st.warning("Squad validation flags: " + " | ".join(str(v) for v in squad_violations[:4]))
 
-    # The same total and range as Season Tracker: best XI, captain counted twice, 80% range
-    pred_total, lo, hi = tm.xi_total_and_range(my_team)
+    # The same total and range as Season Tracker: best XI, captain counted twice, autosubs, 80% range
+    pred_total, lo, hi = cached_xi_total(my_team)
     ft_label = ft_long
     risk_players = (
         int(my_team["blank_gws"].gt(0).sum()) if "blank_gws" in my_team.columns else 0
@@ -3806,7 +3820,8 @@ elif page == "My Squad":
             "<div class='fpl-card' style='padding:0.55rem 0.9rem;margin-bottom:0.6rem;'>"
             "<div style='display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;'>"
             f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_formation_str)}</span>"
-            f"<span style='font-size:0.82rem;color:#BFB48F;font-weight:700;'>{pred_total:.1f} xPts</span>"
+            f"<span style='font-size:0.82rem;color:#BFB48F;font-weight:700;' title='{_safe_text(autosub_help(xi_result))}'>"
+            f"{pred_total:.1f} xPts &#9432;</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>Likely {_safe_text(_range_str)}</span>"
             f"<span style='font-size:0.78rem;color:{_risk_color};font-weight:700;'>"
             f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
@@ -4261,7 +4276,7 @@ elif page == "My Squad":
                         + (f" \u00b7 Cap EV {float(_cap_row['captain_ev']):.1f} (adds a ceiling bonus)" if has_cap_ev else ""),
                         f"Reliability: {float(_cap_row.get('reliability', 1.0)):.0%} | Upside: {float(_cap_row.get('upside', 0.0)):.1f}",
                         _dgw_note,
-                    ],
+                    ] + tm.low_start_warnings({"Captain": _cap_row, "Vice-captain": _vc_row}),
                     risk_level=_cap_risk,
                 )
                 render_stat_cards([
@@ -6131,15 +6146,16 @@ elif page == "Season Tracker":
             st.caption("Your transfer history isn't available right now.")
 
         if "expected_pts" in my_team.columns:
-            # Best XI next GW (captain counted twice) and an 80% range of its total, simulated from each
+            # Best XI next GW (captain counted twice, autosubs) and an 80% range of its total, simulated from each
             # player's own low / expected / high projections (transfer_maths.xi_total_range).
-            _xi_total, _r_lo, _r_hi = tm.xi_total_and_range(my_team)
-            _xdelta = "Best XI, captain counted twice"
+            _xi_total, _r_lo, _r_hi = cached_xi_total(my_team)
+            _xdelta = "Best XI, captain counted twice, autosubs"
             if _r_lo is not None:
-                _xdelta = f"likely {_r_lo:.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2"
+                _xdelta = f"likely {_r_lo:.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2, autosubs"
             render_stat_cards([
                 {"label": "Starting XI xPts", "value": f"{_xi_total:.1f}", "delta": _xdelta, "tone": "neutral",
-                 "help": "Expected points of your best XI next GW with the captain counted twice. The range covers "
+                 "help": "Expected points of your best XI next GW with the captain counted twice. "
+                         + autosub_help(xi_result) + " The range covers "
                          "about 8 GWs in 10, from each player's own low and high projections."},
             ])
 
