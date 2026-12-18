@@ -13,6 +13,7 @@ from fpl_phase1_model import (
     HistoryFetchError,
     build_player_history_df,
     compute_expected_pts,
+    configure_logging,
     fetch_bootstrap,
     fetch_current_gw,
     fetch_fixtures,
@@ -20,10 +21,8 @@ from fpl_phase1_model import (
 )
 from fpl_phase2_fixtures import (
     FIXTURE_LOOKAHEAD,
-    build_cs_probability_map,
     build_custom_difficulty,
     build_fixture_run,
-    build_opponent_scoring_map,
     build_player_fixture_scores,
     build_team_form,
 )
@@ -38,6 +37,7 @@ PREDICTIONS_CSV = DATA_DIR / "fpl_predictions.csv"
 FIXTURE_SCORES_CSV = DATA_DIR / "player_fixture_scores.csv"
 PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
+TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
 PIPELINE_VERSION = "precompute-v1"
 
@@ -192,14 +192,6 @@ def run_pipeline() -> dict:
 
     custom_diff = build_custom_difficulty(history_df, bootstrap)
     team_form_map = build_team_form(history_df, bootstrap)
-    opp_scoring_map = build_opponent_scoring_map(history_df)
-    try:
-        cs_prob_map = build_cs_probability_map(history_df)
-    except Exception as exc:
-        cs_prob_map = {}
-        pipeline_status = "degraded"
-        pipeline_warnings.append(f"Clean-sheet probability map failed: {exc}")
-        print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
 
     fixture_run_df = build_fixture_run(
         bootstrap=bootstrap,
@@ -208,25 +200,13 @@ def run_pipeline() -> dict:
         custom_difficulty=custom_diff,
         gw_lookahead=FIXTURE_LOOKAHEAD,
     )
-    try:
-        enriched_df = build_player_fixture_scores(
-            pred_df=pred_df,
-            fixture_run_df=fixture_run_df,
-            current_gw=current_gw,
-            team_form_map=team_form_map,
-            opponent_scoring_map=opp_scoring_map,
-            gw_lookahead=FIXTURE_LOOKAHEAD,
-            cs_probability_map=cs_prob_map,
-        )
-    except TypeError:
-        enriched_df = build_player_fixture_scores(
-            pred_df=pred_df,
-            fixture_run_df=fixture_run_df,
-            current_gw=current_gw,
-            team_form_map=team_form_map,
-            opponent_scoring_map=opp_scoring_map,
-            gw_lookahead=FIXTURE_LOOKAHEAD,
-        )
+    enriched_df = build_player_fixture_scores(
+        pred_df=pred_df,
+        fixture_run_df=fixture_run_df,
+        current_gw=current_gw,
+        team_form_map=team_form_map,
+        gw_lookahead=FIXTURE_LOOKAHEAD,
+    )
 
     if v2_info.get("status") != "ok":
         enriched_df = fill_backup_weeks(enriched_df, int(current_gw) + 1)
@@ -246,6 +226,7 @@ def run_pipeline() -> dict:
         "pipeline_warnings": pipeline_warnings,
         "model_v2": v2_info,
         "tracking": tracking_info,
+        "team_difficulty": custom_diff,
     }
 
 
@@ -258,6 +239,12 @@ def save_outputs(pipeline: dict) -> None:
 
     pred_df.to_csv(PREDICTIONS_CSV, index=False)
     enriched_df.to_csv(FIXTURE_SCORES_CSV, index=False)
+    # Each team's defence (what attackers face) and attack (what GK/DEF face), home and away, 1-5:
+    # the Fixture Planner rates any GW with phase 2's fixture_difficulty.
+    TEAM_DIFFICULTY_JSON.write_text(json.dumps({
+        "generated_at": _iso_now(),
+        "teams": {str(k): v for k, v in (pipeline.get("team_difficulty") or {}).items()},
+    }, indent=1), encoding="utf-8")
     _build_model_metrics_df(models).to_csv(MODEL_METRICS_CSV, index=False)
 
     # model_metrics.json: the old model's per-position metrics (monitoring)
@@ -396,4 +383,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    configure_logging()
     raise SystemExit(main())

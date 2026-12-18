@@ -1065,3 +1065,29 @@ Phase start → now (same tests and starts; "now" includes the wrap-up): replay 
 | After, on freshly generated data (week scale, start chances) | GW19 +10.3 | GW17 +10.6 | GW16 +6.7 (Haaland v Hull) | 27.6 |
 
   Per-GW gains after (fresh data): Free Hit +5.8 / +7.4 / +5.9 / +10.3, Bench Boost +9.7 / +10.6 / +10.5 / +10.7, Triple Captain +6.7 / +5.8 / +5.9 / +5.8 for GW16–19. Bench Boost GW17 and GW19 are within 0.1, so the plan gives GW19 to the Free Hit, where it gains most. Rough planning numbers: re-check each week.
+
+# Phase 3: season start and new signings (audit #21, 2026-12-18)
+
+- **Players with no match history** (pre-season, January signings before their first match) were dropped by the old model's feature builder, so v2's position priors never reached the app. They now stay in (`has_history` False, old-model points 0) and their next-GW number is **v2 alone**: the old model and per-90 know nothing about them, so the per-position mix would only dilute v2's prior.
+- **Season start** (no history at all): `train_models` returns no models instead of crashing; v2 runs on last season's priors. Its minutes models train on this season's rounds 2+, which don't exist at the GW1 and GW2 deadlines (production already failed over to the backup model there). Until 200 training rows exist, `_LastSeasonRate` stands in: chance of starting = last season's start rate, appearing +0.10, 60 minutes x 0.85.
+- **Not backtested:** the walk-forward starts at GW4, and every player in it has history. Existing projections are unchanged: a precompute run on main and on this branch with the same inputs gives identical values for all 683 players (only the new `has_history` column differs), so the ranking test and replay don't apply.
+- Tests: `tests/test_precompute_e2e.py` (a pre-season run writes valid files with model v2 "ok"; a January signing appears with v2's prior).
+
+# Phase 3: per-90 share and the fixture count (audit #11, 2026-12-18)
+
+The next-GW mix's per-90 part (10% for GK/DEF/FWD) is a per-match rate but was used once whatever the fixtures: a player with no fixture next GW still projected 0.2–0.4 points, and in a double it was counted once. It is now multiplied by the player's fixtures next GW (`n_fixtures` from the old model's feature builder: 0 blank, 2 double). Script: `analysis/exp_ppg90_fixtures.py` (baseline = the current production mix on the current v2 walk-forward, reproduced exactly; candidate = per-90 x fixtures).
+
+- **Blanks** can't be judged on the backtest (no row for a player without a fixture; the replay already scores him 0). The change makes the live number match: a blanking player projects 0 (end-to-end test).
+- **Doubles** (2025/26: 415 player-rounds; 2026/27: none yet). Ranking test, paired candidate − baseline:
+
+  | Position | 2025/26 (95% interval) | 2026/27 |
+  |---|---|---|
+  | GK | 0.00000 | 0.00000 |
+  | DEF | −0.00011 (−0.00038 to +0.00010) | 0.00000 |
+  | MID | 0.00000 (no per-90 share) | 0.00000 |
+  | FWD | −0.00059 (−0.00146 to +0.00004) | 0.00000 |
+  | All | −0.00018 (−0.00041 to −0.00000) | 0.00000 |
+
+  No position is significantly worse (every position's interval includes 0).
+- **Replay** (app strategy, 20 start × variant cells): −0.035 points per GW (−0.31 to +0.17); 2025/26 −0.06 (−0.52 to +0.28), 2026/27 0.00 (identical; no doubles); 6 cells better, 10 identical.
+- **Kept**: it passes both tests, and it is right for blanks, which the backtest can't see. It gains nothing measurable in doubles (point estimates slightly negative, within noise). Re-check when this season's doubles (GW32, 35, 36) have been played.

@@ -10,6 +10,7 @@ Run locally:  streamlit run fpl_dashboard.py
 
 import os
 import json
+import requests
 import logging
 from pathlib import Path
 from datetime import datetime, timezone
@@ -70,11 +71,13 @@ for _import_attempt in range(2):
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
             fetch_my_team, fetch_transfer_info, fetch_entry_history,
-            compute_selling_prices, fetch_transfers, free_hit_played_in,
+            compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
+            configure_logging,
             fetch_gw_points, score_transfers,
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
+            fixture_difficulty, DEFENSIVE_POSITIONS,
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
@@ -120,6 +123,8 @@ except ImportError as e:
     get_deadline_status = None
 
 reload_backend_modules()   # stamp every freshly imported backend module (chip_planner, phase 7 too)
+if BACKEND_AVAILABLE:
+    configure_logging()    # INFO to stdout (Streamlit Cloud's logs); a no-op once set up
 
 st.set_page_config(
     page_title="FPL AI Assistant",
@@ -1587,10 +1592,10 @@ def render_sidebar_settings():
             help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
                  "Projections come from the scheduled GitHub workflow.",
         ):
-            # Team data only: drop the per-team caches and reload. Projections are
-            # re-read from data/; full rebuilds happen only in the GitHub workflow.
-            load_all_data.clear()
-            cached_entry_history.clear()   # picks, bank, chips and the FT estimate (a typed FT number is kept)
+            # Team data only: a new key for this user's team caches (picks, bank, chips, transfers,
+            # the FT estimate; a typed FT number is kept), so other users' cached data is left alone.
+            # Projections are re-read from data/; full rebuilds happen only in the GitHub workflow.
+            st.session_state["team_refresh_n"] = team_refresh_n() + 1
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
@@ -1886,6 +1891,25 @@ PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
+PRECOMPUTE_TEAM_DIFFICULTY_PATH = PRECOMPUTE_DIR / "team_difficulty.json"
+
+
+@st.cache_data(show_spinner=False)
+def _team_difficulty(path: str, mtime: float) -> dict:
+    """Each team's defence / attack ratings from precompute ({team_id: {"home", "away", "home_att",
+    "away_att"}}); keyed on the file's time so a new run is picked up. {} if missing or unreadable."""
+    try:
+        teams = json.loads(Path(path).read_text(encoding="utf-8")).get("teams", {})
+        return {int(k): v for k, v in teams.items()}
+    except (OSError, ValueError, AttributeError) as e:
+        logging.getLogger(__name__).warning(f"Team difficulty unreadable: {e}")
+        return {}
+
+
+def load_team_difficulty() -> dict:
+    """The current data files' team ratings, or {} (then FPL's own difficulty is used)."""
+    p = PRECOMPUTE_TEAM_DIFFICULTY_PATH
+    return _team_difficulty(str(p), p.stat().st_mtime) if p.exists() else {}
 
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
     if not data_path.exists():
@@ -2030,17 +2054,41 @@ def cached_fixtures() -> pd.DataFrame:
     return fetch_fixtures()
 
 
+def team_refresh_n() -> int:
+    """This session's Refresh Data count: part of the per-team cache keys, so Refresh refetches only
+    this user's team (st.cache_data can only clear a whole cache, i.e. every user's)."""
+    return int(st.session_state.get("team_refresh_n", 0))
+
+
 @st.cache_data(ttl=300, show_spinner=False)
-def cached_entry_history(team_id: int) -> dict:
+def cached_entry_history(team_id: int, refresh: int = 0) -> dict:
     """entry/{id}/history/, fetched once per team per 5 min: the FT estimate, bank, value history and
     chips all read it. Raises on failure (not cached)."""
     return fetch_entry_history(int(team_id))
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_transfers(team_id: int, refresh: int = 0) -> list:
+    """entry/{id}/transfers/ once per team per 5 min: selling prices, pending transfers, FT estimate.
+    Raises on failure (not cached)."""
+    return fetch_transfers(int(team_id))
+
+
+def _pending_summary(team_id: int, squad_ids: list, bank: float, free_transfers: int, next_gw: int,
+                     refresh: int = 0) -> dict:
+    """apply_pending_transfers with the cached transfers; no change if they can't be fetched."""
+    try:
+        transfers = cached_transfers(int(team_id), refresh)
+    except (requests.RequestException, ValueError) as e:
+        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
+        transfers = []
+    return apply_pending_transfers(squad_ids, bank, free_transfers, transfers, next_gw)
+
+
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
-def load_all_data(team_id: int):
+def load_all_data(team_id: int, refresh: int = 0):
     """Team data live from the FPL API, projections from the data/ files.
-    Cached for 5 mins per team; Refresh Data clears this cache. When the data/ files are missing or
+    Cached for 5 mins per team; Refresh Data bumps `refresh` for this user. When the data/ files are missing or
     unreadable it returns the team data only (projections_missing)."""
     data_warnings: list[str] = []
     bootstrap   = cached_bootstrap()
@@ -2051,8 +2099,8 @@ def load_all_data(team_id: int):
     my_player_ids = [p["element"] for p in team_data["picks"]]
 
     try:
-        entry_history = cached_entry_history(team_id)
-    except Exception as e:
+        entry_history = cached_entry_history(team_id, refresh)
+    except (requests.RequestException, ValueError) as e:
         logging.getLogger(__name__).warning(f"Entry history failed for {team_id}: {e}")
         entry_history = None
     transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
@@ -2065,9 +2113,21 @@ def load_all_data(team_id: int):
         my_player_ids = [p["element"] for p in team_data["picks"]]
         data_warnings.append(f"GW{current_gw} was a Free Hit: planning from your GW{current_gw - 1} squad.")
 
+    # Transfers already made for the next GW: plan from the squad, bank and FTs after them.
+    pend = _pending_summary(team_id, my_player_ids, transfer_info.get("bank_balance", 0.0),
+                            int(transfer_info.get("free_transfers_est", 1)), int(current_gw) + 1, refresh)
+    if pend["pending"]:
+        _by_id = {p["element"]: p for p in team_data["picks"]}
+        team_data = {**team_data, "picks": [
+            _by_id.get(pid, {"element": pid, "position": 0, "multiplier": 1, "is_captain": False,
+                             "is_vice_captain": False}) for pid in pend["squad_ids"]]}
+        my_player_ids = list(pend["squad_ids"])
+        transfer_info["bank_balance"] = pend["bank"]
+    transfer_info["pending"] = pend
+
     # Selling prices (purchase price + half the rise) for every budget: transfers, chips, Free Hit.
     try:
-        transfers = fetch_transfers(team_id)
+        transfers = cached_transfers(team_id, refresh)
         transfer_info["transfers"] = transfers
         selling = compute_selling_prices(
             transfers, chips_played, my_player_ids,
@@ -2188,6 +2248,9 @@ def _xpts(row) -> float:
         return float(row.get("predicted_pts", 0.0))
     except Exception:
         return 0.0
+
+
+dgw_next = tm.dgw_next   # a double NEXT GW (not later in the 5-GW window)
 
 
 # The price-change model says -0.1 for almost every player (QA B3), so its numbers stay hidden
@@ -2354,7 +2417,7 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
                 roles.append("<span class='xi-role vc'>VC</span>")
             if bool(r.get("is_blank_next_gw", False)):
                 roles.append("<span class='xi-role blank'>BLK</span>")
-            if float(r.get("double_gws", 0) or 0) > 0:
+            if dgw_next(r):
                 roles.append("<span class='xi-role dgw'>DGW</span>")
             roles.append(start_badge_html(r))
             roles_html = "".join(roles)
@@ -2724,18 +2787,26 @@ def chip_plan_summary(plan: dict | None) -> str:
     return txt
 
 
-def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
-    """(estimated FTs, the GW they are for) from the cached entry history. Raises on failure."""
+def _cached_free_transfer_estimate(team_id: int, refresh: int = 0) -> tuple[int, int]:
+    """(free transfers left for the next GW, that GW): the history's estimate less transfers already
+    made for it. Raises if the history can't be fetched."""
     from fpl_phase1_model import estimate_free_transfers
-    hist = cached_entry_history(int(team_id))
+    hist = cached_entry_history(int(team_id), refresh)
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
-    return int(np.clip(estimate_free_transfers(hist), 0, 5)), last_gw + 1
+    ft = int(np.clip(estimate_free_transfers(hist), 0, 5))
+    # less the transfers already made for the next GW (load_all_data applies them to the squad too)
+    try:
+        made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id), refresh))
+    except (requests.RequestException, ValueError) as e:
+        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
+        made = 0
+    return max(0, ft - made), last_gw + 1
 
 
 def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
     """(free transfers for the next deadline, that GW) from entry/{id}/history/; (1, None) on failure."""
     try:
-        return _cached_free_transfer_estimate(int(team_id))
+        return _cached_free_transfer_estimate(int(team_id), team_refresh_n())
     except Exception as e:
         logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
         return 1, None
@@ -2976,9 +3047,13 @@ if _ft_team > 0:
     _ft_est, _ft_gw = _estimate_free_transfers_for_team(_ft_team)
     _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
     _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
-    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state:
+    # a value still equal to the last estimate wasn't typed: follow the estimate (e.g. a transfer
+    # made since, then Refresh)
+    _untyped = st.session_state.get("cfg_free_transfers") == st.session_state.get("cfg_free_transfers_est")
+    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state or _untyped:
         st.session_state["cfg_free_transfers"] = _ft_est
         st.session_state["cfg_free_transfers_team"] = _ft_team
+    st.session_state["cfg_free_transfers_est"] = _ft_est
     if _ft_gw is not None:
         st.session_state["cfg_free_transfers_gw"] = _ft_gw
 if "cfg_free_transfers" not in st.session_state:
@@ -3154,7 +3229,7 @@ def _use_typed_team_id():
 
 
 try:
-    data = load_all_data(int(team_id_input))
+    data = load_all_data(int(team_id_input), team_refresh_n())
 except Exception as e:
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
     if _is_fpl_updating(e):
@@ -3210,6 +3285,14 @@ if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
 if data.get("gw_notice"):
     st.info(str(data["gw_notice"]))
+_pend = (data.get("transfer_info") or {}).get("pending") or {}
+if _pend.get("pending"):
+    _wn = {e["id"]: e.get("web_name", str(e["id"])) for e in data["bootstrap"].get("elements", [])}
+    _moves = ", ".join(f"{_wn.get(o, o)} \u2192 {_wn.get(i, i)}" for o, i in _pend["pending"])
+    _n = len(_pend["pending"])
+    st.info(f"Includes the {_n} transfer{'s' if _n != 1 else ''} you've made for GW{int(data['current_gw']) + 1}: "
+            f"{_moves}. {_pend['free_transfers']} free transfer{'s' if _pend['free_transfers'] != 1 else ''} left"
+            + (f", \u2212{_pend['hit']} hit taken." if _pend["hit"] else "."))
 # If model v2 failed on the last precompute run, the old model's numbers are in the files.
 ON_BACKUP_MODEL = isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok")
 if ON_BACKUP_MODEL:
@@ -3498,7 +3581,7 @@ if page == "Home":
         _tc_cap_ev  = 0.0
         if top_cap_home is not None:
             _tc_row = top_cap_home
-            _tc_has_dgw = float(_tc_row.get("double_gws", 0) or 0) > 0
+            _tc_has_dgw = dgw_next(_tc_row)
             _tc_cap_ev  = float(_tc_row.get("captain_ev", float(_xpts(_tc_row)) * 2.0))
         if _tc_has_dgw or _tc_cap_ev >= 14.0:
             _chip_action = "USE TC"
@@ -3511,16 +3594,15 @@ if page == "Home":
         _chip_label = "Triple Captain"
 
     elif any("Free Hit" in ac for ac in available_chips):
-        # FH: flag upcoming BGW or bad fixture run
-        _has_fh_dgw = bool(chip_info.get("free_hit_recommendation"))
-        _fh_gw      = chip_info.get("free_hit_recommendation")
-        if _has_fh_dgw:
+        # FH: flag an upcoming blank gameweek
+        _fh_gw = chip_info.get("free_hit_recommendation")
+        if _fh_gw:
             _chip_action = f"PLAN FH GW{_fh_gw}"
-            _chip_sub    = "DGW window approaching"
+            _chip_sub    = "Blank gameweek coming"
             _chip_color  = "#BFB48F"
         else:
             _chip_action = "HOLD FH"
-            _chip_sub    = "No DGW window yet"
+            _chip_sub    = "No blank gameweek yet"
             _chip_color  = "#D5A46A"
         _chip_label = "Free Hit"
 
@@ -3577,7 +3659,7 @@ if page == "Home":
     )
     deadline_raw = next_event.get("deadline_time", "") if next_event else ""
     deadline_ts = pd.to_datetime(deadline_raw, utc=True, errors="coerce") if deadline_raw else pd.NaT
-    now_utc = pd.Timestamp.utcnow()
+    now_utc = pd.Timestamp.now(tz="UTC")
     if pd.notna(deadline_ts):
         hours_left = float((deadline_ts - now_utc).total_seconds() / 3600.0)
         deadline_text = deadline_ts.strftime("%Y-%m-%d %H:%M UTC")
@@ -4059,7 +4141,7 @@ elif page == "My Squad":
             cap_df["xpts_val"] = cap_df.apply(lambda r: _xpts(r), axis=1)
             cap_df["upside"] = (
                 cap_df["xpts_val"].astype(float)
-                + 0.5 * (cap_df["double_gws"].fillna(0).astype(float) if "double_gws" in cap_df.columns else 0.0)
+                + 0.5 * cap_df.apply(dgw_next, axis=1).astype(float)
                 - 0.35 * (cap_df["blank_gws"].fillna(0).astype(float) if "blank_gws" in cap_df.columns else 0.0)
             )
             has_cap_ev = "captain_ev" in cap_df.columns
@@ -4098,7 +4180,7 @@ elif page == "My Squad":
                     else "Medium" if float(_cap_row.get("reliability", 1.0)) >= 0.70
                     else "High"
                 )
-                _dgw_note = "DGW upside available" if float(_cap_row.get("double_gws", 0) or 0) > 0 else "No DGW boost"
+                _dgw_note = "DGW upside available" if dgw_next(_cap_row) else "No DGW boost"
                 render_decision_banner(
                     title="Captain Decision",
                     primary_action=f"Captain {_cap_row['player_name']} | VC {_vc_name}",
@@ -4124,7 +4206,7 @@ elif page == "My Squad":
                 for _pi, (_, _prow) in enumerate(top3_cap.iterrows()):
                     with _cap_pod_cols[_pi % 3]:
                         _pmult = CAP_MULT
-                        _pdgw  = float(_prow.get("double_gws", 0) or 0) > 0
+                        _pdgw  = dgw_next(_prow)
                         _pev_txt = (
                             f"{_pmult} \u00d7 xPts = {_xpts(_prow) * _pmult:.1f} if captained"
                             + (f" \u00b7 Cap EV {float(_prow.get('captain_ev', 0.0)):.1f}" if has_cap_ev else "")
@@ -4189,7 +4271,7 @@ elif page == "My Squad":
                                 "Cap EV": round(float(r.get("captain_ev", 0.0)), 2),
                                 "Gain vs Others": round(float(r.get("expected_captain_gain", 0.0)), 2),
                                 "Run": r.get("fixture_run", "?"),
-                                "DGW": "Yes" if float(r.get("double_gws", 0) or 0) > 0 else "No",
+                                "DGW": "Yes" if dgw_next(r) else "No",
                             } for r in _mc[:5]]), row_density="compact")
                     except Exception as _e_mc:
                         logging.getLogger(__name__).warning(f"Monte Carlo failed: {_e_mc}")
@@ -4429,6 +4511,13 @@ elif page == "Fixture Planner":
         )
     with col4:
         sort_mode = st.selectbox("Sort mode", ["Easiest overall", "Easiest next 2", "Blank risk"])
+    # Attackers face the opponent's defence, goalkeepers and defenders its attack (phase 2's
+    # fixture_difficulty). Defaults from the position filter.
+    _def_default = bool(position_filter) and set(position_filter) <= set(DEFENSIVE_POSITIONS)
+    rate_for = st.radio("Rate fixtures for", ["Attackers (opponent's defence)", "Goalkeepers & defenders (opponent's attack)"],
+                        index=1 if _def_default else 0, horizontal=True, key="fp_rate_for")
+    rate_def = rate_for.startswith("Goalkeepers")
+    _team_diff = load_team_difficulty()
 
     # Build fixture heatmap data
     gws = [gw for gw in future_gws if gw_start <= gw <= gw_end]
@@ -4473,12 +4562,14 @@ elif page == "Fixture Planner":
         _opp_h = team_name_map.get(_fta, "?")
         _fix_index.setdefault((_fth, _fgw), []).append((
             team_short_map.get(_fta, _opp_h[:3].upper()), _opp_h, "H",
-            float(_fr.get("team_h_difficulty", 3)), team_badge_map.get(_fta, ""),
+            round(fixture_difficulty(_team_diff, _fta, True, float(_fr.get("team_h_difficulty", 3)), rate_def), 2),
+            team_badge_map.get(_fta, ""),
         ))
         _opp_a = team_name_map.get(_fth, "?")
         _fix_index.setdefault((_fta, _fgw), []).append((
             team_short_map.get(_fth, _opp_a[:3].upper()), _opp_a, "A",
-            float(_fr.get("team_a_difficulty", 3)), team_badge_map.get(_fth, ""),
+            round(fixture_difficulty(_team_diff, _fth, False, float(_fr.get("team_a_difficulty", 3)), rate_def), 2),
+            team_badge_map.get(_fth, ""),
         ))
 
     # Build matrix
@@ -5075,7 +5166,7 @@ elif page == "Transfer Planner":
 
     def _move_cards(t: dict, prefix: str, center_html: str):
         blank_note = " | BLANK" if bool(t.get("is_blank", False)) else ""
-        dgw_note = " | DGW" if float(t.get("double_gws", 0) or 0) > 0 else ""
+        dgw_note = " | DGW" if dgw_next(t) else ""
         out_sub = t["position"] + (f" | {_sell_note[t['out_name']]}" if t["out_name"] in _sell_note else "")
         in_sub = f"{t['position']} | \u00a3{float(t['in_price']):.1f}M | {t.get('fixture_run', '?')}{blank_note}{dgw_note}"
         in_tag = _price_tag(float(t.get("price_change", 0) or 0))
