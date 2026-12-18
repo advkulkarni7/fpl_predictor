@@ -13,6 +13,7 @@ best-XI changes.
   lineup(squad)                the best XI for next GW, by position, with the captain flagged
   pick_xi(squad)               My Squad's XI: lineup + captain (Cap EV), vice-captain, bench order
   autosub_points(...)          expected points from FPL autosubs (exact); best_bench(...) the order with the most
+  captain_picks(xi)            a safe (high-ownership) and a differential (low-ownership) captain
   formation_totals(squad)      XI points for every legal formation
   single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
   pair_moves(...)              two-move options, with -4 per move beyond the free transfers
@@ -317,6 +318,30 @@ def low_start_warnings(roles: dict) -> list[str]:
         if chance < LOW_START:
             out.append(f"{role} {row['player_name']} has a {round(chance * 100):.0f}% chance to start: a safer pick may score more")
     return out
+
+
+SAFE_OWNERSHIP = 15.0          # % owned: a "template" captain most rivals also have (the usual FPL line)
+DIFFERENTIAL_OWNERSHIP = 10.0  # % owned: few rivals have him
+DIFFERENTIAL_MIN_SHARE = 0.8   # a differential captain must project >= 80% of the best captain's points
+
+
+def captain_picks(xi: pd.DataFrame, col: str = "expected_pts") -> dict:
+    """{"safe": row or None, "differential": row or None} from the XI's expected points and FPL
+    ownership (selected_pct): safe = the best scorer owned by >= SAFE_OWNERSHIP (else the best
+    scorer), differential = the best scorer owned by < DIFFERENTIAL_OWNERSHIP if he projects at least
+    DIFFERENTIAL_MIN_SHARE of the best. Players with no fixture or under LOW_START are left out."""
+    pts = _pts(xi, col)
+    own = (pd.to_numeric(xi["selected_pct"], errors="coerce") if "selected_pct" in xi.columns
+           else pd.Series(np.nan, index=xi.index)).fillna(0.0)
+    ok = (pts > 0) & (start_chance(xi) >= LOW_START)
+    if not ok.any():
+        return {"safe": None, "differential": None}
+    best = pts[ok].max()
+    template = ok & (own >= SAFE_OWNERSHIP)
+    safe = xi.loc[pts[template].idxmax()] if template.any() else xi.loc[pts[ok].idxmax()]
+    has_own = "selected_pct" in xi.columns           # no ownership data: no differential
+    rare = ok & has_own & (own < DIFFERENTIAL_OWNERSHIP) & (pts >= DIFFERENTIAL_MIN_SHARE * best) & (xi.index != safe.name)
+    return {"safe": safe, "differential": xi.loc[pts[rare].idxmax()] if rare.any() else None}
 
 
 def best_bench(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts") -> tuple[pd.DataFrame, float]:

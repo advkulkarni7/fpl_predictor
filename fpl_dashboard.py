@@ -3500,8 +3500,25 @@ CAP_MULT = 3 if tc_this_week else 2
 CAP_EV_HELP = (
     "Cap EV ranks captains: 2 x xPts plus a small bonus for a higher ceiling "
     "(0.15 x the gap between his high and low projections). The points you'd expect "
-    "from the armband are 2 x xPts (3 x in a Triple Captain week)."
+    "from the armband are 2 x xPts (3 x in a Triple Captain week). Safe and differential picks use "
+    "FPL's ownership (selected by %), only a stand-in for effective ownership: it doesn't know who "
+    "your rivals own or captain."
 )
+
+
+def captain_picks_line(xi_result: dict | None) -> str:
+    """'Safe Haaland (78% owned) · Differential Groß (4% owned, 5.1 xPts)' from tm.captain_picks."""
+    xi = (xi_result or {}).get("starting_xi")
+    if xi is None or xi.empty:
+        return ""
+    picks = tm.captain_picks(xi)
+    own = lambda r: _pct(float(r.get("selected_pct", 0) or 0), 0)
+    parts = [f"Safe {r['player_name']} ({own(r)} owned)" for r in [picks["safe"]] if r is not None]
+    d = picks["differential"]
+    parts.append(f"Differential {d['player_name']} ({own(d)} owned, {_xpts(d):.1f} xPts)" if d is not None
+                 else f"No differential (under {tm.DIFFERENTIAL_OWNERSHIP:.0f}% owned) within "
+                      f"{tm.DIFFERENTIAL_MIN_SHARE:.0%} of the best captain's points")
+    return " \u00b7 ".join(parts)
 squad_violations = []
 try:
     squad_violations = validate_squad(my_team)
@@ -3597,6 +3614,7 @@ if page == "Home":
         captain_sub = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = "
                        f"{_xpts(top_cap_home) * CAP_MULT:.1f} pts" + (" (Triple Captain)" if tc_this_week else ""))
         captain_sub += "".join(f" \u00b7 \u26a0 {w}" for w in xi_result.get("start_warnings", []))
+        captain_sub += f" \u00b7 {captain_picks_line(xi_result)}"
     else:
         captain_pick = "No clear captain"
         captain_sub = "No captain with a fixture"
@@ -4276,6 +4294,7 @@ elif page == "My Squad":
                         + (f" \u00b7 Cap EV {float(_cap_row['captain_ev']):.1f} (adds a ceiling bonus)" if has_cap_ev else ""),
                         f"Reliability: {float(_cap_row.get('reliability', 1.0)):.0%} | Upside: {float(_cap_row.get('upside', 0.0)):.1f}",
                         _dgw_note,
+                        captain_picks_line(xi_result) + " \u24d8 ownership is only a stand-in for effective ownership",
                     ] + tm.low_start_warnings({"Captain": _cap_row, "Vice-captain": _vc_row}),
                     risk_level=_cap_risk,
                 )

@@ -42,7 +42,7 @@ Progress:
 - [x] 1 Multi-week planner: code, tests and pages committed; replay results in the next commit
 - [x] 2 Use Chips page
 - [x] 3 Bench order and autosubs
-- [ ] 4 Captain picks with ownership
+- [x] 4 Captain picks with ownership
 - [ ] 5 Price watch
 - [ ] 6 AI Analyst fixes
 - [ ] F Finish and report
@@ -132,3 +132,15 @@ Squad and Season Tracker keep showing the same total).
   a warning line in My Squad's captain banner and Home's captain card.
 - Tests: the autosub rules (GK only for GK, formation limits, bench order), the expectation vs
   enumeration, the best order, the flag.
+
+### 4. Captain picks with ownership
+
+**What:** `transfer_maths.captain_picks(xi)` -> a "safe" and a "differential" captain from the XI's
+expected points and FPL ownership (`selected_pct`, FPL's selected-by %):
+- safe: the most expected points among players owned by ≥ 15% (a "template" pick most rivals also
+  have; the usual FPL line); if nobody is, the top scorer;
+- differential: the most expected points among players owned by < 10%, only if he projects at least
+  80% of the best captain's points (otherwise none: the armband isn't worth the gamble);
+- players without a fixture next GW or under the 75% start flag are left out.
+Shown on Home's captain card and My Squad's captain banner, with an ⓘ: ownership is only a stand-in
+for effective ownership (it ignores who rivals captain). Tests: ranking on synthetic XIs.
