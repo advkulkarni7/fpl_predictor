@@ -345,6 +345,12 @@ def fetch_transfer_info(team_id: int, current_gw: int, history: dict | None = No
             "hit_costs":       {},
         }
 
+def selling_price(purchase: int, now: int) -> int:
+    """FPL's selling price in tenths of £m: the purchase price plus half of any rise, rounded down;
+    the current price if it fell."""
+    return now if now <= purchase else purchase + (now - purchase) // 2
+
+
 def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
                            elements: dict, first_event: int = 1) -> dict:
     """
@@ -379,7 +385,7 @@ def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
         else:
             buy = now - int(e.get("cost_change_start", 0) or 0)
             exact = int(first_event) <= 1
-        sell = now if now <= buy else buy + (now - buy) // 2
+        sell = selling_price(buy, now)
         out[int(pid)] = {"purchase": buy / 10, "now": now / 10, "sell": sell / 10, "exact": exact}
     return out
 
