@@ -72,7 +72,7 @@ def _run(tmp_path, monkeypatch, variant=None):
     data.mkdir()
     for name, f in [("PREDICTIONS_CSV", "fpl_predictions.csv"), ("FIXTURE_SCORES_CSV", "player_fixture_scores.csv"),
                     ("PIPELINE_META_JSON", "pipeline_meta.json"), ("MODEL_METRICS_CSV", "model_metrics.csv"),
-                    ("MODEL_METRICS_JSON", "model_metrics.json")]:
+                    ("MODEL_METRICS_JSON", "model_metrics.json"), ("TEAM_DIFFICULTY_JSON", "team_difficulty.json")]:
         monkeypatch.setattr(precompute, name, data / f)
     monkeypatch.setattr(tracking, "DATA_DIR", data)
     monkeypatch.setattr(tracking, "PROJ_DIR", data / "projections")
