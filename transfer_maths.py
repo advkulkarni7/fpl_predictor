@@ -433,23 +433,33 @@ def horizon_plans(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: li
     return plans[:top_n]
 
 
+CHIP_WEEKS = ("Free Hit", "Wildcard")   # weeks whose transfers aren't paid with free transfers
+
+
 def recommendation(best_next_gain: float, free_transfers: int, dgw_next_week_gw: int | None = None,
-                   squad_has_blank: bool = False) -> tuple[str, list[str]]:
-    """USE NOW / BORDERLINE / ROLL / NO FREE TRANSFERS from the best next-GW XI gain
-    (same thresholds as before: >= 2.0 use, < 0.5 roll)."""
+                   squad_has_blank: bool = False, chip_this_week: str | None = None) -> tuple[str, list[str]]:
+    """USE NOW / BORDERLINE / ROLL / NO FREE TRANSFERS from the best next-GW XI gain (>= 2.0 use,
+    < 0.5 roll), or FREE HIT WEEK / WILDCARD WEEK when the chip plan plays one next GW.
+    Order: chip week, no FTs, FTs at the cap, a blank in the squad, a strong gain; only then does a
+    double the week after next mean rolling."""
     ft = int(free_transfers)
     g = float(best_next_gain or 0.0)
+    if chip_this_week in CHIP_WEEKS:
+        keep = f"your {ft} free transfer{'s' if ft != 1 else ''} carr{'y' if ft != 1 else 'ies'} over" if ft > 0 else "no free transfers are used"
+        how = ("make this week's changes in the Free Hit squad (it reverts after the GW)"
+               if chip_this_week == "Free Hit" else "rebuild the squad with the Wildcard")
+        return f"{chip_this_week.upper()} WEEK", [f"{chip_this_week} planned next GW: {how}; {keep}."]
     if ft <= 0:
         return "NO FREE TRANSFERS", ["No free transfers left - any move costs a -4 hit (see Take a Hit)."]
     if ft >= MAX_FREE_TRANSFERS and g > 0:
         return "USE NOW", [f"You have {ft} free transfers (the maximum) - rolling would waste one."]
-    if dgw_next_week_gw:
-        return "ROLL", [f"DGW coming in GW{dgw_next_week_gw} - roll to have "
-                        f"{min(ft + 1, MAX_FREE_TRANSFERS)} free transfers."]
     if squad_has_blank:
         return "USE NOW", ["Squad player with a blank next GW - use your transfer."]
     if g >= 2.0:
         return "USE NOW", [f"Strong gain: your best XI scores {g:+.2f} pts more next GW - use your free transfer."]
+    if dgw_next_week_gw:
+        return "ROLL", [f"DGW coming in GW{dgw_next_week_gw} - roll to have "
+                        f"{min(ft + 1, MAX_FREE_TRANSFERS)} free transfers."]
     if g < 0.5:
         return "ROLL", [f"Best move adds only {g:+.2f} pts to your best XI next GW - roll."]
     return "BORDERLINE", [f"Best move adds {g:+.2f} pts to your best XI next GW - your call."]
