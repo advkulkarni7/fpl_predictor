@@ -238,7 +238,8 @@ def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, star
         ft = min(5, ft + 1) if chip in ("wildcard", "freehit") else min(5, max(0, ft - n_best) + 1)
         log.append({"gw": k, "points": gw_pts, "transfers": n_best if chip not in ("wildcard", "freehit") else 15,
                     "hits": hits, "chip": chip or "", "pred_obj": round(obj, 2), "bank": bank,
-                    "captain": cap, "cap_pts": float(pts[k].get(cap, 0))})
+                    "captain": cap, "cap_pts": float(pts[k].get(cap, 0)),
+                    "squad": tuple(sorted(new_squad)), "xi": tuple(sorted(starters))})
     return pd.DataFrame(log)
 
 

@@ -41,6 +41,17 @@ CS_PTS = {"GKP": 4, "DEF": 4, "MID": 1, "FWD": 0}
 ASSIST_PTS = 3
 DC_THRESHOLD = {"DEF": 10, "MID": 12, "FWD": 12}   # 2 pts, capped; GKs not eligible
 DC_PTS = 2
+# Defensive contributions (Phase 2 item 4). "count": each player's CBIT (DEF) / CBIRT (MID, FWD)
+# per 90, shrunk to the position, adjusted for the opponent and venue, turned into the chance of
+# reaching the threshold with a negative binomial over his expected minutes. "rate": the old
+# shrunk hit rate per 60+ appearance, the same in every fixture.
+DC_MODEL = "rate"               # "count" failed the replay guardrail (MODEL_CHECK item 4): not in production
+DC_PSEUDO_90S = 4.0             # prior pseudo-90s of the position's rate per 90
+# Chosen on 2025/26 by threshold-hit log loss (checked on 2026/27, docs/MODEL_CHECK.md item 4)
+DC_DISPERSION = {"DEF": 16.0, "MID": 50.0, "FWD": 20.0}   # negative-binomial size r (None = Poisson)
+DC_MU_SCALE = {"DEF": 1.04, "MID": 1.0, "FWD": 1.0}      # expected-count scale (defenders ran 10% short)
+DC_OPP = "team"                 # opponent/venue adjustment: "team" or None
+DC_OPP_PSEUDO = 6.0             # prior pseudo-matches of an opponent factor of 1
 
 # ── Hyper-parameters (chosen a priori, not tuned on the walk-forward) ────────
 XG_WEIGHT = 0.6            # team-model target = 0.6 * xG + 0.4 * goals
@@ -179,6 +190,12 @@ def _load_last_season(players, ls_dir):
     has_dc = "defensive_contribution" in m.columns
     if not has_dc:
         m["defensive_contribution"] = 0
+    has_comp = {"clearances_blocks_interceptions", "tackles", "recoveries"}.issubset(m.columns)
+    for c in ("clearances_blocks_interceptions", "tackles", "recoveries"):
+        m[c] = pd.to_numeric(m[c], errors="coerce").fillna(0) if c in m.columns else 0
+    m["cbit"] = m["clearances_blocks_interceptions"] + m["tackles"]
+    m["rec"] = m["recoveries"]
+    m["dc_min"] = m["minutes"] if has_comp else 0
     ls_names = tl.set_index("id")["name"].to_dict()
     m["expected_goals"] = m["expected_goals"].astype(float)
     m["expected_assists"] = m["expected_assists"].astype(float)
@@ -218,6 +235,7 @@ def _load_last_season(players, ls_dir):
         ls_expo=("exposure", "sum"), ls_expo_a=("exposure_a", "sum"),
         ls_min=("minutes", "sum"), ls_starts=("starts", "sum"), ls_apps=("app", "sum"),
         ls_app60=("app60", "sum"), ls_dc_app60=("dc_app60", "sum"), ls_dc_hits=("dc_hit", "sum"), ls_bonus=("bonus", "sum"),
+        ls_cbit=("cbit", "sum"), ls_rec=("rec", "sum"), ls_dc_min=("dc_min", "sum"),
         ls_saves=("saves", "sum"), ls_yc=("yellow_cards", "sum"), ls_rc=("red_cards", "sum"),
         ls_matches=("fixture", "nunique"),
     ).reset_index()
@@ -472,13 +490,14 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
                     for dc, p, mins in zip(pm["defensive_contribution"], pm["pos"], pm["minutes"])]
     pm["app"] = pm["minutes"] > 0
     pm["app60"] = pm["minutes"] >= 60
+    pm["cbit"], pm["rec"] = _dc_components(pm)
     wsum = lambda col: (pm[col] * pm["w"]).groupby(pm["player_id"]).sum()
     cur = pd.DataFrame({
         "xg": wsum("expected_goals"), "xa": wsum("expected_assists"),
         "expo": wsum("expo"), "expo_a": wsum("expo_a"), "expo_c": wsum("expo_c"),
         "saves": wsum("saves"), "dc_hits": wsum("dc_hit"), "app60": wsum("app60"),
         "apps": wsum("app"), "bonus": wsum("bonus"), "yc": wsum("yellow_cards"), "rc": wsum("red_cards"),
-        "mins": wsum("minutes"),
+        "mins": wsum("minutes"), "cbit": wsum("cbit"), "rec": wsum("rec"),
     })
     ls = data.ls_player.reindex(cur.index.union(data.ls_player.index))
     cur = cur.reindex(ls.index).fillna(0.0)
@@ -510,13 +529,90 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
         yc, rc = tot("yc", "ls_yc")[mask], tot("rc", "ls_rc")[mask]
         out.loc[mask, "yc90"] = (yc + k2 * yc.sum() / max(mins90.sum(), 1)) / (mins90 + k2)
         out.loc[mask, "rc90"] = (rc + k2 * rc.sum() / max(mins90.sum(), 1)) / (mins90 + k2)
+        # CBIT (DEF) / CBIRT (MID, FWD) per 90 in his current position, shrunk to the position
+        cnt = tot("cbit", "ls_cbit")[mask] + (0.0 if p == "DEF" else tot("rec", "ls_rec")[mask])
+        n90 = (cur["mins"][mask] + lw * ls["ls_dc_min"].fillna(0)[mask]) / 90.0
+        k3 = DC_PSEUDO_90S
+        out.loc[mask, "dc90"] = (cnt + k3 * cnt.sum() / max(n90.sum(), 1e-9)) / (n90 + k3)
         # GK saves per unit of opponent xG faced
         sv, ec = cur["saves"][mask], cur["expo_c"][mask]
         out.loc[mask, "save_ratio"] = (sv + 3.0 * sv.sum() / max(ec.sum(), 1)) / (ec + 3.0)
     if "DEF" in out["pos"].values:
         pass
-    out.loc[out["pos"] == "GKP", "dc_rate"] = 0.0
+    out.loc[out["pos"] == "GKP", ["dc_rate", "dc90"]] = 0.0
     return out
+
+
+def _dc_components(pm: pd.DataFrame):
+    """(CBIT, recoveries) per row; without the component columns, the position's count itself."""
+    if {"clearances_blocks_interceptions", "tackles", "recoveries"}.issubset(pm.columns):
+        num = lambda c: pd.to_numeric(pm[c], errors="coerce").fillna(0.0)
+        return num("clearances_blocks_interceptions") + num("tackles"), num("recoveries")
+    return pd.to_numeric(pm["defensive_contribution"], errors="coerce").fillna(0.0), 0.0
+
+
+def dc_opp_factors(data: Data, before: pd.Timestamp) -> dict:
+    """How many CBIT / CBIRT a team makes against each opponent and at home or away, relative to
+    its own average (this season, before the deadline), shrunk towards 1.
+    {"cbit": {opp: f}, "cbirt": {opp: f}, "home": {True: h, False: a} per kind}"""
+    pm = data.pm[data.pm["kickoff"] < before].copy()
+    out = {"cbit": {}, "cbirt": {}, "home_cbit": {True: 1.0, False: 1.0}, "home_cbirt": {True: 1.0, False: 1.0}}
+    if pm.empty:
+        return out
+    pm["cbit"], pm["rec"] = _dc_components(pm)
+    g = pm.groupby(["fixture", "team"])[["cbit", "rec"]].sum().reset_index()
+    g = g.merge(data.tm[["fixture", "team", "opp", "home"]], on=["fixture", "team"], how="inner")
+    g["cbirt"] = g["cbit"] + g["rec"]
+    k = DC_OPP_PSEUDO
+    for kind in ("cbit", "cbirt"):
+        ratio = g[kind] / g.groupby("team")[kind].transform("mean").replace(0, np.nan)
+        g["ratio"] = ratio.fillna(1.0)
+        venue = g.groupby("home")["ratio"].mean()
+        out[f"home_{kind}"] = {bool(h): float(v) for h, v in venue.items()}
+        # opponent effect after the venue effect
+        g["adj"] = g["ratio"] / g["home"].map(out[f"home_{kind}"])
+        agg = g.groupby("opp")["adj"].agg(["sum", "count"])
+        out[kind] = ((agg["sum"] + k) / (agg["count"] + k)).to_dict()
+    return out
+
+
+def _nb_tail(threshold, mu, r):
+    """P(N >= threshold) for a count with mean mu: negative binomial with size r, Poisson if r is None."""
+    mu = np.clip(np.asarray(mu, dtype=float), 1e-9, None)
+    t = np.asarray(threshold, dtype=float)
+    r = np.asarray(r, dtype=object)
+    out = np.empty_like(mu)
+    pois = np.array([x is None or (isinstance(x, float) and np.isnan(x)) for x in r])
+    out[pois] = poisson.sf(t[pois] - 1, mu[pois])
+    if (~pois).any():
+        from scipy.stats import nbinom
+        rr = r[~pois].astype(float)
+        out[~pois] = nbinom.sf(t[~pois] - 1, rr, rr / (rr + mu[~pois]))
+    return out
+
+
+def dc_chances(rows: pd.DataFrame, data: Data, before: pd.Timestamp) -> pd.DataFrame:
+    """Per player-fixture: the chance of reaching the DC threshold if he plays 60+ minutes
+    (dc_rate) and as a sub (dc_rate_sub), from his rate per 90 adjusted for the opponent and venue."""
+    fx = data.fixtures.set_index("id")
+    home = rows["was_home"].astype(bool).values
+    opp = np.where(home, rows["fixture"].map(fx["team_a"]), rows["fixture"].map(fx["team_h"]))
+    mult = np.ones(len(rows))
+    if DC_OPP == "team":
+        f = dc_opp_factors(data, before)
+        kind = np.where(rows["pos"].values == "DEF", "cbit", "cbirt")
+        mult = np.array([f[kd].get(o, 1.0) * f[f"home_{kd}"].get(bool(h), 1.0)
+                         for kd, o, h in zip(kind, opp, home)])
+    mu90 = rows["dc90"].fillna(0.0).values * mult * rows["pos"].map(DC_MU_SCALE).fillna(1.0).values
+    thr = rows["pos"].map(DC_THRESHOLD).fillna(99).values
+    size = rows["pos"].map(lambda p: DC_DISPERSION.get(p)).values
+    rows = rows.copy()
+    rows["dc_mu90"] = mu90
+    rows["dc_rate"] = _nb_tail(thr, mu90 * 87.0 / 90.0, size)
+    rows["dc_rate_sub"] = _nb_tail(thr, mu90 * 25.0 / 90.0, size)
+    gk = rows["pos"].values == "GKP"
+    rows.loc[gk, ["dc_rate", "dc_rate_sub"]] = 0.0
+    return rows
 
 
 # ── 4. Points ─────────────────────────────────────────────────────────────────
@@ -583,7 +679,9 @@ def expected_points(rows: pd.DataFrame, live: bool = False) -> pd.DataFrame:
     gk = (r["pos"] == "GKP").astype(float)
     r["exp_saves"] = _expected_saves(r)
     r["pts_saves"] = gk * r["p_60"] * _e_floor_div(r["exp_saves"].values, 3)
-    r["pts_dc"] = DC_PTS * r["p_60"] * r["dc_rate"].fillna(0)
+    dc_sub = r["dc_rate_sub"].fillna(0) if "dc_rate_sub" in r.columns else 0.0
+    r["pts_dc"] = DC_PTS * (r["p_60"] * r["dc_rate"].fillna(0) + p_sub * dc_sub)
+    r["p_dc"] = r["pts_dc"] / DC_PTS
     attack = r["pts_goals"] + r["pts_assists"] + r["pts_cs"] + r["pts_dc"]
     # Bonus: the player's bonus rate, scaled by how strong this fixture is for him
     # relative to an average fixture (sqrt keeps it moderate).
@@ -623,10 +721,12 @@ def simulate_quantiles(r: pd.DataFrame, seed: int = 0, q=(0.10, 0.90)) -> pd.Dat
     defn = r["pos"].isin(["GKP", "DEF"]).values[:, None]
     gk = (r["pos"] == "GKP").values[:, None]
     saves = rng.poisson(np.broadcast_to(r["exp_saves"].values[:, None], (n, S)))
-    dc = rng.random((n, S)) < r["dc_rate"].fillna(0).values[:, None]
+    u_dc = rng.random((n, S))
+    dc_sub = r["dc_rate_sub"].fillna(0).values[:, None] if "dc_rate_sub" in r.columns else 0.0
+    dc = np.where(state60, u_dc < r["dc_rate"].fillna(0).values[:, None], statesub & (u_dc < dc_sub))
     bonus = np.minimum(rng.poisson(np.broadcast_to(r["pts_bonus"].values[:, None] / np.maximum(papp, 0.05), (n, S))), 3)
     pts = (np.where(state60, 2, np.where(statesub, 1, 0)) + gpts * g + ASSIST_PTS * a
-           + state60 * (cpts * (conceded == 0) - defn * (conceded // 2) + gk * (saves // 3) + DC_PTS * dc)
+           + state60 * (cpts * (conceded == 0) - defn * (conceded // 2) + gk * (saves // 3)) + DC_PTS * dc
            + (state60 | statesub) * bonus)
     return pd.DataFrame({"lo": np.quantile(pts, q[0], axis=1), "hi": np.quantile(pts, q[1], axis=1)}, index=r.index)
 
@@ -710,8 +810,10 @@ class ModelV2:
             rows["sot_against"] = np.where(home, rows["fixture"].map(sm["lam_a"]), rows["fixture"].map(sm["lam_h"]))
         rows = rows.join(rates.drop(columns="pos"), on="player_id")
         for c, v in [("share_xg", 0.0), ("share_xa", 0.0), ("dc_rate", 0.0), ("bonus_rate", 0.0),
-                     ("yc90", 0.0), ("rc90", 0.0), ("save_ratio", 0.0)]:
+                     ("yc90", 0.0), ("rc90", 0.0), ("save_ratio", 0.0), ("dc90", 0.0)]:
             rows[c] = rows[c].fillna(v)
+        if DC_MODEL == "count":
+            rows = dc_chances(rows, d, before)
         if xg_cal is not None:
             c_, d_ = xg_cal
             x = (rows["share_xg"] * rows["lam_for"]).clip(lower=1e-6)
