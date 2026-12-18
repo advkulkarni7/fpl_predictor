@@ -172,7 +172,7 @@ After that (not started):
   - Team 5558831: squad sells for £96.4m + £4.4m bank = £100.8m. Before, budgets used £103.2m (current prices).
 - Correction: De Cuyper sells for £5.3m, not the £5.2m in the overnight briefing (float slip in that night's script).
 
-## Phase 2 (branch `phase2`): accuracy sprint
+## Phase 2 (branch `phase2`): accuracy sprint — complete (merged to main 2026-12-18)
 
 - [x] 2.1 Season replay (`analysis/season_replay.py`).
   - App ≈ v2 (tied), and both beat old, per-90, form and hold by 2–10 pts/GW.
@@ -250,7 +250,7 @@ After that (not started):
   - Season before last in the team prior, player shares and minutes training (with last season's rows), weight chosen on 2025/26 (0.75): 2025/26 +0.0020, but this season midfielders −0.0052 (significant), goalkeepers and forwards down. Minutes-only and priors-only versions also make a position worse. Removed again; details in MODEL_CHECK.md item 7.
 - Phase 2 result (phase start → now): replay +2.41 pts/GW (+1.27 to +3.50); ranking all 0.454 → 0.483 (2025/26), 0.421 → 0.454 (2026/27). Summary table in MODEL_CHECK.md.
 
-## Wrap-up before Phase 3 (branch `phase2`)
+## Wrap-up before Phase 3 (branch `phase2`) — complete (merged to main 2026-12-18)
 
 - [x] 1 Tracking per season: snapshots in `data/projections/<season>/gw{N}.csv`, a season column in `data/model_tracking.csv`, the old top-level `gw16.csv` moved on the next run.
 - [x] 2 Precompute workflow: concurrency group that queues runs, 30-minute timeout, pip cache; the FPL history cache saved under each run's id and restored from the newest (`fpl-history-<run id>`, restore-keys `fpl-history-`), the prior-season files under one key per season.
@@ -270,14 +270,21 @@ After that (not started):
 ### Monthly re-tune
 - [ ] Once a month (next: mid-January, after GW21): `.venv\Scripts\python analysis\retune.py --refresh`. It refits the rescale, the mix weights and the scale per week ahead (`HORIZON_SCALE`, from a re-run of the multi-week backtest) on 2025/26 and this season pooled and writes `analysis/out/retune_report.md`. Also re-check the Free Hit ratio (`analysis/exp_fh_shrink.py`). Apply a proposal only if it passes the ranking test (no position worse) and the paired replay.
 
-## Phase 2 item 8: congestion and rotation (branch `phase2`, not committed)
+## Phase 2 item 8: congestion and rotation — complete (merged to main 2026-12-18)
 
 - [x] Source: ESPN's public site API (no key) for the Champions League, Europa League, Conference League, FA Cup and League Cup, past and upcoming (`all_comps.py`, cached in `analysis/cache/`).
 - [x] Features: rest before/after, matches in 7/10 days, European or cup game within 3 days, club rotation after midweek games; hard-coded `EUROPE` lists removed.
 - [x] Judged: start/60-minute accuracy no better (overall and on congested matches); ranking worse for GK 2025/26 (−0.0041) and FWD 2026/27 (−0.0025); replay −0.46 (−1.06 to +0.14). **Not kept**: production unchanged, features computed only in the analysis.
 - [x] Start chances: `start_gw{N}` for 8 GWs in precompute; "Starts 85% ⓘ" on lineup tiles, bench, captain picks, Bench Boost card and Transfer Planner cards (hidden until the data files have the columns).
 
-## Phase 3 (next)
+## Left for Advait (outside the code)
+
+- [ ] **Odds key:** add `ODDS_API_KEY` as a GitHub secret (repo Settings → Secrets and variables → Actions). After the next precompute run, `data/pipeline_meta.json` should show `odds_source` as The Odds API with `fixtures_with_odds` above 0.
+- [ ] **Groq key:** add `GROQ_API_KEY` to the Streamlit app's secrets (Manage app → Settings → Secrets) to turn the AI Analyst on; the workflow already passes it if set as a GitHub secret too.
+- [ ] **Staging app:** on share.streamlit.io create a second app from branch `staging` (main file `fpl_dashboard.py`, its own URL) and copy the live app's secrets. `staging` gets new data only when main is merged into it or the precompute workflow is run on that branch.
+- [ ] **Reboot after this deploy:** the 2026-12-18 merge left the live app on the old `transfer_maths` (Season Tracker error at `tm.xi_total_range`) because the reload safeguard only compared file times; Manage app → Reboot fixes it. The safeguard now also compares source hashes (on `phase2`, waiting for OK to push).
+
+## Phase 3 (next — not started)
 
 - [ ] Price watch (replaces the paused price model; until then price predictions stay hidden).
 - [ ] Bench order and autosub-aware advice.
