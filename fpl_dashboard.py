@@ -2101,7 +2101,7 @@ def _snapshot_metrics_to_runtime(
 DATA_FRESH_MAX_HOURS = 30
 PRECOMPUTE_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
 LIVE_PIPELINE_CACHE_TTL_SECONDS = 300
-PRECOMPUTE_DIR = Path(__file__).with_name("data")
+PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name("data"))   # tests point it elsewhere
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
@@ -3685,7 +3685,8 @@ if data.get("stale_notice"):
 if data.get("gw_notice"):
     st.info(str(data["gw_notice"]))
 # If model v2 failed on the last precompute run, the old model's numbers are in the files.
-if isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok"):
+ON_BACKUP_MODEL = isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok")
+if ON_BACKUP_MODEL:
     st.info("Today's projections use the backup model.")
 pipeline_warnings_raw = list(data.get("pipeline_warnings", []) or []) if dev_mode else []
 if data_warnings or pipeline_warnings_raw:
@@ -3807,6 +3808,11 @@ bench_boost    = "Bench Boost" in available_chips
 chip_plan = cached_chip_plan(
     my_team, enriched_df, json.dumps(chip_info, default=str), int(current_gw), float(bank_balance)
 )
+# On the backup model (v2 failed) the plan is shown on My Squad but not acted on: its noisier
+# numbers inflate chip gains (Free Hit most), and a chip can't be undone. No PLAY call, no 3x captain,
+# transfer advice without chip weeks, until the next update brings v2 back.
+if chip_plan and ON_BACKUP_MODEL:
+    chip_plan = {**chip_plan, "this_gw": None, "backup": True}
 # Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough)
 tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
 CAP_MULT = 3 if tc_this_week else 2
@@ -3990,7 +3996,12 @@ if page == "Home":
     _chip_sub    = "All chips used this half"
     _chip_color  = "#C4BCB5"  # muted
 
-    if chip_plan and chip_plan.get("plan"):
+    if chip_plan and chip_plan.get("backup"):
+        _chip_label  = f"Chips (expire after GW{chip_plan['expires_gw']})"
+        _chip_action = "CHECK AFTER UPDATE"
+        _chip_sub    = "Today's projections are from the backup model; the chip plan returns with the next update"
+        _chip_color  = "#D5A46A"
+    elif chip_plan and chip_plan.get("plan"):
         # Plan FH / BB / TC across the GWs left before they expire (one per GW).
         _cp_now  = chip_plan.get("this_gw")
         _cp_next = next((r for r in chip_plan["plan"] if r["gw"]), None)
@@ -4502,6 +4513,9 @@ elif page == "My Squad":
                                    else f"No week beats +{_pr['hold_value']:.1f}, what it typically gains later in the half"
                                    if _pr.get("hold_value") else "")
                     _rows.append(_row)
+                if chip_plan.get("backup"):
+                    st.warning("These numbers use the backup model (model v2 failed on the last update), "
+                               "which overstates chip gains. Don't play a chip on them: check again after the next update.")
                 st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch")
                 st.caption(
                     "Projected points gained by playing each chip in each GW (▶ = planned). "
