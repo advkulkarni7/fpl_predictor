@@ -30,7 +30,8 @@ def test_mix_weights_per_position():
     assert out.loc[2, "expected_pts"] == pytest.approx(0.9 * 3.0 + 0.1 * 10.0)   # DEF
     w = v2.NEXT_GW_MIX["MID"]
     assert out.loc[3, "expected_pts"] == pytest.approx(w["old"] * 5.0 + w["v2"] * 4.0)    # MID: old + v2
-    assert out.loc[4, "expected_pts"] == pytest.approx(0.8 * 5.0 + 0.2 * 10.0)   # FWD
+    f = v2.NEXT_GW_MIX["FWD"]
+    assert out.loc[4, "expected_pts"] == pytest.approx(f.get("v2", 0) * 5.0 + f.get("ppg90", 0) * 10.0)   # FWD
 
 
 def test_players_without_v2_keep_the_old_model():
@@ -73,10 +74,20 @@ def test_to_actual_keeps_injured_and_blank_at_zero():
 
 
 def test_to_actual_takes_chance_out_and_puts_it_back():
-    a, b = v2.TO_ACTUAL["FWD"]["v2"]
+    a, b = v2.TO_ACTUAL["DEF"]["v2"]
     # a 50% player predicted 2.0 (i.e. 4.0 if fit) -> 0.5 * (a + b * 4.0)
-    y = v2.to_actual([2.0], "FWD", "v2", active=[True], chance=[0.5])
+    y = v2.to_actual([2.0], "DEF", "v2", active=[True], chance=[0.5])
     assert y[0] == pytest.approx(0.5 * (a + b * 4.0))
+
+
+def test_forwards_v2_rescale_lifts_the_top_end():
+    """Phase 2 item 6: forwards' v2 gets extra slope above the kink; the mix is 90% v2 + 10% per-90."""
+    a, b, k, d = v2.TO_ACTUAL["FWD"]["v2"]
+    lo = v2.to_actual([k - 1.0], "FWD", "v2", active=[True], chance=[1.0])[0]
+    hi = v2.to_actual([k + 1.0], "FWD", "v2", active=[True], chance=[1.0])[0]
+    assert lo == pytest.approx(a + b * (k - 1.0))
+    assert hi == pytest.approx(a + b * (k + 1.0) + d)
+    assert v2.NEXT_GW_MIX["FWD"] == {"v2": 0.9, "ppg90": 0.1}
 
 
 def test_to_actual_inactive_players_keep_raw_value():
@@ -151,3 +162,19 @@ def test_return_ramp():
     assert [v2.return_ramp(inj, k) for k in (16, 17, 18, 19)] == [0.0, 0.5, 0.75, 1.0]
     sus = {"return_gw": 17, "suspended": True}
     assert [v2.return_ramp(sus, k) for k in (16, 17)] == [0.0, 1.0]
+
+
+def test_to_actual_optional_top_end_kink():
+    """A 4-value rescale adds slope d above prediction k; 2 values behave as before."""
+    x = np.array([1.0, 3.0, 5.0])
+    one, act = np.ones(3), np.ones(3, dtype=bool)
+    saved = v2.TO_ACTUAL["FWD"]["v2"]
+    try:
+        v2.TO_ACTUAL["FWD"]["v2"] = (0.1, 0.9)
+        plain = v2.to_actual(x, "FWD", "v2", act, one)
+        assert np.allclose(plain, 0.1 + 0.9 * x)
+        v2.TO_ACTUAL["FWD"]["v2"] = (0.1, 0.9, 3.0, 0.5)
+        kinked = v2.to_actual(x, "FWD", "v2", act, one)
+        assert np.allclose(kinked, plain + 0.5 * np.maximum(0, x - 3.0))
+    finally:
+        v2.TO_ACTUAL["FWD"]["v2"] = saved
