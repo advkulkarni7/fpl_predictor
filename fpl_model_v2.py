@@ -33,7 +33,6 @@ from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "analysis" / "cache"          # analysis/backtest data (not used in production)
-LS_DIR = CACHE / "vaastav_2025-26"
 
 # ── 2026/27 scoring (unchanged from 2025/26 for these items) ─────────────────
 GOAL_PTS = {"GKP": 10, "DEF": 6, "MID": 5, "FWD": 4}
@@ -125,8 +124,10 @@ def load_data() -> Data:
 
     players = pd.DataFrame([{"player_id": e["id"], "pos": POS_SHORT[e["element_type"]],
                              "name": f"{e['first_name']} {e['second_name']}"} for e in boot["elements"]]).set_index("player_id")
-    ls_tm, ls_player = _load_last_season(players, LS_DIR)
-    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season="2026-27")
+    prior = prior_season_for(boot)
+    season = f"{int(prior[:4]) + 1}-{str(int(prior[:4]) + 2)[2:]}"
+    ls_tm, ls_player = _load_last_season(players, CACHE / f"vaastav_{prior}")
+    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
 
 
 VAASTAV_POS = {"GK": "GKP", "GKP": "GKP", "DEF": "DEF", "MID": "MID", "FWD": "FWD", "AM": "MID"}
@@ -498,6 +499,7 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
         k = SHARE_PSEUDO_EXPOSURE
         out.loc[mask, "share_xg"] = (num_xg[mask] + k * prior_xg) / (den_xg[mask] + k)
         out.loc[mask, "share_xa"] = (num_xa[mask] + k * prior_xa) / (den_xa[mask] + k)
+        out.loc[mask, "prior_xg"], out.loc[mask, "prior_xa"] = prior_xg, prior_xa
         # rates per 60+ appearance / per appearance, shrunk to position rate
         a60 = tot("app60", "ls_dc_app60")[mask]
         apps = tot("apps", "ls_apps")[mask]
@@ -517,6 +519,29 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
         pass
     out.loc[out["pos"] == "GKP", "dc_rate"] = 0.0
     return out
+
+
+RATE_COLS = ["share_xg", "share_xa", "dc_rate", "bonus_rate", "yc90", "rc90", "save_ratio"]
+FILL_NEW_PLAYERS = True   # position priors for players with no history (False: 0, the old behaviour)
+
+
+def fill_new_players(rows: pd.DataFrame, rates: pd.DataFrame) -> pd.DataFrame:
+    """Players with no Premier League history (new arrivals, promoted squads' unknowns) have no row in
+    `rates`: give them their position's prior xG/xA share and the position median of the other rates
+    (they used to get 0, i.e. no goals, assists or bonus until they had played)."""
+    rows = rows.copy()
+    prior = {"share_xg": rates.groupby("pos")["prior_xg"].first() if "prior_xg" in rates else None,
+             "share_xa": rates.groupby("pos")["prior_xa"].first() if "prior_xa" in rates else None}
+    for c in RATE_COLS:
+        if c not in rows.columns:
+            rows[c] = np.nan
+        fill = prior.get(c) if FILL_NEW_PLAYERS else None
+        if fill is None and FILL_NEW_PLAYERS and c in rates.columns:
+            fill = rates.groupby("pos")[c].median()
+        if fill is not None:
+            rows[c] = rows[c].fillna(rows["pos"].map(fill))
+        rows[c] = rows[c].fillna(0.0)
+    return rows
 
 
 # ── 4. Points ─────────────────────────────────────────────────────────────────
@@ -708,10 +733,7 @@ class ModelV2:
         if SAVES_MODEL == "sot":
             sm = fixture_lambdas(fit_sot_model(d, before, self.sot_prior), fx).set_index("id")
             rows["sot_against"] = np.where(home, rows["fixture"].map(sm["lam_a"]), rows["fixture"].map(sm["lam_h"]))
-        rows = rows.join(rates.drop(columns="pos"), on="player_id")
-        for c, v in [("share_xg", 0.0), ("share_xa", 0.0), ("dc_rate", 0.0), ("bonus_rate", 0.0),
-                     ("yc90", 0.0), ("rc90", 0.0), ("save_ratio", 0.0)]:
-            rows[c] = rows[c].fillna(v)
+        rows = fill_new_players(rows.join(rates.drop(columns="pos"), on="player_id"), rates)
         if xg_cal is not None:
             c_, d_ = xg_cal
             x = (rows["share_xg"] * rows["lam_for"]).clip(lower=1e-6)
@@ -787,6 +809,10 @@ VAASTAV_URL = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/
 NEXT_GW_MIX = {"GKP": {"v2": 0.9, "ppg90": 0.1}, "DEF": {"v2": 0.9, "ppg90": 0.1},
                "MID": {"old": 0.4, "v2": 0.6}, "FWD": {"v2": 0.9, "ppg90": 0.1}}   # FWD: item 6
 ODDS_WEIGHT = 0.75
+# Weeks ahead run high (injuries and rotation that can't be foreseen): one scale per week ahead for
+# weeks 2-8, chosen on 2025/26 so predicted / actual is 1.00 for active players, checked on 2026/27
+# (analysis/exp_horizon_scale.py, docs/MODEL_CHECK.md "Wrap-up"). Week 1 is GW+1 itself.
+HORIZON_SCALE = {2: 0.972, 3: 0.967, 4: 0.931, 5: 0.938, 6: 0.936, 7: 0.912, 8: 0.903}
 N_WEEKS = 8
 
 # Each source is put on the actual-points scale before mixing, per position:
@@ -840,7 +866,7 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
     for c in ["expected_goals", "expected_assists", "expected_goals_conceded"]:
         pm[c] = pd.to_numeric(pm[c], errors="coerce").fillna(0.0)
     for c in ["starts", "defensive_contribution", "saves", "bonus", "yellow_cards", "red_cards"]:
-        pm[c] = pd.to_numeric(pm.get(c, 0), errors="coerce").fillna(0)
+        pm[c] = pd.to_numeric(pm[c], errors="coerce").fillna(0) if c in pm.columns else 0
     pm["kickoff"] = pd.to_datetime(pm["kickoff_time"], utc=True)
     fx_by_id = fx.set_index("id")
     pm["team"] = np.where(pm["was_home"].astype(bool), pm["fixture"].map(fx_by_id["team_h"]),
@@ -1100,6 +1126,6 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
         for pos in NEXT_GW_MIX:
             mask = (pos_short == pos).values
             scaled[mask] = to_actual(col.values[mask], pos, "v2", active[mask], ch_k[mask])
-        df[f"proj_gw{gw}"] = np.round(scaled, 2)
+        df[f"proj_gw{gw}"] = np.round(scaled * HORIZON_SCALE.get(gw - next_gw + 1, 1.0), 2)
     df["proj_total"] = df[[f"proj_gw{gw}" for gw in weeks]].sum(axis=1).round(2)
     return df
