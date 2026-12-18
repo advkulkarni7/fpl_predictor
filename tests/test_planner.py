@@ -250,12 +250,22 @@ def test_week_rows():
     assert rows[0]["Free transfers"] == 1 and rows[1]["Free transfers"] == 1 and rows[0]["Hit"] == ""
 
 
-def _stub_plans(monkeypatch, use, roll):
-    """plan_weeks returning fixed (objective, bound) pairs for the use and roll plans."""
+def _stub_plans(monkeypatch, use=None, roll=None, free=None):
+    """plan_weeks returning fixed plans: {week1: (objective, bound[, hit next GW])}, the precise solve's
+    numbers. Returns the calls made."""
+    calls = []
+    precise_specs = {"use": use, "roll": roll, "free": free}
+
     def fake(*a, week1=None, **kw):
-        obj, bound = {"use": use, "roll": roll}[week1]
-        return planner.Plan([], obj, obj, 1, bound=bound)
+        calls.append(week1)
+        spec = precise_specs[week1]
+        if spec is None:
+            return None
+        obj, bound, hit = (*spec, 0)[:3]
+        wk = planner.Week(NEXT, None, [(4, 100)] if week1 != "roll" else [], 1, hit, 50.0, [], 1, [])
+        return planner.Plan([wk], obj, obj, 1, bound=bound)
     monkeypatch.setattr(planner, "plan_weeks", fake)
+    return calls
 
 
 def test_roll_or_use_is_close_only_when_the_solver_cant_rule_out_the_other_plan(monkeypatch):
@@ -269,6 +279,45 @@ def test_roll_or_use_is_close_only_when_the_solver_cant_rule_out_the_other_plan(
     assert r["call"] == "use" and r["close"] is True             # roll might still reach 364.25
     _stub_plans(monkeypatch, use=(350.0, 351.0), roll=(345.0, 380.0))
     assert planner.roll_or_use(None, None, 0.0, 1, {}, NEXT)["close"] is True    # roll stopped at the time limit
+
+
+def test_a_hit_must_clear_the_margin_or_the_call_goes_to_the_best_plan_without_one(monkeypatch):
+    # Follow-up item 1: USE NOW with a -4 hit on +1.7 pts over 6 GWs is inside the projections' error.
+    _stub_plans(monkeypatch, use=(357.98, 358.1, 4), free=(355.5, 355.6), roll=(356.32, 356.4))
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=4.0)
+    assert r["call"] == "roll" and r["hit_close"] is True and r["close"] is False
+    assert r["hit"].first.hit == 4 and r["use"].first.hit == 0       # "Use now" shows the free plan
+    label, reasons = planner.transfer_call(r, 1, {})
+    assert label == "ROLL"
+    assert "With a \u22124 hit: 358.0 pts over 1 GWs" in reasons[0]
+    assert any(x.startswith("Close: the \u22124 hit gains 1.7 pts, under the 4 pts a hit must gain") for x in reasons)
+    # the free transfer beats rolling: the call uses it, without the hit
+    _stub_plans(monkeypatch, use=(357.98, 358.1, 4), free=(357.0, 357.1), roll=(356.32, 356.4))
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=4.0)
+    assert r["call"] == "use" and r["use"].first.hit == 0 and r["hit_close"] is True
+    # a hit that clears the margin is taken
+    _stub_plans(monkeypatch, use=(362.0, 362.1, 4), free=(357.0, 357.1), roll=(356.32, 356.4))
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=4.0)
+    assert r["call"] == "use" and r["use"].first.hit == 4 and r["hit_close"] is False
+    assert "The \u22124 hit clears the 4 pts a hit must gain." in planner.transfer_call(r, 1, {})[1]
+    # margin 0: the old rule
+    _stub_plans(monkeypatch, use=(357.98, 358.1, 4), free=(355.5, 355.6), roll=(356.32, 356.4))
+    assert planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=0.0)["call"] == "use"
+
+
+def test_with_no_free_transfers_a_hit_below_the_margin_means_rolling(monkeypatch):
+    calls = _stub_plans(monkeypatch, use=(100.0, 100.1, 4), roll=(97.0, 97.1))
+    r = planner.roll_or_use(None, None, 0.0, 0, {}, NEXT, hit_margin=4.0)
+    assert r["call"] == "roll" and r["hit_close"] is True
+    assert "free" not in calls and planner.transfer_call(r, 0, {})[0] == "NO FREE TRANSFERS"
+
+
+def test_the_free_plan_takes_no_hit_next_gw():
+    sq = squad(3, {4: [1, 1, 1], 9: [1, 1, 1]})
+    pool = players(100, {"Defender": [8.0], "Midfielder": [8.0]}, 3)
+    use, free = plan(sq, pool, week1="use"), plan(sq, pool, week1="free")
+    assert use.first.hit == 4 and len(use.first.moves) == 2       # both moves now: worth the hit
+    assert free.first.hit == 0 and len(free.first.moves) == 1
 
 
 def test_plans_carry_the_solver_bound_within_the_gap(monkeypatch):

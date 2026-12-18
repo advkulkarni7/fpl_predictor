@@ -11,8 +11,10 @@ The planner's horizon stops at the replay's last GW (2026/27 ends at GW15): week
 score would otherwise pull its moves towards them.
 Per start week and chips variant, the paired difference in points per GW, bootstrap 95% interval.
 
-  .venv\\Scripts\\python analysis\\exp_planner_replay.py [ft_end_value ...] [--season 2026-27]
-Writes analysis/out/exp_planner_replay_{ft_end_value}_{season}.csv (cells) and prints the summary.
+  .venv\\Scripts\\python analysis\\exp_planner_replay.py [ft_end_value ...] [--season 2026-27] [--margin 4]
+Writes analysis/out/exp_planner_replay_{ft_end_value}_{season}.csv (cells) and prints the summary; with
+--margin (planner.HIT_MARGIN: a hit next GW must gain that many points over the horizon on the best
+plan without one), analysis/out/exp_planner_margin_{margin}_{season}.csv.
 """
 import sys
 import time
@@ -33,7 +35,7 @@ OUT = HERE / "out"
 SEASONS = ("2025-26", "2026-27")
 
 
-def planner_rule(horizon: pd.DataFrame, ft_end_value: float, end_gw: int):
+def planner_rule(horizon: pd.DataFrame, ft_end_value: float, end_gw: int, hit_margin: float | None = None):
     """season_replay transfer_rule: the planner's moves for next GW on the projections as of that GW
     (weeks up to end_gw)."""
     by_as_of = {k: g.pivot(index="player_id", columns="gw", values="pts") for k, g in horizon.groupby("as_of")}
@@ -49,7 +51,7 @@ def planner_rule(horizon: pd.DataFrame, ft_end_value: float, end_gw: int):
         sq = df[df["player_id"].isin(squad)].copy()
         sq["sell_price"] = sq["player_id"].map(sell)
         r = planner.roll_or_use(sq, df[~df["player_id"].isin(squad)], float(bank), int(ft), {}, int(k),
-                                ft_end_value=ft_end_value)
+                                ft_end_value=ft_end_value, hit_margin=hit_margin)
         plan = planner.best_plan(r)
         if plan is None:
             return set(squad)
@@ -57,22 +59,27 @@ def planner_rule(horizon: pd.DataFrame, ft_end_value: float, end_gw: int):
     return rule
 
 
-def run(ft_end_value: float, seasons=SEASONS) -> None:
+def out_name(ft_end_value: float, season: str, hit_margin: float | None = None) -> Path:
+    if hit_margin is None:
+        return OUT / f"exp_planner_replay_{ft_end_value:g}_{season}.csv"
+    return OUT / f"exp_planner_margin_{hit_margin:g}_{season}.csv"
+
+
+def run(ft_end_value: float, seasons=SEASONS, hit_margin: float | None = None) -> None:
     for season in seasons:
         t = time.time()
         D = sr.season_data(season, v2_path=OUT / f"cand_movers_v2_{season}.csv")
         H = pd.read_csv(OUT / f"planner_horizon_{season}.csv")
-        rule = planner_rule(H, ft_end_value, sr.STARTS[season][1])
+        rule = planner_rule(H, ft_end_value, sr.STARTS[season][1], hit_margin)
         M = sr.multi_start(seasons=(season,), data={season: D},
                            strategies={"base": {"predictor": "app"},
                                        "planner": {"predictor": "app", "transfer_rule": rule}})
-        M.to_csv(OUT / f"exp_planner_replay_{ft_end_value:g}_{season}.csv", index=False)
+        M.to_csv(out_name(ft_end_value, season, hit_margin), index=False)
         print(f"[{season}] {time.time() - t:.0f}s", flush=True)
 
 
-def load(ft_end_value: float) -> pd.DataFrame:
-    return pd.concat([pd.read_csv(OUT / f"exp_planner_replay_{ft_end_value:g}_{s}.csv") for s in SEASONS],
-                     ignore_index=True)
+def load(ft_end_value: float, hit_margin: float | None = None) -> pd.DataFrame:
+    return pd.concat([pd.read_csv(out_name(ft_end_value, s, hit_margin)) for s in SEASONS], ignore_index=True)
 
 
 def summary(M: pd.DataFrame) -> pd.DataFrame:
@@ -95,8 +102,9 @@ def summary(M: pd.DataFrame) -> pd.DataFrame:
 if __name__ == "__main__":
     args = sys.argv[1:]
     seasons = (args[args.index("--season") + 1],) if "--season" in args else SEASONS
+    margin = float(args.pop(args.index("--margin") + 1)) if "--margin" in args else None
     values = [float(a) for a in args if a.replace(".", "").isdigit()] or [planner.FT_END_VALUE]
     for v in values:
-        run(v, seasons)
-        if all((OUT / f"exp_planner_replay_{v:g}_{s}.csv").exists() for s in SEASONS):
-            print(f"== ft_end_value {v:g}\n{summary(load(v)).to_string(index=False)}", flush=True)
+        run(v, seasons, margin)
+        if all(out_name(v, s, margin).exists() for s in SEASONS):
+            print(f"== ft_end_value {v:g}, hit margin {margin}\n{summary(load(v, margin)).to_string(index=False)}", flush=True)

@@ -2768,6 +2768,9 @@ PLAN_TOTALS_HELP = (
     "Expected points minus hits over the planned GWs, for the best plan that uses a transfer now and "
     f"the best that rolls. The call also counts free transfers left at the end ({planner.FT_END_VALUE:g} pt each) and chips "
     "kept for later, so it can pick the slightly lower total."
+    + (f" A plan that takes a hit next GW must gain at least {planner.HIT_MARGIN:g} pts over the best plan "
+       "without one: the hit is certain, the gain only projected. Below that the call skips the hit and says "
+       "the hit was close." if planner.HIT_MARGIN > 0 else "")
 )
 
 
@@ -2904,7 +2907,7 @@ def cached_xi_total(my_team_df: pd.DataFrame) -> tuple:
     return tm.xi_total_and_range(my_team_df)
 
 
-PLAN_VIEWS = {"use": "Use now", "roll": "Roll", "wildcard": "Wildcard now"}
+PLAN_VIEWS = {"use": "Use now", "roll": "Roll", "wildcard": "Wildcard now", "hit": "With the hit"}
 
 
 def render_week_plan(result: dict | None, chip_plan_now: dict | None) -> None:
@@ -2915,7 +2918,8 @@ def render_week_plan(result: dict | None, chip_plan_now: dict | None) -> None:
         st.caption("The week-by-week plan isn't available right now: the call below uses the best "
                    "single move next GW instead.")
         return
-    shown = [k for k in PLAN_VIEWS if result.get(k) is not None]
+    # "With the hit": the hit plan the margin turned down (when the call takes the hit it is "Use now")
+    shown = [k for k in PLAN_VIEWS if result.get(k) is not None and (k != "hit" or result.get("hit_close"))]
     rec_line = planner.transfer_call(result, int(free_transfers), PLAYER_NAMES)[1][0]
     st.markdown(f"{_safe_text(rec_line)} <span title='{_safe_text(PLAN_TOTALS_HELP)}'>&#9432;</span>",
                 unsafe_allow_html=True)

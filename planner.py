@@ -49,6 +49,9 @@ TIME_LIMIT_S = 20.0       # per solve, a safety net: team 5558831's solves take 
                           # solver can't rule out the other plan)
 GAP_ABS = 0.2             # stop within 0.2 pts of the best plan: the roll / use call compares two plans'
                           # totals, so each must be nearly exact (a 0.5% gap left ~2 pts, more than many calls)
+HIT_MARGIN = 2.0          # points over the horizon a plan with a hit next GW must gain over the best plan
+                          # without one. Replay (MODEL_CHECK.md): 2 ties with 0 and beats 4 and 6, none clearly
+                          # helps; 2 stops the closest hits without costing points
 CHIPS = ("Wildcard", "Free Hit", "Bench Boost", "Triple Captain")
 SQUAD_QUOTA = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
 XI_LIMITS = {"Goalkeeper": (1, 1), "Defender": (3, 5), "Midfielder": (2, 5), "Forward": (1, 3)}
@@ -131,8 +134,9 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
                chip_weeks: dict[str, int] | None = None) -> Plan | None:
     """The best plan for the next `horizon` GWs. chips: {chip: last GW it can be played} for the chips
     you have; chip_weeks: {chip: the one GW it may be played} (play it then or hold it; a GW outside
-    the horizon holds it). week1: None (free), "use" (at least one transfer next GW), "roll" (none) or
-    "wildcard" (the Wildcard next GW). None if HiGHS is missing or no plan is feasible."""
+    the horizon holds it). week1: None (free), "use" (at least one transfer next GW), "free" (at
+    least one, no hit), "roll" (none) or "wildcard" (the Wildcard next GW). None if HiGHS is
+    missing or no plan is feasible."""
     try:
         import pulp
         solver = pulp.HiGHS(msg=False, timeLimit=time_limit, gapRel=0.0, gapAbs=GAP_ABS, threads=1)
@@ -238,8 +242,10 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         m += pulp.lpSum(chip[c].values()) <= 1
     if week1 == "wildcard":
         m += use("Wildcard", 0) == 1
-    elif week1 == "use":
+    elif week1 in ("use", "free"):
         m += pulp.lpSum(tin[i][0] for i in P) >= 1
+        if week1 == "free":
+            m += e[0] == 0
     elif week1 == "roll":
         m += pulp.lpSum(tin[i][0] for i in P) == 0
 
@@ -290,41 +296,87 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         bound = objective + abs(info.objective_function_value - info.mip_dual_bound)
     except AttributeError:
         bound = float("inf")
-    return Plan(weeks=weeks, total=round(total, 2), objective=round(objective, 2),
+    return Plan(weeks=weeks, total=round(total, 2), objective=round(objective, 4),
                 ft_end=int(round(val(ft[len(gws)]))),
                 chips_held={c: round(hold[c], 2) for c in have if c not in used_chips},
-                seconds=round(time.time() - t0, 2), bound=round(bound, 3))
+                seconds=round(time.time() - t0, 2), bound=round(bound, 4))
+
+
+def _candidates(plans: dict, margin: float) -> list[tuple[str, float, float]]:
+    """(key, score, bound) for the call: each plan's objective and the most a plan of its kind can
+    score. A plan with a hit next GW pays the margin. When the best "use" plan takes no hit, no plan
+    without a hit can beat its bound: the better of it and the free plan stands for them, and a hit
+    plan can score at most that bound less the margin ("hit?", no plan)."""
+    use, free = plans.get("use"), plans.get("free")
+    out = [(k, p.objective, p.bound) for k in ("roll", "wildcard") if (p := plans.get(k)) is not None]
+    if use is not None and not use.first.hit:
+        best, key = (free, "free") if free is not None and free.objective > use.objective else (use, "use")
+        out += [(key, best.objective, use.bound), ("hit?", float("-inf"), use.bound - margin)]
+    else:
+        if free is not None:
+            out.append(("free", free.objective, free.bound))
+        if use is not None:
+            out.append(("use", use.objective - margin, use.bound - margin))
+    return out
+
+
+def _decide(plans: dict, margin: float) -> tuple[str, bool]:
+    """(the winning key, settled). Ties go to rolling, then to plans without a hit. Settled: no other
+    kind of plan can reach the winner's score (its bound)."""
+    order = {"roll": 0, "free": 1, "wildcard": 2, "use": 3}
+    cands = _candidates(plans, margin)
+    win = max((c for c in cands if c[0] != "hit?"), key=lambda c: (c[1], -order[c[0]]))
+    return win[0], not any(k != win[0] and b >= win[1] for k, _, b in cands)
 
 
 def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
                 chips: dict[str, int], next_gw: int, chip_weeks: dict[str, int] | None = None,
-                **kw) -> dict | None:
-    """{"use": the best plan with a transfer next GW, "roll": the best without, "wildcard": the best
-    with the Wildcard next GW (None unless chip_weeks puts it there), "call": the best of them (ties
-    roll)}, or None if nothing could be planned. The Wildcard gets its own solve: a Wildcard choice
-    inside the others makes each 2-3x slower. With the Free Hit scheduled next GW there is no "use"
-    plan (no transfers in a Free Hit week): rolling plays it."""
+                hit_margin: float | None = None, **kw) -> dict | None:
+    """The roll-or-use call from the best plans of each kind: "use" (a transfer next GW), "roll" (none),
+    "wildcard" (the Wildcard next GW, only if chip_weeks puts it there) and, when the best use plan
+    takes a hit, "free" (transfers next GW without a hit). A plan with a hit next GW must beat the best
+    plan without one by hit_margin points (HIT_MARGIN); else the call goes to the best plan without a
+    hit and hit_close says the hit was close. Close: the solver can't rule out that another kind of
+    plan beats the one called (its bound reaches the called plan's score).
+
+    Returns {"use": the use plan shown (the called one if the call is use), "roll", "wildcard", "hit":
+    the best plan with a hit next GW or None, "call": "use" / "roll" / "wildcard", "close",
+    "hit_close", "margin", "seconds"}; None if nothing could be planned. With the Free Hit scheduled
+    next GW there is no use plan (no transfers in a Free Hit week)."""
     from concurrent.futures import ThreadPoolExecutor
+    t0 = time.time()
+    margin = HIT_MARGIN if hit_margin is None else float(hit_margin)
     weeks = dict(chip_weeks or {})
     wc_now = weeks.get("Wildcard") == int(next_gw) and "Wildcard" in chips
     held_wc = {**weeks, "Wildcard": 0} if wc_now else weeks      # GW 0: held over the horizon
-    args = (squad, pool, bank, free_transfers, chips, next_gw)
     fh_now = weeks.get("Free Hit") == int(next_gw) and "Free Hit" in chips
-    runs = ({} if fh_now else {"use": held_wc}) | {"roll": held_wc} | ({"wildcard": weeks} if wc_now else {})
-    with ThreadPoolExecutor(max_workers=len(runs)) as ex:   # HiGHS runs outside the GIL: the solves overlap
-        futures = {k: ex.submit(plan_weeks, *args, week1=k, chip_weeks=w, **kw) for k, w in runs.items()}
-        plans = {k: f.result() for k, f in futures.items()}
+    week_chips = ({} if fh_now else {"use": held_wc, "free": held_wc}) | {"roll": held_wc} \
+        | ({"wildcard": weeks} if wc_now else {})
+    args = (squad, pool, bank, free_transfers, chips, next_gw)
+    plans: dict = {}
+
+    def solve(keys: set[str]) -> None:
+        with ThreadPoolExecutor(max_workers=max(1, len(keys))) as ex:   # HiGHS runs outside the GIL
+            futures = {k: ex.submit(plan_weeks, *args, week1=k, chip_weeks=week_chips[k], **kw) for k in keys}
+            plans.update({k: f.result() for k, f in futures.items()})
+
+    solve({k for k in week_chips if k != "free"})
+    use = plans.get("use")
+    if use is not None and use.first.hit and int(free_transfers) >= 1:
+        solve({"free"})                       # the best plan with a transfer next GW but no hit
     found = {k: p for k, p in plans.items() if p is not None}
     if not found:
         return None
-    best = max(("roll", "use", "wildcard"), key=lambda k: found[k].objective if k in found else float("-inf"))
-    # A close call: the solver can't rule out that another plan beats the one called (its bound
-    # reaches the called plan's points). Each plan is within GAP_ABS of its best, so this means the
-    # plans are within about GAP_ABS of each other (more if a solve stopped at the time limit).
-    runner_up_bound = max((p.bound for k, p in found.items() if k != best), default=float("-inf"))
-    close = runner_up_bound >= found[best].objective
-    return {"use": plans.get("use"), "roll": plans["roll"], "wildcard": plans.get("wildcard"), "call": best,
-            "close": close}
+    key, settled = _decide(found, margin)
+    use, free = found.get("use"), found.get("free")
+    hit = use if use is not None and use.first.hit else None
+    no_hit_use = free if free is not None else (use if hit is None else None)
+    called = found[key]
+    return {"use": called if key in ("use", "free") else (no_hit_use or use), "roll": found.get("roll"),
+            "wildcard": found.get("wildcard"), "hit": hit, "call": "use" if key in ("use", "free") else key,
+            "close": not settled, "margin": margin,
+            "hit_close": hit is not None and key != "use" and hit.objective > called.objective,
+            "seconds": round(time.time() - t0, 2)}
 
 
 def team_chips(chip_info: dict | None) -> dict[str, int]:
@@ -496,12 +548,20 @@ def transfer_call(result: dict, free_transfers: int, names: dict) -> tuple[str, 
     if wc is not None:
         parts["wildcard"] = f"Wildcard now: {wc.total:.1f} pts over {n} GWs"
     call = result["call"]
+    hit, margin = result.get("hit"), float(result.get("margin", HIT_MARGIN))
+    if result.get("hit_close") and hit is not None and hit is not use:
+        parts["hit"] = f"With a \u2212{hit.first.hit} hit: {hit.total:.1f} pts over {n} GWs"
     line = " \u00b7 ".join([parts[call]] + [v for k, v in parts.items() if k != call])
     reasons = [line]
     if plan.first.moves and call != "wildcard":
         reasons.append(f"GW{plan.first.gw}: {_moves_text(plan.first, names)}.")
     label = {"use": "USE NOW", "wildcard": "WILDCARD WEEK"}.get(call, "ROLL" if free_transfers > 0 else "NO FREE TRANSFERS")
+    if result.get("hit_close") and hit is not None:
+        gain = hit.objective - plan.objective
+        reasons.append(f"Close: the \u2212{hit.first.hit} hit gains {gain:.1f} pts, under the {margin:g} pts a hit must gain.")
+    elif call == "use" and plan.first.hit and margin > 0:
+        reasons.append(f"The \u2212{plan.first.hit} hit clears the {margin:g} pts a hit must gain.")
     if result.get("close") and call != "wildcard":
         label = "BORDERLINE"
-        reasons.append("The two plans are within the planner's precision: your call.")
+        reasons.append("The plans are within the planner's precision: your call.")
     return label, reasons
