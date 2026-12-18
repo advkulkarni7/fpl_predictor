@@ -3183,15 +3183,16 @@ def cached_horizon_plans(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank
 
 
 def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_gw: int,
-                      my_team_df: pd.DataFrame) -> tuple[str, list[str], float]:
+                      my_team_df: pd.DataFrame, chip_plan: dict | None = None) -> tuple[str, list[str], float]:
     """(recommendation, reasons, confidence) for the best next-GW move: the same call on Home and
-    the Transfer Planner."""
+    the Transfer Planner. A Free Hit (or Wildcard) the chip plan plays next GW overrides it."""
     best = opts.get("best_next") or {}
     dgw = (chip_info or {}).get("dgw_gws") or []
-    dgw_gw = dgw[0].get("gw") if dgw and dgw[0].get("gw") == int(current_gw) + 2 else None
+    dgw_gw = int(current_gw) + 2 if any(d.get("gw") == int(current_gw) + 2 for d in dgw) else None
     has_blank = (bool(my_team_df["is_blank_next_gw"].fillna(False).astype(bool).any())
                  if "is_blank_next_gw" in my_team_df.columns else False)
-    rec, reasons = tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank)
+    chip_now = ((chip_plan or {}).get("this_gw") or {}).get("chip")
+    rec, reasons = tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank, chip_now)
     return rec, reasons, compute_transfer_decision_confidence(rec, best)
 
 
@@ -3916,7 +3917,7 @@ if page == "Home":
     try:
         home_opts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
         transfer_call, transfer_reasons, transfer_conf = transfer_decision(
-            home_opts, free_transfers, chip_info, current_gw, my_team)
+            home_opts, free_transfers, chip_info, current_gw, my_team, chip_plan)
         best_transfer = home_opts.get("best_next")
         if transfer_call in {"USE NOW", "BORDERLINE"} and best_transfer:
             transfer_move = f"{_move_text(best_transfer)} ({_signed(float(best_transfer['gain_next']), 1)} pts)"
@@ -5520,8 +5521,8 @@ elif page == "Transfer Planner":
         f"{' | Hit analysis available' if free_transfers < 2 else ''}"
     )
 
-    rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team)
-    rec_risk = "Low" if rec == "USE NOW" else "Medium" if rec == "BORDERLINE" else "High"
+    rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan)
+    rec_risk = "Low" if rec in ("USE NOW", "FREE HIT WEEK", "WILDCARD WEEK") else "Medium" if rec == "BORDERLINE" else "High"
     best_next = topts.get("best_next")
     best_5 = topts.get("best_5gw")
     pairs_df = topts.get("pairs")
@@ -6980,7 +6981,7 @@ elif page == "AI Analyst":
         ]
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
-            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team)
+            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan)
             _tpairs = _topts.get("pairs")
             _thits = (_topts.get("hits") or {}).get("options")
             _analyst_transfers = {
