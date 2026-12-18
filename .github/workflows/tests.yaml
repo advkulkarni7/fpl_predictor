@@ -1,7 +1,10 @@
 name: Tests
 
+# Once per change: pushes to main, and pull requests (a branch with a PR ran twice when every
+# push ran too). Bot data commits don't trigger it.
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:

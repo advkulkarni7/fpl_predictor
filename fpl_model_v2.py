@@ -920,9 +920,9 @@ TO_ACTUAL = {
 
 
 def prior_season_for(bootstrap: dict) -> str:
-    """'2025-26' for a 2026/27 bootstrap (season year from the first GW deadline)."""
-    y = pd.Timestamp(bootstrap["events"][0]["deadline_time"]).year
-    return f"{y - 1}-{str(y)[2:]}"
+    """'2025-26' for a 2026/27 bootstrap (fpl_season: the workflow's cache key uses the same rule)."""
+    import fpl_season
+    return fpl_season.prior_season_of(bootstrap["events"])
 
 
 def fetch_prior(season: str, dest: Path) -> Path:
