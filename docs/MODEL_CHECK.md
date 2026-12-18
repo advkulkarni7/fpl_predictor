@@ -1091,3 +1091,39 @@ The next-GW mix's per-90 part (10% for GK/DEF/FWD) is a per-match rate but was u
   No position is significantly worse (every position's interval includes 0).
 - **Replay** (app strategy, 20 start × variant cells): −0.035 points per GW (−0.31 to +0.17); 2025/26 −0.06 (−0.52 to +0.28), 2026/27 0.00 (identical; no doubles); 6 cells better, 10 identical.
 - **Kept**: it passes both tests, and it is right for blanks, which the backtest can't see. It gains nothing measurable in doubles (point estimates slightly negative, within noise). Re-check when this season's doubles (GW32, 35, 36) have been played.
+
+# Overnight: the multi-week planner vs the one-week rule (`analysis/exp_planner_replay.py`, 2026-12-18)
+
+A paired season replay of transfer decisions. Both strategies run `season_replay.replay` on the same
+data and the same next-GW predictions (the app's mix), with the same chip rules; only next GW's
+transfers differ:
+
+- **base**: the replay's one-week marginal rule (an extra free transfer if it adds ≥ 1 predicted
+  point, a −4 hit if ≥ 5).
+- **planner**: `planner.roll_or_use` (6 GWs, transfers only: the replay's chip rules play the chips
+  for both) on honest projections made as of each GW (`analysis/exp_planner_horizon.py`: v2
+  walk-forward with data cut at that GW's deadline, week 1 = the replay's own prediction, later weeks
+  v2 rescaled × the scale per week ahead). Its horizon stops at the replay's last GW (2026/27 ends at
+  GW15: a first run without that cut planned for weeks the replay never scores and lost 2.5–3.7
+  points per GW there).
+
+Standard starts (2025/26: GW4, 8, …, 24 to GW38; 2026/27: GW4, 6, 8, 10 to GW15), chips on and off,
+20 cells; difference planner − base in points per GW, bootstrap 95% interval over cells. The replay's
+free-transfer rule was corrected first (it added +1 in Wildcard / Free Hit weeks), so the base here
+(58.50) isn't comparable with earlier sections' numbers.
+
+| Free transfers left at the end worth | All cells | 2025/26 chips | 2025/26 no chips | 2026/27 chips | 2026/27 no chips |
+|---|---|---|---|---|---|
+| 0 pts | +0.20 (−0.94 to +1.31) | +2.60 | +0.03 | −1.53 | −1.44 |
+| **1 pt** | **+0.48 (−0.63 to +1.59)**, 10/20 better | +2.19 (+0.26 to +3.83) | −0.77 (−1.57 to +0.23) | +0.03 | +0.22 |
+| 2 pts | −0.15 (−1.61 to +1.21) | +2.86 | +0.69 | −3.77 | −2.29 |
+
+- **Kept, with `FT_END_VALUE` = 1**: the planner's calls don't make the replay worse (+0.48 points
+  per GW, interval includes 0). The gain comes with chips on (+1.33, −0.45 to +2.99 over both
+  seasons); without chips it is −0.38 (−1.46 to +0.88), within noise. 2 points hoards free
+  transfers and loses in the short 2026/27 runs.
+- Caveats: three replays ran side by side, so some solves stopped at the 6 s time limit (logged)
+  and took the best plan found, which makes the planner's runs slightly noisy; the replay's chip
+  rules are its own fixed thresholds, so this measures the planner's transfer calls, not its chip
+  timing (chips use chip_planner's weeks in the app).
+- Cells: `analysis/out/exp_planner_replay_{0,1,2}_{season}.csv`.
