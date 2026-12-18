@@ -1175,8 +1175,8 @@ def to_actual(x, pos: str, src: str, active, chance):
 def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Series, next_gw: int) -> pd.DataFrame:
     """Final next-GW expected_pts per position (NEXT_GW_MIX) plus proj_gw{g} columns for every week.
 
-    Keeps every existing column. expected_pts / pts_low / pts_high are replaced for players that
-    have a v2 projection; the old values are kept in xpts_old / pts_low_old / pts_high_old."""
+    Keeps every existing column. expected_pts is replaced for players that have a v2 projection (the
+    old model's value is kept in xpts_old); pts_low / pts_high are v2's q10 / q90."""
     df = pred_df.copy()
     pid = df["player_id"]
     pos_short = df["position"].map({"Goalkeeper": "GKP", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"})
@@ -1195,7 +1195,6 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
         mask = (pos_short == pos).values
         for src, w in mix.items():
             final[mask] += w * to_actual(parts[src].values[mask], pos, src, active[mask], chance[mask])
-    df["pts_low_old"], df["pts_high_old"] = df["pts_low"], df["pts_high"]
     df.loc[have, "expected_pts"] = final[have].round(2)
     df.loc[have, "pts_low"] = pid[have].map(proj["v2_lo"]).round(2)
     df.loc[have, "pts_high"] = np.maximum(pid[have].map(proj["v2_hi"]), df.loc[have, "expected_pts"]).round(2)
