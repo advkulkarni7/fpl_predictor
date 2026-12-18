@@ -744,3 +744,76 @@ Results for keepers with 60+ minutes:
 - **Captain:** Haaland (cap EV 13.9).
 - **Top-20 overlap with the live files:** GK 20, DEF 18, MID 17, FWD 17.
 - **Tests:** all 9 smoke tests pass on the new files; full suite passes (70); `data/` restored.
+
+# Phase 2, item 4: defensive contributions
+
+**Rules (2026/27, unchanged from 2025/26):** 2 points for 10 CBIT (clearances, blocks, interceptions, tackles) by a defender, or 12 CBIRT (CBIT + recoveries) by a midfielder or forward, in one match; capped at 2; goalkeepers can't earn it; no minutes requirement. FPL's `defensive_contribution` field is exactly CBIT for defenders and CBIRT for midfielders/forwards (checked on every appearance of both seasons). The rate model is built from the components, so a position change between seasons uses the right count.
+
+**Current model ("rate"):** each player's shrunk hit rate per 60+ appearance, the same in every fixture; a hit only counts with 60+ minutes (7 of about 1,400 hits came in under 60).
+
+**New model ("count", `DC_MODEL = "count"` in `fpl_model_v2.py`):**
+- each player's CBIT/CBIRT per 90: recent 6 GWs weighted 2, the rest of the season 1, last season 0.5 (the same weights as the attacking shares), shrunk to the position rate with 4 pseudo-90s; 2024/25 has no counts, so 2025/26 starts from the position rate;
+- opponent and venue: how many actions teams make against each opponent, and at home vs away, relative to their own average this season, shrunk to 1 with 6 pseudo-matches;
+- chance of reaching the threshold from a negative binomial over 87 minutes (60+) and 25 minutes (sub); any minutes count.
+
+**Tuning on 2025/26 only** (`analysis/exp_defcon.py tune`, then hit log loss):
+- shrinkage: 4 pseudo-90s beat 2 and 8 on the count likelihood;
+- opponent adjustment: better for defenders, neutral for midfielders and forwards;
+- negative-binomial size: defenders 16, midfielders 50, forwards 20 (all better than Poisson for defenders);
+- defenders' expected count × 1.04: without it defenders' hits ran 10% short at every size; chosen on 2025/26, it also improves 2026/27.
+
+**Calibration** (walk-forward, every player-fixture, chance of a hit at any minutes):
+
+| Season | Position | Hits | Old predicted | New predicted | Old log loss | New log loss | Old Brier | New Brier |
+|---|---|---|---|---|---|---|---|---|
+| 2025/26 | DEF | 771 | 720 (0.93) | 775 (1.00) | 0.2160 | **0.2086** | 0.0637 | **0.0622** |
+| 2025/26 | MID | 556 | 519 (0.93) | 546 (0.98) | 0.1241 | **0.1201** | 0.0350 | **0.0344** |
+| 2025/26 | FWD | 9 | 5 (0.59) | 9 (1.00) | 0.0169 | **0.0137** | 0.0028 | 0.0028 |
+| 2026/27 | DEF | 288 | 260 (0.90) | 273 (0.95) | 0.2548 | **0.2527** | 0.0771 | **0.0766** |
+| 2026/27 | MID | 163 | 165 (1.01) | 181 (1.11) | 0.1376 | **0.1351** | 0.0375 | **0.0374** |
+| 2026/27 | FWD | 1 | 1.3 | 2.3 | 0.0098 | **0.0080** | 0.0012 | 0.0011 |
+
+By predicted band the new model is close to the diagonal (e.g. defenders 2025/26: 0.15 predicted vs 0.15 actual, 0.25 vs 0.28, 0.37 vs 0.42); the bands are in `analysis/out/exp_defcon_bands.csv`.
+
+**Ranking test** (production mix, active players, paired vs current main; v2 rescale refitted on 2025/26 for both sides):
+
+| Position | 2025/26 | 2026/27 |
+|---|---|---|
+| GK | 0 | 0 |
+| DEF | +0.0008 (−0.0023 to +0.0038) | +0.0027 (−0.0032 to +0.0097) |
+| MID | +0.0011 (−0.0000 to +0.0022) | +0.0010 (−0.0004 to +0.0026) |
+| FWD | 0.0000 (−0.0010 to +0.0010) | −0.0006 (−0.0025 to +0.0010) |
+| All | +0.0005 | +0.0008 |
+
+**Replay guardrail** (app, current main's starts, paired, points per GW): **−1.15 (−1.94 to −0.36)**; 2025/26 −0.86 (−1.77 to +0.06), 2026/27 −1.57 (−2.96 to −0.25); candidate better in 6 of 20 cells.
+
+The predictions barely move (per player-GW sd 0.08 for defenders, 0.06 for midfielders, mean +0.01), but single cells swing by 3–5 points either way: small changes flip a transfer and the season path diverges.
+
+**Placebo** (`analysis/exp_defcon_placebo.py`): the same-sized changes scrambled across players (no information), through the same paired replay:
+
+| Seed | Diff (pts/GW) | 95% interval | Better cells |
+|---|---|---|---|
+| 1 | −0.37 | −1.31 to +0.57 | 8/20 |
+| 2 | −0.65 | −1.37 to +0.02 | 8/20 |
+| 3 | +0.38 | −0.42 to +1.15 | 11/20 |
+
+Changes this small do add noise (±0.6), but none of the placebos lands clearly below zero, and the DC model's −1.15 is worse than all three. So the replay loss looks real, not just path noise.
+
+**Check: is the rescale biasing cross-position picks?** The per-position v2 rescale was refitted on 2025/26 for the count model (defenders' intercept 0.125 → 0.090, midfielders' 0.112 → 0.085), and that refit is what the ranking test and the replay above used. With it:
+
+| Season | Model | DEF | MID | FWD | GK |
+|---|---|---|---|---|---|
+| 2025/26 | old: predicted / actual (active) · bias of the top 25 per GW · top 5 | 1.000 · −0.25 · −0.04 | 1.000 · −0.16 · +0.12 | 1.000 · −0.18 · +0.07 | 1.000 · 0.00 · +0.11 |
+| 2025/26 | count | 1.000 · −0.29 · +0.09 | 1.000 · −0.16 · +0.07 | 1.000 · −0.17 · +0.13 | 1.000 · 0.00 · +0.11 |
+| 2026/27 | old | 1.014 · +0.08 · +0.32 | 0.998 · −0.08 · +1.08 | 0.949 · −0.35 · −0.38 | 0.897 · −0.28 · −0.20 |
+| 2026/27 | count | 1.011 · −0.02 · −0.22 | 0.998 · −0.05 · +1.07 | 0.949 · −0.31 · −0.38 | 0.897 · −0.28 · −0.20 |
+
+No cross-position over-projection: totals match, and the top-25 pool the replay picks from has the same bias under both models. The ranking test and replay (deterministic, same inputs) stay at the numbers above.
+
+**What the replay does differently** (`analysis/exp_defcon.py picks`, every start × variant):
+- The squads differ from the first GW in nearly every cell and almost never coincide again, so the result is one path against another.
+- XI points per GW by position (old → count): 2025/26 DEF 16.93 → 16.85, MID 19.79 → 20.28, FWD 10.29 → 9.52, GK 3.52 → 3.65, captain 6.84 → 6.94; 2026/27 DEF 17.26 → 14.77, MID 15.04 → 15.65, FWD 12.62 → 12.03, GK 4.18 → 4.55, captain 5.46 → 5.30. No consistent position tilt (2025/26 starts slightly more defenders, 2026/27 fewer).
+- 2025/26: the players only one side held score the same (3.55 vs 3.54 points per GW held, 1,600 player-GWs each). The loss there comes from timing, XI, captain and chip choices (e.g. Free Hit in GW31 instead of GW33 in several starts), not from picking worse players.
+- 2026/27: the count model buys high-CBIT defenders who then scored little (Leif Davis 1.58 and Calafiori 1.68 points per GW held) where the old model holds Gabriel (5.42) and Silva (4.62); its own-only holdings average 3.16 vs 3.25 and start more often (56% vs 51%).
+
+**Verdict: not kept.** Better DC calibration doesn't translate into better squads: in 2025/26 it reshuffles equally good picks, and in 2026/27 the extra DC points tip it towards defenders who earn little else. The model was removed from `fpl_model_v2.py`; the experiment scripts (`analysis/exp_defcon.py`, `analysis/exp_defcon_placebo.py`) need the model code from the commit "Phase 2 item 4: defensive-contribution count model (tried)" on phase2 to re-run.
