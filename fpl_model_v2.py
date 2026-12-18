@@ -1215,7 +1215,10 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
         else pd.Series(default, index=df.index, dtype=float)
     active = (col("roll3_mins", 0.0) > 0).values
     chance = (col("chance_of_playing", 100.0) / 100).clip(0, 1).values
-    parts = {"old": df["xpts_old"].fillna(0.0), "v2": v2_next.fillna(0.0), "ppg90": df["ppg90"]}
+    # Per-90 is a per-match rate: times the player's fixtures next GW (0 in a blank, 2 in a double).
+    n_fix = (pd.to_numeric(df["n_fixtures"], errors="coerce").fillna(1.0) if "n_fixtures" in df.columns
+             else pd.Series(1.0, index=df.index))
+    parts = {"old": df["xpts_old"].fillna(0.0), "v2": v2_next.fillna(0.0), "ppg90": df["ppg90"] * n_fix}
     final = pd.Series(0.0, index=df.index)
     v2_only = pd.Series(0.0, index=df.index)
     for pos, mix in NEXT_GW_MIX.items():

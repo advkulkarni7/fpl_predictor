@@ -102,9 +102,8 @@ def test_precompute_writes_the_files_the_app_reads(tmp_path, monkeypatch):
     assert "error" not in meta["tracking"], meta["tracking"]   # (no snapshot: the synthetic GW4 deadline has passed)
 
 
-@pytest.mark.xfail(strict=True, reason="audit #11 (Phase 3): the 10% per-90 share of the next-GW mix "
-                                       "ignores fixtures, so a blanking player keeps ~0.2-0.4 pts")
 def test_a_blank_next_gw_projects_zero(tmp_path, monkeypatch):
+    """Audit #11: the per-90 share follows the fixture count, so a blanking player projects 0."""
     code, data = _run(tmp_path, monkeypatch)
     scores = pd.read_csv(data / "player_fixture_scores.csv").set_index("team_name")
     assert (scores.loc["Club4", "proj_gw4"] == 0).all()     # club 4 has no GW4 fixture
