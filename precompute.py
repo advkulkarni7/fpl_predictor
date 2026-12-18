@@ -11,6 +11,7 @@ import pandas as pd
 
 from fpl_phase1_model import (
     build_current_features,
+    HistoryFetchError,
     build_player_history_df,
     compute_expected_pts,
     fetch_bootstrap,
@@ -385,6 +386,30 @@ def keep_previous_data(v2_status: str, old_meta: dict | None, now: datetime | No
     return False, ""
 
 
+UPDATING_NOTICE = "FPL is updating; the next hourly run will retry."
+
+
+def fpl_is_updating(exc: BaseException) -> bool:
+    """FPL answers HTTP 503 ('The game is being updated') for an hour or two after each deadline."""
+    resp = getattr(exc, "response", None)
+    if getattr(resp, "status_code", None) == 503:
+        return True
+    return "being updated" in (str(exc) + str(getattr(resp, "text", "") or "")).lower()
+
+
+def _stopped_by_fpl_update(exc: BaseException) -> bool:
+    """The run failed because FPL is updating: a 503 itself, or too many player fetches failed
+    (each one's error is swallowed) while bootstrap-static answers 503 right now."""
+    if fpl_is_updating(exc):
+        return True
+    if isinstance(exc, HistoryFetchError):
+        try:
+            fetch_bootstrap()
+        except Exception as probe:
+            return fpl_is_updating(probe)
+    return False
+
+
 def _read_meta() -> dict | None:
     try:
         return json.loads(PIPELINE_META_JSON.read_text(encoding="utf-8"))
@@ -411,6 +436,11 @@ def main() -> int:
             print(f"[{_iso_now()}] Precompute complete")
         return 0
     except Exception as exc:
+        if _stopped_by_fpl_update(exc):
+            # Not a failure: nothing is written and the next hourly run retries (no failure email).
+            print(f"[{_iso_now()}] {UPDATING_NOTICE} ({exc})")
+            print(f"::notice title=FPL updating::{UPDATING_NOTICE}")
+            return 0
         print(f"[{_iso_now()}] Precompute failed: {exc}")
         traceback.print_exc()
         return 1
