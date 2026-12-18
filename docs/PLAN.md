@@ -281,6 +281,10 @@ After that (not started):
 
 - [ ] **Odds key:** add `ODDS_API_KEY` as a GitHub secret (repo Settings → Secrets and variables → Actions). After the next precompute run, `data/pipeline_meta.json` should show `odds_source` as The Odds API with `fixtures_with_odds` above 0.
 - [ ] **Groq key:** add `GROQ_API_KEY` to the Streamlit app's secrets (Manage app → Settings → Secrets) to turn the AI Analyst on; the workflow already passes it if set as a GitHub secret too.
+- [ ] **Reliable precompute runs (after step5 is merged to main):** GitHub starts only some scheduled runs, so an outside scheduler should start the workflow every hour; the workflow's own check skips runs that aren't due.
+  1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate: repository access "Only select repositories" → `fpl_predictor`; permissions → Actions: Read and write; expiry 1 year.
+  2. On cron-job.org (free account) create a job: URL `https://api.github.com/repos/advkulkarni7/fpl_predictor/actions/workflows/precompute.yaml/dispatches`, schedule every hour at minute 53, method POST, headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`, body `{"ref":"main","inputs":{"force":"false"}}`.
+  3. Run the job once from cron-job.org: it should get HTTP 204, and the run in GitHub's Actions tab should say "Run due: …" and stop or continue.
 - [ ] **Staging app:** on share.streamlit.io create a second app from branch `staging` (main file `fpl_dashboard.py`, its own URL) and copy the live app's secrets. `staging` gets new data only when main is merged into it or the precompute workflow is run on that branch.
 
 ## Post-deploy check (2026-12-18, after the reboot and the precompute run e46fdd9)
