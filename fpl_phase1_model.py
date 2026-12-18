@@ -46,7 +46,7 @@ try:
     from config import (
         CACHE_FILE, CACHE_MAX_AGE_DAYS,
         ROLLING_TRAIN_WINDOW, RANDOM_STATE,
-        MIN_CHANCE_OF_PLAYING, LOG_FILE
+        MIN_CHANCE_OF_PLAYING,
     )
 except ImportError:
     CACHE_FILE             = "player_history_cache.csv"
@@ -54,19 +54,18 @@ except ImportError:
     ROLLING_TRAIN_WINDOW   = 10
     RANDOM_STATE           = 42
     MIN_CHANCE_OF_PLAYING  = 75
-    LOG_FILE               = "fpl_assistant.log"
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.StreamHandler(
-            open(sys.stdout.fileno(), mode='w', encoding='utf-8', closefd=False)
-        ),
-        logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8"),
-    ]
-)
 log = logging.getLogger(__name__)
+
+
+def configure_logging() -> None:
+    """Log INFO and above to stdout (UTF-8). Called by the entry points (precompute, the app), not at
+    import: importing a module shouldn't set up logging or write a log file."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[logging.StreamHandler(open(sys.stdout.fileno(), mode="w", encoding="utf-8", closefd=False))],
+    )
 
 BASE_URL = "https://fantasy.premierleague.com/api"
 API_TIMEOUT_SECONDS = 15
@@ -388,6 +387,32 @@ def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
 def fetch_transfers(team_id: int) -> list:
     """All of the team's transfers this season (entry/{id}/transfers/)."""
     return _request_json(f"{BASE_URL}/entry/{team_id}/transfers/", label=f"entry/{team_id}/transfers")
+
+
+def apply_pending_transfers(squad_ids: list, bank: float, free_transfers: int, transfers: list,
+                            next_gw: int) -> dict:
+    """Transfers already made for the next GW (entry/{id}/transfers/ rows with event = next_gw) aren't
+    in the current GW's picks or the history's bank yet. Applies them in the order made:
+      squad_ids       the squad after them
+      bank            bank + money from players sold (their selling price) - cost of players bought
+      free_transfers  free transfers left for the next GW
+      hit             points hit already taken (4 per transfer beyond the free ones)
+      pending         [(player_out, player_in), ...]
+    A transfer whose player out isn't in the squad is skipped."""
+    squad = [int(p) for p in squad_ids]
+    rows = sorted((t for t in transfers or [] if int(t.get("event") or 0) == int(next_gw)),
+                  key=lambda t: str(t.get("time", "")))
+    pending, money = [], 0
+    for t in rows:
+        out_id, in_id = int(t["element_out"]), int(t["element_in"])
+        if out_id not in squad or in_id in squad:
+            continue
+        squad[squad.index(out_id)] = in_id
+        money += int(t.get("element_out_cost") or 0) - int(t.get("element_in_cost") or 0)
+        pending.append((out_id, in_id))
+    n, ft = len(pending), int(free_transfers)
+    return {"squad_ids": squad, "bank": round(float(bank) + money / 10, 1),
+            "free_transfers": max(0, ft - n), "hit": 4 * max(0, n - ft), "pending": pending}
 
 
 def fetch_gw_points(gw: int) -> dict:
@@ -1001,6 +1026,9 @@ def train_models(df: pd.DataFrame) -> dict:
 
     models: dict     = {}
     all_metrics: dict = {}
+    if df is None or df.empty or not {"position", "target", "gw_number"} <= set(df.columns):
+        log.warning("No match history yet (season start): the old model isn't trained; v2's priors cover it.")
+        return models
 
     for position in ["Goalkeeper", "Defender", "Midfielder", "Forward"]:
         log.info(f"  Training {position} model...")
@@ -1177,6 +1205,7 @@ def build_current_features(bootstrap: dict,
             })
 
     opp_strength_map = build_opponent_strength_map(history_df)
+    has_hist_cols = {"player_id", "round"} <= set(history_df.columns)
 
     rows = []
     for player in players_raw:
@@ -1193,10 +1222,11 @@ def build_current_features(bootstrap: dict,
             if chance is not None and chance < MIN_CHANCE_OF_PLAYING:
                 continue
 
-        p_hist = history_df[history_df["player_id"] == pid].sort_values("round")
-        if p_hist.empty:
-            continue
-        nf = next_gw_form_features(p_hist, now_cost=player.get("now_cost"))
+        # A player with no history yet (pre-season, a January signing) stays in: v2's priors cover
+        # him; the old model has nothing to go on (has_history False, predicted_pts 0 below).
+        p_hist = (history_df[history_df["player_id"] == pid].sort_values("round")
+                  if has_hist_cols else history_df.head(0))
+        nf = next_gw_form_features(p_hist, now_cost=player.get("now_cost")) if not p_hist.empty else {}
 
         pos_name  = pos_map.get(player["element_type"], "Unknown")
         team_name = team_map.get(player["team"], "Unknown")
@@ -1239,9 +1269,11 @@ def build_current_features(bootstrap: dict,
             "team_id":             player["team"],
             "player_status":       status,
             "chance_of_playing":   chance if chance is not None else 100,
+            "has_history":         not p_hist.empty,
             # ── Fixture ───────────────────────────────────────────
             "is_blank":            is_blank,
             "is_double":           is_double,
+            "n_fixtures":          len(fixtures_next),
             "is_home":             fixture["is_home"],
             "opponent_encoded":    opp_encoded,
             "opp_strength":        opp_strength,
@@ -1333,6 +1365,7 @@ def build_current_features(bootstrap: dict,
         preds[double_mask] *= 2.0
         pred_df.loc[mask, "predicted_pts"] = preds.round(2)
 
+    pred_df.loc[~pred_df["has_history"].astype(bool), "predicted_pts"] = 0.0   # nothing to go on
     return pred_df
 
 # ─────────────────────────────────────────

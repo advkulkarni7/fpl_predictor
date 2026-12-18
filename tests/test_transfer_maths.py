@@ -345,3 +345,19 @@ def test_missing_low_high_is_filled_from_the_players_own_points():
     draws = tm.xi_total_draws(xi, sims=4000)
     assert np.isfinite(draws).all()
     assert draws.mean() == pytest.approx(float((xi["expected_pts"] * np.where(xi["captain"], 2, 1)).sum()), abs=0.3)
+
+
+# ── DGW labels: a double NEXT GW only (audit #15) ─────────────────────────────
+
+def test_dgw_next_is_the_next_gw_only():
+    assert tm.dgw_next({"n_fixtures": 2, "double_gws": 1})
+    assert not tm.dgw_next({"n_fixtures": 1, "double_gws": 2}), "a double later in the window isn't next GW"
+    assert not tm.dgw_next({"n_fixtures": 0, "is_double": False})
+    assert tm.dgw_next({"is_double": True}) and not tm.dgw_next({"double_gws": 3})
+    assert tm.dgw_next(pd.Series({"n_fixtures": float("nan"), "is_double": True}))
+
+
+def test_swap_rows_carry_the_next_gw_double_flag():
+    pool = make_players(100, {"Midfielder": [9.0]}).assign(is_double=True, n_fixtures=2, double_gws=1)
+    s = tm.single_moves(base_squad(), pool, bank=1.0)
+    assert s["is_double"].all() and (s["n_fixtures"] == 2).all()
