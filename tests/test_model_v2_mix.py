@@ -203,3 +203,19 @@ def test_start_chances_are_carried_to_the_output():
     out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
     assert out.loc[1, "start_gw16"] == 0.9 and np.isnan(out.loc[4, "start_gw17"])
     assert np.isnan(out.loc[5, "start_gw16"])             # no v2 projection: no start chance shown
+
+
+# ── Per-90 times the fixtures next GW (audit #11) ─────────────────────────────
+
+@pytest.mark.parametrize("n_fix", [0, 1, 2])
+def test_per90_share_follows_the_fixture_count(n_fix):
+    """A blank (0) adds no per-90 points, a double (2) twice the single-game amount."""
+    pred, proj, ppg90 = frames()
+    pred["n_fixtures"] = n_fix
+    proj["v2_gw16"] = 0.0 if n_fix == 0 else proj["v2_gw16"]      # v2 itself is 0 in a blank
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    f = v2.NEXT_GW_MIX["FWD"]
+    want = f.get("v2", 0) * (0.0 if n_fix == 0 else 5.0) + f.get("ppg90", 0) * 10.0 * n_fix
+    assert out.loc[4, "expected_pts"] == pytest.approx(want)
+    if n_fix == 0:
+        assert (out.loc[[1, 2, 4], "expected_pts"] == 0).all()   # GK/DEF/FWD blank: nothing left

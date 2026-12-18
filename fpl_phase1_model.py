@@ -1274,6 +1274,7 @@ def build_current_features(bootstrap: dict,
             # ── Fixture ───────────────────────────────────────────
             "is_blank":            is_blank,
             "is_double":           is_double,
+            "n_fixtures":          len(fixtures_next),
             "is_home":             fixture["is_home"],
             "opponent_encoded":    opp_encoded,
             "opp_strength":        opp_strength,
