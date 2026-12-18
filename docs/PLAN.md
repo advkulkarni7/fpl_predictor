@@ -42,15 +42,15 @@ Still no app changes. Scripts in `analysis/`, write-up in `docs/MODEL_CHECK.md`.
 
 ## Step 4: audit the code, read-only
 
-Must-have decisions each GW: *not filled in yet: the brief has the placeholder "<e.g. transfers, captain, chip timing, value picks>". Confirm before Step 4.*
+Must-have decisions each GW (confirmed 2026-12-17): transfers, captain, chip timing, value picks.
 
-For each module (`fpl_phase1`–`4`, `fpl_phase7_analyst`, `precompute.py`, `fpl_dashboard.py`), write in `docs/AUDIT.md`:
+For each module (`fpl_phase1`–`4`, `fpl_phase7_analyst`, `fpl_model_v2.py`, `transfer_maths.py`, `chip_planner.py`, `tracking.py`, `backend_reload.py`, `precompute.py`, `fpl_dashboard.py`) and both GitHub workflows, write in `docs/AUDIT.md`:
 
-- [ ] 4.1 What it does and which pages use it.
-- [ ] 4.2 Dead or duplicate code.
-- [ ] 4.3 Bugs and rules outdated for 2026/27: chips (wrong endpoint, all four per half), free transfers (banking up to 5), defensive contribution points, BPS changes.
-- [ ] 4.4 Slow parts (Transfer Planner takes ~70 s).
-- [ ] 4.5 End with a ranked fix list (impact vs effort) and which pages to keep, merge or cut, based on the must-haves and `docs/MODEL_CHECK.md`.
+- [x] 4.1 What it does and which pages use it.
+- [x] 4.2 Dead or duplicate code.
+- [x] 4.3 Bugs and rules outdated for 2026/27: chips (wrong endpoint, all four per half), free transfers (banking up to 5), defensive contribution points, BPS changes.
+- [x] 4.4 Slow parts (Transfer Planner takes ~70 s).
+- [x] 4.5 End with a ranked fix list (impact vs effort) and which pages to keep, merge or cut, based on the must-haves and `docs/MODEL_CHECK.md`.
 
 ## Step 5: work through the ranked list in `docs/AUDIT.md`
 
@@ -290,6 +290,14 @@ After that (not started):
 - Live site, Team ID 5558831: all 7 pages without errors (Season Tracker fixed by the reboot: "Starting XI xPts 57.3, likely 36–79"); "Starts" labels on My Squad (e.g. "Bench in GW17: Raya 95%, Konsa 41%, Kostoulas 70%, Van Hecke 53%") and the Transfer Planner (Konsa 41% → Gabriel 93%); chip plan on Home and My Squad TC GW16 (+6.7) · BB GW17 · FH GW19, the same as the local run.
 - Tests workflow passes on main.
 
+## Step 4: code audit (2026-12-17, read-only) — done, not committed
+
+- `docs/AUDIT.md`: every module and both workflows (what it does, pages, dead/duplicate code, bugs and 2026/27 rules, speed), page first-load times, a ranked fix list (25 items; Phase 3/4 items marked, not ranked), and keep/merge/cut per page for the Phase 4 layout.
+- Most urgent: the chip planner spends every chip within 5 weeks once the second half starts (fix before the GW20 deadline); the app keeps advising on last week's projections after a deadline until precompute runs, and the 6-hourly cron actually runs about once a day.
+- Page first load (local, cold): 10–11 s, Season Tracker 18 s; reruns 1.3–2.0 s. The Transfer Planner's old ~70 s is gone.
+- Added Phase 4 item 4.9 (data age as "Updated 5h 47m ago").
+- Next: Step 5, the ranked list one item at a time.
+
 ## Phase 3 (next — not started)
 
 - [ ] Price watch (replaces the paused price model; until then price predictions stay hidden).
@@ -309,3 +317,4 @@ Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the dev
 - [ ] 4.6 Show Bench Boost's numbers once. Fix the Transfer Planner's 4th summary card wrapping onto its own row.
 - [ ] 4.7 Season Tracker: make the first chart points per GW and overall rank per GW, from entry/{id}/history/ (already fetched).
 - [ ] 4.8 Season Tracker: remove the duplicate "Over 3 GWs" card. Fix the value chart's x-axis ("GW GW GW") and the legend overlap on phones.
+- [ ] 4.9 Show the data age in hours and minutes, e.g. "Updated 5h 47m ago" instead of "Data Fresh (347m)", everywhere it appears (Home deadline strip `fpl_dashboard.py:3013`, top bar/sidebar label `:3625`, snapshot banner `:3396`). Keep the Stale warning over 30 h.
