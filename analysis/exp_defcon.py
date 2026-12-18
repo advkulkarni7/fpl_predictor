@@ -1,5 +1,8 @@
 """Phase 2 item 4: defensive contributions (CBIT for defenders, CBIRT for midfielders/forwards).
 
+Needs the count model from commit 0153255 (removed from fpl_model_v2.py afterwards):
+  git checkout 0153255 -- fpl_model_v2.py   (then restore it with git checkout HEAD -- fpl_model_v2.py)
+
 Walk-forward over both seasons (production settings: 75% market odds, lean minutes), one row per
 player-fixture with the predicted chance of reaching the threshold (any minutes) and what happened.
 

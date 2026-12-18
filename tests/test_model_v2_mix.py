@@ -1,5 +1,4 @@
 """The next-GW per-position mix keeps existing columns and adds the weekly projections."""
-import types
 import numpy as np
 import pandas as pd
 import pytest
@@ -152,43 +151,3 @@ def test_return_ramp():
     assert [v2.return_ramp(inj, k) for k in (16, 17, 18, 19)] == [0.0, 0.5, 0.75, 1.0]
     sus = {"return_gw": 17, "suspended": True}
     assert [v2.return_ramp(sus, k) for k in (16, 17)] == [0.0, 1.0]
-
-
-# ── Defensive contributions (Phase 2 item 4, behind DC_MODEL = "count") ──────
-
-def test_nb_tail_matches_scipy_and_poisson():
-    from scipy.stats import nbinom, poisson
-    got = v2._nb_tail(np.array([10, 12]), np.array([8.0, 9.0]), np.array([16.0, None], dtype=object))
-    assert got[0] == pytest.approx(nbinom.sf(9, 16.0, 16.0 / (16.0 + 8.0)))
-    assert got[1] == pytest.approx(poisson.sf(11, 9.0))
-
-
-def test_dc_chances_threshold_minutes_and_opponent():
-    """The chance rises with the rate, is lower for a sub, zero for keepers, and an opponent that
-    makes teams defend more raises it."""
-    fixtures = pd.DataFrame({"id": [1, 2], "team_h": [1, 3], "team_a": [2, 4]})
-    data = types.SimpleNamespace(fixtures=fixtures)
-    rows = pd.DataFrame({"player_id": [10, 11, 12, 13], "fixture": [1, 1, 1, 2], "was_home": [True, True, True, True],
-                         "pos": ["DEF", "DEF", "GKP", "MID"], "dc90": [9.0, 6.0, 9.0, 11.0]})
-    old = (v2.DC_OPP, v2.dc_opp_factors)
-    try:
-        v2.DC_OPP = None
-        r = v2.dc_chances(rows, data, None)
-        assert r.loc[0, "dc_rate"] > r.loc[1, "dc_rate"] > 0
-        assert r.loc[0, "dc_rate_sub"] < r.loc[0, "dc_rate"]
-        assert r.loc[2, "dc_rate"] == 0 and r.loc[2, "dc_rate_sub"] == 0
-        v2.DC_OPP = "team"
-        v2.dc_opp_factors = lambda d, b: {"cbit": {2: 1.3}, "cbirt": {}, "home_cbit": {True: 1.0}, "home_cbirt": {True: 1.0}}
-        r2 = v2.dc_chances(rows, data, None)
-        assert r2.loc[0, "dc_rate"] > r.loc[0, "dc_rate"]          # opponent 2 makes defenders defend more
-        assert r2.loc[3, "dc_rate"] == pytest.approx(r.loc[3, "dc_rate"])
-    finally:
-        v2.DC_OPP, v2.dc_opp_factors = old
-
-
-def test_expected_points_dc_counts_sub_minutes():
-    r = pd.DataFrame({"pos": ["DEF"], "p_app": [1.0], "p_60": [0.5], "p_start": [0.5], "lam_for": [1.3],
-                      "lam_against": [1.3], "share_xg": [0.05], "share_xa": [0.05], "bonus_rate": [0.1],
-                      "yc90": [0.1], "rc90": [0.0], "save_ratio": [0.0], "dc_rate": [0.4], "dc_rate_sub": [0.1]})
-    out = v2.expected_points(r)
-    assert out.loc[0, "pts_dc"] == pytest.approx(2 * (0.5 * 0.4 + 0.5 * 0.1))
