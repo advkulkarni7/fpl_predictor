@@ -13,6 +13,7 @@ from fpl_phase1_model import (
     HistoryFetchError,
     build_player_history_df,
     compute_expected_pts,
+    configure_logging,
     fetch_bootstrap,
     fetch_current_gw,
     fetch_fixtures,
@@ -20,10 +21,8 @@ from fpl_phase1_model import (
 )
 from fpl_phase2_fixtures import (
     FIXTURE_LOOKAHEAD,
-    build_cs_probability_map,
     build_custom_difficulty,
     build_fixture_run,
-    build_opponent_scoring_map,
     build_player_fixture_scores,
     build_team_form,
 )
@@ -193,14 +192,6 @@ def run_pipeline() -> dict:
 
     custom_diff = build_custom_difficulty(history_df, bootstrap)
     team_form_map = build_team_form(history_df, bootstrap)
-    opp_scoring_map = build_opponent_scoring_map(history_df)
-    try:
-        cs_prob_map = build_cs_probability_map(history_df)
-    except Exception as exc:
-        cs_prob_map = {}
-        pipeline_status = "degraded"
-        pipeline_warnings.append(f"Clean-sheet probability map failed: {exc}")
-        print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
 
     fixture_run_df = build_fixture_run(
         bootstrap=bootstrap,
@@ -209,25 +200,13 @@ def run_pipeline() -> dict:
         custom_difficulty=custom_diff,
         gw_lookahead=FIXTURE_LOOKAHEAD,
     )
-    try:
-        enriched_df = build_player_fixture_scores(
-            pred_df=pred_df,
-            fixture_run_df=fixture_run_df,
-            current_gw=current_gw,
-            team_form_map=team_form_map,
-            opponent_scoring_map=opp_scoring_map,
-            gw_lookahead=FIXTURE_LOOKAHEAD,
-            cs_probability_map=cs_prob_map,
-        )
-    except TypeError:
-        enriched_df = build_player_fixture_scores(
-            pred_df=pred_df,
-            fixture_run_df=fixture_run_df,
-            current_gw=current_gw,
-            team_form_map=team_form_map,
-            opponent_scoring_map=opp_scoring_map,
-            gw_lookahead=FIXTURE_LOOKAHEAD,
-        )
+    enriched_df = build_player_fixture_scores(
+        pred_df=pred_df,
+        fixture_run_df=fixture_run_df,
+        current_gw=current_gw,
+        team_form_map=team_form_map,
+        gw_lookahead=FIXTURE_LOOKAHEAD,
+    )
 
     if v2_info.get("status") != "ok":
         enriched_df = fill_backup_weeks(enriched_df, int(current_gw) + 1)
@@ -404,4 +383,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    configure_logging()
     raise SystemExit(main())

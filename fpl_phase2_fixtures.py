@@ -22,11 +22,6 @@ Changes over v4 (8 new improvements):
      across the lookahead window. Positive = getting harder, negative =
      getting easier. Useful for transfer timing decisions.
 
-  5. Head-to-head clean sheet probability map — build_cs_probability_map()
-     computes per (player_id, opponent_team_id) CS rate from history.
-     Gives GK/DEF a cs_history_bonus in combined_score when they have a
-     strong record keeping clean sheets vs the next opponent.
-
   6. Captain EV — captain_ev = 2*expected_pts + variance_bonus where
      variance_bonus = (pts_high - pts_low) * 0.15. High-ceiling players
      are better captains at same xPts. Captains ranked by captain_ev.
@@ -49,18 +44,14 @@ Changes over v3 (preserved from v4):
   - Captain confidence intervals (pts_low/pts_high)
   - Transfer suggestions: expected_pts, price change, crowd signals
   - Transfer timing: rotation risk, price change signals
-  - OPP_SCORING_BLEND configurable
   - Model pkl loaded if fresh, else retrains
   - Dead fixture_run_label removed
 """
 
-import sys
 import logging
 import requests
 import pandas as pd
 import numpy as np
-
-from fpl_phase1_model import LOG_FILE
 
 try:
     from config import (
@@ -83,11 +74,6 @@ except ImportError:
     COMBINED_FIXTURE_WEIGHT    = 0.3
     COMBINED_DGW_BONUS_WEIGHT  = 0.2
 
-try:
-    from config import OPP_SCORING_BLEND
-except ImportError:
-    OPP_SCORING_BLEND = 0.30
-
 _WILDCARD_SPLIT_GW = 20
 
 # ── Item 3: position-aware DGW bonus multipliers ──────────────────
@@ -99,16 +85,6 @@ DGW_POSITION_MULTIPLIER = {
 }
 REQUEST_TIMEOUT_SECONDS = 15
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.StreamHandler(
-            open(sys.stdout.fileno(), mode='w', encoding='utf-8', closefd=False)
-        ),
-        logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8"),
-    ]
-)
 log = logging.getLogger(__name__)
 
 
@@ -360,51 +336,6 @@ def build_team_form(history_df: pd.DataFrame,
 
 
 # ─────────────────────────────────────────
-# 3. OPPONENT SCORING MAP
-# ─────────────────────────────────────────
-
-def build_opponent_scoring_map(history_df: pd.DataFrame) -> dict:
-    """
-    {(player_id, opponent_team_id) -> avg_points} from history.
-    """
-    if not {"opponent_team", "total_points", "player_id"}.issubset(set(history_df.columns)):
-        return {}
-    scoring_map = (
-        history_df
-        .groupby(["player_id", "opponent_team"])["total_points"]
-        .mean().round(2).to_dict()
-    )
-    log.info(f"Opponent scoring map: {len(scoring_map)} pairs.")
-    return scoring_map
-
-
-# ─────────────────────────────────────────
-# 4. H2H CLEAN SHEET PROBABILITY MAP  (new in v5)
-# ─────────────────────────────────────────
-
-def build_cs_probability_map(history_df: pd.DataFrame) -> dict:
-    """
-    Item 5: Per (player_id, opponent_team_id) clean sheet rate from history.
-    Meaningful primarily for GK/DEF. Used in build_player_fixture_scores
-    to apply a cs_history_bonus to combined_score.
-
-    Returns {(player_id, opponent_team_id) -> cs_rate (0.0–1.0)}
-    """
-    required = {"player_id", "opponent_team", "clean_sheets", "minutes"}
-    if not required.issubset(set(history_df.columns)):
-        log.warning("build_cs_probability_map: missing columns, returning empty.")
-        return {}
-
-    df = history_df[history_df["minutes"] > 0].copy()
-    cs_map = (
-        df.groupby(["player_id", "opponent_team"])["clean_sheets"]
-        .mean().round(3).to_dict()
-    )
-    log.info(f"CS probability map: {len(cs_map)} player/opponent pairs.")
-    return cs_map
-
-
-# ─────────────────────────────────────────
 # 5. CHIP STATUS  (half-season wildcard fix, v4)
 # ─────────────────────────────────────────
 
@@ -494,15 +425,20 @@ def build_chip_status(team_id: int,
     target_gw = chip_state["chip_target_gw"]
 
     gws     = range(current_gw + 1, current_gw + 1 + FIXTURE_LOOKAHEAD)
-    dgw_gws = []
+    all_teams = {t["id"] for t in (bootstrap or {}).get("teams", [])}
+    dgw_gws, bgw_gws = [], []
     for gw in gws:
         gw_fix = fixtures_df[fixtures_df["event"] == gw]
         counts = pd.concat([gw_fix["team_h"], gw_fix["team_a"]]).value_counts()
         n_dgw  = int((counts > 1).sum())
         if n_dgw > 0:
             dgw_gws.append({"gw": gw, "dgw_teams": n_dgw})
+        n_bgw = len(all_teams - set(counts.index))
+        if all_teams and n_bgw > 0:
+            bgw_gws.append({"gw": gw, "bgw_teams": n_bgw})
 
-    fh_gw = max(dgw_gws, key=lambda x: x["dgw_teams"])["gw"] if dgw_gws else None
+    # A Free Hit is for a blank gameweek (a squad full of players without a fixture), not a double.
+    fh_gw = max(bgw_gws, key=lambda x: x["bgw_teams"])["gw"] if bgw_gws else None
 
     return {
         "available_chips":         available_chips,
@@ -510,6 +446,7 @@ def build_chip_status(team_id: int,
         "chip_expiry":             chip_expiry,
         "chip_target_gw":          target_gw,
         "dgw_gws":                 dgw_gws,
+        "bgw_gws":                 bgw_gws,
         "free_hit_recommendation": fh_gw,
     }
 
@@ -749,22 +686,13 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
                                  fixture_run_df: pd.DataFrame,
                                  current_gw: int,
                                  team_form_map: dict,
-                                 opponent_scoring_map: dict,
-                                 gw_lookahead: int = FIXTURE_LOOKAHEAD,
-                                 cs_probability_map: dict = None) -> pd.DataFrame:
+                                 gw_lookahead: int = FIXTURE_LOOKAHEAD) -> pd.DataFrame:
     """
-    Attach fixture run data to every player row.
-
-    v5 additions:
-    - fixture_trend column (slope of difficulty across lookahead)
-    - non_blank_gws passed to compute_combined_score for proportional scaling
-    - cs_history_bonus for GK/DEF based on h2h CS probability map
-    - captain_ev = 2*expected_pts + variance_bonus (pts_high-pts_low)*0.15
+    Attach fixture run data to every player row: gwN difficulty / opponent / venue (by position),
+    average difficulty, blanks and doubles, momentum and trend, the run label, combined_score and
+    captain_ev = 2*expected_pts + 0.15*(pts_high-pts_low).
     """
-    if cs_probability_map is None:
-        cs_probability_map = {}
-
-    gws     = list(range(current_gw + 1, current_gw + 1 + gw_lookahead))
+    gws    = list(range(current_gw + 1, current_gw + 1 + gw_lookahead))
     next_gw = current_gw + 1
 
     pivot_rows: list = []
@@ -858,39 +786,13 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
         if dom > 0.90:
             log.warning("Labels imbalanced: %s is %.1f%%", str(lcount.idxmax()), dom * 100)
 
-    # Opponent scoring bonus
-    def get_opp_bonus(row) -> float:
-        if row.get("is_blank_next_gw", False): return 0.0
-        opp_id   = row.get(f"gw{next_gw}_opponent_id", row.get("opponent_team"))
-        hist_avg = opponent_scoring_map.get((row["player_id"], opp_id))
-        if hist_avg is None: return 0.0
-        base = row.get("expected_pts", row["predicted_pts"])
-        return round(hist_avg - float(base), 2)
-
-    enriched["opp_scoring_bonus"] = enriched.apply(get_opp_bonus, axis=1)
-    enriched["adj_predicted_pts"] = (
-        enriched["predicted_pts"] + enriched["opp_scoring_bonus"] * OPP_SCORING_BLEND
-    ).round(2)
-
-    # Item 5: h2h CS bonus for GK/DEF
-    def get_cs_bonus(row) -> float:
-        if row.get("is_blank_next_gw", False): return 0.0
-        if row["position"] not in ("Goalkeeper", "Defender"): return 0.0
-        opp_id  = row.get(f"gw{next_gw}_opponent_id", row.get("opponent_team"))
-        cs_rate = cs_probability_map.get((row["player_id"], opp_id))
-        if cs_rate is None: return 0.0
-        # Bonus proportional to historical CS rate above league average (≈0.30)
-        return round(max(0.0, float(cs_rate) - 0.30) * 2.0, 2)
-
-    enriched["cs_history_bonus"] = enriched.apply(get_cs_bonus, axis=1)
-
-    # Base score for combined calculation
+    # Base score for combined calculation. (Head-to-head bonuses from past meetings with the same
+    # opponent were dropped: from GW20 they rest on one match, so they were noise.)
     def _base(row) -> float:
         xpts = row.get("expected_pts")
         if xpts is not None and not pd.isna(xpts) and xpts > 0:
-            return float(xpts) + float(row["opp_scoring_bonus"]) * OPP_SCORING_BLEND \
-                   + float(row["cs_history_bonus"])
-        return float(row["adj_predicted_pts"])
+            return float(xpts)
+        return float(row["predicted_pts"])
 
     total_gws = gw_lookahead
     enriched["combined_score"] = enriched.apply(
