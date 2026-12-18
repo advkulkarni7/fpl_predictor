@@ -2771,6 +2771,8 @@ PLAN_TOTALS_HELP = (
     + (f" A plan that takes a hit next GW must gain at least {planner.HIT_MARGIN:g} pts over the best plan "
        "without one: the hit is certain, the gain only projected. Below that the call skips the hit and says "
        "the hit was close." if planner.HIT_MARGIN > 0 else "")
+    + " Prices stay at today's for every GW: if your players' prices fall before a Free Hit week, its "
+      "money is a little less than planned (about £1M over 3 GWs, about half a point)."
 )
 
 
@@ -5593,7 +5595,7 @@ elif page == "Use Chips":
                     st.dataframe(_xi.assign(Pts=_xi["_p"].round(1))[["player_name", "position", "team_name", "price", "Pts"]]
                                  .rename(columns={"player_name": "Player", "position": "Pos", "team_name": "Club",
                                                   "price": "£M"}), hide_index=True, width="stretch")
-            st.caption("The best XI your money buys (squad value + bank, less money kept for a cheap bench), "
+            st.caption("The best XI your money buys at today's prices (squad value + bank, less money kept for a cheap bench), "
                        "at most 3 per club. Your squad comes back the GW after.")
 
         if "Triple Captain" in _have and _plan is not None:

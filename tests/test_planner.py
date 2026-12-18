@@ -412,6 +412,24 @@ def test_a_solver_stop_pulp_does_not_know_gives_no_plan_not_a_crash(monkeypatch)
     assert planner.roll_or_use(sq, players(100, {"Defender": [6.0]}, 2), 0.0, 1, {}, NEXT, horizon=2) is None
 
 
+def test_the_free_hit_budget_is_unchanged_by_the_plans_earlier_transfers():
+    # Phase 3 item 4: the Free Hit week is valued with today's money. With prices held at today's,
+    # each sale adds the selling price to the bank and each buy moves money into a player worth what
+    # was paid, so bank + squad value going into the Free Hit week is today's (hits cost points only).
+    sq = squad(3, {4: [0, 0, 0], 9: [0, 0, 0]}).assign(sell_price=4.8)
+    pool = pd.concat([players(100, {"Defender": [[6, 6, 6]], "Midfielder": [[6, 6, 6]]}, 3, price=4.5),
+                      players(200, {"Midfielder": [[0, 0, 9]] * 4, "Forward": [[0, 0, 9]] * 2}, 3, price=4.5, club="F")],
+                     ignore_index=True)                            # only a Free Hit in GW3 can use the 9s
+    p = plan(sq, pool, ft=1, weeks=3, bank=0.3, chips={"Free Hit": NEXT + 2}, chip_weeks={"Free Hit": NEXT + 2})
+    fh = next(w for w in p.weeks if w.chip == "Free Hit")
+    before = [w for w in p.weeks if w.gw < fh.gw]
+    assert sum(len(w.moves) for w in before) == 2                  # both bought before the Free Hit week
+    price = dict(zip(pd.concat([sq, pool]).player_id, pd.concat([sq, pool]).price))
+    sell = lambda i: 4.8 if i in set(sq.player_id) else price[i]
+    bank = 0.3 + sum(sell(o) - price[i] for w in before for o, i in w.moves)
+    assert bank + sum(sell(i) for i in fh.squad) == pytest.approx(0.3 + 15 * 4.8)
+
+
 def test_plans_carry_the_solver_bound_within_the_gap(monkeypatch):
     monkeypatch.setattr(planner, "GAP_ABS", 0.2)
     sq = squad(3, {4: [1, 1, 1], 9: [1, 1, 1]})
