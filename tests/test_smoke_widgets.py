@@ -88,7 +88,7 @@ def test_wrong_team_id_says_so_and_offers_the_box():
 
 
 @pytest.mark.smoke
-def test_fpl_updating_shows_one_line_and_projections(monkeypatch):
+def test_fpl_updating_shows_one_line_and_projections(monkeypatch, fresh_streamlit_cache):
     """Wrap-up item 12: while FPL answers 503 after a deadline, one plain line plus team-free projections."""
     import requests
     import fpl_phase1_model
@@ -100,7 +100,7 @@ def test_fpl_updating_shows_one_line_and_projections(monkeypatch):
 
     monkeypatch.setattr(fpl_phase1_model, "fetch_bootstrap", updating)
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
-    at.session_state["cfg_team_id"] = 4242424     # not cached by other tests
+    at.session_state["cfg_team_id"] = 4242424     # bootstrap is shared by all teams: the cache is cleared
     at.session_state["entry_gate_done"] = True
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
