@@ -337,9 +337,46 @@ def save_outputs(pipeline: dict) -> None:
     print(f"[{_iso_now()}] Wrote outputs to {DATA_DIR}")
 
 
+KEEP_GOOD_DATA_HOURS = 24   # a failed v2 run doesn't overwrite v2 data younger than this
+
+
+def keep_previous_data(v2_status: str, old_meta: dict | None, now: datetime | None = None) -> tuple[bool, str]:
+    """True when model v2 failed this run but data/ holds a successful v2 run under
+    KEEP_GOOD_DATA_HOURS old: the backup model's files (no 8-week projections, no start chances)
+    shouldn't replace it. After that, backup data beats no update."""
+    if str(v2_status) == "ok" or not isinstance(old_meta, dict):
+        return False, ""
+    if str((old_meta.get("model_v2") or {}).get("status", "")) != "ok":
+        return False, ""
+    try:
+        made = datetime.fromisoformat(str(old_meta.get("generated_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return False, ""
+    if made.tzinfo is None:
+        made = made.replace(tzinfo=timezone.utc)
+    age_h = ((now or datetime.now(timezone.utc)) - made).total_seconds() / 3600.0
+    if age_h < KEEP_GOOD_DATA_HOURS:
+        return True, f"model v2 failed; keeping the v2 data from {age_h:.1f} h ago"
+    return False, ""
+
+
+def _read_meta() -> dict | None:
+    try:
+        return json.loads(PIPELINE_META_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def main() -> int:
     try:
+        old_meta = _read_meta()
         pipeline = run_pipeline()
+        keep, why = keep_previous_data((pipeline.get("model_v2") or {}).get("status", ""), old_meta)
+        if keep:
+            print(f"[{_iso_now()}] Precompute stopped: {why}. Nothing written.")
+            for warning in list(pipeline.get("pipeline_warnings", []) or []):
+                print(f"[{_iso_now()}] Reason: {warning}")
+            return 1
         save_outputs(pipeline)
         if str(pipeline.get("pipeline_status", "ready")) == "degraded":
             print(f"[{_iso_now()}] Precompute complete (degraded)")
