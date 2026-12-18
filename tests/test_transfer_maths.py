@@ -297,3 +297,30 @@ def test_a_strong_gain_or_a_blank_beats_rolling_for_a_double():
     assert tm.recommendation(6.0, 1, dgw_next_week_gw=18)[0] == "USE NOW"
     assert tm.recommendation(0.3, 1, dgw_next_week_gw=18, squad_has_blank=True)[0] == "USE NOW"
     assert tm.recommendation(1.0, 1, dgw_next_week_gw=18)[0] == "ROLL"
+
+
+# ── Budget rules (moved from test_rules.py, which tested phase 3's unused checker) ──
+
+def test_a_swap_that_exactly_fits_the_bank_in_floats_is_allowed():
+    sq = base_squad()
+    sq.loc[sq["player_name"] == "P11", "price"] = 8.0
+    pool = make_players(100, {"Midfielder": [6.0]}, price=8.3)
+    def swap(bank):
+        s = tm.single_moves(sq, pool, bank=bank)
+        return s[(s["out_name"] == "P11") & (s["in_name"] == "P100")] if not s.empty else s
+    fits = swap(0.3)                                  # 8.3 - 8.0 is 0.30000000000000071 in floats
+    assert len(fits) == 1 and fits["fits_alone"].all()
+    assert swap(0.2).empty                            # over budget by 0.1
+
+
+def test_swaps_keep_the_position():
+    pool = make_players(100, {"Forward": [9.0]})
+    s = tm.single_moves(base_squad(), pool, bank=5.0)
+    assert set(s.loc[s["in_name"] == "P100", "position"]) == {"Forward"}
+    out_pos = base_squad().set_index("player_name")["position"]
+    assert (s["out_name"].map(out_pos) == s["position"]).all()
+
+
+@pytest.mark.parametrize("ft,cost", [(0, 8), (1, 4), (2, 0), (5, 0)])
+def test_two_move_hit_cost_depends_on_free_transfers(ft, cost):
+    assert tm.hit_cost(2, ft) == cost
