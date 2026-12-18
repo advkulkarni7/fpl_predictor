@@ -28,6 +28,11 @@ Written 2026-12-17, at GW15 (next deadline GW16). No code was changed.
 
 Ranked by impact on the must-haves against effort; urgent dates first. Phase 3/4 items are left out (see "Already covered" below).
 
+**Status (2026-12-18, branch `step5`):**
+- Items 1–8 are fixed, one commit each (see `docs/PLAN.md` Step 5).
+- Item 3 also needs an outside scheduler for guaranteed runs; the setup is in "Left for Advait".
+- Items 9–25 are filed under Phase 3 / Phase 4 in `docs/PLAN.md`, marked "(audit #N)".
+
 | # | Fix | Must-have | Impact | Effort | Where |
 |---|---|---|---|---|---|
 | 1 | **Chip planner: hold chips in the second half.** From GW20 it spends FH/BB/TC in the next 5 weeks: holding scores 0, so any positive week wins. Hold unless a week beats a threshold (e.g. later DGW/BGW value); plan over the 8 `proj_gw` weeks, not the 5 `gw*_difficulty` columns. Add a second-half test. **Needed before the GW20 deadline (early Jan).** ✔ | chips | H | M | `chip_planner.py:234-263` |
