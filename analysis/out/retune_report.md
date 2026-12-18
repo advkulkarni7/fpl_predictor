@@ -51,3 +51,17 @@ Fitted on 2025/26 and this season pooled. Apply only after the ranking test and 
 | Defender | 1.025 | 1.081 |
 | Midfielder | 1.02 | 1.029 |
 | Forward | 1.004 | 1.009 |
+
+## Scale per week ahead (HORIZON_SCALE)
+
+Predicted / actual before any week scale, both seasons pooled.
+
+| Week ahead | Predicted / actual (unscaled) | Current scale | Proposed |
+|---|---|---|---|
+| 2 | 1.023 | 0.972 | 0.977 |
+| 3 | 1.036 | 0.967 | 0.965 |
+| 4 | 1.06 | 0.931 | 0.943 |
+| 5 | 1.055 | 0.938 | 0.948 |
+| 6 | 1.062 | 0.936 | 0.942 |
+| 7 | 1.077 | 0.912 | 0.928 |
+| 8 | 1.086 | 0.903 | 0.921 |
