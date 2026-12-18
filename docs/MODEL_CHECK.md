@@ -897,3 +897,52 @@ No other position changes in any candidate. The last candidate combines the two 
 **Verdict: kept** (mix 0.9 v2 + 0.1 per-90 for forwards, forwards' v2 rescale 0.137 + 0.943x + 0.10 × max(0, x − 3.514)). Both seasons' replays are positive (2025/26 +0.14, 2026/27 +0.07), the ranking doesn't get worse anywhere, and this season's top-50 forwards go from 1.07 to 1.03 of their prediction.
 
 **Local precompute** (today's data, compared with the live files): v2 `ok`; Haaland 6.20 → 6.68, Thiago 4.28 → 4.64, Havertz 3.89 → 4.14; top-20 overlap GK 20, DEF 20, MID 19, FWD 19; forwards in the overall top 50: 6 → 7. `data/` restored.
+
+# Phase 2, item 7: the season before last as extra history
+
+**What was tried** (`analysis/exp_history.py`; 2023/24 when testing 2025/26, 2024/25 for this season): the season before last in the team-rating prior (its team matches fitted with last season's at weight w), in the player shares and rates (weight 0.5 × w, so below last season's 0.5), and in the minutes models' training rows. The minutes model only used last season as a feature (start rate), so adding the season before last to its training meant adding last season's rows too (weight 0.5), tested as its own step. The defensive-contribution rate is untouched (those seasons have no column). Baseline = phase2 after item 6; a control run of the baseline through the same code gives exactly 0 in every cell.
+
+**Production-mix ranking (active players), weight chosen on 2025/26:**
+
+| Setting | 2025/26 All | 2026/27 GK | DEF | MID | FWD | All |
+|---|---|---|---|---|---|---|
+| Current (baseline) | 0.4831 | 0.2847 | 0.4136 | 0.5394 | 0.5761 | 0.4535 |
+| Minutes trained on last season's rows too | 0.4834 | 0.2835 | 0.4171 | **0.5363** | 0.5743 | 0.4528 |
+| + season before last, w = 0.25 | 0.4839 | 0.2836 | 0.4177 | 0.5353 | 0.5717 | 0.4521 |
+| + season before last, w = 0.5 | 0.4845 | 0.2803 | 0.4173 | 0.5346 | 0.5724 | 0.4512 |
+| **+ season before last, w = 0.75 (chosen)** | **0.4851** | 0.2775 | 0.4169 | **0.5343** | 0.5698 | 0.4496 |
+| Priors only (no minutes change), w = 0.75 (chosen) | 0.4839 | 0.2843 | **0.4116** | 0.5393 | 0.5771 | 0.4530 |
+
+- **Chosen setting (w = 0.75, everything):** 2025/26 +0.0020 (−0.0005 to +0.0044); 2026/27 midfielders −0.0052 (−0.0101 to −0.0009), goalkeepers −0.0073, forwards −0.0063 (not significant).
+- **Minutes trained on last season's rows alone:** 2026/27 midfielders −0.0032 (−0.0066 to −0.0004).
+- **Priors only:** defenders worse in both seasons (−0.0008, −0.0020).
+
+More history helps 2025/26 slightly and hurts this season: last season's and older minutes patterns describe a different set of squads, and the priors pull this season's ratings and shares towards players' past roles.
+
+**Verdict: not kept.** Every setting fails "no position worse" this season, so the replay wasn't run. The code was removed from `fpl_model_v2.py` after the commit "Phase 2 item 7: season before last as history (tried)"; `analysis/exp_history.py` needs that commit's model to re-run.
+
+# Phase 2 summary (items 1–7)
+
+| | Kept | Dropped |
+|---|---|---|
+| 1 | Season replay as the guardrail | |
+| 2 | Lean minutes features (zero streak, returning, last-match minutes, sub share) | Congestion, European weeks, team churn |
+| 2b | Midfield mix 0.4 old / 0.6 v2; FPL-news return dates (live only) | |
+| 3 | Goalkeeper mix 0.9 v2 / 0.1 per-90 | Clean-sheet fixes (shrinkage, memory, negative binomial, Dixon-Coles), saves from shots on target |
+| 4 | | Defensive-contribution count model (better calibrated, replay −1.15) |
+| 5 | | BPS-based bonus (better bonus, ranking and replay worse) |
+| 6 | Forwards' mix 0.9 v2 / 0.1 per-90 and top-end slope | Old/v2 mix for forwards; penalties (no data) |
+| 7 | | Season before last as history |
+
+**Phase start vs now** (same tests, same starts):
+
+| | 2025/26 | 2026/27 |
+|---|---|---|
+| Replay, app points per GW | 58.91 → 60.49 (+1.58, +0.31 to +2.70) | 53.82 → 57.47 (+3.65, +1.73 to +5.27) |
+| Ranking GK | 0.360 → 0.375 | 0.277 → 0.285 |
+| Ranking DEF | 0.429 → 0.462 | 0.389 → 0.414 |
+| Ranking MID | 0.503 → 0.533 | 0.513 → 0.539 |
+| Ranking FWD | 0.522 → 0.563 | 0.505 → 0.576 |
+| Ranking all | 0.454 → 0.483 | 0.421 → 0.454 |
+
+Both seasons together: replay +2.41 points per GW (+1.27 to +3.50), better in 18 of 20 start × variant cells. Most of it came from the minutes model (item 2); the mixes (2b, 3, 6) added small, consistent gains.
