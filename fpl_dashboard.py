@@ -2628,12 +2628,14 @@ def render_home_decision_cards(
     chip_sub: str,
     chip_color: str,
     transfer_compare: str = "",
+    transfer_tag: str = "",
 ):
+    tag_html = f" \u00b7 {_safe_text(transfer_tag)}" if transfer_tag else ""
     c1, c2, c3 = st.columns(3, gap="small")
     with c1:
         st.markdown(
             "<div class='fpl-card home-decision-card'>"
-            "<div class='kpi-label'>Transfer</div>"
+            f"<div class='kpi-label'>Transfer{tag_html}</div>"
             f"<div class='home-decision-value'>{_safe_text(transfer_call)}</div>"
             f"<div class='home-decision-sub'>{_safe_text(transfer_move)}</div>"
             + (f"<div class='home-decision-sub' title='{_safe_text(PLAN_TOTALS_HELP)}'>"
@@ -3526,6 +3528,7 @@ if chip_plan and ON_BACKUP_MODEL:
 PLAN_PAGES = ("Transfer Planner", "Use Chips")
 PLAN_READERS = ("Home", "My Squad")
 PLAN_POINTER = f"The {planner.HORIZON}-GW plan (rolls, hits and chips together) is made on the Transfer Planner."
+QUICK_CHECK = "Quick check, this week only"     # Home's call before the plan exists (a plan takes 5-10 s)
 
 
 def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | None, dict | None, bool]:
@@ -3783,6 +3786,7 @@ if page == "Home":
         transfer_call=transfer_call,
         transfer_move=transfer_move,
         transfer_compare=transfer_compare,
+        transfer_tag="" if week_planned else QUICK_CHECK,
         captain_name=captain_pick,
         captain_sub=captain_sub,
         cap_help=CAP_EV_HELP,
@@ -3795,7 +3799,7 @@ if page == "Home":
         f"Confidence {float(np.clip(transfer_conf, 35, 90)):.0f}% combines model agreement, availability, and fixture stability (not a guarantee)."
     )
     if not week_planned:
-        st.caption(f"One-week call. {PLAN_POINTER}")
+        st.caption(f"{QUICK_CHECK}: the best moves for next GW alone. {PLAN_POINTER}")
 
     render_section_header("What Needs Attention", compact=True)
     risk_lines = build_home_risk_lines(

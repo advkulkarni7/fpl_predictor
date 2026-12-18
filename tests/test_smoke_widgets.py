@@ -62,7 +62,8 @@ def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
     monkeypatch.setattr(planner, "plan_team", lambda *a, **k: calls.append(1) or orig(*a, **k))
     captions = lambda at: " ".join(str(c.value) for c in at.caption)
     at = app()   # Home
-    assert not calls and "One-week call. The 6-GW plan" in captions(at)
+    assert not calls and "Quick check, this week only: the best moves for next GW alone. The 6-GW plan" in captions(at)
+    assert "Transfer \u00b7 Quick check, this week only" in " ".join(str(m.value) for m in at.markdown)
     at.session_state["nav_page_radio"] = "My Squad"
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
@@ -76,7 +77,8 @@ def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
     at.session_state["nav_page_radio"] = "Home"
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    assert calls == [1] and "One-week call" not in captions(at)  # the stored plan, not a new one
+    assert calls == [1] and "Quick check" not in captions(at)    # the stored plan, not a new one
+    assert "Quick check" not in " ".join(str(m.value) for m in at.markdown)
     home = html.unescape(" ".join(str(m.value) for m in at.markdown))
     subs = re.search(r"<div class='kpi-label'>Transfer</div>(.*?)</div>\s*</div>", home, re.S).group(1)
     subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", subs, re.S)
