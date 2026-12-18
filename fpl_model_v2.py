@@ -41,6 +41,13 @@ CS_PTS = {"GKP": 4, "DEF": 4, "MID": 1, "FWD": 0}
 ASSIST_PTS = 3
 DC_THRESHOLD = {"DEF": 10, "MID": 12, "FWD": 12}   # 2 pts, capped; GKs not eligible
 DC_PTS = 2
+# Bonus (Phase 2 item 5). "bps": this season's BPS weights fitted on matches before the deadline,
+# each player's BPS per 90 from everything else (passing, defending, ...) shrunk to his position,
+# every fixture simulated and 3/2/1 awarded to the top BPS. "rate": the old bonus rate per
+# appearance scaled by how strong the fixture is for him.
+BONUS_MODEL = "rate"
+BPS_BASE_PSEUDO_90S = 3.0
+BPS_SIMS = 1000
 
 # ── Hyper-parameters (chosen a priori, not tuned on the walk-forward) ────────
 XG_WEIGHT = 0.6            # team-model target = 0.6 * xG + 0.4 * goals
@@ -519,6 +526,92 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
     return out
 
 
+# ── 3b. BPS bonus ─────────────────────────────────────────────────────────────
+
+BPS_FEATURES = ["m1_59", "m60", "goal_def", "goal_mid", "goal_fwd", "assist", "cs", "gc", "saves",
+                "pen_saved", "pen_missed", "yc", "rc", "og"]
+
+
+def _bps_design(pm: pd.DataFrame) -> pd.DataFrame:
+    """Match events FPL's BPS scores, one column each (defending and passing stay in the residual)."""
+    num = lambda c: pd.to_numeric(pm[c], errors="coerce").fillna(0.0) if c in pm.columns else 0.0
+    mins = num("minutes")
+    back = pm["pos"].isin(["GKP", "DEF"]).astype(float)
+    g = num("goals_scored")
+    return pd.DataFrame({
+        "m1_59": ((mins > 0) & (mins < 60)).astype(float), "m60": (mins >= 60).astype(float),
+        "goal_def": g * back, "goal_mid": g * (pm["pos"] == "MID"), "goal_fwd": g * (pm["pos"] == "FWD"),
+        "assist": num("assists"), "cs": num("clean_sheets") * back, "gc": num("goals_conceded") * back,
+        "saves": num("saves"), "pen_saved": num("penalties_saved"), "pen_missed": num("penalties_missed"),
+        "yc": num("yellow_cards"), "rc": num("red_cards"), "og": num("own_goals"),
+    }, index=pm.index).astype(float)
+
+
+def fit_bps(data: Data, before: pd.Timestamp, before_round: int) -> dict | None:
+    """This season's BPS weights for the events above (least squares on matches before the deadline),
+    each player's residual BPS per 90 (recent GWs weighted as in player_rates, shrunk to the position),
+    and the spread of a match's BPS around that."""
+    pm = data.pm[(data.pm["kickoff"] < before) & (data.pm["minutes"] > 0)].copy()
+    if len(pm) < 300 or "bps" not in pm.columns:
+        return None
+    X = _bps_design(pm)
+    y = pd.to_numeric(pm["bps"], errors="coerce").fillna(0.0).values
+    w, *_ = np.linalg.lstsq(X.values, y, rcond=None)
+    res = y - X.values @ w
+    pm["res"], pm["n90"] = res, pm["minutes"] / 90.0
+    pm["wt"] = np.where(pm["round"] > before_round - 1 - RECENT_GWS, W_RECENT, W_SEASON)
+    num = (pm["res"] * pm["wt"]).groupby(pm["player_id"]).sum()
+    den = (pm["n90"] * pm["wt"]).groupby(pm["player_id"]).sum()
+    pos = data.players["pos"].reindex(num.index)
+    k = BPS_BASE_PSEUDO_90S
+    prior = (num.groupby(pos).sum() / den.groupby(pos).sum()).to_dict()
+    base90 = (num + k * pos.map(prior)) / (den + k)
+    sd = float(np.std(res - pm["player_id"].map(base90).fillna(0.0).values * pm["n90"].values))
+    weights = dict(zip(X.columns, w))
+    return {"w": weights, "base90": base90, "prior90": prior, "sigma": sd}
+
+
+def bps_bonus(r: pd.DataFrame, fit: dict, seed: int = 0) -> pd.Series:
+    """Expected bonus per player-fixture: simulate every fixture's BPS (minutes, goals, assists, the
+    team's goals conceded, saves, cards, plus noise) and award 3/2/1 to the top three."""
+    rng = np.random.default_rng(seed)
+    w, S = fit["w"], BPS_SIMS
+    out = pd.Series(0.0, index=r.index)
+    live = r[r["p_app"] > 0.01]
+    goal_w = {"GKP": w["goal_def"], "DEF": w["goal_def"], "MID": w["goal_mid"], "FWD": w["goal_fwd"]}
+    for _, f in live.groupby("fixture"):
+        n = len(f)
+        u = rng.random((n, S))
+        p60, papp = f["p_60"].values[:, None], f["p_app"].values[:, None]
+        s60, ssub = u < p60, (u >= p60) & (u < papp)
+        mins = np.where(s60, 87.0, np.where(ssub, 25.0, 0.0))
+        lam_for = f["lam_for"].values[:, None]
+        g = rng.poisson(f["share_xg"].values[:, None] * lam_for * mins / 90.0)
+        a = rng.poisson(f["share_xa"].values[:, None] * lam_for * mins / 90.0)
+        # goals conceded: one draw per team per simulation, shared by its players
+        teams = f["team"].values
+        conceded = np.zeros((n, S))
+        for t in np.unique(teams):
+            m = teams == t
+            conceded[m] = rng.poisson(float(f["lam_against"].values[m][0]), S)[None, :]
+        back = f["pos"].isin(["GKP", "DEF"]).values[:, None]
+        saves = rng.poisson(np.broadcast_to(f["exp_saves"].fillna(0).values[:, None], (n, S))) * (f["pos"].values == "GKP")[:, None]
+        yc = rng.random((n, S)) < f["yc90"].values[:, None] * mins / 90.0
+        base = f["player_id"].map(fit["base90"]).fillna(f["pos"].map(fit["prior90"])).fillna(0.0).values[:, None]
+        bps = (w["m60"] * s60 + w["m1_59"] * ssub + f["pos"].map(goal_w).values[:, None] * g + w["assist"] * a
+               + back * s60 * (w["cs"] * (conceded == 0) + w["gc"] * conceded) + w["saves"] * saves * s60
+               + w["yc"] * yc + base * mins / 90.0 + rng.normal(0.0, fit["sigma"], (n, S)))
+        bps = np.where(mins > 0, bps, -1e9)   # only players who appear can earn bonus
+        order = np.argsort(-bps, axis=0)
+        bonus = np.zeros((n, S))
+        cols = np.arange(S)
+        for rank, pts in enumerate((3, 2, 1)):
+            if rank < n:
+                bonus[order[rank], cols] = pts * (bps[order[rank], cols] > -1e8)
+        out.loc[f.index] = bonus.mean(axis=1)
+    return out
+
+
 # ── 4. Points ─────────────────────────────────────────────────────────────────
 
 def cs_prob(lam):
@@ -717,6 +810,12 @@ class ModelV2:
             x = (rows["share_xg"] * rows["lam_for"]).clip(lower=1e-6)
             rows["share_xg"] = rows["share_xg"] * (c_ * x ** d_) / x
         r = expected_points(rows, live=live)
+        if BONUS_MODEL == "bps":
+            fit = fit_bps(d, before, as_of)
+            if fit is not None:
+                r["pts_bonus"] = bps_bonus(r, fit, seed=k).values
+                r["xpts"] = r[["pts_app", "pts_goals", "pts_assists", "pts_cs", "pts_gc", "pts_saves", "pts_dc",
+                               "pts_bonus", "pts_cards"]].sum(axis=1)
         q = simulate_quantiles(r, seed=k)
         r["lo"], r["hi"] = q["lo"], q["hi"]
         return r, lam

@@ -816,4 +816,46 @@ No cross-position over-projection: totals match, and the top-25 pool the replay 
 - 2025/26: the players only one side held score the same (3.55 vs 3.54 points per GW held, 1,600 player-GWs each). The loss there comes from timing, XI, captain and chip choices (e.g. Free Hit in GW31 instead of GW33 in several starts), not from picking worse players.
 - 2026/27: the count model buys high-CBIT defenders who then scored little (Leif Davis 1.58 and Calafiori 1.68 points per GW held) where the old model holds Gabriel (5.42) and Silva (4.62); its own-only holdings average 3.16 vs 3.25 and start more often (56% vs 51%).
 
+**Control:** current main's own predictions through the same evaluation give a replay difference of exactly 0.00 in every cell, so the baseline cells are current.
+
 **Verdict: not kept.** Better DC calibration doesn't translate into better squads: in 2025/26 it reshuffles equally good picks, and in 2026/27 the extra DC points tip it towards defenders who earn little else. The model was removed from `fpl_model_v2.py`; the experiment scripts (`analysis/exp_defcon.py`, `analysis/exp_defcon_placebo.py`) need the model code from commit 0153255 ("Phase 2 item 4: defensive-contribution count model (tried)") on phase2 to re-run.
+
+# Phase 2, item 5: BPS-based bonus
+
+**BPS rules:** third-party guides describe the 2026/27 changes as: no BPS deduction for being tackled, clearances/blocks/interceptions 1 BPS per 3 (was per 2), saves inside the box 3 and outside 2, +1 for saving a big chance; they disagree on a penalty save (7 or 8). Rather than hard-code a table I couldn't confirm from FPL, the model fits each season's weights from FPL's per-match `bps` totals. The fit explains 89% of match BPS (residual sd 4.0), and the fitted weights follow the published change: clearances/blocks/interceptions 0.62 BPS per action in 2025/26, 0.35 in 2026/27.
+
+**Model ("bps", `BONUS_MODEL` in `fpl_model_v2.py`):**
+- weights for minutes, goals by position, assists, clean sheets, goals conceded, saves, penalties, cards and own goals, fitted on this season's matches before each deadline;
+- each player's BPS per 90 from everything else (passing, defending, ...), recent GWs weighted as for the attacking shares, shrunk to his position with 3 pseudo-90s;
+- every fixture simulated 1,000 times (minutes, goals, assists, one goals-conceded draw per team, saves, cards, plus normal noise of the fitted spread), 3/2/1 to the top three BPS.
+
+**Bonus calibration** (walk-forward, every player-fixture):
+
+| Season | Position | Actual | Old predicted | BPS predicted | Old MSE | BPS MSE | Old rank corr. (appeared) | BPS rank corr. |
+|---|---|---|---|---|---|---|---|---|
+| 2025/26 | GK | 146 | 137 | 115 | 0.0996 | **0.0964** | 0.009 | **0.047** |
+| 2025/26 | DEF | 615 | 657 | 542 | 0.1419 | **0.1377** | 0.120 | **0.170** |
+| 2025/26 | MID | 1,033 | 1,085 | 1,071 | 0.1784 | **0.1734** | 0.168 | **0.207** |
+| 2025/26 | FWD | 440 | 511 | 372 | 0.3157 | **0.3061** | 0.174 | **0.209** |
+| 2026/27 | GK | 74 | 62 | 40 | **0.1768** | 0.1787 | 0.146 | **0.160** |
+| 2026/27 | DEF | 171 | 233 | 135 | 0.1327 | **0.1265** | 0.088 | **0.149** |
+| 2026/27 | MID | 347 | 380 | 412 | 0.2008 | **0.1990** | 0.189 | **0.210** |
+| 2026/27 | FWD | 169 | 160 | 133 | 0.3974 | **0.3896** | **0.178** | 0.175 |
+
+Totals 0.94 of actual on both seasons (old 1.07 and 1.10), but too low for keepers, defenders and forwards and too high for midfielders.
+
+**Ranking test** (production mix, active players, paired vs current main, v2 rescale refitted on 2025/26):
+
+| Position | 2025/26 | 2026/27 |
+|---|---|---|
+| GK | +0.0037 (−0.0089 to +0.0166) | −0.0127 (−0.0364 to +0.0117) |
+| DEF | +0.0001 (−0.0032 to +0.0032) | −0.0014 (−0.0051 to +0.0022) |
+| MID | +0.0004 (−0.0010 to +0.0018) | 0.0000 (−0.0023 to +0.0031) |
+| FWD | +0.0003 (−0.0043 to +0.0049) | −0.0029 (−0.0093 to +0.0035) |
+| All | +0.0011 | −0.0043 (−0.0108 to +0.0021) |
+
+**Replay guardrail** (paired vs current main, points per GW): −0.93 (−1.74 to −0.08); 2025/26 +0.13 (−0.82 to +1.11), 2026/27 −2.52 (−3.13 to −1.98), worse in all 8 cells.
+
+**Verdict: not kept.** Bonus is better predicted player by player, but it doesn't improve the ranking of total points, which gets worse in three positions this season, and the replay is below zero. The model was removed from `fpl_model_v2.py` after the commit "Phase 2 item 5: BPS-based bonus model (tried)"; `analysis/exp_bonus.py` needs that commit's model to re-run.
+
+**Both items lose most in this season's replay** (item 4 −1.57, item 5 −2.52): its starts run only to GW15, so a small change in the first picks has little time to wash out. The placebo (item 4) shows that same-sized changes without information land within about ±0.65 over both seasons.
