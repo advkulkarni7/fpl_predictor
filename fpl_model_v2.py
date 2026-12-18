@@ -50,6 +50,12 @@ LS_PRIOR_STRENGTH = 1.0    # light ridge when fitting last season itself
 SHARE_PSEUDO_EXPOSURE = 2.0   # team-xG units of position-average prior in shares
 RECENT_GWS = 6
 W_RECENT, W_SEASON, W_LAST = 2.0, 1.0, 0.5
+# Phase 2 item 7: the season before last as extra history. HIST2_WEIGHT is its weight relative to
+# last season in the team-rating prior, the player shares/rates and (with MIN_HIST) the minutes
+# models' training rows; MIN_HIST also trains the minutes models on last season's rows (weight
+# W_LAST). 0 / False = off.
+HIST2_WEIGHT = 0.0
+MIN_HIST = False
 RATE_PSEUDO_APPS = 4.0     # prior pseudo-appearances for DC / bonus / card rates
 N_SIMS = 1000
 # Phase 2 item 3 switches (defaults = behaviour before item 3)
@@ -79,6 +85,9 @@ class Data:
     players: pd.DataFrame = None  # index player_id: pos, name
     odds: pd.DataFrame = None     # per fixture id: lam_h_mkt, lam_a_mkt (optional)
     season: str = ""              # e.g. "2026-27"
+    l2_tm: pd.DataFrame = None    # season before last: team-match rows (item 7)
+    l2_player: pd.DataFrame = None  # season before last: per-player aggregates (by this season's id)
+    hist_feat: pd.DataFrame = None  # minutes-model rows from the previous two seasons ("hist": 1 or 2)
 
 
 def load_data() -> Data:
@@ -132,10 +141,11 @@ def load_data() -> Data:
 VAASTAV_POS = {"GK": "GKP", "GKP": "GKP", "DEF": "DEF", "MID": "MID", "FWD": "FWD", "AM": "MID"}
 
 
-def load_vaastav_season(season: str, prior_season: str) -> Data:
+def load_vaastav_season(season: str, prior_season: str, base: Path | None = None) -> Data:
     """A past season from vaastav/Fantasy-Premier-League (cached), with the season before as prior.
     Deadlines are approximated as 90 minutes before each GW's first kickoff."""
-    d = CACHE / f"vaastav_{season}"
+    base = base or CACHE
+    d = base / f"vaastav_{season}"
     m = pd.read_csv(d / "gws__merged_gw.csv")
     fx = pd.read_csv(d / "fixtures.csv")
     teams = pd.read_csv(d / "teams.csv")
@@ -168,8 +178,29 @@ def load_vaastav_season(season: str, prior_season: str) -> Data:
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
     tm = _add_sot(tm, pm)
     players = (pm.sort_values("kickoff").groupby("player_id").agg(pos=("pos", "last"), name=("name", "last")))
-    ls_tm, ls_player = _load_last_season(players, CACHE / f"vaastav_{prior_season}")
+    ls_tm, ls_player = _load_last_season(players, base / f"vaastav_{prior_season}")
     return Data(None, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
+
+
+def _season_before(season: str) -> str:
+    y = int(season[:4])
+    return f"{y - 1}-{str(y)[2:]}"
+
+
+def attach_history(data: Data, season: str, base: Path | None = None) -> Data:
+    """Item 7: add the season before last (team rows, player aggregates) and minutes-model rows from
+    the previous two seasons to `data`, for `season` (the season being predicted). Needs the vaastav
+    files for the three seasons before it under base (see fetch_prior)."""
+    base = base or CACHE
+    last, l2 = _season_before(season), _season_before(_season_before(season))
+    data.l2_tm, data.l2_player = _load_last_season(data.players, base / f"vaastav_{l2}")
+    rows = []
+    for tag, s in ((1, last), (2, l2)):
+        f = minutes_features(load_vaastav_season(s, _season_before(s), base))
+        f["hist"] = tag
+        rows.append(f)
+    data.hist_feat = pd.concat(rows, ignore_index=True)
+    return data
 
 
 def _load_last_season(players, ls_dir):
@@ -272,11 +303,13 @@ def _fit_poisson_ratings(att, dfn, home, y, w, teams, prior_a, prior_d, lam, def
 
 
 def last_season_prior(data: Data) -> tuple[dict, dict]:
-    ls = data.ls_tm
+    ls = data.ls_tm.assign(w=1.0)
+    if HIST2_WEIGHT > 0 and data.l2_tm is not None:   # item 7: the season before last, weighted lower
+        ls = pd.concat([ls, data.l2_tm.assign(w=float(HIST2_WEIGHT))], ignore_index=True)
     y = XG_WEIGHT * ls["xg"].values + (1 - XG_WEIGHT) * ls["goals"].values
     teams = sorted(set(ls.team_name))
     r = _fit_poisson_ratings(ls.team_name.values, ls.opp_name.values, ls.home.values.astype(float),
-                             y, np.ones(len(ls)), teams, {}, {}, LS_PRIOR_STRENGTH)
+                             y, ls["w"].values, teams, {}, {}, LS_PRIOR_STRENGTH)
     this_names = set(data.team_names.values())
     relegated = [t for t in teams if t not in this_names]
     rel_a = np.mean([r["att"][t] for t in relegated])
@@ -438,10 +471,15 @@ def _add_extra_minutes_features(pm, data, team_ko, sh, started, app):
     pm["team_churn"] = pd.Series(idx.map(churn), index=pm.index).fillna(0.2).values
 
 
-def fit_minutes_models(feat: pd.DataFrame, before_round: int, features=None, kind=None) -> dict:
+def fit_minutes_models(feat: pd.DataFrame, before_round: int, features=None, kind=None, hist=None) -> dict:
     features = features or MINUTES_FEATURES
     kind = kind or MINUTES_KIND
-    tr = feat[(feat["round"] < before_round) & (feat["round"] >= 2)]
+    tr = feat[(feat["round"] < before_round) & (feat["round"] >= 2)].assign(_w=1.0)
+    if MIN_HIST and hist is not None:   # item 7: previous seasons' rows, weighted lower
+        h = hist[hist["round"] >= 2]
+        w = np.where(h["hist"] == 1, W_LAST, W_LAST * HIST2_WEIGHT)
+        h = h.assign(_w=w)[w > 0]
+        tr = pd.concat([tr, h[tr.columns.intersection(h.columns)]], ignore_index=True)
     models = {"features": features}
     for y in ["y_start", "y_app", "y_60"]:
         if kind == "hgb":
@@ -450,7 +488,7 @@ def fit_minutes_models(feat: pd.DataFrame, before_round: int, features=None, kin
                                                min_samples_leaf=40, l2_regularization=1.0, random_state=0)
         else:
             m = LogisticRegression(C=1.0, max_iter=1000)
-        m.fit(tr[features].values, tr[y].values)
+        m.fit(tr[features].values, tr[y].values, sample_weight=tr["_w"].values)
         models[y] = m
     return models
 
@@ -483,7 +521,11 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
     ls = data.ls_player.reindex(cur.index.union(data.ls_player.index))
     cur = cur.reindex(ls.index).fillna(0.0)
     lw = W_LAST
-    tot = lambda c, lc: cur[c] + lw * ls[lc].fillna(0)
+    if HIST2_WEIGHT > 0 and data.l2_player is not None:   # item 7: the season before last
+        l2 = data.l2_player.reindex(ls.index)
+        tot = lambda c, lc: cur[c] + lw * ls[lc].fillna(0) + lw * HIST2_WEIGHT * l2[lc].fillna(0)
+    else:
+        tot = lambda c, lc: cur[c] + lw * ls[lc].fillna(0)
     pos = data.players["pos"]
     out = pd.DataFrame(index=cur.index)
     out["pos"] = pos.reindex(out.index)
@@ -676,7 +718,7 @@ class ModelV2:
                 lam[col] = -np.log(cs2)
         lam["cs_h"], lam["cs_a"] = cs_prob(lam["lam_a"]), cs_prob(lam["lam_h"])
         lam["score_h"], lam["score_a"] = 1 - cs_prob(lam["lam_h"]), 1 - cs_prob(lam["lam_a"])
-        mm = minutes_models or fit_minutes_models(self.feat, as_of)
+        mm = minutes_models or fit_minutes_models(self.feat, as_of, hist=d.hist_feat)
         rates = player_rates(d, before, as_of)
 
         # Player-fixture rows for GW k with pre-match minutes features.
@@ -1020,7 +1062,7 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     m.live_overrides = news_returns(bootstrap, next_gw, fixtures_df=fixtures_df)
     last_gw = max(e["id"] for e in bootstrap["events"])
     weeks = [g for g in range(next_gw, next_gw + n_weeks) if g <= last_gw]
-    mm = fit_minutes_models(m.feat, next_gw)
+    mm = fit_minutes_models(m.feat, next_gw, hist=data.hist_feat)
     out = pd.DataFrame(index=data.players.index)
     with_odds = 0
     for gw in weeks:
