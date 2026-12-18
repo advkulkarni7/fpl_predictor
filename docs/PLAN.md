@@ -282,7 +282,7 @@ After that (not started):
 - [ ] Price watch (replaces the paused price model; until then price predictions stay hidden).
 - [ ] Bench order and autosub-aware advice.
 - [ ] Captain advice that accounts for ownership (safe vs differential picks).
-- [ ] Chip planner: it scales next GW's xPts by fixture difficulty (`chip_planner.project_gw_points`) instead of using v2's weekly projections; consider switching it to the (now week-scaled) `proj_gw` columns and backtesting both.
+- [x] Chip planner on v2's weekly projections (`proj_gw`, difficulty scaling only as fallback); exact Free Hit XI; Free Hit halving removed (actual / predicted gain 1.03, 0.71 to 1.32); Bench Boost start labels for the planned week. Re-check the Free Hit ratio with the monthly re-tune (this season's 36 XI-GWs gave 0.25).
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 

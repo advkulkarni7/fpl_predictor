@@ -1049,3 +1049,19 @@ Phase start → now (same tests and starts; "now" includes the wrap-up): replay 
 - **Fix:** each player's draws are shifted to average his expected points, so the simulated total averages the XI's expected total exactly (the skew stays: the median sits a little below the mean).
 - **Coverage on past gameweeks** (the replay's app XIs, every start, no chips; actual XI total with the captain doubled, no autosubs): centred, the range held 66.7% (2025/26, 150 XI-GWs) and 63.9% (2026/27, 36) of actual totals, too narrow on both sides (players drawn independently miss teammates' points moving together: shared clean sheets, goals and assists). A spread factor of 1.25, chosen on 2025/26, gives **80.0% (2025/26) and 77.8% (2026/27)**, 79.6% overall (11.8% below, 8.6% above).
 - **Today:** 56.2, likely 35–78.
+
+## Chip planner on v2's weekly projections (`chip_planner.py`, `analysis/exp_fh_shrink.py`)
+
+- **Projections:** each GW now uses `proj_gw{n}` (v2 fixture by fixture, returning players' chance of playing, doubles summed, blanks 0, the week scale). Scaling next-GW xPts by fixture difficulty is kept only as a fallback when a week's column is missing or empty.
+- **Free Hit picker:** the greedy best-XI could paint itself into a corner and pick only 10 players (it did in GW17, which showed +0.0). With a budget or club cap it now solves the XI exactly (PuLP); the greedy version is the fallback if PuLP is missing.
+- **Free Hit halving: no longer needed.** On past gameweeks (the replay's app squads, every start, no chips; Free Hit = exact best XI within the squad's value + bank minus the bench reserve, 3 per club, captains on both sides) actual / predicted gain is 1.03 (95% interval 0.71 to 1.32) over 186 XI-GWs: 1.17 on 2025/26 (150), 0.25 on 2026/27 (36, interval −0.64 to 0.99). The halving (0.5) sits outside the interval, so `_FH_SHRINK = 1.0`. This season's sample is small: worth re-checking with the monthly re-tune.
+- **Bench Boost card:** the "Starts" labels use the week Bench Boost is planned, with that week's bench (e.g. "Bench in GW17: Raya 95%, Konsa 41%, Kostoulas 70%, Van Hecke 53%").
+- **Your GW16–19 plan** (team 5558831):
+
+| | Free Hit | Bench Boost | Triple Captain | Total |
+|---|---|---|---|---|
+| Before (difficulty scaling, greedy Free Hit, halved), committed data files | GW17 +4.4 | GW19 +10.0 | GW18 +6.6 (Haaland v Everton) | 21.0 |
+| After (weekly projections, exact Free Hit, no halving), committed data files | GW19 +11.1 | GW17 +10.9 | GW16 +6.2 (Haaland v Hull) | 28.2 |
+| After, on freshly generated data (week scale, start chances) | GW19 +10.3 | GW17 +10.6 | GW16 +6.7 (Haaland v Hull) | 27.6 |
+
+  Per-GW gains after (fresh data): Free Hit +5.8 / +7.4 / +5.9 / +10.3, Bench Boost +9.7 / +10.6 / +10.5 / +10.7, Triple Captain +6.7 / +5.8 / +5.9 / +5.8 for GW16–19. Bench Boost GW17 and GW19 are within 0.1, so the plan gives GW19 to the Free Hit, where it gains most. Rough planning numbers: re-check each week.

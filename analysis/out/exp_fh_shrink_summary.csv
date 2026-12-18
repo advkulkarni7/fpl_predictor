@@ -1,0 +1,4 @@
+scope,xi_gws,mean_pred_gain,mean_actual_gain,ratio,ratio_ci
+2025-26,150,6.18,7.22,1.168,0.83 to 1.50
+2026-27,36,4.73,1.17,0.247,-0.64 to 0.99
+both,186,5.9,6.05,1.026,0.71 to 1.32
