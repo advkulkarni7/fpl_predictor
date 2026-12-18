@@ -3128,7 +3128,7 @@ def chip_plan_summary(plan: dict | None) -> str:
     if unplayed:
         txt += (" · " if txt else "") + (
             f"{'/'.join(unplayed)} won't fit before GW{plan['expires_gw']}"
-            if plan.get("must_use") else f"hold {'/'.join(unplayed)}"
+            if plan.get("must_use") else f"hold {'/'.join(unplayed)} for a better week"
         )
     return txt
 
@@ -4456,19 +4456,24 @@ elif page == "My Squad":
                         continue
                     _pr = _plan_by_chip[_chip_name]
                     _row = {"Chip": _chip_name,
-                            "Planned": f"GW{_pr['gw']}" if _pr["gw"] else "Not played",
+                            "Planned": (f"GW{_pr['gw']}" if _pr["gw"]
+                                        else "Hold" if _pr.get("hold_value") else "Not played"),
                             "Expires": f"after GW{_pr['expires_gw']}"}
                     for _g in _hz:
                         _v = _gw_vals.get(_g, {}).get("gain", 0.0)
                         _row[f"GW{_g}"] = f"{'▶ ' if _pr['gw'] == _g else ''}+{_v:.1f}"
-                    _row["Why"] = _pr["detail"] if _pr["gw"] else ""
+                    _row["Why"] = (_pr["detail"] if _pr["gw"]
+                                   else f"No week beats +{_pr['hold_value']:.1f}, what it typically gains later in the half"
+                                   if _pr.get("hold_value") else "")
                     _rows.append(_row)
                 st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch")
                 st.caption(
                     "Projected points gained by playing each chip in each GW (▶ = planned). "
                     "Each GW uses the model's own weekly projections (fixtures, returning players, "
                     "doubles and blanks); Free Hit is the best XI your money buys minus your own. "
-                    "Later weeks are less certain: re-check each week as projections update."
+                    "Later weeks are less certain: re-check each week as projections update. "
+                    "A chip that doesn't expire in these weeks is held unless a week beats what it "
+                    "typically gains later in the half (e.g. a double)."
                 )
 
             # ── Bench Boost decision ──────────────────────────────────────────
