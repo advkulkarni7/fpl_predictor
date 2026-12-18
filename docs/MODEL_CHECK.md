@@ -859,3 +859,41 @@ Totals 0.94 of actual on both seasons (old 1.07 and 1.10), but too low for keepe
 **Verdict: not kept.** Bonus is better predicted player by player, but it doesn't improve the ranking of total points, which gets worse in three positions this season, and the replay is below zero. The model was removed from `fpl_model_v2.py` after commit 0887595 ("Phase 2 item 5: BPS-based bonus model (tried)"); `analysis/exp_bonus.py` needs that commit's model to re-run.
 
 **Both items lose most in this season's replay** (item 4 −1.57, item 5 −2.52): its starts run only to GW15, so a small change in the first picks has little time to wash out. The placebo (item 4) shows that same-sized changes without information land within about ±0.65 over both seasons.
+
+# Phase 2, item 6: forwards running low at the top (penalties skipped)
+
+**Penalties and set pieces: skipped.** FPL's xG already includes penalties, and no source has per-match penalties or free kicks for 2025/26 or 2026/27 (FPL has none, Understat's site no longer serves its data, vaastav's Understat files stop at 2024/25). FPL's set-piece order exists only as snapshots (end of 2025/26, today), so a backtest would see future takers. A penalty bump would double-count for regular takers. Noted in PLAN.md for when a source with non-penalty xG per match exists.
+
+**Diagnosis** (`analysis/exp_forwards.py`, current main, top 10 forwards by the production prediction each GW):
+
+| | 2025/26 | 2026/27 |
+|---|---|---|
+| actual / final production prediction | 1.050 | 1.111 |
+| actual / v2 after its rescale | 1.027 | 1.089 |
+| actual / per-90 after its rescale | 1.158 | 1.211 |
+| actual / raw v2 | 1.001 | 1.062 |
+| appearance points predicted / actual | 1.78 / 1.76 | 1.74 / 1.78 |
+| predicted xG / actual xG / actual goals | 0.42 / 0.39 / 0.39 | 0.43 / 0.45 / 0.43 |
+| predicted assists / actual | 0.10 / 0.14 | 0.08 / 0.16 |
+
+Raw v2 is about right for top forwards; minutes, xG share and finishing are on target. The straight-line rescale (slope below 1) flattens the top, and the 20% per-90 share (its rescale has slope 0.55) pulls it further. Forwards' assists run a little low (and midfielders' high): FPL's assist definition is broader than xA.
+
+**Candidates** (forwards only; weights and rescale chosen on 2025/26, checked on 2026/27):
+- mix v2 + per-90: per-90 share grid 0–1, best 0.1 on 2025/26 (0.5627 vs 0.5625 at today's 0.2);
+- mix old + v2: old share grid 0–1, best 0.3 on 2025/26 (0.5702), but 0.5673 on 2026/27 (today 0.5736);
+- top-end rescale: a least-squares power curve came out concave (exponents 0.5–0.8) and left the top unchanged, so instead an extra v2 slope above the 80th percentile of 2025/26 active forwards (3.514), chosen so the forwards in each GW's top 50 score as predicted on 2025/26.
+
+| Candidate | FWD ranking 2025/26 | FWD ranking 2026/27 | Top-50 FWD actual/pred 2025/26 · 2026/27 | Replay (pts/GW, 95%) |
+|---|---|---|---|---|
+| Current main | 0.5625 | 0.5736 | 1.042 · 1.067 | – |
+| Mix v2 0.9 + per-90 0.1 | +0.0002 | +0.0023 | 1.021 · 1.050 | −0.12 (−0.72 to +0.45) |
+| Mix old 0.3 + v2 0.7 | +0.0078 | **−0.0063** | 1.057 · 1.093 | −0.59 (−1.40 to +0.21) |
+| Top-end rescale (slope +0.15) | +0.0005 | +0.0001 | 1.000 · 1.037 | −0.19 (−0.76 to +0.39) |
+| Old/v2 mix + rescale | +0.0078 | **−0.0066** | 1.044 · 1.055 | −0.49 (−1.61 to +0.66) |
+| **Mix 0.9/0.1 + rescale (slope +0.10, re-chosen under this mix)** | **+0.0003** | **+0.0025** | **0.995 · 1.031** | **+0.11 (−0.48 to +0.69)** |
+
+No other position changes in any candidate. The last candidate combines the two that passed alone; it was added after the old/v2 combination failed, so it is the fifth look at 2026/27.
+
+**Verdict: kept** (mix 0.9 v2 + 0.1 per-90 for forwards, forwards' v2 rescale 0.137 + 0.943x + 0.10 × max(0, x − 3.514)). Both seasons' replays are positive (2025/26 +0.14, 2026/27 +0.07), the ranking doesn't get worse anywhere, and this season's top-50 forwards go from 1.07 to 1.03 of their prediction.
+
+**Local precompute** (today's data, compared with the live files): v2 `ok`; Haaland 6.20 → 6.68, Thiago 4.28 → 4.64, Havertz 3.89 → 4.14; top-20 overlap GK 20, DEF 20, MID 19, FWD 19; forwards in the overall top 50: 6 → 7. `data/` restored.
