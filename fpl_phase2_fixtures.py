@@ -424,7 +424,8 @@ def compute_chip_availability(chips_played: list, bootstrap_chips: list | None,
 def build_chip_status(team_id: int,
                        bootstrap: dict,
                        fixtures_df: pd.DataFrame,
-                       current_gw: int) -> dict:
+                       current_gw: int,
+                       chips_played: list | None = None) -> dict:
     """
     Detect available chips and upcoming DGW opportunities.
 
@@ -433,14 +434,15 @@ def build_chip_status(team_id: int,
     read from entry/{id}/history/ ("chips": [{"name", "event"}]); the chip
     windows come from bootstrap["chips"] when present, else the 1-19 / 20-38
     split. Availability is judged for the next deadline (current_gw + 1),
-    because that is the gameweek any decision made now applies to.
+    because that is the gameweek any decision made now applies to. chips_played: the history's
+    "chips" when the caller already has it (else fetched here).
     """
     BASE_URL = "https://fantasy.premierleague.com/api"
-    chips_played: list = []
     try:
-        r = requests.get(f"{BASE_URL}/entry/{team_id}/history/", timeout=REQUEST_TIMEOUT_SECONDS)
-        r.raise_for_status()
-        chips_played = r.json().get("chips", []) or []
+        if chips_played is None:
+            r = requests.get(f"{BASE_URL}/entry/{team_id}/history/", timeout=REQUEST_TIMEOUT_SECONDS)
+            r.raise_for_status()
+            chips_played = r.json().get("chips", []) or []
         chip_state = compute_chip_availability(chips_played, (bootstrap or {}).get("chips"), current_gw)
     except Exception as e:
         log.warning(f"Could not fetch chip status: {e}")

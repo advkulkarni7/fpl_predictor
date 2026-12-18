@@ -22,16 +22,21 @@ import numpy as np
 import time
 import hashlib
 from datetime import datetime, timedelta
-from sklearn.model_selection import TimeSeriesSplit
-from sklearn.metrics import mean_squared_error, r2_score
-from sklearn.ensemble import GradientBoostingRegressor
+# sklearn and xgboost are only for training (precompute); the app never trains, so they are imported
+# where they're used (~1.5 s off every app start).
+_XGB = None
 
-try:
-    import xgboost as xgb
-    HAS_XGBOOST = True
-except Exception:
-    xgb = None
-    HAS_XGBOOST = False
+
+def _xgboost():
+    """The xgboost module, or None if it isn't installed (sklearn's GBDT is the fallback)."""
+    global _XGB
+    if _XGB is None:
+        try:
+            import xgboost
+            _XGB = xgboost
+        except Exception:
+            _XGB = False
+    return _XGB or None
 
 # ─────────────────────────────────────────
 # 0. CONFIG + LOGGING
@@ -120,7 +125,8 @@ def _new_regressor(kind: str = "mean"):
     Uses XGBoost when available; otherwise falls back to sklearn GBDT variants. "q10"/"q90"
     (quantile models) are only used by analysis/walk_forward.py; production trains "mean".
     """
-    if HAS_XGBOOST:
+    xgb = _xgboost()
+    if xgb is not None:
         if kind == "q10":
             return xgb.XGBRegressor(
                 n_estimators=200, learning_rate=0.05, max_depth=4,
@@ -144,6 +150,7 @@ def _new_regressor(kind: str = "mean"):
             early_stopping_rounds=20,
         )
 
+    from sklearn.ensemble import GradientBoostingRegressor
     if kind == "q10":
         return GradientBoostingRegressor(
             loss="quantile", alpha=0.10, n_estimators=220,
@@ -168,7 +175,7 @@ def _fit_regressor(model, X_train, y_train, X_test=None, y_test=None):
         and len(X_test) > 0
         and len(y_test) > 0
     )
-    if HAS_XGBOOST:
+    if _xgboost() is not None:
         # XGBoost raises if early stopping is enabled without a validation set.
         # Fallback: disable early stopping and fit on train only.
         if has_valid_eval:
@@ -285,13 +292,17 @@ def estimate_free_transfers(history_json: dict) -> int:
     return int(ft)
 
 
-def fetch_transfer_info(team_id: int, current_gw: int) -> dict:
-    """Bank balance and transfer status. Bank is a deadline snapshot."""
+def fetch_entry_history(team_id: int) -> dict:
+    """entry/{id}/history/: per-GW points, value, bank, transfers and hits, and chips played.
+    Raises on failure."""
+    return _request_json(f"{BASE_URL}/entry/{team_id}/history/", label=f"entry/{team_id}/history")
+
+
+def fetch_transfer_info(team_id: int, current_gw: int, history: dict | None = None) -> dict:
+    """Bank balance and transfer status from entry/{id}/history/ (fetched unless `history` is given).
+    Bank is a deadline snapshot."""
     try:
-        payload_json = _request_json(
-            f"{BASE_URL}/entry/{team_id}/history/",
-            label=f"entry/{team_id}/history",
-        )
+        payload_json = history if history is not None else fetch_entry_history(team_id)
         last           = payload_json["current"][-1]
         bank_balance   = last["bank"] / 10
         transfers_made = last["event_transfers"]
@@ -933,6 +944,9 @@ def prepare_features_for_position(df: pd.DataFrame, position: str) -> tuple | No
         )
         return None
 
+    from sklearn.model_selection import TimeSeriesSplit
+    from sklearn.metrics import mean_squared_error, r2_score
+
     # 3-fold TimeSeriesSplit CV on training window only
     cv_rmse_scores, cv_r2_scores = [], []
     tscv  = TimeSeriesSplit(n_splits=3)
@@ -983,6 +997,8 @@ def train_models(df: pd.DataFrame) -> dict:
     Returns {position: {"model", "features", "rmse", "r2", "cv_rmse", "cv_r2",
     "naive_baseline_rmse", "beats_baseline", "cv_degraded"}}.
     """
+    from sklearn.metrics import mean_squared_error, r2_score
+
     models: dict     = {}
     all_metrics: dict = {}
 

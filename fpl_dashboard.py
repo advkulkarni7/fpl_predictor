@@ -69,7 +69,7 @@ for _import_attempt in range(2):
     try:
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
-            fetch_my_team, fetch_transfer_info,
+            fetch_my_team, fetch_transfer_info, fetch_entry_history,
             compute_selling_prices, fetch_transfers, free_hit_played_in,
             fetch_gw_points, score_transfers,
         )
@@ -1589,7 +1589,7 @@ def render_sidebar_settings():
             # Team data only: drop the per-team caches and reload. Projections are
             # re-read from data/; full rebuilds happen only in the GitHub workflow.
             load_all_data.clear()
-            _cached_free_transfer_estimate.clear()   # a typed FT number is kept (see below)
+            cached_entry_history.clear()   # picks, bank, chips and the FT estimate (a typed FT number is kept)
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
@@ -1975,7 +1975,9 @@ def _build_runtime_from_precomputed_files(
 
 
     try:
-        chip_info = build_chip_status(team_id, bootstrap, fixtures_df, current_gw)
+        chip_info = build_chip_status(
+            team_id, bootstrap, fixtures_df, current_gw,
+            chips_played=transfer_info.get("chips_played") if transfer_info.get("_history_ok") else None)
     except Exception:
         chip_info = {"available_chips": []}
 
@@ -2016,20 +2018,44 @@ def _with_selling_prices(runtime: dict, transfer_info: dict) -> dict:
     return runtime
 
 
+# FPL data every team shares, cached once for all users (5 min), not per team.
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_bootstrap() -> dict:
+    return fetch_bootstrap()
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_fixtures() -> pd.DataFrame:
+    return fetch_fixtures()
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_entry_history(team_id: int) -> dict:
+    """entry/{id}/history/, fetched once per team per 5 min: the FT estimate, bank, value history and
+    chips all read it. Raises on failure (not cached)."""
+    return fetch_entry_history(int(team_id))
+
+
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int):
     """Team data live from the FPL API, projections from the data/ files.
-    Cached for 5 mins per team; Refresh Data clears this cache. Runs the full
-    pipeline only when the data/ files are missing or unreadable."""
+    Cached for 5 mins per team; Refresh Data clears this cache. When the data/ files are missing or
+    unreadable it returns the team data only (projections_missing)."""
     data_warnings: list[str] = []
-    bootstrap   = fetch_bootstrap()
-    fixtures_df = fetch_fixtures()
+    bootstrap   = cached_bootstrap()
+    fixtures_df = cached_fixtures()
     current_gw  = fetch_current_gw(bootstrap)
 
     team_data     = fetch_my_team(team_id, current_gw)
     my_player_ids = [p["element"] for p in team_data["picks"]]
 
-    transfer_info = fetch_transfer_info(team_id, current_gw)
+    try:
+        entry_history = cached_entry_history(team_id)
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Entry history failed for {team_id}: {e}")
+        entry_history = None
+    transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
+    transfer_info["_history_ok"] = entry_history is not None
 
     # Free Hit squads revert after the GW: plan from the squad before the Free Hit.
     chips_played = transfer_info.get("chips_played", []) or []
@@ -2105,7 +2131,6 @@ def load_all_data(team_id: int):
     }
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
 def build_asset_maps(bootstrap: dict):
     """Build player and team image URL maps from FPL bootstrap payload."""
     player_face_map = {}
@@ -2698,16 +2723,10 @@ def chip_plan_summary(plan: dict | None) -> str:
     return txt
 
 
-@st.cache_data(ttl=600, show_spinner=False)
 def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
-    """(estimated FTs, the GW they are for). Raises on failure so a failed request is never cached."""
-    import requests
+    """(estimated FTs, the GW they are for) from the cached entry history. Raises on failure."""
     from fpl_phase1_model import estimate_free_transfers
-    r = requests.get(
-        f"https://fantasy.premierleague.com/api/entry/{int(team_id)}/history/", timeout=10
-    )
-    r.raise_for_status()
-    hist = r.json()
+    hist = cached_entry_history(int(team_id))
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
     return int(np.clip(estimate_free_transfers(hist), 0, 5)), last_gw + 1
 
@@ -2780,8 +2799,9 @@ def _move_text(m: dict | None) -> str:
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def cached_differential_picks(others_df: pd.DataFrame, bootstrap: dict, top_n: int = 15):
-    return get_differential_picks(others_df, bootstrap, top_n=top_n)
+def cached_differential_picks(others_df: pd.DataFrame, _bootstrap: dict, top_n: int = 15):
+    """Keyed on others_df only: the leading underscore stops Streamlit hashing the 2 MB bootstrap."""
+    return get_differential_picks(others_df, _bootstrap, top_n=top_n)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
