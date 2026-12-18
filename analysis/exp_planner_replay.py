@@ -35,12 +35,12 @@ OUT = HERE / "out"
 SEASONS = ("2025-26", "2026-27")
 
 
-def planner_rule(horizon: pd.DataFrame, ft_end_value: float, end_gw: int, hit_margin: float | None = None):
-    """season_replay transfer_rule: the planner's moves for next GW on the projections as of that GW
-    (weeks up to end_gw)."""
+def planner_frame(horizon: pd.DataFrame, end_gw: int):
+    """frame(gw, P): the replay's players as the app's data for that GW: expected_pts = the replay's own
+    prediction, proj_gw{g} = the projections made as of that GW for the later weeks up to end_gw."""
     by_as_of = {k: g.pivot(index="player_id", columns="gw", values="pts") for k, g in horizon.groupby("as_of")}
 
-    def rule(k, squad, sell, bank, ft, P):
+    def frame(k, P):
         wide = by_as_of.get(k)
         df = P.rename(columns={"pos": "position", "team": "team_name"}).copy()
         df["player_name"] = df["player_id"].astype(str)
@@ -48,14 +48,28 @@ def planner_rule(horizon: pd.DataFrame, ft_end_value: float, end_gw: int, hit_ma
         for g in (wide.columns if wide is not None else []):
             if k < g <= end_gw:
                 df[f"proj_gw{g}"] = df["player_id"].map(wide[g]).fillna(0.0)
+        return df
+    return frame
+
+
+def planner_rule(horizon: pd.DataFrame, ft_end_value: float, end_gw: int, hit_margin: float | None = None):
+    """season_replay transfer_rule: the planner's moves for next GW on the projections as of that GW
+    (weeks up to end_gw). rule.no_plan counts the GWs the planner gave no plan (then it rolls): a
+    run is only valid with none (a solver that ran out of memory returns no plan)."""
+    frame = planner_frame(horizon, end_gw)
+
+    def rule(k, squad, sell, bank, ft, P):
+        df = frame(k, P)
         sq = df[df["player_id"].isin(squad)].copy()
         sq["sell_price"] = sq["player_id"].map(sell)
         r = planner.roll_or_use(sq, df[~df["player_id"].isin(squad)], float(bank), int(ft), {}, int(k),
                                 ft_end_value=ft_end_value, hit_margin=hit_margin)
         plan = planner.best_plan(r)
         if plan is None:
+            rule.no_plan += 1
             return set(squad)
         return (set(squad) - {o for o, _ in plan.first.moves}) | {i for _, i in plan.first.moves}
+    rule.no_plan = 0
     return rule
 
 
@@ -75,7 +89,7 @@ def run(ft_end_value: float, seasons=SEASONS, hit_margin: float | None = None) -
                            strategies={"base": {"predictor": "app"},
                                        "planner": {"predictor": "app", "transfer_rule": rule}})
         M.to_csv(out_name(ft_end_value, season, hit_margin), index=False)
-        print(f"[{season}] {time.time() - t:.0f}s", flush=True)
+        print(f"[{season}] {time.time() - t:.0f}s; GWs without a plan: {rule.no_plan}", flush=True)
 
 
 def load(ft_end_value: float, hit_margin: float | None = None) -> pd.DataFrame:

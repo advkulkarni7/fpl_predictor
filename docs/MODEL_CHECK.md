@@ -1152,29 +1152,31 @@ One solve in the three replays hit the time limit (now 20 s; 0 pts run). The one
   wrong by up to 0.84 points (0.2: 0.00). Seconds per case (both plans): 0.5% 2.2, 0.2 points 3.3,
   optimal 3.4 (`analysis/out/exp_planner_gap.csv`).
 
-## Margin for hits (2026-12-18, follow-up item 1)
+## Margin for hits (2026-12-18; re-run on the committed planner, Phase 3 item 5)
 
 A plan with a hit next GW must beat the best plan without one (using a free transfer, or rolling)
 by `planner.HIT_MARGIN` points over the horizon; below that the call takes the best plan without a
 hit. Same replay, starts and chip variants, 1 pt per free transfer left; margins 0 / 2 / 4 / 6
-(`exp_planner_replay.py 1 --margin m`, cells `analysis/out/exp_planner_margin_{m}_{season}.csv`). The
-planner ran as the app now runs it: fast solves first, solved again to 0.2 points when the bounds
-can't settle the call (follow-up item 2), and the no-hit plan solved when the best use plan takes
-a hit.
+(`exp_planner_replay.py 1 --margin m`, cells `analysis/out/exp_planner_margin_{m}_{season}.csv`), on
+the committed planner (fast solves first, solved again to 0.2 points when the bounds can't settle
+the call; commit `6eb3ee1`). The first run used an earlier draft of that logic: margin 0 came out
+identical, margin 2 moved from +0.37 to +0.34. Every GW of all four runs had a plan (the script now
+counts GWs without one: a solver out of memory gives none, which stopped an earlier attempt).
 
 | Margin | Planner − one-week rule | Better cells | With chips | Without chips | vs margin 0, cell by cell |
 |---|---|---|---|---|---|
 | 0 | +0.37 (−0.72 to +1.47) | 11/20 | +0.98 | −0.24 | |
-| **2** | **+0.37 (−0.91 to +1.58)** | 10/20 | +0.78 | −0.03 | +0.00 (−0.69 to +0.63) |
-| 4 | +0.27 (−0.88 to +1.38) | 12/20 | +0.47 | +0.08 | −0.10 (−0.74 to +0.51) |
-| 6 | +0.25 (−0.96 to +1.38) | 12/20 | +0.29 | +0.21 | −0.13 (−0.87 to +0.63) |
+| **2** | **+0.34 (−1.00 to +1.59)** | 10/20 | +0.81 | −0.12 | −0.03 (−0.75 to +0.63) |
+| 4 | +0.23 (−0.99 to +1.36) | 12/20 | +0.47 | −0.01 | −0.15 (−0.81 to +0.49) |
+| 6 | +0.20 (−1.06 to +1.37) | 12/20 | +0.29 | +0.12 | −0.17 (−0.94 to +0.61) |
 
-- **None clearly helps.** A margin gains without chips (+0.21 to +0.45 per GW vs 0) and loses with
-  them (−0.21 to −0.70: a hit that sets up a chip week pays), and every interval includes 0.
-- **Kept 2:** it ties with 0 (best of the four against the one-week rule) and turns down the closest
-  hits, as on team 5558831 today (a −4 hit plan 0.4 points above the free transfer). 4 and 6 cost
-  a little.
-- Time-limit stops (20 s): 3, 2, 1 and 0 of the runs' solves, with four replays side by side.
+- **None clearly helps or hurts.** A margin gains without chips (+0.12 to +0.36 per GW vs 0) and
+  loses with them (−0.18 to −0.70: a hit that sets up a chip week pays), and every interval
+  includes 0.
+- **Kept 2** (the re-run doesn't clearly prefer another value): within 0.03 of no margin, and it
+  turns down the closest hits, as on team 5558831 (a −4 hit plan 0.4 points above the free
+  transfer). 4 and 6 cost a little more.
+- Run time: four replays side by side, 2025/26 35–45 min each, 2026/27 5–6 min.
 
 # Overnight: price watch (`analysis/exp_price_watch.py`, 2026-12-18) — not shown
 
