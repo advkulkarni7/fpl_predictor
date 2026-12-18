@@ -88,7 +88,7 @@ def test_wrong_team_id_says_so_and_offers_the_box():
 
 
 @pytest.mark.smoke
-def test_fpl_updating_shows_one_line_and_projections(monkeypatch):
+def test_fpl_updating_shows_one_line_and_projections(monkeypatch, fresh_streamlit_cache):
     """Wrap-up item 12: while FPL answers 503 after a deadline, one plain line plus team-free projections."""
     import requests
     import fpl_phase1_model
@@ -100,7 +100,7 @@ def test_fpl_updating_shows_one_line_and_projections(monkeypatch):
 
     monkeypatch.setattr(fpl_phase1_model, "fetch_bootstrap", updating)
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
-    at.session_state["cfg_team_id"] = 4242424     # not cached by other tests
+    at.session_state["cfg_team_id"] = 4242424     # bootstrap is shared by all teams: the cache is cleared
     at.session_state["entry_gate_done"] = True
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
@@ -126,3 +126,20 @@ def _ask_ai_buttons(page, monkeypatch, llm_ready):
 def test_ask_ai_box_only_with_an_ai_key(page, monkeypatch):
     assert _ask_ai_buttons(page, monkeypatch, llm_ready=False) == []
     assert len(_ask_ai_buttons(page, monkeypatch, llm_ready=True)) == 1
+
+
+@pytest.mark.smoke
+def test_every_backend_module_is_stamped_in_the_first_rerun():
+    """chip_planner and phase 7 are imported after the main block: they must be stamped in the same
+    rerun, or a deploy before the next rerun would go unnoticed until a reboot."""
+    import sys
+    import backend_reload
+    for name in backend_reload.BACKEND_MODULES:
+        mod = sys.modules.get(name)
+        if mod is not None:
+            for attr in (backend_reload.STAMP, backend_reload.HASH):
+                if hasattr(mod, attr):
+                    delattr(mod, attr)
+    app()
+    for name in backend_reload.BACKEND_MODULES:
+        assert getattr(sys.modules[name], backend_reload.STAMP, None) is not None, name
