@@ -43,7 +43,7 @@ Progress:
 - [x] 2 Use Chips page
 - [x] 3 Bench order and autosubs
 - [x] 4 Captain picks with ownership
-- [ ] 5 Price watch
+- [x] 5 Price watch (backtested; below the bar, not shown)
 - [ ] 6 AI Analyst fixes
 - [ ] F Finish and report
 
@@ -144,3 +144,14 @@ expected points and FPL ownership (`selected_pct`, FPL's selected-by %):
 - players without a fixture next GW or under the 75% start flag are left out.
 Shown on Home's captain card and My Squad's captain banner, with an ⓘ: ownership is only a stand-in
 for effective ownership (it ignores who rivals captain). Tests: ranking on synthetic XIs.
+
+### 5. Price watch
+
+**What:** a backtest first (`analysis/exp_price_watch.py`); the page part only if it reaches ~70%
+precision. Bootstrap check: FPL now publishes `price_change_percent`, `price_change_projections`
+(3 nights, with a likelihood), `price_change_hourly_rate` and `price_change_locked_until`, but the
+data files never saved them, so they can't be backtested from git history. The backtest uses what
+the files have: net transfers since the previous night's snapshot (and since the player's last
+change) relative to ownership, over 427 snapshots / 203 change nights. The selling-price rule
+becomes one pure function (`fpl_phase1_model.selling_price`) used by the app and the replay.
+Tests: the half-the-rise rule; the backtest's night pairing, flow (GW restarts) and scoring.

@@ -1,0 +1,17 @@
+signal,side,k,precision,recall
+ratio,rise,50,0.06,0.009
+ratio,rise,100,0.09,0.028
+ratio,rise,200,0.075,0.047
+ratio,rise,400,0.065,0.081
+ratio,fall,50,0.1,0.005
+ratio,fall,100,0.11,0.011
+ratio,fall,200,0.085,0.017
+ratio,fall,400,0.09,0.037
+since,rise,50,0.36,0.056
+since,rise,100,0.28,0.087
+since,rise,200,0.235,0.146
+since,rise,400,0.205,0.255
+since,fall,50,0.18,0.009
+since,fall,100,0.15,0.015
+since,fall,200,0.095,0.019
+since,fall,400,0.077,0.031

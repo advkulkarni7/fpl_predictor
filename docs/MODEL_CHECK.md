@@ -1127,3 +1127,27 @@ free-transfer rule was corrected first (it added +1 in Wildcard / Free Hit weeks
   rules are its own fixed thresholds, so this measures the planner's transfer calls, not its chip
   timing (chips use chip_planner's weeks in the app).
 - Cells: `analysis/out/exp_planner_replay_{0,1,2}_{season}.csv`.
+
+# Overnight: price watch (`analysis/exp_price_watch.py`, 2026-12-18) — not shown
+
+- **FPL's own field:** bootstrap now has `price_change_percent` (progress towards a change),
+  `price_change_projections` (the next 3 nights, each with a likelihood from about −5 to +3),
+  `price_change_hourly_rate` and `price_change_locked_until`. The data files never saved them, so
+  they can't be backtested from git history. One night as a sanity check (cached bootstrap of
+  17 Dec 04:05 vs the 18 Dec data): both of the night's changes (falls) had likelihood ≤ −4, and
+  2 of the 6 players at ≤ −4 fell; no rises that night. Too small to judge.
+- **Our estimate from the saved data** (427 snapshots, 203 change nights, 2026-03 to 2026-12; 322
+  rises, 986 falls): net transfers since the previous night's snapshot relative to ownership, and
+  net transfers since the player's last change.
+
+  | Signal | Strongest 50 rise calls | 200 | 400 |
+  |---|---|---|---|
+  | flow / ownership | 6% precision, 1% recall | 8%, 5% | 7%, 8% |
+  | net since last change | 36%, 6% | 24%, 15% | 21%, 26% |
+
+  Falls are worse (at most 18% precision). No threshold reaches 70% precision on the first 60% of
+  nights. The snapshots are too irregular (several runs a day, none at a fixed time before the
+  change) and the data has only the GW's cumulative transfers.
+- **Not shown** (the brief's bar is about 70% precision). Suggested: save FPL's
+  `price_change_percent` and the first projection's likelihood in the data files for a few weeks,
+  then backtest that (Decisions for Advait). Cells: `analysis/out/exp_price_watch*.csv`.

@@ -40,6 +40,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT))
 warnings.filterwarnings("ignore")
 import fpl_model_v2 as mv  # noqa: E402
+from fpl_phase1_model import selling_price  # noqa: E402
 
 OUT = HERE / "out"
 CACHE = HERE / "cache"
@@ -137,8 +138,8 @@ def solve(pool: pd.DataFrame, current: set, cost: dict, money: float, max_transf
 
 
 def sell_price(purchase, now):
-    p, n = round(purchase * 10), round(now * 10)
-    return (n if n <= p else p + (n - p) // 2) / 10
+    """FPL selling price in £m (fpl_phase1_model.selling_price works in tenths)."""
+    return selling_price(round(purchase * 10), round(now * 10)) / 10
 
 
 # ── Replay ────────────────────────────────────────────────────────────────────
