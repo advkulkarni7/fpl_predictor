@@ -2876,11 +2876,15 @@ def cached_transfer_options(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
             "pairs": pairs, "hits": tm.hit_options(singles, pairs, free_transfers)}
 
 
-def autosub_help(xi_result: dict | None) -> str:
-    """The ⓘ line for an XI total that includes autosubs."""
+AUTOSUB_LABEL = "incl. autosubs"
+
+
+def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
+    """The ⓘ line for an XI total that includes autosubs: the XI's own points and what autosubs add."""
     auto = float((xi_result or {}).get("autosub_xpts", 0.0) or 0.0)
-    return (f"Includes {_signed(auto, 1)} expected from autosubs: when a starter doesn't play, FPL brings on "
-            "your first bench player who did (bench ordered to get the most).")
+    xi_txt = f"{total - auto:.1f} from your best XI plus " if total is not None else ""
+    return (f"{xi_txt}{auto:.1f} expected from autosubs: when a starter doesn't play, FPL brings on your "
+            "first bench player who did (bench ordered to get the most).")
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -3892,8 +3896,8 @@ elif page == "My Squad":
             "<div class='fpl-card' style='padding:0.55rem 0.9rem;margin-bottom:0.6rem;'>"
             "<div style='display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;'>"
             f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_formation_str)}</span>"
-            f"<span style='font-size:0.82rem;color:#BFB48F;font-weight:700;' title='{_safe_text(autosub_help(xi_result))}'>"
-            f"{pred_total:.1f} xPts &#9432;</span>"
+            f"<span style='font-size:0.82rem;color:#BFB48F;font-weight:700;' title='{_safe_text(autosub_help(xi_result, pred_total))}'>"
+            f"{pred_total:.1f} xPts {AUTOSUB_LABEL} &#9432;</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>Likely {_safe_text(_range_str)}</span>"
             f"<span style='font-size:0.78rem;color:{_risk_color};font-weight:700;'>"
             f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
@@ -6224,13 +6228,14 @@ elif page == "Season Tracker":
             # Best XI next GW (captain counted twice, autosubs) and an 80% range of its total, simulated from each
             # player's own low / expected / high projections (transfer_maths.xi_total_range).
             _xi_total, _r_lo, _r_hi = cached_xi_total(my_team)
-            _xdelta = "Best XI, captain counted twice, autosubs"
+            _xdelta = "Best XI, captain counted twice"
             if _r_lo is not None:
-                _xdelta = f"likely {_r_lo:.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2, autosubs"
+                _xdelta = f"likely {_r_lo:.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2"
             render_stat_cards([
-                {"label": "Starting XI xPts", "value": f"{_xi_total:.1f}", "delta": _xdelta, "tone": "neutral",
-                 "help": "Expected points of your best XI next GW with the captain counted twice. "
-                         + autosub_help(xi_result) + " The range covers "
+                {"label": f"Starting XI xPts {AUTOSUB_LABEL}", "value": f"{_xi_total:.1f}", "delta": _xdelta,
+                 "tone": "neutral",
+                 "help": "Expected points next GW, captain counted twice: "
+                         + autosub_help(xi_result, _xi_total) + " The range covers "
                          "about 8 GWs in 10, from each player's own low and high projections."},
             ])
 
