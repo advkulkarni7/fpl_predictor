@@ -4371,25 +4371,22 @@ elif page == "My Squad":
 
                     # ── Best replacements card ────────────────────────────────────
                     with col_replace:
-                        player_pos = str(pr.get("position", ""))
-                        player_price = float(pr.get("sell_price", pr.get("price", 0)))
-                        budget_for_replacement = player_price + bank_balance
+                        # The Transfer Planner's swaps for this player (transfer_maths): gain = your
+                        # best XI's points next GW, re-picked after the swap; within bank, 3 per club.
+                        _sq_opts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
+                        _sq_moves = tm.replacements_for(_sq_opts.get("singles"), pr["player_id"], n=4)
+                        top_reps = others.set_index("player_id").loc[_sq_moves["in_id"]].reset_index()
+                        top_reps["_gain"] = _sq_moves["gain_next"].to_numpy()
+                        top_reps["_cost"] = _sq_moves["cost"].to_numpy()
 
-                        same_pos = others[others["position"] == player_pos].copy()
-                        same_pos["_xpts"] = same_pos.apply(lambda r: _xpts(r), axis=1)
-                        same_pos["_affordable"] = same_pos["price"] <= budget_for_replacement + 0.05
-                        top_reps = (
-                            same_pos[same_pos["_affordable"]]
-                            .nlargest(4, "_xpts")
-                        )
-
-                        rep_html = "<div class='fpl-card' style='min-height:160px;'><div class='kpi-label'>Best Replacements</div>"
+                        rep_html = ("<div class='fpl-card' style='min-height:160px;'><div class='kpi-label'>Best Replacements</div>"
+                                    "<div style='font-size:0.68rem; color:var(--muted);'>gain = your best XI next GW</div>")
                         if top_reps.empty:
                             rep_html += "<div style='font-size:0.8rem; color:var(--muted); margin-top:0.5rem;'>No affordable alternatives found.</div>"
                         else:
                             for _, rep in top_reps.iterrows():
-                                gain = float(_xpts(rep)) - float(_xpts(pr))
-                                cost_diff = float(rep["price"]) - player_price
+                                gain = float(rep["_gain"])
+                                cost_diff = float(rep["_cost"])
                                 gain_color = "var(--primary)" if gain > 0 else "var(--danger)"
                                 rep_face = _safe_text(rep.get("player_face", ""))
                                 rep_html += (
@@ -5357,7 +5354,7 @@ elif page == "Transfer Planner":
 
             # ── Compute replacements ──────────────────────────────────────────
             # Replacements ranked by how much they add to your best XI next GW (re-picked after the swap)
-            _fs = _tsingles[(_tsingles["out_id"] == _fr["player_id"]) & _tsingles["fits_alone"].astype(bool)].head(5)
+            _fs = tm.replacements_for(_tsingles, _fr["player_id"], n=5)
             _top_reps = others.set_index("player_id").loc[_fs["in_id"]].reset_index()
             _top_reps["_xpts"] = _top_reps.apply(lambda r: _xpts(r), axis=1)
             _top_reps["_gain"] = _fs["gain_next"].to_numpy()

@@ -273,6 +273,15 @@ def single_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: lis
     return out.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").reset_index(drop=True)
 
 
+def replacements_for(singles: pd.DataFrame, out_id, n: int = 5) -> pd.DataFrame:
+    """The best swaps for one player you own that fit your bank alone, best next-GW XI gain first:
+    the list My Squad's inspector and the Transfer Planner's focus panel both show."""
+    if singles is None or singles.empty:
+        return pd.DataFrame(columns=["out_id", "in_id", "in_name", "cost", "gain_next", "gain_5gw"])
+    rows = singles[(singles["out_id"] == out_id) & singles["fits_alone"].astype(bool)]
+    return rows.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").head(n)
+
+
 def best_singles(singles: pd.DataFrame) -> tuple[dict | None, dict | None]:
     """(best move for next GW, best move over 5 GWs) among swaps that fit the bank on their own."""
     if singles is None or singles.empty:
