@@ -1,0 +1,29 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  fast-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      # The app's requirements (as in precompute) plus pytest; requirements-dev.txt's selenium is
+      # only for the local browser QA script.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest==8.4.2
+
+      # The smoke tests open every dashboard page against the live FPL API (2-3 min); run them locally.
+      - name: Fast tests
+        run: python -m pytest -q -m "not smoke"

@@ -1,0 +1,98 @@
+"""The FPL history cache refetches only players whose club played since the last run."""
+import pandas as pd
+
+import fpl_phase1_model as p1
+
+
+def boot(team_of_3=2, checked=True):
+    return {"teams": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}, {"id": 3, "name": "C"}],
+            "element_types": [{"id": 3, "singular_name": "Midfielder"}],
+            "events": [{"id": g, "deadline_time": f"2026-08-{20 + g}T17:30:00Z", "data_checked": checked or g < 3}
+                       for g in (1, 2, 3, 4)],
+            "elements": [{"id": i, "first_name": "P", "second_name": str(i), "element_type": 3, "team": t,
+                          "now_cost": 55, "status": "a", "selected_by_percent": "1.0"}
+                         for i, t in [(1, 1), (2, 1), (3, team_of_3), (4, 3)]]}
+
+
+def history(pid, rounds):
+    return [{"round": r, "kickoff_time": f"2026-09-{r:02d}T15:00:00Z", "total_points": pid + r, "minutes": 90,
+             "goals_scored": 0, "assists": 0, "clean_sheets": 0, "bonus": 0, "threat": "1", "creativity": "1",
+             "influence": "1", "saves": 0, "yellow_cards": 0, "was_home": True, "value": 55,
+             "opponent_team": 3, "fixture": r} for r in rounds]
+
+
+def test_incremental_update_fetches_only_clubs_that_played(monkeypatch):
+    calls = []
+    rounds = {1: [1, 2], 2: [1, 2], 3: [1, 2], 4: [1, 2]}
+    monkeypatch.setattr(p1, "fetch_player_history", lambda pid, retries=1: calls.append(pid) or history(pid, rounds[pid]))
+    monkeypatch.setattr(p1.time, "sleep", lambda s: None)
+    cached = p1._fetch_fresh_history(boot())
+    assert sorted(calls) == [1, 2, 3, 4]
+    # GW3: only club A (players 1, 2) has played; player 3 moved to club C, player 5 is new
+    calls.clear()
+    rounds.update({1: [1, 2, 3], 2: [1, 2, 3]})
+    b = boot(team_of_3=3)
+    b["elements"].append({"id": 5, "first_name": "P", "second_name": "5", "element_type": 3, "team": 2,
+                          "now_cost": 45, "status": "a", "selected_by_percent": "0.1"})
+    rounds[5] = []
+    # fixtures 1-2 are in the cache; fixture 3 (A v B) is new; fixture 4 isn't finished yet
+    fx = pd.DataFrame({"id": [1, 2, 3, 4], "event": [1, 2, 3, 4], "finished": [True, True, True, False],
+                       "kickoff_time": ["2026-09-01T15:00:00Z", "2026-09-02T15:00:00Z", "2026-09-03T15:00:00Z",
+                                        "2026-09-04T15:00:00Z"],
+                       "team_h": [1, 1, 1, 3], "team_a": [3, 3, 2, 2]})
+    full, n = p1.update_history_incremental(cached, b, fx)
+    assert sorted(calls) == [1, 2, 5]       # A's players, B had no players left, and the new player
+    assert n == 3
+    assert full[full.player_id == 1]["round"].tolist() == [1, 2, 3]
+    assert full[full.player_id == 4]["round"].tolist() == [1, 2]       # club C didn't play: cached rows
+    assert set(full[full.player_id == 3]["team_name"]) == {"C"}         # today's club on cached rows
+
+
+def test_cache_from_an_earlier_season_is_not_reused():
+    old = pd.DataFrame({"kickoff_time": ["2026-05-20T15:00:00Z"]})
+    new = pd.DataFrame({"kickoff_time": ["2026-09-20T15:00:00Z"]})
+    assert not p1._cache_from_this_season(old, boot())
+    assert p1._cache_from_this_season(new, boot())
+
+
+def _fake_api(monkeypatch, rounds, calls):
+    monkeypatch.setattr(p1, "fetch_player_history", lambda pid, retries=1: calls.append(pid) or history(pid, rounds[pid]))
+    monkeypatch.setattr(p1.time, "sleep", lambda s: None)
+
+
+def test_clubs_refetched_until_their_gameweek_is_checked(monkeypatch):
+    """FPL can change bonus, BPS and defensive points until it marks the GW data_checked."""
+    calls = []
+    rounds = {1: [1, 2, 3], 2: [1, 2, 3], 3: [1, 2], 4: [1, 2]}
+    _fake_api(monkeypatch, rounds, calls)
+    fx = pd.DataFrame({"id": [1, 2, 3], "event": [1, 2, 3], "finished": [True, True, True],
+                       "kickoff_time": ["2026-09-01T15:00:00Z", "2026-09-02T15:00:00Z", "2026-09-03T15:00:00Z"],
+                       "team_h": [1, 1, 1], "team_a": [3, 3, 2]})
+    cached = p1._fetch_fresh_history(boot())           # holds fixture 3 (A v B, GW3) already
+    calls.clear()
+    full, n = p1.update_history_incremental(cached, boot(checked=False), fx)   # GW3 not checked yet
+    assert sorted(calls) == [1, 2, 3]                  # A (1, 2) and B (3) refetched although fixture 3 is cached
+    calls.clear()
+    full, n = p1.update_history_incremental(full, boot(checked=True), fx)      # GW3 checked: done
+    assert calls == [] and n == 0
+
+
+def test_everyone_refetched_when_the_last_full_fetch_is_a_week_old(monkeypatch, tmp_path):
+    calls = []
+    rounds = {1: [1, 2], 2: [1, 2], 3: [1, 2], 4: [1, 2]}
+    _fake_api(monkeypatch, rounds, calls)
+    monkeypatch.setattr(p1, "CACHE_FILE", str(tmp_path / "player_history_cache.csv"))
+    monkeypatch.setattr(p1, "check_cache_staleness", lambda *a: False)
+    monkeypatch.setattr(p1, "fetch_current_gw", lambda b: 2)
+    fx = pd.DataFrame({"id": [1, 2], "event": [1, 2], "finished": [True, True],
+                       "kickoff_time": ["2026-09-01T15:00:00Z", "2026-09-02T15:00:00Z"],
+                       "team_h": [1, 1], "team_a": [3, 2]})
+    b = boot()
+    p1.build_player_history_df(b, fixtures_df=fx)      # no cache: full fetch, meta written
+    assert sorted(calls) == [1, 2, 3, 4]
+    calls.clear()
+    p1.build_player_history_df(b, fixtures_df=fx)      # fresh, nothing new, all checked: no calls
+    assert calls == []
+    p1._mark_full_fetch(pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=8))
+    p1.build_player_history_df(b, fixtures_df=fx)      # last full fetch 8 days ago: everyone
+    assert sorted(calls) == [1, 2, 3, 4]

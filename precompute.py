@@ -10,7 +10,6 @@ from pathlib import Path
 import pandas as pd
 
 from fpl_phase1_model import (
-    add_price_predictions,
     build_current_features,
     build_player_history_df,
     compute_expected_pts,
@@ -20,7 +19,6 @@ from fpl_phase1_model import (
     predict_component_pts,
     train_component_models,
     train_models,
-    train_price_model,
 )
 from fpl_phase2_fixtures import (
     FIXTURE_LOOKAHEAD,
@@ -157,13 +155,8 @@ def run_pipeline() -> dict:
         pipeline_status = "degraded"
         pipeline_warnings.append(f"Expected points computation failed: {exc}")
         print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
-    try:
-        price_model = train_price_model(history_df)
-        pred_df = add_price_predictions(price_model, pred_df)
-    except Exception as exc:
-        pipeline_status = "degraded"
-        pipeline_warnings.append(f"Price model unavailable: {exc}")
-        print(f"[{_iso_now()}] Warning: {pipeline_warnings[-1]}")
+    # Price model paused: it predicted -0.1 for almost every player and the app hides it (QA B3)
+    # until Phase 3's Price watch replaces it.
 
     # Model v2: per-position next-GW predictor + 8-week per-fixture projections.
     # On any failure the old model's values stay in place and the run is marked degraded.
@@ -191,6 +184,9 @@ def run_pipeline() -> dict:
     # Weekly accuracy tracking: score finished GWs, then keep this run's projections for the next GW.
     tracking_info = {}
     try:
+        moved = tracking.migrate_legacy_snapshots(bootstrap)
+        if moved:
+            tracking_info["moved_snapshots"] = moved
         tracking_info["scored_gws"] = tracking.score_finished(history_df, bootstrap)
         snap = tracking.save_snapshot(pred_df, bootstrap, int(current_gw) + 1)
         tracking_info["snapshot"] = snap.name if snap else None
