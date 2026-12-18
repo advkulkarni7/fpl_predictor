@@ -3196,6 +3196,28 @@ def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_
     return rec, reasons, compute_transfer_decision_confidence(rec, best)
 
 
+def render_ask_ai_bar(page: str) -> None:
+    """'Ask AI' box at the foot of My Squad and the Transfer Planner. Hidden without an AI key, as the
+    AI Analyst page is off then; the question is answered on the AI Analyst page."""
+    if not ANALYST_STATUS.get("llm_ready", False):
+        return
+    st.divider()
+    _ai_col_q, _ai_col_btn = st.columns([4, 1])
+    with _ai_col_q:
+        _inline_question = st.text_input(
+            "Ask AI",
+            placeholder=f"Ask about your squad for GW{current_gw+1}...",
+            key=f"inline_ai_{page}",
+            label_visibility="collapsed",
+        )
+    with _ai_col_btn:
+        _ask_pressed = st.button("Ask AI ◇", width="stretch", key=f"ask_ai_{page}")
+    if _ask_pressed and _inline_question:
+        st.session_state["_pending_ai_question"] = _inline_question
+        st.session_state["_pending_nav"] = "AI Analyst"
+        st.rerun()
+
+
 def _move_text(m: dict | None) -> str:
     return f"{m['out_name']} \u2192 {m['in_name']}" if m else "No legal move"
 
@@ -4898,28 +4920,7 @@ elif page == "My Squad":
                 render_insight_table(vb, row_density="compact")
 
 
-    # ── Inline AI bar ─────────────────────────────────────────────────────────
-    st.divider()
-    _ai_col_q, _ai_col_btn = st.columns([4, 1])
-    with _ai_col_q:
-        _inline_question = st.text_input(
-            "Ask AI",
-            placeholder=f"Ask about your squad for GW{current_gw+1}...",
-            key=f"inline_ai_{page}",
-            label_visibility="collapsed",
-        )
-    with _ai_col_btn:
-        _ask_pressed = st.button(
-            "Ask AI ◇",
-            width="stretch",
-            key=f"ask_ai_{page}",
-        )
-    if _ask_pressed and _inline_question:
-        st.session_state.setdefault("analyst_messages", []).append(
-            {"role": "user", "content": _inline_question}
-        )
-        st.session_state["_pending_nav"] = "AI Analyst"
-        st.rerun()
+    render_ask_ai_bar(page)
 
 
 elif page == "Fixture Planner":
@@ -5839,28 +5840,7 @@ elif page == "Transfer Planner":
                 st.caption(f"Top option {_verdict}: {_top['moves']}.")
 
 
-    # ── Inline AI bar ─────────────────────────────────────────────────────────
-    st.divider()
-    _ai_col_q, _ai_col_btn = st.columns([4, 1])
-    with _ai_col_q:
-        _inline_question = st.text_input(
-            "Ask AI",
-            placeholder=f"Ask about your squad for GW{current_gw+1}...",
-            key=f"inline_ai_{page}",
-            label_visibility="collapsed",
-        )
-    with _ai_col_btn:
-        _ask_pressed = st.button(
-            "Ask AI ◇",
-            width="stretch",
-            key=f"ask_ai_{page}",
-        )
-    if _ask_pressed and _inline_question:
-        st.session_state.setdefault("analyst_messages", []).append(
-            {"role": "user", "content": _inline_question}
-        )
-        st.session_state["_pending_nav"] = "AI Analyst"
-        st.rerun()
+    render_ask_ai_bar(page)
 
 
 elif page == "Scout":
@@ -6969,7 +6949,7 @@ elif page == "AI Analyst":
 
     # ── 7. Chat input (sticky bottom) + answer pipeline ───────────────────────
     _user_input = st.chat_input("Ask anything about your squad, transfers, captain, injuries...")
-    _question   = _quick_q or _user_input
+    _question   = _quick_q or _user_input or st.session_state.pop("_pending_ai_question", None)
 
     if _question:
         st.session_state["analyst_messages"].append({"role": "user", "content": _question})
