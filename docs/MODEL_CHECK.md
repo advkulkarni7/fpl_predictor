@@ -919,7 +919,7 @@ No other position changes in any candidate. The last candidate combines the two 
 
 More history helps 2025/26 slightly and hurts this season: last season's and older minutes patterns describe a different set of squads, and the priors pull this season's ratings and shares towards players' past roles.
 
-**Verdict: not kept.** Every setting fails "no position worse" this season, so the replay wasn't run. The code was removed from `fpl_model_v2.py` after the commit "Phase 2 item 7: season before last as history (tried)"; `analysis/exp_history.py` needs that commit's model to re-run.
+**Verdict: not kept.** Every setting fails "no position worse" this season, so the replay wasn't run. The code was removed from `fpl_model_v2.py` after commit b7eab37 ("Phase 2 item 7: season before last as history (tried)"); `analysis/exp_history.py` needs that commit's model to re-run.
 
 # Phase 2 summary (items 1–7)
 
