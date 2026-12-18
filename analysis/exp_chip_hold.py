@@ -70,7 +70,7 @@ def main():
             cap = float(xi["expected_pts"].max())
             own = float(xi["expected_pts"].sum()) + cap
             budget = float(squad.price.sum()) + float(r.bank) - cp._FH_BENCH_RESERVE
-            fh = cp._best_xi(P[P.expected_pts > 0.5], "expected_pts", budget=budget, club_cap=3)
+            fh = cp.free_hit_xi(P[P.expected_pts > 0.5], "expected_pts", budget=budget, club_cap=3)
             fh_gain = (float(fh["expected_pts"].sum() + fh["expected_pts"].max()) - own) if len(fh) == 11 else np.nan
             rows.append({"gw": k, "start": st, "Bench Boost": float(bench["expected_pts"].sum()),
                          "Triple Captain": cap, "Free Hit": max(0.0, fh_gain)})

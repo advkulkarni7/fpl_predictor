@@ -85,14 +85,13 @@ def test_transfer_maths_counts_a_double_and_a_blank():
 
 
 def test_xi_picker_benches_blank_players_and_takes_doubles():
-    import fpl_phase4_optimizer as p4
     sq = base_squad().assign(combined_score=1.0, predicted_pts=1.0, team_name=lambda d: "T" + d["player_id"].astype(str))
     sq["is_blank_next_gw"] = False
     top = sq.loc[sq["expected_pts"].idxmax(), "player_id"]
     sq.loc[sq["player_id"] == top, "is_blank_next_gw"] = True   # best player has no fixture
     dbl = sq[(sq.position == "Midfielder")].nsmallest(1, "expected_pts")["player_id"].iloc[0]
     sq.loc[sq["player_id"] == dbl, "expected_pts"] = 12.0      # two fixtures this week
-    r = p4.optimize_xi_ilp(sq)
+    r = tm.pick_xi(sq)
     xi = set(r["starting_xi"]["player_id"])
     assert top not in xi and dbl in xi
 

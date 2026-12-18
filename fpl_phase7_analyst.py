@@ -1423,7 +1423,7 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
                 cap_ev_txt = ""
         lines.append(
             f"XI: {xi_result.get('formation','?')} | "
-            f"Pred: {xi_result.get('total_predicted_pts',0)} pts | "
+            f"XI xPts (top scorer doubled): {xi_result.get('total_xpts',0)} | "
             f"Cap: {cap.get('player_name','?')} ({cap_pts:.2f} xPts){cap_ev_txt} | "
             f"VC: {vc.get('player_name','?')} ({vc_pts:.2f} xPts)"
         )
