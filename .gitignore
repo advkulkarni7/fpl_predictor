@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 fpl_predictions_phase2.csv
 player_history_cache.csv
+player_history_cache.meta.json
 fpl_predictions_phase3.csv
 config.py
 *.log
@@ -22,3 +23,7 @@ analysis/out/replay_20*.csv
 analysis/out/exp_minutes_preds_*.csv
 analysis/out/cand_*_v2_*.csv
 analysis/out/cand_*_team_*.csv
+
+# Large regenerated analysis outputs
+analysis/out/retune_v2_*.csv
+analysis/out/exp_horizon_rows.csv

@@ -946,3 +946,122 @@ More history helps 2025/26 slightly and hurts this season: last season's and old
 | Ranking all | 0.454 → 0.483 | 0.421 → 0.454 |
 
 Both seasons together: replay +2.41 points per GW (+1.27 to +3.50), better in 18 of 20 start × variant cells. Most of it came from the minutes model (item 2); the mixes (2b, 3, 6) added small, consistent gains.
+
+# Wrap-up before Phase 3: model-related results
+
+## January window and new arrivals (`analysis/exp_movers.py`)
+
+- **Attribution:** FPL's per-match history has no club column, but every loader credits each match to the side the player was on (fixture + home/away for this season, that week's club in the vaastav seasons). A synthetic move (A, then C) keeps the first match with A (`tests/test_transfers_dgw.py`).
+- **New arrivals with no Premier League history** had no row in the player rates, and `predict_gw` filled their xG/xA shares and bonus/card rates with 0: no goals, assists or bonus until they had played. They now get the position prior share and the position median of the other rates. Ranking unchanged (they aren't "active"); replay +0.19 points per GW (+0.06 to +0.33), all of it this season (+0.48, better in 7 of 8 cells). **Kept.**
+- **Mover adjustment** (for a player's first 3 matches at a new club, shares and minutes chances pulled halfway, then less, towards the position average): forwards 2025/26 −0.0017 (−0.0036 to −0.0001), replay −0.09 (−0.20 to 0.00), 0 of 12 cells better in 2025/26. **Removed.** 15 movers in 2025/26 (Semenyo, Eze, Brennan Johnson, ...) and 5 this season would have been affected.
+
+## Multi-week accuracy (`analysis/exp_horizon.py`)
+
+Data cut at GW k's deadline (no later matches, no FPL news), v2 projecting GW k .. k+7 through the live path; within-position rank correlation of active players, averaged over starts (2025/26: 10 starts, GW4–31; 2026/27: GW4–8).
+
+| Week | 2025/26 v2 | 2025/26 week-1 carried forward | 2026/27 v2 | 2026/27 week-1 carried forward | Predicted / actual (2025/26 · 2026/27) |
+|---|---|---|---|---|---|
+| 1 | 0.467 | 0.467 | 0.449 | 0.449 | 1.02 · 1.00 |
+| 2 | 0.416 | 0.352 | 0.398 | 0.395 | 1.05 · 1.03 |
+| 3 | 0.402 | 0.389 | 0.379 | 0.366 | 1.06 · 1.06 |
+| 4 | 0.349 | 0.320 | 0.354 | 0.347 | 1.10 · 1.06 |
+| 5 | 0.318 | 0.266 | 0.299 | 0.312 | 1.09 · 1.05 |
+| 6 | 0.347 | 0.295 | 0.294 | 0.276 | 1.09 · 1.07 |
+| 7 | 0.322 | 0.315 | 0.320 | 0.324 | 1.12 · 1.06 |
+| 8 | 0.295 | 0.284 | 0.341 | 0.335 | 1.13 · 1.06 |
+
+- Ranking falls from about 0.46 in week 1 to about 0.35 by week 4 and 0.30–0.34 by week 8.
+- v2's fixture-by-fixture weeks beat carrying week 1 forward, clearly in 2025/26 and slightly this season.
+- The 5-week sum the transfer planner uses ranks at 0.488 (2025/26) and 0.495 (2026/27), above week 1 alone (carrying week 1 forward: 0.467 and 0.488).
+- Later weeks run 5–13% high (injuries and rotation that can't be foreseen), so the 5-GW gains slightly favoured far-off weeks; fixed by a scale per week ahead (below). The chip planner doesn't use these weeks: it scales next GW's xPts by each later fixture's difficulty.
+- The GW+4 projection is now saved in each weekly snapshot and scored when that GW finishes (tracking rows with horizon 4, compared with these week-4 averages: GK 0.23, DEF 0.35, MID 0.39, FWD 0.43).
+
+## Scale per week ahead (`analysis/exp_horizon_scale.py`)
+
+The same backtest rows, put on production's scale (v2's per-position rescale, active players). One
+scale per week ahead, chosen on 2025/26 so predicted / actual is 1.00, applied to the `proj_gw`
+columns in precompute (`fpl_model_v2.HORIZON_SCALE`):
+
+| Week ahead | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|
+| Scale | 0.972 | 0.967 | 0.931 | 0.938 | 0.936 | 0.912 | 0.903 |
+| 2025/26 predicted / actual, before → after | 1.029 → 1.000 | 1.034 → 1.000 | 1.074 → 1.000 | 1.066 → 1.000 | 1.069 → 1.000 | 1.097 → 1.000 | 1.108 → 1.000 |
+| 2026/27 predicted / actual, before → after | 1.011 → 0.983 | 1.041 → 1.006 | 1.035 → 0.964 | 1.033 → 0.969 | 1.048 → 0.981 | 1.042 → 0.951 | 1.045 → 0.943 |
+
+- Week 1 (GW+1) is untouched: 1.003 (2025/26), 0.979 (2026/27).
+- This season's mean distance from 1.00 over weeks 2–8: 0.036 → 0.031 (closer, but mixed by week: weeks 3, 6 and 7 closer, week 2 slightly further, weeks 4, 5 and 8 overshoot below 1). This season's later weeks run less high than 2025/26's.
+- 5-week-sum ranking: 0.4883 → 0.4884 (2025/26), 0.4951 → 0.4952 (2026/27).
+- **Kept** (this season closer to 1.00 on average, 5-week ranking not lower). In a local precompute the next 8 GWs' totals go from rising (879, 895, 904, 935, 923, 934, 932, 937) to level (881, 870, 876, 871, 867, 876, 850, 847).
+- **Chip plan: unchanged.** The chip planner doesn't use the `proj_gw` weeks: it scales next GW's xPts by each later fixture's difficulty (`chip_planner.project_gw_points`). The scale changes the Transfer Planner's 5-GW gains only. Switching the chip planner to the weekly projections is a Phase 3 to-do.
+- The GW+4 tracking reference (a within-position ranking) doesn't move with a constant scale; its predicted / actual should now sit near 1.00.
+
+## Season Tracker range
+
+"Starting XI xPts 56.2, likely 39–73" came from a normal approximation of the XI's total (each player's 10th–90th percentile spread, variances added, captain doubled), not from adding lows and highs. FPL points are skewed, so it is now simulated (`transfer_maths.xi_total_range`): each player's points drawn from a split normal around his expected points with his own low and high setting the two sides, the XI summed with the captain doubled, 20,000 times; the range is the 10th–90th percentile of the total (players independent). Today: 56.2, likely 48–82.
+
+# Phase 2, item 8: fixture congestion and rotation (all competitions)
+
+**Source:** ESPN's public site API, no key (`all_comps.py`): each competition's fixtures by month (`.../soccer/<competition>/scoreboard?dates=YYYYMM`) for the Champions League, Europa League, Conference League, FA Cup and League Cup, past and upcoming (cup ties appear once drawn; an empty month is fine). About 100 requests for both seasons, cached in `analysis/cache/espn__*.json` (finished months for good, the rest for 12 hours), with delays and retries; failures fall back to Premier League matches only. ESPN's club names are mapped to FPL's; every Premier League club was matched in both seasons, and the European clubs found match the old hard-coded lists exactly. Not used: API-Football (no key set locally; free plan's request cap and season limits), football-data.org (free tier lacks the Europa/Conference Leagues and domestic cups), FBref (blocks scripts, 403).
+
+**Features** (`fpl_model_v2.congestion_features`, from each club's full schedule): days of rest before and after the match (an unknown next date counts as a normal week), club matches in the previous 7 and 10 days, a European or cup game within 3 days either side, and the club's rotation after a midweek game (share of starters changed in its earlier league matches that followed a cup or European game within 4 days, shrunk to 0.3) times whether this match follows one, and that times the player's recent start rate. The hard-coded `EUROPE` club lists were removed; `in_europe` now comes from the fixtures.
+
+**Start and 60-minute accuracy** (walk-forward, squad players: minutes in their last 6 matches):
+
+| Season | Matches | Rows | Start Brier current → new | Start log loss current → new | 60-min log loss current → new |
+|---|---|---|---|---|---|
+| 2025/26 | all | 14,478 | 0.1383 → 0.1385 | 0.4387 → 0.4393 | 0.4509 → 0.4515 |
+| 2025/26 | congested (festive or ≤3 days' rest next to Europe/cup) | 3,188 | 0.1473 → 0.1473 | 0.4624 → 0.4629 | 0.4737 → 0.4740 |
+| 2025/26 | festive (20 Dec – 6 Jan) | 1,695 | 0.1417 → 0.1416 | 0.4502 → 0.4498 | 0.4730 → 0.4726 |
+| 2025/26 | ≤3 days' rest next to Europe/cup | 1,569 | 0.1525 → 0.1527 | 0.4735 → 0.4749 | 0.4714 → 0.4727 |
+| 2026/27 | all | 5,012 | 0.1322 → 0.1323 | 0.4245 → 0.4251 | 0.4467 → 0.4462 |
+| 2026/27 | congested (no festive matches yet) | 1,004 | 0.1224 → 0.1226 | 0.4037 → 0.4043 | 0.4174 → 0.4184 |
+
+Subsets (rest and match counts only; cup/European game and rotation only) were no better (2025/26 start log loss on congested matches 0.4629 and 0.4623 vs 0.4624).
+
+**Ranking test** (production mix, paired vs phase2 with the wrap-up; control run reproduces the baseline exactly apart from one player's duplicate rows):
+
+| Position | 2025/26 | 2026/27 |
+|---|---|---|
+| GK | **−0.0041 (−0.0094 to −0.0003)** | +0.0067 (−0.0016 to +0.0156) |
+| DEF | +0.0002 | +0.0004 |
+| MID | +0.0003 | +0.0014 |
+| FWD | +0.0005 | **−0.0025 (−0.0050 to −0.0001)** |
+| All | −0.0008 | +0.0015 |
+
+**Replay:** −0.46 points per GW (−1.06 to +0.14); 2025/26 −0.91 (−1.46 to −0.36), 2026/27 +0.20 (−0.83 to +1.30).
+
+**Verdict: not kept.** Even with every competition's dates the minutes model predicts starts no better than from recent starts and minutes (which already reflect a club's rotation habits), and two positions get worse. Production keeps `MIN_FEATURES_LEAN`; the congestion features are only computed when `attach_all_comps` is called (analysis), so precompute doesn't call ESPN. `all_comps.py` stays for later use.
+
+**Start chances in the app (kept either way):** precompute writes `start_gw{N}` for the next 8 GWs (the minutes model's chance of starting, the higher of two games in a double, empty in a blank). The app shows "Starts 85% ⓘ" on My Squad's lineup tiles and bench, the captain picks, the Bench Boost card and the Transfer Planner's in and out cards; the label is hidden until the data files have the columns. In a local run: Haaland 93%, De Cuyper 91%, Tavernier 83%.
+
+# Phase 2 summary, updated after the wrap-up and item 8
+
+| | Kept | Dropped |
+|---|---|---|
+| Wrap-up | New arrivals get position priors (replay +0.19); a scale per week ahead for weeks 2–8; start chances shown | Mover adjustment for club changes |
+| 8 | | All-competition congestion features |
+
+Phase start → now (same tests and starts; "now" includes the wrap-up): replay 56.87 → 59.47 points per GW, **+2.59 (+1.39 to +3.75)**, better in 18 of 20 cells (2025/26 58.91 → 60.48, 2026/27 53.82 → 57.94). Ranking unchanged by the wrap-up (all positions 0.483 on 2025/26, 0.454 on 2026/27, as in the summary above).
+
+## Starting XI range, fixed (`transfer_maths.xi_total_draws`, `analysis/exp_xi_range.py`)
+
+- **Cause of the off-centre range** ("56.2, likely 48–82", middle 65): each player's simulated points came from a split normal centred on his expected points, but a split normal with a wider upper side averages above its centre (by 0.80 × the difference between the two spreads, plus the floor at −1), so the XI's simulated total averaged about 9 points too high.
+- **Fix:** each player's draws are shifted to average his expected points, so the simulated total averages the XI's expected total exactly (the skew stays: the median sits a little below the mean).
+- **Coverage on past gameweeks** (the replay's app XIs, every start, no chips; actual XI total with the captain doubled, no autosubs): centred, the range held 66.7% (2025/26, 150 XI-GWs) and 63.9% (2026/27, 36) of actual totals, too narrow on both sides (players drawn independently miss teammates' points moving together: shared clean sheets, goals and assists). A spread factor of 1.25, chosen on 2025/26, gives **80.0% (2025/26) and 77.8% (2026/27)**, 79.6% overall (11.8% below, 8.6% above).
+- **Today:** 56.2, likely 35–78.
+
+## Chip planner on v2's weekly projections (`chip_planner.py`, `analysis/exp_fh_shrink.py`)
+
+- **Projections:** each GW now uses `proj_gw{n}` (v2 fixture by fixture, returning players' chance of playing, doubles summed, blanks 0, the week scale). Scaling next-GW xPts by fixture difficulty is kept only as a fallback when a week's column is missing or empty.
+- **Free Hit picker:** the greedy best-XI could paint itself into a corner and pick only 10 players (it did in GW17, which showed +0.0). With a budget or club cap it now solves the XI exactly (PuLP); the greedy version is the fallback if PuLP is missing.
+- **Free Hit halving: no longer needed.** On past gameweeks (the replay's app squads, every start, no chips; Free Hit = exact best XI within the squad's value + bank minus the bench reserve, 3 per club, captains on both sides) actual / predicted gain is 1.03 (95% interval 0.71 to 1.32) over 186 XI-GWs: 1.17 on 2025/26 (150), 0.25 on 2026/27 (36, interval −0.64 to 0.99). The halving (0.5) sits outside the interval, so `_FH_SHRINK = 1.0`. This season's sample is small: worth re-checking with the monthly re-tune.
+- **Bench Boost card:** the "Starts" labels use the week Bench Boost is planned, with that week's bench (e.g. "Bench in GW17: Raya 95%, Konsa 41%, Kostoulas 70%, Van Hecke 53%").
+- **Your GW16–19 plan** (team 5558831):
+
+| | Free Hit | Bench Boost | Triple Captain | Total |
+|---|---|---|---|---|
+| Before (difficulty scaling, greedy Free Hit, halved), committed data files | GW17 +4.4 | GW19 +10.0 | GW18 +6.6 (Haaland v Everton) | 21.0 |
+| After (weekly projections, exact Free Hit, no halving), committed data files | GW19 +11.1 | GW17 +10.9 | GW16 +6.2 (Haaland v Hull) | 28.2 |
+| After, on freshly generated data (week scale, start chances) | GW19 +10.3 | GW17 +10.6 | GW16 +6.7 (Haaland v Hull) | 27.6 |
+
+  Per-GW gains after (fresh data): Free Hit +5.8 / +7.4 / +5.9 / +10.3, Bench Boost +9.7 / +10.6 / +10.5 / +10.7, Triple Captain +6.7 / +5.8 / +5.9 / +5.8 for GW16–19. Bench Boost GW17 and GW19 are within 0.1, so the plan gives GW19 to the Free Hit, where it gains most. Rough planning numbers: re-check each week.

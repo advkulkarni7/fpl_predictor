@@ -50,7 +50,7 @@ def test_columns_kept_and_weekly_projections_added():
     o = out.set_index("player_id")
     assert o.loc[3, "proj_gw16"] == o.loc[3, "expected_pts"]   # week 1 = the final mix
     assert o.loc[4, "proj_gw17"] == 0.0                          # blank -> 0
-    assert o.loc[2, "proj_total"] == pytest.approx(o.loc[2, "proj_gw16"] + 2.0)
+    assert o.loc[2, "proj_total"] == pytest.approx(o.loc[2, "proj_gw16"] + round(2.0 * v2.HORIZON_SCALE[2], 2))
     assert (out["captain_ev"] == 1.0).all()
 
 
@@ -100,7 +100,7 @@ def test_weeks_after_next_use_the_same_scale():
     pred["chance_of_playing"] = 100
     out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
     a, b = v2.TO_ACTUAL["MID"]["v2"]
-    assert out.loc[3, "proj_gw17"] == pytest.approx(round(a + b * 3.0, 2))
+    assert out.loc[3, "proj_gw17"] == pytest.approx(round((a + b * 3.0) * v2.HORIZON_SCALE[2], 2))
     a_o, b_o = v2.TO_ACTUAL["MID"]["old"]
     w = v2.NEXT_GW_MIX["MID"]
     want16 = w["old"] * (a_o + b_o * 5.0) + w["v2"] * (a + b * 4.0)
@@ -178,3 +178,28 @@ def test_to_actual_optional_top_end_kink():
         assert np.allclose(kinked, plain + 0.5 * np.maximum(0, x - 3.0))
     finally:
         v2.TO_ACTUAL["FWD"]["v2"] = saved
+
+
+def test_weeks_ahead_are_scaled_down_by_distance():
+    """Wrap-up 1.3: week h of the projections gets HORIZON_SCALE[h]; week 1 (GW+1) is untouched."""
+    assert all(0.85 < v <= 1.0 for v in v2.HORIZON_SCALE.values())
+    pred, proj, ppg90 = frames()
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    saved = dict(v2.HORIZON_SCALE)
+    try:
+        v2.HORIZON_SCALE.clear()
+        raw = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    finally:
+        v2.HORIZON_SCALE.update(saved)
+    assert (out["proj_gw16"] == raw["proj_gw16"]).all()
+    assert out.loc[2, "proj_gw17"] == pytest.approx(round(raw.loc[2, "proj_gw17"] * saved[2], 2), abs=0.011)
+
+
+def test_start_chances_are_carried_to_the_output():
+    """Item 8: start_gw{N} from the minutes model goes into the precompute output (empty for a blank)."""
+    pred, proj, ppg90 = frames()
+    proj["start_gw16"] = [0.9, 0.8, 0.7, 0.6]
+    proj["start_gw17"] = [0.9, 0.8, 0.7, np.nan]          # player 4 blanks in GW17
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    assert out.loc[1, "start_gw16"] == 0.9 and np.isnan(out.loc[4, "start_gw17"])
+    assert np.isnan(out.loc[5, "start_gw16"])             # no v2 projection: no start chance shown

@@ -33,7 +33,6 @@ from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "analysis" / "cache"          # analysis/backtest data (not used in production)
-LS_DIR = CACHE / "vaastav_2025-26"
 
 # ── 2026/27 scoring (unchanged from 2025/26 for these items) ─────────────────
 GOAL_PTS = {"GKP": 10, "DEF": 6, "MID": 5, "FWD": 4}
@@ -79,6 +78,7 @@ class Data:
     players: pd.DataFrame = None  # index player_id: pos, name
     odds: pd.DataFrame = None     # per fixture id: lam_h_mkt, lam_a_mkt (optional)
     season: str = ""              # e.g. "2026-27"
+    other_fx: pd.DataFrame = None # non-PL fixtures of PL clubs: team (id), kickoff, comp, europe (item 8)
 
 
 def load_data() -> Data:
@@ -125,8 +125,10 @@ def load_data() -> Data:
 
     players = pd.DataFrame([{"player_id": e["id"], "pos": POS_SHORT[e["element_type"]],
                              "name": f"{e['first_name']} {e['second_name']}"} for e in boot["elements"]]).set_index("player_id")
-    ls_tm, ls_player = _load_last_season(players, LS_DIR)
-    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season="2026-27")
+    prior = prior_season_for(boot)
+    season = f"{int(prior[:4]) + 1}-{str(int(prior[:4]) + 2)[2:]}"
+    ls_tm, ls_player = _load_last_season(players, CACHE / f"vaastav_{prior}")
+    return Data(boot, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
 
 
 VAASTAV_POS = {"GK": "GKP", "GKP": "GKP", "DEF": "DEF", "MID": "MID", "FWD": "FWD", "AM": "MID"}
@@ -351,13 +353,94 @@ MIN_FEATURES_LEAN = MIN_FEATURES + ["zero_streak", "returning", "mins_last1", "s
 MINUTES_FEATURES = MIN_FEATURES_LEAN  # features used by the minutes models
 MINUTES_KIND = "logit"                # "logit" or "hgb" (gradient-boosted trees)
 
-# Clubs in European competition (more midweek games, more rotation), by season.
-EUROPE = {
-    "2025-26": {"Arsenal", "Liverpool", "Man City", "Chelsea", "Newcastle", "Spurs",   # UCL
-                "Aston Villa", "Nott'm Forest", "Crystal Palace"},                     # UEL, UECL
-    "2026-27": {"Arsenal", "Man City", "Man Utd", "Aston Villa", "Liverpool",           # UCL
-                "Bournemouth", "Sunderland", "Crystal Palace", "Brighton"},             # UEL, UECL
-}
+# Phase 2 item 8: congestion from every competition (all_comps.py: Champions League, Europa League,
+# Conference League, FA Cup, League Cup). Tested against MIN_FEATURES_LEAN and NOT kept (no better at
+# predicting starts, ranking worse for GK 2025/26 and FWD 2026/27, replay -0.46; MODEL_CHECK item 8).
+# Computed only when attach_all_comps has been called (analysis).
+MIN_FEATURES_CONG = MIN_FEATURES_LEAN + ["rest_before_all", "rest_after_all", "m7_all", "m10_all",
+                                         "cup_near", "rot_risk", "rot_risk_x_start"]
+ROT_PRIOR, ROT_PSEUDO = 0.3, 3.0   # club rotation after a midweek game: prior share of starters changed
+
+
+def attach_all_comps(data: Data, cache_dir: Path) -> Data:
+    """Non-PL fixtures of this season's clubs (all_comps.club_fixtures), as team ids."""
+    try:
+        import all_comps
+        names = list(data.team_names.values())
+        f = all_comps.club_fixtures([data.season], names, cache_dir)
+        ids = {v: k for k, v in data.team_names.items()}
+        f["team"] = f["team"].map(ids)
+        data.other_fx = f.dropna(subset=["team"]).astype({"team": int})
+    except Exception:
+        data.other_fx = None
+    return data
+
+
+def _club_schedule(data: Data) -> pd.DataFrame:
+    """Every club match with a date: Premier League fixtures plus other competitions."""
+    fx = data.fixtures.dropna(subset=["kickoff"])
+    pl = pd.concat([fx[["team_h", "kickoff"]].rename(columns={"team_h": "team"}),
+                    fx[["team_a", "kickoff"]].rename(columns={"team_a": "team"})]).assign(pl=True)
+    o = data.other_fx
+    if o is not None and len(o):
+        pl = pd.concat([pl, o[["team", "kickoff"]].assign(pl=False)], ignore_index=True)
+    pl["kickoff"] = pd.to_datetime(pl["kickoff"], utc=True)
+    return pl.dropna(subset=["team"]).astype({"team": int}).sort_values(["team", "kickoff"]).reset_index(drop=True)
+
+
+def _club_rotation(pm: pd.DataFrame, sched: pd.DataFrame) -> pd.DataFrame:
+    """Per PL team-match: share of starters changed from the club's previous PL match, whether a
+    non-PL game came within 4 days before, and the club's rotation rate after such games from its
+    earlier matches only (shrunk to ROT_PRIOR)."""
+    st = pm[pm["starts"] > 0].groupby(["team", "kickoff"])["player_id"].apply(frozenset).reset_index()
+    st = st.sort_values(["team", "kickoff"])
+    st["prev"] = st.groupby("team")["player_id"].shift(1)
+    st["churn"] = [1 - len(a & b) / 11.0 if isinstance(b, frozenset) else np.nan for a, b in zip(st["player_id"], st["prev"])]
+    other = sched[~sched["pl"]]
+    st["cup_before4"] = [bool(((other["team"] == t) & (other["kickoff"] < k) & (other["kickoff"] >= k - pd.Timedelta(days=4))).any())
+                         for t, k in zip(st["team"], st["kickoff"])]
+    hit = st["churn"].where(st["cup_before4"])
+    g = st.groupby("team")
+    cum_sum = hit.fillna(0).groupby(st["team"]).cumsum() - hit.fillna(0)
+    cum_n = hit.notna().astype(int).groupby(st["team"]).cumsum() - hit.notna().astype(int)
+    st["rot_club"] = (cum_sum + ROT_PSEUDO * ROT_PRIOR) / (cum_n + ROT_PSEUDO)
+    return st[["team", "kickoff", "churn", "cup_before4", "rot_club"]]
+
+
+def congestion_features(rows: pd.DataFrame, data: Data, rot: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Add the all-competition congestion features to rows with team and kickoff (past or future).
+    Unknown future dates (cup draws not made) just aren't in the schedule; a missing next match counts
+    as a normal week's rest."""
+    rows = rows.copy()
+    sched = _club_schedule(data)
+    n = len(rows)
+    out = {c: np.zeros(n) for c in ["rest_before_all", "rest_after_all", "m7_all", "m10_all", "cup_near", "cup_before4"]}
+    ko = pd.to_datetime(rows["kickoff"], utc=True).values
+    team = rows["team"].values
+    by_team = {t: (g["kickoff"].values, g["pl"].values) for t, g in sched.groupby("team")}
+    h1, d1 = np.timedelta64(1, "h"), np.timedelta64(1, "D")
+    for i in range(n):
+        ks, pls = by_team.get(team[i], (np.array([], dtype="datetime64[ns]"), np.array([], dtype=bool)))
+        k = ko[i]
+        before, after = ks[ks < k - h1], ks[ks > k + h1]
+        out["rest_before_all"][i] = np.clip((k - before[-1]) / d1, 2, 14) / 7 if len(before) else 1.0
+        out["rest_after_all"][i] = np.clip((after[0] - k) / d1, 2, 14) / 7 if len(after) else 1.0
+        out["m7_all"][i] = ((ks < k - h1) & (ks >= k - 7 * d1)).sum() / 3
+        out["m10_all"][i] = ((ks < k - h1) & (ks >= k - 10 * d1)).sum() / 3
+        cup = ks[~pls]
+        out["cup_near"][i] = float((np.abs((cup - k) / d1) <= 3).any()) if len(cup) else 0.0
+        out["cup_before4"][i] = float(((cup < k) & (cup >= k - 4 * d1)).any()) if len(cup) else 0.0
+    for c, v in out.items():
+        rows[c] = v
+    rows["rot_club"] = ROT_PRIOR
+    if rot is not None and len(rot):
+        q = pd.DataFrame({"_i": np.arange(n), "team": team.astype(int), "kickoff": pd.to_datetime(ko, utc=True)})
+        r = rot[["team", "kickoff", "rot_club"]].astype({"team": int}).sort_values("kickoff")
+        m = pd.merge_asof(q.sort_values("kickoff"), r, on="kickoff", by="team", direction="backward")
+        rows["rot_club"] = m.sort_values("_i")["rot_club"].fillna(ROT_PRIOR).values
+    rows["rot_risk"] = rows["rot_club"] * rows["cup_before4"]
+    rows["rot_risk_x_start"] = rows["rot_risk"] * rows.get("start_frac6", 0.0)
+    return rows
 
 
 def minutes_features(data: Data) -> pd.DataFrame:
@@ -390,6 +473,8 @@ def minutes_features(data: Data) -> pd.DataFrame:
     prev = pd.Series(pm.set_index(["team", "kickoff"]).index.map(rest), index=pm.index)
     pm["rest_days"] = ((pm["kickoff"] - pd.to_datetime(prev, utc=True)).dt.total_seconds() / 86400).clip(2, 14).fillna(7) / 7.0
     _add_extra_minutes_features(pm, data, team_ko, sh, started, app)
+    if data.other_fx is not None:   # item 8 analysis only: not kept, so production never attaches it
+        pm = congestion_features(pm, data, _club_rotation(pm, _club_schedule(data)))
     pm["y_start"] = started
     pm["y_app"] = app
     pm["y_60"] = (pm["minutes"] >= 60).astype(float)
@@ -411,8 +496,10 @@ def _add_extra_minutes_features(pm, data, team_ko, sh, started, app):
     pm["team_matches_10d"] = pd.Series(idx.map(tki["m10"]), index=pm.index).fillna(0).values / 3.0
     nxt = pd.to_datetime(pd.Series(idx.map(tki["next"]), index=pm.index), utc=True)
     pm["next_gap"] = ((nxt - pm["kickoff"]).dt.total_seconds() / 86400).clip(2, 14).fillna(7) / 7.0
-    eu = EUROPE.get(getattr(data, "season", ""), set())
-    pm["in_europe"] = pm["team"].map(data.team_names).isin(eu).astype(float)
+    # in a European competition this season (from all_comps; 0 without that data)
+    o = getattr(data, "other_fx", None)
+    eu = set(o.loc[o["europe"].astype(bool), "team"]) if o is not None and len(o) else set()
+    pm["in_europe"] = pm["team"].isin(eu).astype(float)
     # Consecutive games without minutes before this one (injury / dropped), and returning regulars.
     zero = (pm["minutes"] <= 0).astype(int)
     def streak(s):
@@ -498,6 +585,7 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
         k = SHARE_PSEUDO_EXPOSURE
         out.loc[mask, "share_xg"] = (num_xg[mask] + k * prior_xg) / (den_xg[mask] + k)
         out.loc[mask, "share_xa"] = (num_xa[mask] + k * prior_xa) / (den_xa[mask] + k)
+        out.loc[mask, "prior_xg"], out.loc[mask, "prior_xa"] = prior_xg, prior_xa
         # rates per 60+ appearance / per appearance, shrunk to position rate
         a60 = tot("app60", "ls_dc_app60")[mask]
         apps = tot("apps", "ls_apps")[mask]
@@ -517,6 +605,29 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
         pass
     out.loc[out["pos"] == "GKP", "dc_rate"] = 0.0
     return out
+
+
+RATE_COLS = ["share_xg", "share_xa", "dc_rate", "bonus_rate", "yc90", "rc90", "save_ratio"]
+FILL_NEW_PLAYERS = True   # position priors for players with no history (False: 0, the old behaviour)
+
+
+def fill_new_players(rows: pd.DataFrame, rates: pd.DataFrame) -> pd.DataFrame:
+    """Players with no Premier League history (new arrivals, promoted squads' unknowns) have no row in
+    `rates`: give them their position's prior xG/xA share and the position median of the other rates
+    (they used to get 0, i.e. no goals, assists or bonus until they had played)."""
+    rows = rows.copy()
+    prior = {"share_xg": rates.groupby("pos")["prior_xg"].first() if "prior_xg" in rates else None,
+             "share_xa": rates.groupby("pos")["prior_xa"].first() if "prior_xa" in rates else None}
+    for c in RATE_COLS:
+        if c not in rows.columns:
+            rows[c] = np.nan
+        fill = prior.get(c) if FILL_NEW_PLAYERS else None
+        if fill is None and FILL_NEW_PLAYERS and c in rates.columns:
+            fill = rates.groupby("pos")[c].median()
+        if fill is not None:
+            rows[c] = rows[c].fillna(rows["pos"].map(fill))
+        rows[c] = rows[c].fillna(0.0)
+    return rows
 
 
 # ── 4. Points ─────────────────────────────────────────────────────────────────
@@ -708,10 +819,7 @@ class ModelV2:
         if SAVES_MODEL == "sot":
             sm = fixture_lambdas(fit_sot_model(d, before, self.sot_prior), fx).set_index("id")
             rows["sot_against"] = np.where(home, rows["fixture"].map(sm["lam_a"]), rows["fixture"].map(sm["lam_h"]))
-        rows = rows.join(rates.drop(columns="pos"), on="player_id")
-        for c, v in [("share_xg", 0.0), ("share_xa", 0.0), ("dc_rate", 0.0), ("bonus_rate", 0.0),
-                     ("yc90", 0.0), ("rc90", 0.0), ("save_ratio", 0.0)]:
-            rows[c] = rows[c].fillna(v)
+        rows = fill_new_players(rows.join(rates.drop(columns="pos"), on="player_id"), rates)
         if xg_cal is not None:
             c_, d_ = xg_cal
             x = (rows["share_xg"] * rows["lam_for"]).clip(lower=1e-6)
@@ -745,7 +853,7 @@ class ModelV2:
                 s6 = tail(st, 6)
                 rows.append({
                     "player_id": pid, "pos": POS_SHORT[e["element_type"]], "round": k, "fixture": g.id,
-                    "was_home": g.team_h == e["team"], "team": e["team"],
+                    "was_home": g.team_h == e["team"], "team": e["team"], "kickoff": g.kickoff,
                     "start_last1": float(tail(st, 1)[-1]) if len(st) else 0.0,
                     "start_frac3": float(tail(st, 3).mean()), "start_frac6": float(s6.mean()),
                     "start_frac_season": float(st.mean()) if len(st) else 0.0,
@@ -757,7 +865,10 @@ class ModelV2:
                     "chance": e["chance_of_playing_next_round"], "status": e.get("status", "a"),
                     "pen_bump": 0.05 if e.get("penalties_order") == 1 else 0.0,
                 })
-        return pd.DataFrame(rows)
+        out = pd.DataFrame(rows)
+        if out.empty or d.other_fx is None:
+            return out
+        return congestion_features(out, d, _club_rotation(d.pm, _club_schedule(d)))
 
 
 def _live_minutes_extras(started, appeared, minutes) -> dict:
@@ -787,6 +898,10 @@ VAASTAV_URL = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/
 NEXT_GW_MIX = {"GKP": {"v2": 0.9, "ppg90": 0.1}, "DEF": {"v2": 0.9, "ppg90": 0.1},
                "MID": {"old": 0.4, "v2": 0.6}, "FWD": {"v2": 0.9, "ppg90": 0.1}}   # FWD: item 6
 ODDS_WEIGHT = 0.75
+# Weeks ahead run high (injuries and rotation that can't be foreseen): one scale per week ahead for
+# weeks 2-8, chosen on 2025/26 so predicted / actual is 1.00 for active players, checked on 2026/27
+# (analysis/exp_horizon_scale.py, docs/MODEL_CHECK.md "Wrap-up"). Week 1 is GW+1 itself.
+HORIZON_SCALE = {2: 0.972, 3: 0.967, 4: 0.931, 5: 0.938, 6: 0.936, 7: 0.912, 8: 0.903}
 N_WEEKS = 8
 
 # Each source is put on the actual-points scale before mixing, per position:
@@ -840,7 +955,7 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
     for c in ["expected_goals", "expected_assists", "expected_goals_conceded"]:
         pm[c] = pd.to_numeric(pm[c], errors="coerce").fillna(0.0)
     for c in ["starts", "defensive_contribution", "saves", "bonus", "yellow_cards", "red_cards"]:
-        pm[c] = pd.to_numeric(pm.get(c, 0), errors="coerce").fillna(0)
+        pm[c] = pd.to_numeric(pm[c], errors="coerce").fillna(0) if c in pm.columns else 0
     pm["kickoff"] = pd.to_datetime(pm["kickoff_time"], utc=True)
     fx_by_id = fx.set_index("id")
     pm["team"] = np.where(pm["was_home"].astype(bool), pm["fixture"].map(fx_by_id["team_h"]),
@@ -1029,9 +1144,10 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
         if odds is not None:
             with_odds += int(odds.reindex(lam["id"])["lam_h_mkt"].notna().sum())
         per = r.groupby("player_id").agg(x=("xpts", "sum"), lo=("lo", "sum"), hi=("hi", "sum"),
-                                         ch=("chance_used", "first"))
+                                         ch=("chance_used", "first"), st=("p_start", "max"))
         out[f"v2_gw{gw}"] = per["x"].reindex(out.index).fillna(0.0)   # blank GW -> 0
         out[f"ch_gw{gw}"] = per["ch"].reindex(out.index)
+        out[f"start_gw{gw}"] = per["st"].reindex(out.index)            # chance of starting (max over a double)
         if gw == next_gw:
             out["v2_lo"] = per["lo"].reindex(out.index).fillna(0.0)
             out["v2_hi"] = per["hi"].reindex(out.index).fillna(0.0)
@@ -1100,6 +1216,10 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
         for pos in NEXT_GW_MIX:
             mask = (pos_short == pos).values
             scaled[mask] = to_actual(col.values[mask], pos, "v2", active[mask], ch_k[mask])
-        df[f"proj_gw{gw}"] = np.round(scaled, 2)
+        df[f"proj_gw{gw}"] = np.round(scaled * HORIZON_SCALE.get(gw - next_gw + 1, 1.0), 2)
     df["proj_total"] = df[[f"proj_gw{gw}" for gw in weeks]].sum(axis=1).round(2)
+    # chance of starting each week from the minutes model (empty for a blank), shown in the app
+    for gw in weeks:
+        if f"start_gw{gw}" in proj:
+            df[f"start_gw{gw}"] = pid.map(proj[f"start_gw{gw}"]).round(3)
     return df

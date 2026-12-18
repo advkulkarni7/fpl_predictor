@@ -566,7 +566,8 @@ def ewm_avg(series: pd.Series, span: int) -> pd.Series:
 
 
 def _fetch_fresh_history(bootstrap: dict,
-                          max_players: int = None) -> pd.DataFrame:
+                          max_players: int = None, only_ids: set | None = None,
+                          backfill: bool = True) -> pd.DataFrame:
     """
     Fetches GW-by-GW history for ALL players.
 
@@ -582,6 +583,8 @@ def _fetch_fresh_history(bootstrap: dict,
     pos_map  = pos_df.set_index("id")["singular_name"].to_dict()
 
     all_players = players_raw[:max_players] if max_players else players_raw
+    if only_ids is not None:
+        all_players = [p for p in all_players if p["id"] in only_ids]
 
     all_rows = []
     log.info(f"Fetching history for {len(all_players)} players...")
@@ -677,7 +680,11 @@ def _fetch_fresh_history(bootstrap: dict,
         time.sleep(0.05)
 
     log.info(f"Done. {len(all_rows)} players processed.")
+    if not all_rows:
+        return pd.DataFrame()
     full_df = pd.concat(all_rows, ignore_index=True)
+    if not backfill:
+        return full_df
 
     # Backfill opp_strength using the complete dataset
     opp_strength_map = build_opponent_strength_map(full_df)
@@ -686,6 +693,85 @@ def _fetch_fresh_history(bootstrap: dict,
     ).fillna(1.0)
 
     return full_df
+
+
+STATIC_COLS = ("player_name", "position", "team_name", "price", "player_status", "selected_pct")
+FULL_REFRESH_DAYS = 7   # refetch everyone if the last full fetch is older than this
+
+
+def _meta_path() -> str:
+    return os.path.splitext(CACHE_FILE)[0] + ".meta.json"
+
+
+def _last_full_fetch():
+    try:
+        with open(_meta_path(), encoding="utf-8") as f:
+            return pd.Timestamp(json.load(f)["full_fetch_at"])
+    except Exception:
+        return None
+
+
+def _mark_full_fetch(now=None):
+    now = pd.Timestamp(now or pd.Timestamp.now(tz="UTC"))
+    with open(_meta_path(), "w", encoding="utf-8") as f:
+        json.dump({"full_fetch_at": now.isoformat()}, f)
+
+
+def _teams_to_refetch(cached_df: pd.DataFrame, bootstrap: dict, fixtures_df: pd.DataFrame | None) -> set:
+    """Clubs whose players must be fetched again: a finished fixture the cache doesn't hold yet, or
+    a latest match in a gameweek FPL hasn't marked data_checked (bonus, BPS and defensive points can
+    still change until then)."""
+    if fixtures_df is None or fixtures_df.empty or "id" not in fixtures_df.columns:
+        return set()
+    fx = fixtures_df[fixtures_df.get("finished", False) == True].copy()
+    have = set(pd.to_numeric(cached_df.get("fixture", pd.Series(dtype=float)), errors="coerce").dropna().astype(int))
+    new = fx[~fx["id"].astype(int).isin(have)]
+    teams = set(new["team_h"]) | set(new["team_a"])
+    checked = {e["id"]: bool(e.get("data_checked")) for e in bootstrap.get("events", [])}
+    fx["ko"] = pd.to_datetime(fx["kickoff_time"], errors="coerce", utc=True)
+    long = pd.concat([fx[["team_h", "event", "ko"]].rename(columns={"team_h": "team"}),
+                      fx[["team_a", "event", "ko"]].rename(columns={"team_a": "team"})])
+    latest = long.sort_values("ko").groupby("team").tail(1)
+    teams |= {int(t) for t, ev in zip(latest["team"], latest["event"]) if pd.notna(ev) and not checked.get(int(ev), True)}
+    return teams
+
+
+def _refresh_static(df: pd.DataFrame, bootstrap: dict) -> pd.DataFrame:
+    """Today's name, position, club, price, status and ownership on cached rows (from bootstrap)."""
+    teams = {t["id"]: t["name"] for t in bootstrap["teams"]}
+    pos = {t["id"]: t["singular_name"] for t in bootstrap["element_types"]}
+    el = {p["id"]: p for p in bootstrap["elements"]}
+    out = df[df["player_id"].isin(el)].copy()
+    pid = out["player_id"]
+    out["player_name"] = pid.map(lambda i: f"{el[i]['first_name']} {el[i]['second_name']}")
+    out["position"] = pid.map(lambda i: pos.get(el[i]["element_type"], "Unknown"))
+    out["team_name"] = pid.map(lambda i: teams.get(el[i]["team"], "Unknown"))
+    out["price"] = pid.map(lambda i: el[i]["now_cost"] / 10)
+    out["player_status"] = pid.map(lambda i: el[i].get("status", "a"))
+    out["selected_pct"] = pid.map(lambda i: float(str(el[i].get("selected_by_percent", "0") or "0").replace(",", "")))
+    return out
+
+
+def update_history_incremental(cached_df: pd.DataFrame, bootstrap: dict,
+                               fixtures_df: pd.DataFrame | None) -> tuple[pd.DataFrame, int]:
+    """Refetch the players of the clubs from _teams_to_refetch and players new to the cache; keep
+    everyone else's cached rows with today's static fields. Returns (history, players fetched)."""
+    teams = _teams_to_refetch(cached_df, bootstrap, fixtures_df)
+    cached_ids = set(cached_df["player_id"].unique())
+    refetch = {p["id"] for p in bootstrap["elements"] if p["team"] in teams or p["id"] not in cached_ids}
+    fresh = _fetch_fresh_history(bootstrap, only_ids=refetch, backfill=False) if refetch else pd.DataFrame()
+    keep = _refresh_static(cached_df[~cached_df["player_id"].isin(refetch)], bootstrap)
+    full = pd.concat([keep, fresh], ignore_index=True)
+    opp = build_opponent_strength_map(full)
+    full["opp_strength"] = full["opponent_team"].map(opp).fillna(1.0)
+    return full.sort_values(["player_id", "round"]).reset_index(drop=True), len(refetch)
+
+
+def _cache_from_this_season(cached_df: pd.DataFrame, bootstrap: dict) -> bool:
+    """False for a cache left over from an earlier season (its newest match is before this season)."""
+    latest = _latest_history_kickoff(cached_df)
+    start = pd.Timestamp(bootstrap["events"][0]["deadline_time"]) - pd.Timedelta(days=30)
+    return latest is not None and latest >= start
 
 
 def check_cache_staleness(cache_file: str, max_age_days: int) -> bool:
@@ -754,48 +840,32 @@ def build_player_history_df(bootstrap: dict,
     """
     Returns player history DataFrame with all engineered features.
 
-    v5 Incremental Cache Logic:
-      1. If --refresh:            always fetch fresh
-      2. If no cache file:        fetch fresh
-      3. If cache missing v5 cols: fetch fresh (schema upgrade)
-      4. If cache covers current_gw: return cache as-is (no wasted API calls)
-      5. Otherwise:               fetch fresh (new GW data available)
+    Cache logic:
+      1. --refresh, no cache, missing v5 columns, a cache from an earlier season, or a last full
+         fetch older than FULL_REFRESH_DAYS: fetch everyone
+      2. Otherwise refetch only the clubs with a new finished fixture or a latest gameweek FPL hasn't
+         checked yet (and new players), see update_history_incremental; the rest keeps its cached
+         rows with today's static fields
     """
     check_cache_staleness(CACHE_FILE, CACHE_MAX_AGE_DAYS)
     current_gw = fetch_current_gw(bootstrap)
 
     if not refresh and os.path.exists(CACHE_FILE):
         cached_df = pd.read_csv(CACHE_FILE)
-
-        # Schema check — v5 adds new columns; old cache won't have them
+        last_full = _last_full_fetch()
         missing_v5 = [c for c in _V5_REQUIRED_COLS if c not in cached_df.columns]
         if missing_v5:
             log.info(f"♻️  Cache missing v5 columns {missing_v5} — refreshing...")
-        elif _cache_is_current(cached_df, current_gw):
-            cache_latest_kickoff = _latest_history_kickoff(cached_df)
-            latest_finished_kickoff = _latest_finished_fixture_kickoff(fixtures_df)
-            if (
-                latest_finished_kickoff is not None
-                and (cache_latest_kickoff is None or cache_latest_kickoff < latest_finished_kickoff)
-            ):
-                cache_txt = cache_latest_kickoff.isoformat() if cache_latest_kickoff is not None else "missing"
-                log.info(
-                    "⚡ Cache lags finished fixtures "
-                    f"(cache={cache_txt}, latest_finished={latest_finished_kickoff.isoformat()}) "
-                    "→ fetching fresh data..."
-                )
-            else:
-                log.info(
-                    f"✅ Cache is current (GW{current_gw}) — "
-                    f"{len(cached_df)} rows, {cached_df['player_id'].nunique()} players."
-                )
-                return cached_df
+        elif not _cache_from_this_season(cached_df, bootstrap):
+            log.info("♻️  Cache is from an earlier season — refreshing...")
+        elif last_full is None or pd.Timestamp.now(tz="UTC") - last_full > pd.Timedelta(days=FULL_REFRESH_DAYS):
+            log.info(f"♻️  Last full fetch {last_full} is over {FULL_REFRESH_DAYS} days old — refreshing everyone...")
         else:
-            max_cached = int(cached_df["round"].max()) if not cached_df.empty else 0
-            log.info(
-                f"⚡ Cache at GW{max_cached}, current is GW{current_gw} "
-                f"→ fetching fresh data..."
-            )
+            df, n = update_history_incremental(cached_df, bootstrap, fixtures_df)
+            if n:
+                df.to_csv(CACHE_FILE, index=False)
+            log.info(f"💾 Incremental update (GW{current_gw}): fetched {n} players, {len(df)} rows")
+            return df
     else:
         log.info(
             "🔄 --refresh flag set." if refresh
@@ -804,6 +874,7 @@ def build_player_history_df(bootstrap: dict,
 
     df = _fetch_fresh_history(bootstrap, max_players)
     df.to_csv(CACHE_FILE, index=False)
+    _mark_full_fetch()
     log.info(f"💾 Cached → {CACHE_FILE}")
     return df
 
