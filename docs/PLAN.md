@@ -282,7 +282,13 @@ After that (not started):
 - [ ] **Odds key:** add `ODDS_API_KEY` as a GitHub secret (repo Settings → Secrets and variables → Actions). After the next precompute run, `data/pipeline_meta.json` should show `odds_source` as The Odds API with `fixtures_with_odds` above 0.
 - [ ] **Groq key:** add `GROQ_API_KEY` to the Streamlit app's secrets (Manage app → Settings → Secrets) to turn the AI Analyst on; the workflow already passes it if set as a GitHub secret too.
 - [ ] **Staging app:** on share.streamlit.io create a second app from branch `staging` (main file `fpl_dashboard.py`, its own URL) and copy the live app's secrets. `staging` gets new data only when main is merged into it or the precompute workflow is run on that branch.
-- [ ] **Reboot after this deploy:** the 2026-12-18 merge left the live app on the old `transfer_maths` (Season Tracker error at `tm.xi_total_range`) because the reload safeguard only compared file times; Manage app → Reboot fixes it. The safeguard now also compares source hashes (on `phase2`, waiting for OK to push).
+
+## Post-deploy check (2026-12-18, after the reboot and the precompute run e46fdd9)
+
+- `data/pipeline_meta.json`: status "ready", no warnings, model v2 "ok" (weeks 16–23, all 683 players), odds "none" (no `ODDS_API_KEY` yet); tracking moved the GW16 snapshot to `data/projections/2026-27/gw16.csv`.
+- Data files: `start_gw16`–`start_gw23` in both CSVs (683 players); the snapshot has its season and the GW19 projection (`proj_plus4`); the week scale keeps the 8 weekly totals level (878 → 847); Haaland 6.68 with the forwards' change.
+- Live site, Team ID 5558831: all 7 pages without errors (Season Tracker fixed by the reboot: "Starting XI xPts 57.3, likely 36–79"); "Starts" labels on My Squad (e.g. "Bench in GW17: Raya 95%, Konsa 41%, Kostoulas 70%, Van Hecke 53%") and the Transfer Planner (Konsa 41% → Gabriel 93%); chip plan on Home and My Squad TC GW16 (+6.7) · BB GW17 · FH GW19, the same as the local run.
+- Tests workflow passes on main.
 
 ## Phase 3 (next — not started)
 
