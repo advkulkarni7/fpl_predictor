@@ -859,3 +859,90 @@ Totals 0.94 of actual on both seasons (old 1.07 and 1.10), but too low for keepe
 **Verdict: not kept.** Bonus is better predicted player by player, but it doesn't improve the ranking of total points, which gets worse in three positions this season, and the replay is below zero. The model was removed from `fpl_model_v2.py` after commit 0887595 ("Phase 2 item 5: BPS-based bonus model (tried)"); `analysis/exp_bonus.py` needs that commit's model to re-run.
 
 **Both items lose most in this season's replay** (item 4 −1.57, item 5 −2.52): its starts run only to GW15, so a small change in the first picks has little time to wash out. The placebo (item 4) shows that same-sized changes without information land within about ±0.65 over both seasons.
+
+# Phase 2, item 6: forwards running low at the top (penalties skipped)
+
+**Penalties and set pieces: skipped.** FPL's xG already includes penalties, and no source has per-match penalties or free kicks for 2025/26 or 2026/27 (FPL has none, Understat's site no longer serves its data, vaastav's Understat files stop at 2024/25). FPL's set-piece order exists only as snapshots (end of 2025/26, today), so a backtest would see future takers. A penalty bump would double-count for regular takers. Noted in PLAN.md for when a source with non-penalty xG per match exists.
+
+**Diagnosis** (`analysis/exp_forwards.py`, current main, top 10 forwards by the production prediction each GW):
+
+| | 2025/26 | 2026/27 |
+|---|---|---|
+| actual / final production prediction | 1.050 | 1.111 |
+| actual / v2 after its rescale | 1.027 | 1.089 |
+| actual / per-90 after its rescale | 1.158 | 1.211 |
+| actual / raw v2 | 1.001 | 1.062 |
+| appearance points predicted / actual | 1.78 / 1.76 | 1.74 / 1.78 |
+| predicted xG / actual xG / actual goals | 0.42 / 0.39 / 0.39 | 0.43 / 0.45 / 0.43 |
+| predicted assists / actual | 0.10 / 0.14 | 0.08 / 0.16 |
+
+Raw v2 is about right for top forwards; minutes, xG share and finishing are on target. The straight-line rescale (slope below 1) flattens the top, and the 20% per-90 share (its rescale has slope 0.55) pulls it further. Forwards' assists run a little low (and midfielders' high): FPL's assist definition is broader than xA.
+
+**Candidates** (forwards only; weights and rescale chosen on 2025/26, checked on 2026/27):
+- mix v2 + per-90: per-90 share grid 0–1, best 0.1 on 2025/26 (0.5627 vs 0.5625 at today's 0.2);
+- mix old + v2: old share grid 0–1, best 0.3 on 2025/26 (0.5702), but 0.5673 on 2026/27 (today 0.5736);
+- top-end rescale: a least-squares power curve came out concave (exponents 0.5–0.8) and left the top unchanged, so instead an extra v2 slope above the 80th percentile of 2025/26 active forwards (3.514), chosen so the forwards in each GW's top 50 score as predicted on 2025/26.
+
+| Candidate | FWD ranking 2025/26 | FWD ranking 2026/27 | Top-50 FWD actual/pred 2025/26 · 2026/27 | Replay (pts/GW, 95%) |
+|---|---|---|---|---|
+| Current main | 0.5625 | 0.5736 | 1.042 · 1.067 | – |
+| Mix v2 0.9 + per-90 0.1 | +0.0002 | +0.0023 | 1.021 · 1.050 | −0.12 (−0.72 to +0.45) |
+| Mix old 0.3 + v2 0.7 | +0.0078 | **−0.0063** | 1.057 · 1.093 | −0.59 (−1.40 to +0.21) |
+| Top-end rescale (slope +0.15) | +0.0005 | +0.0001 | 1.000 · 1.037 | −0.19 (−0.76 to +0.39) |
+| Old/v2 mix + rescale | +0.0078 | **−0.0066** | 1.044 · 1.055 | −0.49 (−1.61 to +0.66) |
+| **Mix 0.9/0.1 + rescale (slope +0.10, re-chosen under this mix)** | **+0.0003** | **+0.0025** | **0.995 · 1.031** | **+0.11 (−0.48 to +0.69)** |
+
+No other position changes in any candidate. The last candidate combines the two that passed alone; it was added after the old/v2 combination failed, so it is the fifth look at 2026/27.
+
+**Verdict: kept** (mix 0.9 v2 + 0.1 per-90 for forwards, forwards' v2 rescale 0.137 + 0.943x + 0.10 × max(0, x − 3.514)). Both seasons' replays are positive (2025/26 +0.14, 2026/27 +0.07), the ranking doesn't get worse anywhere, and this season's top-50 forwards go from 1.07 to 1.03 of their prediction.
+
+**Local precompute** (today's data, compared with the live files): v2 `ok`; Haaland 6.20 → 6.68, Thiago 4.28 → 4.64, Havertz 3.89 → 4.14; top-20 overlap GK 20, DEF 20, MID 19, FWD 19; forwards in the overall top 50: 6 → 7. `data/` restored.
+
+# Phase 2, item 7: the season before last as extra history
+
+**What was tried** (`analysis/exp_history.py`; 2023/24 when testing 2025/26, 2024/25 for this season): the season before last in the team-rating prior (its team matches fitted with last season's at weight w), in the player shares and rates (weight 0.5 × w, so below last season's 0.5), and in the minutes models' training rows. The minutes model only used last season as a feature (start rate), so adding the season before last to its training meant adding last season's rows too (weight 0.5), tested as its own step. The defensive-contribution rate is untouched (those seasons have no column). Baseline = phase2 after item 6; a control run of the baseline through the same code gives exactly 0 in every cell.
+
+**Production-mix ranking (active players), weight chosen on 2025/26:**
+
+| Setting | 2025/26 All | 2026/27 GK | DEF | MID | FWD | All |
+|---|---|---|---|---|---|---|
+| Current (baseline) | 0.4831 | 0.2847 | 0.4136 | 0.5394 | 0.5761 | 0.4535 |
+| Minutes trained on last season's rows too | 0.4834 | 0.2835 | 0.4171 | **0.5363** | 0.5743 | 0.4528 |
+| + season before last, w = 0.25 | 0.4839 | 0.2836 | 0.4177 | 0.5353 | 0.5717 | 0.4521 |
+| + season before last, w = 0.5 | 0.4845 | 0.2803 | 0.4173 | 0.5346 | 0.5724 | 0.4512 |
+| **+ season before last, w = 0.75 (chosen)** | **0.4851** | 0.2775 | 0.4169 | **0.5343** | 0.5698 | 0.4496 |
+| Priors only (no minutes change), w = 0.75 (chosen) | 0.4839 | 0.2843 | **0.4116** | 0.5393 | 0.5771 | 0.4530 |
+
+- **Chosen setting (w = 0.75, everything):** 2025/26 +0.0020 (−0.0005 to +0.0044); 2026/27 midfielders −0.0052 (−0.0101 to −0.0009), goalkeepers −0.0073, forwards −0.0063 (not significant).
+- **Minutes trained on last season's rows alone:** 2026/27 midfielders −0.0032 (−0.0066 to −0.0004).
+- **Priors only:** defenders worse in both seasons (−0.0008, −0.0020).
+
+More history helps 2025/26 slightly and hurts this season: last season's and older minutes patterns describe a different set of squads, and the priors pull this season's ratings and shares towards players' past roles.
+
+**Verdict: not kept.** Every setting fails "no position worse" this season, so the replay wasn't run. The code was removed from `fpl_model_v2.py` after commit b7eab37 ("Phase 2 item 7: season before last as history (tried)"); `analysis/exp_history.py` needs that commit's model to re-run.
+
+# Phase 2 summary (items 1–7)
+
+| | Kept | Dropped |
+|---|---|---|
+| 1 | Season replay as the guardrail | |
+| 2 | Lean minutes features (zero streak, returning, last-match minutes, sub share) | Congestion, European weeks, team churn |
+| 2b | Midfield mix 0.4 old / 0.6 v2; FPL-news return dates (live only) | |
+| 3 | Goalkeeper mix 0.9 v2 / 0.1 per-90 | Clean-sheet fixes (shrinkage, memory, negative binomial, Dixon-Coles), saves from shots on target |
+| 4 | | Defensive-contribution count model (better calibrated, replay −1.15) |
+| 5 | | BPS-based bonus (better bonus, ranking and replay worse) |
+| 6 | Forwards' mix 0.9 v2 / 0.1 per-90 and top-end slope | Old/v2 mix for forwards; penalties (no data) |
+| 7 | | Season before last as history |
+
+**Phase start vs now** (same tests, same starts):
+
+| | 2025/26 | 2026/27 |
+|---|---|---|
+| Replay, app points per GW | 58.91 → 60.49 (+1.58, +0.31 to +2.70) | 53.82 → 57.47 (+3.65, +1.73 to +5.27) |
+| Ranking GK | 0.360 → 0.375 | 0.277 → 0.285 |
+| Ranking DEF | 0.429 → 0.462 | 0.389 → 0.414 |
+| Ranking MID | 0.503 → 0.533 | 0.513 → 0.539 |
+| Ranking FWD | 0.522 → 0.563 | 0.505 → 0.576 |
+| Ranking all | 0.454 → 0.483 | 0.421 → 0.454 |
+
+Both seasons together: replay +2.41 points per GW (+1.27 to +3.50), better in 18 of 20 start × variant cells. Most of it came from the minutes model (item 2); the mixes (2b, 3, 6) added small, consistent gains.
