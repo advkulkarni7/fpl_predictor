@@ -143,3 +143,37 @@ def test_every_backend_module_is_stamped_in_the_first_rerun():
     app()
     for name in backend_reload.BACKEND_MODULES:
         assert getattr(sys.modules[name], backend_reload.STAMP, None) is not None, name
+
+
+@pytest.mark.smoke
+def test_fixture_planner_rates_fixtures_by_position(tmp_path, monkeypatch, fresh_streamlit_cache):
+    """Audit #19: attackers see the opponent's defence, goalkeepers and defenders its attack."""
+    import json
+    import shutil
+    d = tmp_path / "data"
+    shutil.copytree(ROOT / "data", d)
+    # every team: a hard defence (5) and a weak attack (1), home and away
+    (d / "team_difficulty.json").write_text(json.dumps(
+        {"teams": {str(t): {"home": 5.0, "away": 5.0, "home_att": 1.0, "away_att": 1.0} for t in range(1, 21)}}))
+    monkeypatch.setenv("FPL_DATA_DIR", str(d))
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    at.session_state["nav_page_radio"] = "Fixture Planner"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+
+    def heat(at):
+        for c in at.get("plotly_chart"):
+            z = json.loads(c.proto.spec)["data"][0].get("z")
+            if z:
+                return [v for row in z for v in row if v]   # 0 = blank
+        return []
+
+    attack_view = heat(at)
+    radio = next(r for r in at.radio if r.key == "fp_rate_for")
+    radio.set_value("Goalkeepers & defenders (opponent's attack)").run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    defence_view = heat(at)
+    assert attack_view and defence_view
+    assert min(attack_view) > max(defence_view), "facing hard defences / weak attacks"

@@ -38,6 +38,7 @@ PREDICTIONS_CSV = DATA_DIR / "fpl_predictions.csv"
 FIXTURE_SCORES_CSV = DATA_DIR / "player_fixture_scores.csv"
 PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
+TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
 PIPELINE_VERSION = "precompute-v1"
 
@@ -246,6 +247,7 @@ def run_pipeline() -> dict:
         "pipeline_warnings": pipeline_warnings,
         "model_v2": v2_info,
         "tracking": tracking_info,
+        "team_difficulty": custom_diff,
     }
 
 
@@ -258,6 +260,12 @@ def save_outputs(pipeline: dict) -> None:
 
     pred_df.to_csv(PREDICTIONS_CSV, index=False)
     enriched_df.to_csv(FIXTURE_SCORES_CSV, index=False)
+    # Each team's defence (what attackers face) and attack (what GK/DEF face), home and away, 1-5:
+    # the Fixture Planner rates any GW with phase 2's fixture_difficulty.
+    TEAM_DIFFICULTY_JSON.write_text(json.dumps({
+        "generated_at": _iso_now(),
+        "teams": {str(k): v for k, v in (pipeline.get("team_difficulty") or {}).items()},
+    }, indent=1), encoding="utf-8")
     _build_model_metrics_df(models).to_csv(MODEL_METRICS_CSV, index=False)
 
     # model_metrics.json: the old model's per-position metrics (monitoring)

@@ -142,9 +142,10 @@ def build_custom_difficulty(history_df: pd.DataFrame,
                              bootstrap: dict,
                              window: int = CUSTOM_DIFF_WINDOW) -> dict:
     """
-    Build venue-split defensive difficulty per team with EWMA recency weighting.
+    Build venue-split difficulty per team with EWMA recency weighting: its defence (what attackers
+    face) and its attack (what goalkeepers and defenders face).
 
-    Returns {team_id: {"home": float, "away": float}} (1.0–5.0 each).
+    Returns {team_id: {"home", "away", "home_att", "away_att"}} (1.0–5.0 each).
     build_fixture_run picks the correct value per fixture venue:
       - team at home → opponent defends away → use opponent["away"] difficulty
       - team away    → opponent defends home → use opponent["home"] difficulty
@@ -239,14 +240,53 @@ def build_custom_difficulty(history_df: pd.DataFrame,
     away_diff = _to_difficulty(away_df)
     away_diff.index = away_df.index
 
+    # Attack: what a goalkeeper or defender faces. A team's goals for in a match are its opponent's
+    # goals conceded (xG likewise); hard = scores a lot, creates a lot, rarely fails to score.
+    opp_side = team_match.rename(columns={"team_name": "opp_name", "goals_conceded": "gf",
+                                          "expected_goals_conceded": "xgf"})[
+        ["fixture", "opp_name", "gf"] + (["xgf"] if "expected_goals_conceded" in team_match.columns else [])]
+    att_match = team_match.merge(opp_side, on="fixture")
+    att_match = att_match[att_match["team_name"] != att_match["opp_name"]]
+    att_rows = {"home": [], "away": []}
+    for tn in team_names:
+        for label, flag in [("home", 1), ("away", 0)]:
+            sub = att_match[(att_match["team_name"] == tn) & (att_match["was_home"] == flag)]
+            if len(sub) < 2:
+                sub = att_match[att_match["team_name"] == tn]
+            if sub.empty:
+                gf = xgf = fts = np.nan
+            else:
+                gf = _ewma_weighted_mean(sub["gf"], sub["round"])
+                xgf = _ewma_weighted_mean(sub["xgf"], sub["round"]) if "xgf" in sub.columns else gf
+                fts = _ewma_weighted_mean((sub["gf"] == 0).astype(float), sub["round"])
+            att_rows[label].append({"team_name": tn, "gf": gf, "xgf": xgf, "fts": fts})
+
+    def _to_attack_difficulty(df: pd.DataFrame) -> pd.Series:
+        df = df.set_index("team_name")
+        for col in ["gf", "xgf", "fts"]:
+            med = float(df[col].median())
+            df[col] = df[col].fillna(med if not np.isnan(med) else 1.0)
+        raw = (CUSTOM_DIFF_GOALS_WEIGHT * _minmax_s(df["gf"].astype(float))
+               + CUSTOM_DIFF_XGC_WEIGHT * _minmax_s(df["xgf"].astype(float))
+               + CUSTOM_DIFF_CS_WEIGHT * _minmax_s(df["fts"].astype(float), invert=True))
+        r_lo, r_hi = float(raw.min()), float(raw.max())
+        if r_hi - r_lo < 0.05:
+            return (1 + 4 * raw.rank(pct=True)).clip(1.0, 5.0).round(2)
+        return (1 + 4 * ((raw - r_lo) / (r_hi - r_lo))).clip(1.0, 5.0).round(2)
+
+    home_att = _to_attack_difficulty(pd.DataFrame(att_rows["home"]))
+    away_att = _to_attack_difficulty(pd.DataFrame(att_rows["away"]))
+
     custom_diff: dict = {}
     for tn in team_names:
         tid = team_id_by_name.get(tn)
         if tid is None:
             continue
         custom_diff[tid] = {
-            "home": float(home_diff.get(tn, 3.0)),
+            "home": float(home_diff.get(tn, 3.0)),          # defence at home: what attackers face
             "away": float(away_diff.get(tn, 3.0)),
+            "home_att": float(home_att.get(tn, 3.0)),       # attack at home: what GK/DEF face
+            "away_att": float(away_att.get(tn, 3.0)),
         }
 
     log.info(
@@ -561,6 +601,24 @@ def fixture_run_labels_dynamic(avg_difficulty_series: pd.Series) -> pd.Series:
     return labels
 
 
+DEFENSIVE_POSITIONS = ("Goalkeeper", "Defender")
+
+
+def fixture_difficulty(custom_difficulty: dict | None, opp_id, team_home: bool, fpl_diff: float,
+                       for_defence: bool) -> float:
+    """Difficulty of one fixture for one side: the opponent's defence for attackers (MID/FWD), its
+    attack for goalkeepers and defenders (for_defence), at the venue the opponent plays (team at
+    home -> opponent away), blended CUSTOM_DIFFICULTY_BLEND with FPL's rating. FPL's rating alone
+    when there is no custom value."""
+    opp = (custom_difficulty or {}).get(opp_id)
+    if not isinstance(opp, dict):
+        return float(fpl_diff)
+    key = ("away" if team_home else "home") + ("_att" if for_defence else "")
+    if key not in opp:
+        return float(fpl_diff)
+    return CUSTOM_DIFFICULTY_BLEND * float(opp[key]) + (1.0 - CUSTOM_DIFFICULTY_BLEND) * float(fpl_diff)
+
+
 def build_fixture_run(bootstrap: dict,
                        fixtures_df: pd.DataFrame,
                        current_gw: int,
@@ -569,11 +627,9 @@ def build_fixture_run(bootstrap: dict,
     """
     Build fixture table (next N GWs) for every team.
 
-    v5: custom_difficulty now returns {team_id: {"home": float, "away": float}}.
-    Venue-appropriate difficulty is selected per fixture:
-      - team at home (home=True) → opponent defends away → use opp["away"]
-      - team away   (home=False) → opponent defends home → use opp["home"]
-    Falls back to FPL's official difficulty if no custom value exists.
+    Two difficulties per fixture (fixture_difficulty): "difficulty" for attackers (the opponent's
+    defence) and "difficulty_def" for goalkeepers and defenders (its attack), each at the venue the
+    opponent plays. FPL's official rating when there is no custom value.
     """
     teams_df = pd.DataFrame(bootstrap["teams"])
     team_map = teams_df.set_index("id")["name"].to_dict()
@@ -589,19 +645,8 @@ def build_fixture_run(bootstrap: dict,
                 (fix["team_h"], fix["team_a"], fix["team_h_difficulty"], True),
                 (fix["team_a"], fix["team_h"], fix["team_a_difficulty"], False),
             ]:
-                if custom_difficulty:
-                    opp_diff = custom_difficulty.get(opp)
-                    if isinstance(opp_diff, dict):
-                        # team at home → opp defends away; team away → opp defends home
-                        venue_key  = "away" if home else "home"
-                        custom_val = float(opp_diff.get(venue_key, fpl_diff))
-                    elif opp_diff is not None:
-                        custom_val = float(opp_diff)   # backward compat: flat value
-                    else:
-                        custom_val = float(fpl_diff)
-                    diff = CUSTOM_DIFFICULTY_BLEND * custom_val + (1.0 - CUSTOM_DIFFICULTY_BLEND) * float(fpl_diff)
-                else:
-                    diff = float(fpl_diff)
+                diff = fixture_difficulty(custom_difficulty, opp, home, fpl_diff, for_defence=False)
+                diff_def = fixture_difficulty(custom_difficulty, opp, home, fpl_diff, for_defence=True)
 
                 team_fixture_map.setdefault(team, []).append({
                     "team_id":    team,
@@ -610,6 +655,7 @@ def build_fixture_run(bootstrap: dict,
                     "opponent":   team_map.get(opp, "Unknown"),
                     "opponent_id": opp,
                     "difficulty": round(diff, 2),
+                    "difficulty_def": round(diff_def, 2),
                     "is_home":    int(home),
                     "is_blank":   False,
                     "is_double":  False,
@@ -621,15 +667,16 @@ def build_fixture_run(bootstrap: dict,
                 rows.append({
                     "team_id": team_id, "team_name": team_name, "gw": gw,
                     "opponent": "BLANK", "opponent_id": -1,
-                    "difficulty": 6, "is_home": 0, "is_blank": True, "is_double": False,
+                    "difficulty": 6, "difficulty_def": 6, "is_home": 0, "is_blank": True, "is_double": False,
                 })
             elif len(fixtures_this_gw) >= 2:
                 avg_diff = round(np.mean([f["difficulty"] for f in fixtures_this_gw]), 1)
+                avg_def = round(np.mean([f["difficulty_def"] for f in fixtures_this_gw]), 1)
                 opps     = " & ".join(f["opponent"] for f in fixtures_this_gw)
                 rows.append({
                     "team_id": team_id, "team_name": team_name, "gw": gw,
                     "opponent": opps, "opponent_id": fixtures_this_gw[0]["opponent_id"],
-                    "difficulty": avg_diff, "is_home": fixtures_this_gw[0]["is_home"],
+                    "difficulty": avg_diff, "difficulty_def": avg_def, "is_home": fixtures_this_gw[0]["is_home"],
                     "is_blank": False, "is_double": True,
                 })
             else:
@@ -725,6 +772,7 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
         row              = {"team_id": team_id}
         blanks = doubles = 0
         diffs            = []
+        diffs_def        = []
         gw_nums          = []   # actual GW numbers for non-blank fixtures (fixes trend calc)
         is_blank_next_gw = is_home_next_gw = False
 
@@ -732,6 +780,7 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
             gw_row = group[group["gw"] == gw]
             if gw_row.empty:
                 row[f"gw{gw}_difficulty"] = 6
+                row[f"gw{gw}_difficulty_def"] = 6
                 row[f"gw{gw}_opponent"]   = "BLANK"
                 row[f"gw{gw}_home"]       = 0
                 blanks += 1
@@ -740,6 +789,7 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
             else:
                 r = gw_row.iloc[0]
                 row[f"gw{gw}_difficulty"]  = r["difficulty"]
+                row[f"gw{gw}_difficulty_def"] = r.get("difficulty_def", r["difficulty"])
                 row[f"gw{gw}_opponent"]    = r["opponent"]
                 row[f"gw{gw}_opponent_id"] = r.get("opponent_id", -1)
                 row[f"gw{gw}_home"]        = r["is_home"]
@@ -750,6 +800,7 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
                     doubles += 1
                 if not r["is_blank"]:
                     diffs.append(r["difficulty"])
+                    diffs_def.append(r.get("difficulty_def", r["difficulty"]))
                     gw_nums.append(gw)   # record actual GW position for trend calc
                 if gw == next_gw:
                     is_home_next_gw = bool(r["is_home"])
@@ -763,10 +814,19 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
         row["is_home_next_gw"]  = is_home_next_gw
         row["momentum_score"]   = compute_fixture_momentum(diffs)
         row["fixture_trend"]    = compute_fixture_trend(diffs, gw_nums)  # Item 4 (calendar-aware)
+        row["avg_difficulty_def"] = round(np.mean(diffs_def), 2) if diffs_def else 6.0
+        row["momentum_score_def"] = compute_fixture_momentum(diffs_def)
+        row["fixture_trend_def"]  = compute_fixture_trend(diffs_def, gw_nums)
         pivot_rows.append(row)
 
     pivot_df = pd.DataFrame(pivot_rows)
     enriched = pred_df.merge(pivot_df, on="team_id", how="left")
+    # Goalkeepers and defenders: every difficulty column from the opponent's attack
+    def_cols = [c for c in enriched.columns if c.endswith("_def") and c[:-4] in enriched.columns]
+    is_def = enriched["position"].isin(DEFENSIVE_POSITIONS)
+    for c in def_cols:
+        enriched.loc[is_def, c[:-4]] = enriched.loc[is_def, c]
+    enriched = enriched.drop(columns=def_cols)
 
     for col in ["avg_difficulty", "blank_gws", "double_gws", "non_blank_gws",
                 "is_blank_next_gw", "is_home_next_gw", "momentum_score", "fixture_trend"]:
@@ -780,7 +840,11 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
     enriched["double_gws"]    = enriched["double_gws"].astype(int)
     enriched["non_blank_gws"] = enriched["non_blank_gws"].astype(int)
 
-    enriched["fixture_run_label"] = fixture_run_labels_dynamic(enriched["avg_difficulty"])
+    # Easy / Moderate / Tough among players rated the same way (attackers vs goalkeepers and defenders)
+    enriched["fixture_run_label"] = None
+    for group in (is_def, ~is_def):
+        if group.any():
+            enriched.loc[group, "fixture_run_label"] = fixture_run_labels_dynamic(enriched.loc[group, "avg_difficulty"])
 
     # Sanity check
     ad     = enriched["avg_difficulty"].astype(float)

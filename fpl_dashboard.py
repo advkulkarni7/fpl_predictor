@@ -75,6 +75,7 @@ for _import_attempt in range(2):
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
+            fixture_difficulty, DEFENSIVE_POSITIONS,
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
@@ -1887,6 +1888,25 @@ PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
+PRECOMPUTE_TEAM_DIFFICULTY_PATH = PRECOMPUTE_DIR / "team_difficulty.json"
+
+
+@st.cache_data(show_spinner=False)
+def _team_difficulty(path: str, mtime: float) -> dict:
+    """Each team's defence / attack ratings from precompute ({team_id: {"home", "away", "home_att",
+    "away_att"}}); keyed on the file's time so a new run is picked up. {} if missing or unreadable."""
+    try:
+        teams = json.loads(Path(path).read_text(encoding="utf-8")).get("teams", {})
+        return {int(k): v for k, v in teams.items()}
+    except (OSError, ValueError, AttributeError) as e:
+        logging.getLogger(__name__).warning(f"Team difficulty unreadable: {e}")
+        return {}
+
+
+def load_team_difficulty() -> dict:
+    """The current data files' team ratings, or {} (then FPL's own difficulty is used)."""
+    p = PRECOMPUTE_TEAM_DIFFICULTY_PATH
+    return _team_difficulty(str(p), p.stat().st_mtime) if p.exists() else {}
 
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
     if not data_path.exists():
@@ -4481,6 +4501,13 @@ elif page == "Fixture Planner":
         )
     with col4:
         sort_mode = st.selectbox("Sort mode", ["Easiest overall", "Easiest next 2", "Blank risk"])
+    # Attackers face the opponent's defence, goalkeepers and defenders its attack (phase 2's
+    # fixture_difficulty). Defaults from the position filter.
+    _def_default = bool(position_filter) and set(position_filter) <= set(DEFENSIVE_POSITIONS)
+    rate_for = st.radio("Rate fixtures for", ["Attackers (opponent's defence)", "Goalkeepers & defenders (opponent's attack)"],
+                        index=1 if _def_default else 0, horizontal=True, key="fp_rate_for")
+    rate_def = rate_for.startswith("Goalkeepers")
+    _team_diff = load_team_difficulty()
 
     # Build fixture heatmap data
     gws = [gw for gw in future_gws if gw_start <= gw <= gw_end]
@@ -4525,12 +4552,14 @@ elif page == "Fixture Planner":
         _opp_h = team_name_map.get(_fta, "?")
         _fix_index.setdefault((_fth, _fgw), []).append((
             team_short_map.get(_fta, _opp_h[:3].upper()), _opp_h, "H",
-            float(_fr.get("team_h_difficulty", 3)), team_badge_map.get(_fta, ""),
+            round(fixture_difficulty(_team_diff, _fta, True, float(_fr.get("team_h_difficulty", 3)), rate_def), 2),
+            team_badge_map.get(_fta, ""),
         ))
         _opp_a = team_name_map.get(_fth, "?")
         _fix_index.setdefault((_fta, _fgw), []).append((
             team_short_map.get(_fth, _opp_a[:3].upper()), _opp_a, "A",
-            float(_fr.get("team_a_difficulty", 3)), team_badge_map.get(_fth, ""),
+            round(fixture_difficulty(_team_diff, _fth, False, float(_fr.get("team_a_difficulty", 3)), rate_def), 2),
+            team_badge_map.get(_fth, ""),
         ))
 
     # Build matrix
