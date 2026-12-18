@@ -998,3 +998,47 @@ columns in precompute (`fpl_model_v2.HORIZON_SCALE`):
 ## Season Tracker range
 
 "Starting XI xPts 56.2, likely 39–73" came from a normal approximation of the XI's total (each player's 10th–90th percentile spread, variances added, captain doubled), not from adding lows and highs. FPL points are skewed, so it is now simulated (`transfer_maths.xi_total_range`): each player's points drawn from a split normal around his expected points with his own low and high setting the two sides, the XI summed with the captain doubled, 20,000 times; the range is the 10th–90th percentile of the total (players independent). Today: 56.2, likely 48–82.
+
+# Phase 2, item 8: fixture congestion and rotation (all competitions)
+
+**Source:** ESPN's public site API, no key (`all_comps.py`): each competition's fixtures by month (`.../soccer/<competition>/scoreboard?dates=YYYYMM`) for the Champions League, Europa League, Conference League, FA Cup and League Cup, past and upcoming (cup ties appear once drawn; an empty month is fine). About 100 requests for both seasons, cached in `analysis/cache/espn__*.json` (finished months for good, the rest for 12 hours), with delays and retries; failures fall back to Premier League matches only. ESPN's club names are mapped to FPL's; every Premier League club was matched in both seasons, and the European clubs found match the old hard-coded lists exactly. Not used: API-Football (no key set locally; free plan's request cap and season limits), football-data.org (free tier lacks the Europa/Conference Leagues and domestic cups), FBref (blocks scripts, 403).
+
+**Features** (`fpl_model_v2.congestion_features`, from each club's full schedule): days of rest before and after the match (an unknown next date counts as a normal week), club matches in the previous 7 and 10 days, a European or cup game within 3 days either side, and the club's rotation after a midweek game (share of starters changed in its earlier league matches that followed a cup or European game within 4 days, shrunk to 0.3) times whether this match follows one, and that times the player's recent start rate. The hard-coded `EUROPE` club lists were removed; `in_europe` now comes from the fixtures.
+
+**Start and 60-minute accuracy** (walk-forward, squad players: minutes in their last 6 matches):
+
+| Season | Matches | Rows | Start Brier current → new | Start log loss current → new | 60-min log loss current → new |
+|---|---|---|---|---|---|
+| 2025/26 | all | 14,478 | 0.1383 → 0.1385 | 0.4387 → 0.4393 | 0.4509 → 0.4515 |
+| 2025/26 | congested (festive or ≤3 days' rest next to Europe/cup) | 3,188 | 0.1473 → 0.1473 | 0.4624 → 0.4629 | 0.4737 → 0.4740 |
+| 2025/26 | festive (20 Dec – 6 Jan) | 1,695 | 0.1417 → 0.1416 | 0.4502 → 0.4498 | 0.4730 → 0.4726 |
+| 2025/26 | ≤3 days' rest next to Europe/cup | 1,569 | 0.1525 → 0.1527 | 0.4735 → 0.4749 | 0.4714 → 0.4727 |
+| 2026/27 | all | 5,012 | 0.1322 → 0.1323 | 0.4245 → 0.4251 | 0.4467 → 0.4462 |
+| 2026/27 | congested (no festive matches yet) | 1,004 | 0.1224 → 0.1226 | 0.4037 → 0.4043 | 0.4174 → 0.4184 |
+
+Subsets (rest and match counts only; cup/European game and rotation only) were no better (2025/26 start log loss on congested matches 0.4629 and 0.4623 vs 0.4624).
+
+**Ranking test** (production mix, paired vs phase2 with the wrap-up; control run reproduces the baseline exactly apart from one player's duplicate rows):
+
+| Position | 2025/26 | 2026/27 |
+|---|---|---|
+| GK | **−0.0041 (−0.0094 to −0.0003)** | +0.0067 (−0.0016 to +0.0156) |
+| DEF | +0.0002 | +0.0004 |
+| MID | +0.0003 | +0.0014 |
+| FWD | +0.0005 | **−0.0025 (−0.0050 to −0.0001)** |
+| All | −0.0008 | +0.0015 |
+
+**Replay:** −0.46 points per GW (−1.06 to +0.14); 2025/26 −0.91 (−1.46 to −0.36), 2026/27 +0.20 (−0.83 to +1.30).
+
+**Verdict: not kept.** Even with every competition's dates the minutes model predicts starts no better than from recent starts and minutes (which already reflect a club's rotation habits), and two positions get worse. Production keeps `MIN_FEATURES_LEAN`; the congestion features are only computed when `attach_all_comps` is called (analysis), so precompute doesn't call ESPN. `all_comps.py` stays for later use.
+
+**Start chances in the app (kept either way):** precompute writes `start_gw{N}` for the next 8 GWs (the minutes model's chance of starting, the higher of two games in a double, empty in a blank). The app shows "Starts 85% ⓘ" on My Squad's lineup tiles and bench, the captain picks, the Bench Boost card and the Transfer Planner's in and out cards; the label is hidden until the data files have the columns. In a local run: Haaland 93%, De Cuyper 91%, Tavernier 83%.
+
+# Phase 2 summary, updated after the wrap-up and item 8
+
+| | Kept | Dropped |
+|---|---|---|
+| Wrap-up | New arrivals get position priors (replay +0.19); a scale per week ahead for weeks 2–8; start chances shown | Mover adjustment for club changes |
+| 8 | | All-competition congestion features |
+
+Phase start → now (same tests and starts; "now" includes the wrap-up): replay 56.87 → 59.47 points per GW, **+2.59 (+1.39 to +3.75)**, better in 18 of 20 cells (2025/26 58.91 → 60.48, 2026/27 53.82 → 57.94). Ranking unchanged by the wrap-up (all positions 0.483 on 2025/26, 0.454 on 2026/27, as in the summary above).

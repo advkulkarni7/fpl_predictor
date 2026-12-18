@@ -270,6 +270,13 @@ After that (not started):
 ### Monthly re-tune
 - [ ] Once a month (next: mid-January, after GW21): `.venv\Scripts\python analysis\retune.py --refresh`. It refits the rescale and mix weights on 2025/26 and this season pooled and writes `analysis/out/retune_report.md`. Apply a proposal only if it passes the ranking test (no position worse) and the paired replay.
 
+## Phase 2 item 8: congestion and rotation (branch `phase2`, not committed)
+
+- [x] Source: ESPN's public site API (no key) for the Champions League, Europa League, Conference League, FA Cup and League Cup, past and upcoming (`all_comps.py`, cached in `analysis/cache/`).
+- [x] Features: rest before/after, matches in 7/10 days, European or cup game within 3 days, club rotation after midweek games; hard-coded `EUROPE` lists removed.
+- [x] Judged: start/60-minute accuracy no better (overall and on congested matches); ranking worse for GK 2025/26 (−0.0041) and FWD 2026/27 (−0.0025); replay −0.46 (−1.06 to +0.14). **Not kept**: production unchanged, features computed only in the analysis.
+- [x] Start chances: `start_gw{N}` for 8 GWs in precompute; "Starts 85% ⓘ" on lineup tiles, bench, captain picks, Bench Boost card and Transfer Planner cards (hidden until the data files have the columns).
+
 ## Phase 3 (next)
 
 - [ ] Price watch (replaces the paused price model; until then price predictions stay hidden).
