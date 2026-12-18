@@ -42,21 +42,31 @@ Still no app changes. Scripts in `analysis/`, write-up in `docs/MODEL_CHECK.md`.
 
 ## Step 4: audit the code, read-only
 
-Must-have decisions each GW: *not filled in yet: the brief has the placeholder "<e.g. transfers, captain, chip timing, value picks>". Confirm before Step 4.*
+Must-have decisions each GW (confirmed 2026-12-17): transfers, captain, chip timing, value picks.
 
-For each module (`fpl_phase1`–`4`, `fpl_phase7_analyst`, `precompute.py`, `fpl_dashboard.py`), write in `docs/AUDIT.md`:
+For each module (`fpl_phase1`–`4`, `fpl_phase7_analyst`, `fpl_model_v2.py`, `transfer_maths.py`, `chip_planner.py`, `tracking.py`, `backend_reload.py`, `precompute.py`, `fpl_dashboard.py`) and both GitHub workflows, write in `docs/AUDIT.md`:
 
-- [ ] 4.1 What it does and which pages use it.
-- [ ] 4.2 Dead or duplicate code.
-- [ ] 4.3 Bugs and rules outdated for 2026/27: chips (wrong endpoint, all four per half), free transfers (banking up to 5), defensive contribution points, BPS changes.
-- [ ] 4.4 Slow parts (Transfer Planner takes ~70 s).
-- [ ] 4.5 End with a ranked fix list (impact vs effort) and which pages to keep, merge or cut, based on the must-haves and `docs/MODEL_CHECK.md`.
+- [x] 4.1 What it does and which pages use it.
+- [x] 4.2 Dead or duplicate code.
+- [x] 4.3 Bugs and rules outdated for 2026/27: chips (wrong endpoint, all four per half), free transfers (banking up to 5), defensive contribution points, BPS changes.
+- [x] 4.4 Slow parts (Transfer Planner takes ~70 s).
+- [x] 4.5 End with a ranked fix list (impact vs effort) and which pages to keep, merge or cut, based on the must-haves and `docs/MODEL_CHECK.md`.
 
 ## Step 5: work through the ranked list in `docs/AUDIT.md`
 
 One item at a time: explain the plan in 2–3 lines, make the change, test the affected pages, update `docs/AUDIT.md` and stop for OK. Commit after each approved item. Push only when told to, then check the live site.
 
-- [ ] 5.x Items are added here from the `docs/AUDIT.md` ranked list.
+Branch `step5` (one commit per item, not merged or pushed). Items 9–25 are filed under Phase 3 and Phase 4 below, marked "(audit #N)".
+
+- [x] 5.1 Chip planner holds second-half chips unless a week beats what the chip typically gains later in the half (2025/26 optimal-stopping hold values, `analysis/exp_chip_hold.py`); 8 `proj_gw` weeks; chips that expire inside them are still all used.
+- [x] 5.2 After a deadline, until new data arrives, advice uses `proj_gw{live next GW}` (`transfer_maths.shift_to_next_gw`) and says so in one line.
+- [x] 5.3 Precompute: GitHub's history showed every run succeeded but most scheduled runs were never started; now hourly with an "is a run due?" check (`jobs/precompute_due.py`). An outside scheduler is still recommended (see "Left for Advait").
+- [x] 5.4 My Squad: a ruled-out player's 0 xPts stays 0 (`_xpts_base`).
+- [x] 5.5 One value measure: 5-GW projected points per £m, likely starters only (≥ 60% start chance), your own players out of the pick lists (`transfer_maths.add_value_columns`).
+- [x] 5.6 My Squad "Best Replacements" = the Transfer Planner's swaps (`transfer_maths.replacements_for`).
+- [x] 5.7 Transfer advice: FREE HIT / WILDCARD WEEK when the chip plan plays one; a strong gain or a blank beats rolling for a double; every DGW in the list counts.
+- [x] 5.8 Precompute: a failed player fetch keeps his cached rows, more than 10 (3%) failures stop the run, and a failed v2 run doesn't replace v2 data under 24 h old.
+- [x] 5.9 "Ask AI" boxes on My Squad and the Transfer Planner are hidden without an AI key; with one, their question is answered.
 
 ---
 
@@ -281,6 +291,10 @@ After that (not started):
 
 - [ ] **Odds key:** add `ODDS_API_KEY` as a GitHub secret (repo Settings → Secrets and variables → Actions). After the next precompute run, `data/pipeline_meta.json` should show `odds_source` as The Odds API with `fixtures_with_odds` above 0.
 - [ ] **Groq key:** add `GROQ_API_KEY` to the Streamlit app's secrets (Manage app → Settings → Secrets) to turn the AI Analyst on; the workflow already passes it if set as a GitHub secret too.
+- [ ] **Reliable precompute runs (after step5 is merged to main):** GitHub starts only some scheduled runs, so an outside scheduler should start the workflow every hour; the workflow's own check skips runs that aren't due.
+  1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate: repository access "Only select repositories" → `fpl_predictor`; permissions → Actions: Read and write; expiry 1 year.
+  2. On cron-job.org (free account) create a job: URL `https://api.github.com/repos/advkulkarni7/fpl_predictor/actions/workflows/precompute.yaml/dispatches`, schedule every hour at minute 53, method POST, headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`, body `{"ref":"main","inputs":{"force":"false"}}`.
+  3. Run the job once from cron-job.org: it should get HTTP 204, and the run in GitHub's Actions tab should say "Run due: …" and stop or continue.
 - [ ] **Staging app:** on share.streamlit.io create a second app from branch `staging` (main file `fpl_dashboard.py`, its own URL) and copy the live app's secrets. `staging` gets new data only when main is merged into it or the precompute workflow is run on that branch.
 
 ## Post-deploy check (2026-12-18, after the reboot and the precompute run e46fdd9)
@@ -290,12 +304,38 @@ After that (not started):
 - Live site, Team ID 5558831: all 7 pages without errors (Season Tracker fixed by the reboot: "Starting XI xPts 57.3, likely 36–79"); "Starts" labels on My Squad (e.g. "Bench in GW17: Raya 95%, Konsa 41%, Kostoulas 70%, Van Hecke 53%") and the Transfer Planner (Konsa 41% → Gabriel 93%); chip plan on Home and My Squad TC GW16 (+6.7) · BB GW17 · FH GW19, the same as the local run.
 - Tests workflow passes on main.
 
+## Step 4: code audit (2026-12-17, read-only) — done, not committed
+
+- `docs/AUDIT.md`: every module and both workflows (what it does, pages, dead/duplicate code, bugs and 2026/27 rules, speed), page first-load times, a ranked fix list (25 items; Phase 3/4 items marked, not ranked), and keep/merge/cut per page for the Phase 4 layout.
+- Most urgent: the chip planner spends every chip within 5 weeks once the second half starts (fix before the GW20 deadline); the app keeps advising on last week's projections after a deadline until precompute runs, and the 6-hourly cron actually runs about once a day.
+- Page first load (local, cold): 10–11 s, Season Tracker 18 s; reruns 1.3–2.0 s. The Transfer Planner's old ~70 s is gone.
+- Added Phase 4 item 4.9 (data age as "Updated 5h 47m ago").
+- Next: Step 5, the ranked list one item at a time.
+
 ## Phase 3 (next — not started)
 
 - [ ] Price watch (replaces the paused price model; until then price predictions stay hidden).
 - [ ] Bench order and autosub-aware advice.
 - [ ] Captain advice that accounts for ownership (safe vs differential picks).
 - [x] Chip planner on v2's weekly projections (`proj_gw`, difficulty scaling only as fallback); exact Free Hit XI; Free Hit halving removed (actual / predicted gain 1.03, 0.71 to 1.32); Bench Boost start labels for the planned week. Re-check the Free Hit ratio with the monthly re-tune (this season's 36 XI-GWs gave 0.25).
+
+From the Step 4 audit (`docs/AUDIT.md` ranked list; numbers are the audit's):
+
+- [ ] Speed (audit #9): build the asset maps without `st.cache_data` hashing the 2 MB bootstrap (~0.7 s every rerun) and key `cached_differential_picks` on `others` only; fetch `entry/{id}/history/` once per load (now 3×); cache bootstrap and fixtures for all teams; import shap/sklearn/xgboost/matplotlib (phase1) and groq/google-genai (phase7) lazily (~4 s per cold start).
+- [ ] Wildcard planning (audit #10): plan the second-half Wildcard with FH/BB/TC, one chip per GW, and show it on Home's chip card.
+- [ ] Blank and double weeks in the next-GW mix (audit #11): scale the 10% per-90 share by next GW's fixture count (a blanking GK/DEF/FWD now gets ~0.4, a DGW player runs ~0.3 low). Before the GW30 blank.
+- [ ] 3+ free transfers (audit #12): 3-move plans when 3–5 FTs are banked; the multi-GW plan takes the FT count (−4 with 0 FT); fix "two moves cost no hit" text.
+- [ ] Delete dead code, one XI picker (audit #13): ~5,000 lines (phase3 ~1,900, phase4 ~830, phase2 ~550, phase1 ~600, phase7 ~500, dashboard ~400; CLIs, superseded transfer engine, component/price/quantile models, dev QA panel, config/team fallbacks); replace `optimize_xi_ilp` and `chip_planner._best_xi` with `transfer_maths.lineup` + vice/bench helpers (fixes the two vice-captains); move `test_rules.py`'s budget tests to `transfer_maths`.
+- [ ] My Squad XI total and range (audit #14): `tm.lineup` + `tm.xi_total_range` (captain ×2) instead of summed Q10/Q90, so it matches Season Tracker.
+- [ ] DGW labels for next GW only (audit #15): captain "DGW upside", Home's TC fallback use `double_gws` (any double in 5 GWs).
+- [ ] Pending transfers (audit #16): apply transfers already made for the next GW (`fetch_transfers`, `event == next GW`) to the squad and the FT count.
+- [ ] Position-aware fixture difficulty (audit #19): rate GK/DEF fixtures on the opponent's attack, not its defence (`fpl_phase2_fixtures.py:609-623`).
+- [ ] AI Analyst before turning it on (audit #20): player/compare context on `expected_pts`/`pts_5gw` (not `predicted_pts`/`combined_score`); "Owned" from `selected_pct`; `chance or 100` hides 0% players; captain news for the top 3 by xPts; chip plan and 2026/27 rules in the prompt (DGW alerts contradict Home); catch the news-fetch timeout (one slow source fails the answer) and give feedparser a timeout; keep the odds key out of logs; cache key with FT/bank/GW; read keys at use, not import.
+- [ ] Season start and January signings (audit #21): `train_models` crashes on empty history (precompute exits 1 in August); players without history rows are dropped before v2's priors reach the app. Before August 2027.
+- [ ] Live fallback pipeline (audit #22): it uses the old model (no v2, no `proj_gw`); replace it with a "data missing" message or call `precompute.run_pipeline`.
+- [ ] Small back-end fixes (audit #23): `free_hit_recommendation` points FH at doubles not blanks; opponent/clean-sheet history bonuses become one-match noise after GW20; Refresh clears every user's cache; `pulp.value(x)==1.0`; phase modules set up file logging at import; `pd.Timestamp.utcnow()` deprecated.
+- [ ] Reload safeguard (audit #24): reload the modules that import from a changed one; stamp `chip_planner`/phase7 in the same rerun; drop `fpl_model_v2`/`tracking` from the list.
+- [ ] Workflow hygiene (audit #25): drop the four secrets precompute never reads; slim requirements for precompute (~20–30 s); shallow clone (119 MB of bot history); prior season from one place; tests run once per PR; an end-to-end precompute test.
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
@@ -309,3 +349,10 @@ Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the dev
 - [ ] 4.6 Show Bench Boost's numbers once. Fix the Transfer Planner's 4th summary card wrapping onto its own row.
 - [ ] 4.7 Season Tracker: make the first chart points per GW and overall rank per GW, from entry/{id}/history/ (already fetched).
 - [ ] 4.8 Season Tracker: remove the duplicate "Over 3 GWs" card. Fix the value chart's x-axis ("GW GW GW") and the legend overlap on phones.
+- [ ] 4.9 Show the data age in hours and minutes, e.g. "Updated 5h 47m ago" instead of "Data Fresh (347m)", everywhere it appears (Home deadline strip `fpl_dashboard.py:3013`, top bar/sidebar label `:3625`, snapshot banner `:3396`). Keep the Stale warning over 30 h.
+- [ ] 4.10 Pages (audit "keep, merge or cut"): Home is the decision hub; My Squad trimmed; Transfer Planner and Scout kept; Fixture Planner becomes a "Fixtures" tab in Scout (heatmap + Two-Team Compare only); Season Tracker keeps Season and Model; AI Analyst hidden from the menu until `GROQ_API_KEY` is set.
+- [ ] 4.11 My Squad trim (audit #17 and page review): cut the Monte Carlo captain (treats the triangular mode as the mean) and "Captaincy vs Average Manager" (averages your own squad, not the field), the Captain Matrix scatter, xPts bar chart, duplicate stat cards and VC box, Formation alternatives, Sell Price Breakdown (wrong columns, duplicates the money expander); merge the injury table into Home's What Needs Attention.
+- [ ] 4.12 Season Tracker (audit #18): cut "Last 5 vs Prior 5" (reads the next 5 GWs' difficulty) and the Market tab; first load ~8 s slower than other pages because `event/{gw}/live` is fetched one GW at a time: save per-GW points in precompute or fetch in parallel.
+- [ ] 4.13 Fixture Planner (audit #19): "Top 6" looks for "Tottenham" (FPL: "Spurs"); "Promoted / Budget" is last season's list (this season: Coventry City, Hull City, Ipswich Town); the position filter does nothing unless Custom teams is cleared; the default sort ignores doubles and ranks blank runs too high; "Swing" is mislabelled.
+- [ ] 4.14 Small page fixes (audit #23): bench card shows a 0% player as "Full 100%"; Home's unused `projected_xi` and old-threshold chip fallbacks; the deadline strip's first-fixture label; "Data Unknown" shown in green.
+- [ ] 4.15 Players page (Scout): show the best value picks per position. Points per £m always favours the cheapest starters, so the overall top five are all cheap defenders and keepers (Step 5 review, 2026-12-18).

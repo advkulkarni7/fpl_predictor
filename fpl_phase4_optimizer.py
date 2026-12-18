@@ -178,13 +178,14 @@ def get_rmse_from_models(models: dict) -> dict:
 
 def _xpts_base(row: pd.Series) -> float:
     """
-    Return the rotation-risk-adjusted expected pts for a player.
-    Prefers expected_pts (Phase 1 v5) over predicted_pts (v3 fallback).
+    Next-GW expected points: expected_pts whenever it is set, 0 included (a ruled-out player is 0,
+    not the old model's number); predicted_pts only when expected_pts is missing.
     """
     xpts = row.get("expected_pts")
-    if xpts is not None and not pd.isna(xpts) and float(xpts) > 0:
-        return float(xpts)
-    return float(row.get("predicted_pts", 0))
+    if xpts is not None and not pd.isna(xpts):
+        return max(0.0, float(xpts))
+    v = row.get("predicted_pts", 0)
+    return 0.0 if v is None or pd.isna(v) else float(v)
 
 
 def xpts_captain_score(row: pd.Series,
