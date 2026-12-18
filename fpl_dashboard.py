@@ -2774,10 +2774,11 @@ def cached_week_plan(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank_bal
                      free_transfers: int, chip_info_json: str, chip_weeks_json: str, next_gw: int,
                      use_chips: bool, _chip_plan: dict | None) -> dict | None:
     """planner.plan_team, once per team and data version (the chip schedule is keyed by its weeks)."""
+    import pulp
     try:
         return planner.plan_team(my_team_df, others_df, float(bank_balance), int(free_transfers),
                                  json.loads(chip_info_json or "{}"), _chip_plan, int(next_gw), use_chips)
-    except (ValueError, KeyError, TypeError) as e:
+    except (ValueError, KeyError, TypeError, IndexError, pulp.PulpError) as e:
         logging.getLogger(__name__).warning(f"Week-by-week plan failed: {e}")
         return None
 
@@ -2853,6 +2854,14 @@ def autosub_help(xi_result: dict | None) -> str:
     auto = float((xi_result or {}).get("autosub_xpts", 0.0) or 0.0)
     return (f"Includes {_signed(auto, 1)} expected from autosubs: when a starter doesn't play, FPL brings on "
             "your first bench player who did (bench ordered to get the most).")
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_free_hit(my_team_df: pd.DataFrame, others_df: pd.DataFrame, gw: int, next_gw: int,
+                    bank_balance: float) -> tuple:
+    """chip_planner.free_hit_pick for one GW (a ~0.25 s solve over every player), per squad and data."""
+    return chip_planner.free_hit_pick(pd.concat([my_team_df, others_df], ignore_index=True), gw, next_gw,
+                                      chip_planner.free_hit_budget(my_team_df, bank_balance))
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -3480,19 +3489,25 @@ chip_plan = cached_chip_plan(
 if chip_plan and ON_BACKUP_MODEL:
     chip_plan = {**chip_plan, "this_gw": None, "backup": True}
 # The week-by-week plan (transfers, rolls, hits, chips): the pages that show transfers or chips all
-# read this one result, computed only on those pages. Chips play only in chip_planner's weeks; none
-# on the backup model.
-PLAN_PAGES = ("Home", "My Squad", "Transfer Planner", "Use Chips", "AI Analyst")
+# read this one result, computed only on those pages (the AI Analyst only when asked). Chips play only
+# in chip_planner's weeks; none on the backup model.
+PLAN_PAGES = ("Home", "My Squad", "Transfer Planner", "Use Chips")
+
+
+def week_plan_and_chips(schedule: dict | None) -> tuple[dict | None, dict | None]:
+    """(the week-by-week plan, chip_planner's schedule as the plan plays it), cached per team and data."""
+    with st.spinner(f"Planning your next {planner.HORIZON} GWs\u2026"):
+        result = cached_week_plan(
+            my_team, others, float(bank_balance), int(free_transfers), json.dumps(chip_info, default=str),
+            json.dumps([(r["chip"], r["gw"]) for r in (schedule or {}).get("plan", [])]), int(current_gw) + 1,
+            not ON_BACKUP_MODEL, schedule,
+        )
+    return result, (schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result))
+
+
 week_plan = None
 if page in PLAN_PAGES:
-    with st.spinner(f"Planning your next {planner.HORIZON} GWs\u2026"):
-        week_plan = cached_week_plan(
-            my_team, others, float(bank_balance), int(free_transfers), json.dumps(chip_info, default=str),
-            json.dumps([(r["chip"], r["gw"]) for r in (chip_plan or {}).get("plan", [])]), int(current_gw) + 1,
-            not ON_BACKUP_MODEL, chip_plan,
-        )
-if not ON_BACKUP_MODEL:
-    chip_plan = planner.chip_plan_after(chip_plan, planner.best_plan(week_plan))
+    week_plan, chip_plan = week_plan_and_chips(chip_plan)
 PLAYER_NAMES = dict(zip(pd.concat([my_team, others])["player_id"], pd.concat([my_team, others])["player_name"]))
 # Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough)
 tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
@@ -3584,8 +3599,9 @@ if page == "Home":
             home_opts, free_transfers, chip_info, current_gw, my_team, chip_plan, week_plan, PLAYER_NAMES)
         best_transfer = home_opts.get("best_next")
         if week_plan and transfer_reasons:
-            transfer_compare = transfer_reasons[0]       # the plan's totals: use now vs roll
-            transfer_move = transfer_reasons[1] if len(transfer_reasons) > 1 else f"No moves in GW{current_gw + 1}"
+            transfer_move = planner.first_week_line(week_plan, PLAYER_NAMES)
+            if transfer_call != "FREE HIT WEEK":         # else the reasons are the Free Hit fallback's
+                transfer_compare = transfer_reasons[0]   # the plan's totals: use now vs roll
         elif transfer_call in {"USE NOW", "BORDERLINE"} and best_transfer:
             transfer_move = f"{_move_text(best_transfer)} ({_signed(float(best_transfer['gain_next']), 1)} pts)"
         elif transfer_reasons:
@@ -3640,7 +3656,7 @@ if page == "Home":
         _chip_label = f"Chips ({_cp_exp})"
         if _cp_now:
             _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
-            _chip_sub    = f"+{_cp_now['gain']:.1f} proj · plan {chip_plan_summary(chip_plan)}"
+            _chip_sub    = f"{_signed(float(_cp_now['gain']), 1)} proj · plan {chip_plan_summary(chip_plan)}"
             _chip_color  = "#BFB48F"
         elif _cp_next:
             _chip_action = f"{CHIP_SHORT.get(_cp_next['chip'], _cp_next['chip'])} GW{_cp_next['gw']}"
@@ -4294,8 +4310,9 @@ elif page == "My Squad":
                         + (f" \u00b7 Cap EV {float(_cap_row['captain_ev']):.1f} (adds a ceiling bonus)" if has_cap_ev else ""),
                         f"Reliability: {float(_cap_row.get('reliability', 1.0)):.0%} | Upside: {float(_cap_row.get('upside', 0.0)):.1f}",
                         _dgw_note,
-                        captain_picks_line(xi_result) + " \u24d8 ownership is only a stand-in for effective ownership",
-                    ] + tm.low_start_warnings({"Captain": _cap_row, "Vice-captain": _vc_row}),
+                    ] + ([captain_picks_line(xi_result) + " \u24d8 ownership is only a stand-in for effective ownership"]
+                         if captain_picks_line(xi_result) else [])
+                      + tm.low_start_warnings({"Captain": _cap_row, "Vice-captain": _vc_row}),
                     risk_level=_cap_risk,
                 )
                 render_stat_cards([
@@ -5314,9 +5331,7 @@ elif page == "Transfer Planner":
     # ── Recommendation summary: the week-by-week plan's moves (as on Home), else the best single move ──
     if week_plan and rec_reasons:
         _prim_label = "Plan"
-        _prim_hl = (rec_reasons[1] if len(rec_reasons) > 1 else
-                    {"FREE HIT WEEK": "play the Free Hit", "WILDCARD WEEK": "play the Wildcard (moves in the plan below)"}
-                    .get(rec, f"no moves in GW{current_gw + 1} (roll)"))
+        _prim_hl = planner.first_week_line(week_plan, PLAYER_NAMES)
         _prim_nums, _prim_cost = "", 0.0
     elif rec in {"USE NOW", "BORDERLINE"} and best_next:
         _prim_label, _prim_hl, _prim_nums = "Best now", _move_text(best_next), _gain_txt(best_next)
@@ -5507,8 +5522,7 @@ elif page == "Use Chips":
         if "Free Hit" in _have:
             render_section_header("Free Hit squad", compact=True)
             _fh_gw = st.selectbox("Free Hit week", _gws, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
-            _fh_xi, _fh_total = chip_planner.free_hit_pick(pd.concat([my_team, others], ignore_index=True), int(_fh_gw),
-                                                            int(current_gw) + 1, chip_planner.free_hit_budget(my_team, bank_balance))
+            _fh_xi, _fh_total = cached_free_hit(my_team, others, int(_fh_gw), int(current_gw) + 1, float(bank_balance))
             _own = my_team.assign(_p=chip_planner.project_gw_points(my_team, int(_fh_gw), int(current_gw) + 1))
             _own_xi, _own_total = tm.lineup(_own, "_p")
             st.markdown(f"Free Hit XI **{_fh_total:.1f} pts** vs your XI **{_own_total:.1f} pts** in GW{_fh_gw} "
@@ -5539,13 +5553,14 @@ elif page == "Use Chips":
             else:
                 _new, _old = set(_wc.first.squad), set(my_team["player_id"])
                 st.markdown(f"Wildcard now: **{_wc.total:.1f} pts** over {len(_wc.weeks)} GWs "
-                            f"({len(_new - _old)} changes). " + str(planner.transfer_call(week_plan, int(free_transfers), PLAYER_NAMES)[1][0]))
+                            f"({len(_new - _old)} change{'s' if len(_new - _old) != 1 else ''}). " + str(planner.transfer_call(week_plan, int(free_transfers), PLAYER_NAMES)[1][0]))
                 _pool_all = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id").set_index("player_id")
                 _sq = _pool_all.loc[sorted(_new, key=lambda i: (tm.POS.index(_pool_all.at[i, "position"]), i))]
                 st.dataframe(pd.DataFrame({"Player": _sq["player_name"], "Pos": _sq["position"], "Club": _sq["team_name"],
                                            "£M": _sq["price"], "New": ["✓" if i not in _old else "" for i in _sq.index]}),
                              hide_index=True, width="stretch")
-                st.caption("Out: " + ", ".join(PLAYER_NAMES.get(i, str(i)) for i in sorted(_old - _new)))
+                if _old - _new:
+                    st.caption("Out: " + ", ".join(PLAYER_NAMES.get(i, str(i)) for i in sorted(_old - _new)))
 
         if "Bench Boost" in _have and _plan is not None:
             render_section_header("Bench Boost", compact=True)
@@ -5553,8 +5568,9 @@ elif page == "Use Chips":
                                        for w in _plan.weeks]), hide_index=True, width="stretch",
                          column_config={"Bench pts": st.column_config.NumberColumn(format="%.1f")})
             _bb = next((r for r in (chip_plan or {}).get("plan", []) if r["chip"] == "Bench Boost" and r.get("gw")), None)
-            if _bb:
-                _ups = planner.bench_upgrades(my_team, others, float(bank_balance), _cols.get(int(_bb["gw"]), "expected_pts"))
+            _bb_col = _bb and (_cols.get(int(_bb["gw"])) or (f"proj_gw{int(_bb['gw'])}" if f"proj_gw{int(_bb['gw'])}" in my_team.columns else None))
+            if _bb_col:
+                _ups = planner.bench_upgrades(my_team, others, float(bank_balance), _bb_col)
                 if _ups:
                     st.markdown(f"Bench upgrades before GW{_bb['gw']}: " + " · ".join(
                         f"{PLAYER_NAMES.get(u['out_id'])} \u2192 {PLAYER_NAMES.get(u['in_id'])} "
@@ -6575,6 +6591,7 @@ elif page == "AI Analyst":
             {"role": m["role"], "content": m["content"]}
             for m in st.session_state["analyst_messages"][:-1]
         ]
+        week_plan, chip_plan = week_plan_and_chips(chip_plan)
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
             _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,

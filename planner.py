@@ -98,12 +98,14 @@ def chip_name(label: str) -> str | None:
     return next((c for c in CHIPS if label.startswith(c)), None)
 
 
-def _hold_value(chip: str, expiry: int, last_gw: int) -> float:
-    """What keeping a chip past the horizon is worth: 0 if it expires inside it (it's lost)."""
+def _hold_value(chip: str, expiry: int, last_gw: int, next_gw: int) -> float:
+    """What keeping a chip is worth: 0 if it expires inside the horizon (it's lost). The Wildcard is
+    only ever tried for next GW, so keeping it is worth WC_HOLD_VALUE while it can still be played after
+    next GW (else a Wildcard expiring inside the horizon would be played at any gain)."""
+    if chip == "Wildcard":
+        return WC_HOLD_VALUE if expiry > next_gw else 0.0
     if expiry <= last_gw:
         return 0.0
-    if chip == "Wildcard":
-        return WC_HOLD_VALUE
     return chip_planner.hold_value(chip, expiry - last_gw)
 
 
@@ -237,7 +239,7 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         m += pulp.lpSum(tin[i][0] for i in P) == 0
 
     last = gws[-1]
-    hold = {c: _hold_value(c, have[c], last) for c in have}
+    hold = {c: _hold_value(c, have[c], last, gws[0]) for c in have}
     week_pts = {t: pulp.lpSum(pts[t][i] * (lin[i][t] + cap[i][t]
                                            + (x3[i][t] if x3 is not None else 0)
                                            + (bbx[i][t] if bbx is not None else 0)) for i in P)
@@ -289,13 +291,15 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
     """{"use": the best plan with a transfer next GW, "roll": the best without, "wildcard": the best
     with the Wildcard next GW (None unless chip_weeks puts it there), "call": the best of them (ties
     roll)}, or None if nothing could be planned. The Wildcard gets its own solve: a Wildcard choice
-    inside the others makes each 2-3x slower."""
+    inside the others makes each 2-3x slower. With the Free Hit scheduled next GW there is no "use"
+    plan (no transfers in a Free Hit week): rolling plays it."""
     from concurrent.futures import ThreadPoolExecutor
     weeks = dict(chip_weeks or {})
     wc_now = weeks.get("Wildcard") == int(next_gw) and "Wildcard" in chips
     held_wc = {**weeks, "Wildcard": 0} if wc_now else weeks      # GW 0: held over the horizon
     args = (squad, pool, bank, free_transfers, chips, next_gw)
-    runs = {"use": held_wc, "roll": held_wc} | ({"wildcard": weeks} if wc_now else {})
+    fh_now = weeks.get("Free Hit") == int(next_gw) and "Free Hit" in chips
+    runs = ({} if fh_now else {"use": held_wc}) | {"roll": held_wc} | ({"wildcard": weeks} if wc_now else {})
     with ThreadPoolExecutor(max_workers=len(runs)) as ex:   # HiGHS runs outside the GIL: the solves overlap
         futures = {k: ex.submit(plan_weeks, *args, week1=k, chip_weeks=w, **kw) for k, w in runs.items()}
         plans = {k: f.result() for k, f in futures.items()}
@@ -306,7 +310,7 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
     # Within the solver's tolerance the plans can't be told apart: the call is then a close one.
     runner_up = max((p.objective for k, p in found.items() if k != best), default=float("-inf"))
     close = found[best].objective - runner_up <= GAP * abs(found[best].objective)
-    return {"use": plans["use"], "roll": plans["roll"], "wildcard": plans.get("wildcard"), "call": best,
+    return {"use": plans.get("use"), "roll": plans["roll"], "wildcard": plans.get("wildcard"), "call": best,
             "close": close}
 
 
@@ -347,16 +351,22 @@ def best_plan(result: dict | None) -> Plan | None:
     return (result or {}).get((result or {}).get("call"))
 
 
-def chip_plan_after(chip_plan: dict | None, plan: Plan | None) -> dict | None:
-    """chip_planner's schedule as the plan plays it: chips the plan holds become held, a Wildcard it
-    plays is added, and this_gw is the plan's chip next GW."""
+def chip_plan_after(chip_plan: dict | None, result: dict | None) -> dict | None:
+    """chip_planner's schedule as roll_or_use's called plan plays it: chips it holds inside its weeks
+    become held (weeks after the plan's horizon stay as scheduled), a Wildcard it plays is added (its
+    gain: the plan's total over the best plan without it), and this_gw is the plan's chip next GW."""
+    plan = best_plan(result)
     if not chip_plan or plan is None:
         return chip_plan
+    last = plan.weeks[-1].gw
     rows = [{**r, "gw": None, "hold_value": plan.chips_held[r["chip"]]}
-            if r.get("gw") and r["chip"] in plan.chips_held else r for r in chip_plan.get("plan", [])]
+            if r.get("gw") and r["gw"] <= last and r["chip"] in plan.chips_held else r
+            for r in chip_plan.get("plan", [])]
     wc = next((w.gw for w in plan.weeks if w.chip == "Wildcard"), None)
     if wc:
-        rows.append({"chip": "Wildcard", "gw": wc, "gain": 0.0, "detail": "rebuild the squad", "hold_value": 0.0})
+        others = [p.total for k, p in result.items() if k in ("use", "roll") and p is not None]
+        rows.append({"chip": "Wildcard", "gw": wc, "gain": round(plan.total - max(others), 1) if others else 0.0,
+                     "detail": "rebuild the squad", "hold_value": 0.0})
     rows.sort(key=lambda r: (r["gw"] is None, r["gw"] or 0))
     this_gw = next((r for r in rows if r["gw"] == plan.first.gw), None)
     return {**chip_plan, "plan": rows, "this_gw": this_gw}
@@ -376,11 +386,14 @@ def chip_calls(result: dict | None, chip_plan: dict | None, have: dict[str, int]
             wc = (result or {}).get("wildcard")
             others = [p.total for k, p in (result or {}).items() if k in ("use", "roll") and p is not None]
             n = len(plan.weeks) if plan else HORIZON
+            keep = (f"; keeping it counts as +{WC_HOLD_VALUE:g}"
+                    if plan is not None and _hold_value(c, have[c], plan.weeks[-1].gw, plan.first.gw) else "")
             if plan is not None and plan.first.chip == "Wildcard":
                 call = f"Play GW{plan.first.gw}"
-                reason = f"Wildcard now: {plan.total:.1f} pts over {n} GWs vs {max(others):.1f} without it" if others else ""
+                reason = (f"Wildcard now: {plan.total:.1f} pts over {n} GWs vs {max(others):.1f} without it{keep}"
+                          if others else "")
             elif wc is not None and others:
-                call, reason = "Hold", f"Wildcard now: {wc.total:.1f} pts over {n} GWs vs {max(others):.1f} without it"
+                call, reason = "Hold", f"Wildcard now: {wc.total:.1f} pts over {n} GWs vs {max(others):.1f} without it{keep}"
             else:
                 call, reason = "Hold", "Checked again each GW for next GW"
         else:
@@ -423,6 +436,16 @@ def bench_upgrades(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, col: st
             rows.append({"out_id": b["player_id"], "in_id": best["player_id"], "gain": round(gain, 2),
                          "cost": round(float(best["price"]) - sell, 1)})
     return sorted(rows, key=lambda r: -r["gain"])[:n]
+
+
+def first_week_line(result: dict, names: dict) -> str:
+    """Next GW in one line, from the called plan: its moves, the Wildcard, the Free Hit or a roll."""
+    w = best_plan(result).first
+    if w.chip == "Wildcard":
+        return f"Play the Wildcard: {len(w.moves)} change{'s' if len(w.moves) != 1 else ''} (see the week-by-week plan)"
+    if w.chip == "Free Hit":
+        return "Play the Free Hit (your squad comes back the GW after)"
+    return f"GW{w.gw}: {_moves_text(w, names)}." if w.moves else f"No moves in GW{w.gw} (roll)"
 
 
 def _moves_text(week: Week, names: dict) -> str:

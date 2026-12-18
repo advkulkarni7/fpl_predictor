@@ -327,8 +327,8 @@ DIFFERENTIAL_MIN_SHARE = 0.8   # a differential captain must project >= 80% of t
 
 def captain_picks(xi: pd.DataFrame, col: str = "expected_pts") -> dict:
     """{"safe": row or None, "differential": row or None} from the XI's expected points and FPL
-    ownership (selected_pct): safe = the best scorer owned by >= SAFE_OWNERSHIP (else the best
-    scorer), differential = the best scorer owned by < DIFFERENTIAL_OWNERSHIP if he projects at least
+    ownership (selected_pct): safe = the best scorer owned by >= SAFE_OWNERSHIP (none if nobody is),
+    differential = the best scorer owned by < DIFFERENTIAL_OWNERSHIP if he projects at least
     DIFFERENTIAL_MIN_SHARE of the best. Players with no fixture or under LOW_START are left out."""
     pts = _pts(xi, col)
     own = (pd.to_numeric(xi["selected_pct"], errors="coerce") if "selected_pct" in xi.columns
@@ -338,9 +338,9 @@ def captain_picks(xi: pd.DataFrame, col: str = "expected_pts") -> dict:
         return {"safe": None, "differential": None}
     best = pts[ok].max()
     template = ok & (own >= SAFE_OWNERSHIP)
-    safe = xi.loc[pts[template].idxmax()] if template.any() else xi.loc[pts[ok].idxmax()]
+    safe = xi.loc[pts[template].idxmax()] if template.any() else None
     has_own = "selected_pct" in xi.columns           # no ownership data: no differential
-    rare = ok & has_own & (own < DIFFERENTIAL_OWNERSHIP) & (pts >= DIFFERENTIAL_MIN_SHARE * best) & (xi.index != safe.name)
+    rare = ok & has_own & (own < DIFFERENTIAL_OWNERSHIP) & (pts >= DIFFERENTIAL_MIN_SHARE * best)
     return {"safe": safe, "differential": xi.loc[pts[rare].idxmax()] if rare.any() else None}
 
 
@@ -376,19 +376,18 @@ def xi_total_and_range(squad: pd.DataFrame, col: str = "expected_pts") -> tuple[
     own low / high projections (None, None without pts_low / pts_high). My Squad and Season Tracker
     show this."""
     xi, total = _lineup_blanks_zero(squad, col)
-    if not xi.empty:
-        total = round(total + best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)[1], 2)
+    auto = best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)[1] if not xi.empty else 0.0
+    total = round(total + auto, 2)
     if xi.empty or not {"pts_low", "pts_high"}.issubset(xi.columns):
         return total, None, None
     lo, hi = xi_total_range(xi, col)
-    auto = total - _lineup_blanks_zero(squad, col)[1]
     return total, max(0.0, lo + auto), hi + auto
 
 
 def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
     """My Squad's XI for next GW: the exact best XI (lineup), captain by Cap EV (xPts without it),
     vice-captain, the bench in the order with the most expected autosub points (autosub_xpts).
-    total_xpts is lineup's total (top scorer doubled), as on Season Tracker before autosubs. A player
+    total_xpts is lineup's total (top scorer doubled), before autosubs (xi_total_and_range adds them). A player
     with no fixture next GW (is_blank_next_gw) counts 0. start_warnings: captain / vice-captain with a
     start chance under LOW_START."""
     xi, total = _lineup_blanks_zero(squad, col)

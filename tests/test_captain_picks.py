@@ -28,8 +28,8 @@ def test_no_differential_when_none_is_close_enough():
     assert ids(tm.captain_picks(xi([(1, 8.0, 70), (2, 6.0, 5)])))["differential"] is None   # 6.0 < 6.4
 
 
-def test_safe_falls_back_to_the_top_scorer_when_nobody_is_template():
-    assert ids(tm.captain_picks(xi([(1, 6.0, 9), (2, 5.0, 12)]))) == {"safe": 1, "differential": None}
+def test_no_safe_pick_when_nobody_is_template():
+    assert ids(tm.captain_picks(xi([(1, 6.0, 9), (2, 5.0, 12)]))) == {"safe": None, "differential": 1}
 
 
 def test_doubtful_and_blank_players_are_left_out():
@@ -37,6 +37,6 @@ def test_doubtful_and_blank_players_are_left_out():
     assert ids(picks) == {"safe": 3, "differential": 4}
 
 
-def test_without_ownership_data_only_a_safe_pick():
+def test_without_ownership_data_no_picks():
     df = xi([(1, 6.0, 0), (2, 5.0, 0)]).drop(columns="selected_pct")
-    assert ids(tm.captain_picks(df)) == {"safe": 1, "differential": None}
+    assert ids(tm.captain_picks(df)) == {"safe": None, "differential": None}

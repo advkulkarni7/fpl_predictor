@@ -236,7 +236,7 @@ def test_chip_plan_after_follows_the_plan():
     wk = lambda gw, chip: planner.Week(gw, chip, [], 1, 0, 50.0, [], 1, [])
     p = planner.Plan([wk(NEXT, "Wildcard"), wk(NEXT + 1, "Bench Boost")], 100.0, 100.0, 1,
                      chips_held={"Triple Captain": 0.0})
-    out = planner.chip_plan_after(chip_plan, p)
+    out = planner.chip_plan_after(chip_plan, {"use": p, "roll": None, "call": "use"})
     assert out["this_gw"]["chip"] == "Wildcard"
     assert [(r["chip"], r["gw"]) for r in out["plan"]] == [("Wildcard", NEXT), ("Bench Boost", NEXT + 1), ("Triple Captain", None)]
     assert chip_plan["plan"][0]["gw"] == NEXT                     # the input isn't changed
@@ -255,3 +255,30 @@ def test_roll_or_use_flags_plans_within_the_solver_tolerance(monkeypatch):
     sq = squad(2, {4: [0, 0]})
     r = planner.roll_or_use(sq, players(100, {"Defender": [6.0]}, 2), 0.0, 1, {}, NEXT, horizon=2)
     assert r["close"] is True
+
+
+def test_free_hit_scheduled_next_gw_means_no_use_plan():
+    # Review finding: a forced transfer next GW used to throw away a Free Hit pinned to that week.
+    blank = {pid: [0, 4, 4] for pid in range(1, 16)}
+    sq = squad(3, blank)
+    pool = players(100, {"Goalkeeper": [5.0, 5.0], "Defender": [5.0] * 5, "Midfielder": [5.0] * 5,
+                         "Forward": [5.0] * 3}, 3, price=4.0, club="F")
+    r = planner.roll_or_use(sq, pool, 0.0, 1, {"Free Hit": NEXT + 2}, NEXT, horizon=3,
+                            chip_weeks={"Free Hit": NEXT})
+    assert r["use"] is None and r["call"] == "roll" and r["roll"].first.chip == "Free Hit"
+    assert planner.first_week_line(r, {}) == "Play the Free Hit (your squad comes back the GW after)"
+
+
+def test_a_wildcard_expiring_inside_the_horizon_still_counts_while_it_can_be_played_later():
+    # Review finding: held value 0 made a Wildcard expiring inside the horizon win at any gain.
+    assert planner._hold_value("Wildcard", NEXT + 2, NEXT + 5, NEXT) == planner.WC_HOLD_VALUE
+    assert planner._hold_value("Wildcard", NEXT, NEXT + 5, NEXT) == 0.0
+    assert planner._hold_value("Bench Boost", NEXT + 2, NEXT + 5, NEXT) == 0.0
+
+
+def test_chips_scheduled_after_the_plans_weeks_stay_scheduled():
+    chip_plan = {"plan": [{"chip": "Bench Boost", "gw": NEXT + 7, "gain": 20.0, "hold_value": 0.0}]}
+    wk = lambda gw: planner.Week(gw, None, [], 1, 0, 50.0, [], 1, [])
+    p = planner.Plan([wk(NEXT), wk(NEXT + 1)], 100.0, 100.0, 1, chips_held={"Bench Boost": 10.0})
+    out = planner.chip_plan_after(chip_plan, {"use": None, "roll": p, "call": "roll"})
+    assert out["plan"][0]["gw"] == NEXT + 7
