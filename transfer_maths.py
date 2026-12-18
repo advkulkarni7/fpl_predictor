@@ -11,6 +11,8 @@ best-XI changes.
   add_value_columns(df)        value picks: 5-GW points, points per £m, start chance, likely starter
   xi_points(squad)             best-XI points per week (captain included)
   lineup(squad)                the best XI for next GW, by position, with the captain flagged
+  pick_xi(squad)               My Squad's XI: lineup + captain (Cap EV), vice-captain, bench order
+  formation_totals(squad)      XI points for every legal formation
   single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
   pair_moves(...)              two-move options, with -4 per move beyond the free transfers
   hit_options(...)             options that need a hit and beat the best free option
@@ -169,6 +171,86 @@ def lineup(squad: pd.DataFrame, col: str | None = None) -> tuple[pd.DataFrame, f
     best.loc[best["_pts"].idxmax(), "captain"] = True
     total = float(best_tot + best["_pts"].max())
     return best.drop(columns="_pts"), round(total, 2)
+
+
+def reliability(df: pd.DataFrame) -> pd.Series:
+    """Chance a player plays his part: p_plays_full, else FPL's chance of playing, else 1."""
+    if "p_plays_full" in df.columns:
+        return pd.to_numeric(df["p_plays_full"], errors="coerce").fillna(1.0).clip(0.0, 1.0)
+    if "chance_of_playing" in df.columns:
+        return (pd.to_numeric(df["chance_of_playing"], errors="coerce").fillna(100.0) / 100.0).clip(0.0, 1.0)
+    return pd.Series(1.0, index=df.index)
+
+
+def _pts(df: pd.DataFrame, col: str) -> pd.Series:
+    return pd.to_numeric(df[col], errors="coerce").fillna(0.0) if col in df.columns else pd.Series(0.0, index=df.index)
+
+
+def vice_captain(xi: pd.DataFrame, captain_id, col: str = "expected_pts") -> pd.Series | None:
+    """The vice: best of the rest of the XI by xPts x reliability, a blank next GW scoring 0."""
+    pool = xi[xi["player_id"] != captain_id]
+    if pool.empty:
+        return None
+    score = _pts(pool, col) * reliability(pool)
+    if "is_blank_next_gw" in pool.columns:
+        score = score.where(~pool["is_blank_next_gw"].fillna(False).astype(bool), 0.0)
+    return pool.loc[score.idxmax()]
+
+
+def bench_order(bench: pd.DataFrame, col: str = "expected_pts") -> pd.DataFrame:
+    """Autosub order: outfield players by xPts, the goalkeeper last."""
+    if bench.empty:
+        return bench.reset_index(drop=True)
+    b = bench.assign(_gk=bench["position"] == "Goalkeeper", _p=_pts(bench, col))
+    return b.sort_values(["_gk", "_p"], ascending=[True, False], kind="stable").drop(columns=["_gk", "_p"]).reset_index(drop=True)
+
+
+def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
+    """My Squad's XI for next GW: the exact best XI (lineup), captain by Cap EV (xPts without it),
+    vice-captain, bench in autosub order. total_xpts is lineup's total (top scorer doubled), as on
+    Season Tracker. A player with no fixture next GW (is_blank_next_gw) counts 0."""
+    if "is_blank_next_gw" in squad.columns:
+        blank = squad["is_blank_next_gw"].fillna(False).astype(bool)
+        sq = squad.assign(_xi_pts=_pts(squad, col).where(~blank, 0.0))
+        xi, total = lineup(sq, "_xi_pts")
+        xi = xi.drop(columns="_xi_pts")
+    else:
+        xi, total = lineup(squad, col)
+    xi = xi.drop(columns="captain")
+    if xi.empty:
+        return {"formation": "", "starting_xi": xi, "bench": squad.head(0), "captain": None,
+                "vice_captain": None, "total_xpts": 0.0, "blank_on_bench": 0}
+    cap_score = pd.to_numeric(xi["captain_ev"], errors="coerce") if "captain_ev" in xi.columns else None
+    if cap_score is None or cap_score.isna().all():
+        cap_score = _pts(xi, col)
+    captain = xi.loc[cap_score.fillna(-1e9).idxmax()]
+    bench = bench_order(squad[~squad["player_id"].isin(xi["player_id"])], col)
+    counts = xi["position"].value_counts()
+    return {
+        "formation": f"{counts.get('Defender', 0)}-{counts.get('Midfielder', 0)}-{counts.get('Forward', 0)}",
+        "starting_xi": xi.reset_index(drop=True),
+        "bench": bench,
+        "captain": captain,
+        "vice_captain": vice_captain(xi, captain["player_id"], col),
+        "total_xpts": total,
+        "blank_on_bench": int(bench["is_blank_next_gw"].fillna(False).astype(bool).sum())
+        if "is_blank_next_gw" in bench.columns else 0,
+    }
+
+
+def formation_totals(squad: pd.DataFrame, col: str = "expected_pts") -> list[dict]:
+    """[{formation, xpts}] for every legal formation the squad can field, best first; xpts counts
+    the formation's top scorer twice, as lineup does."""
+    sq = squad.assign(_p=_pts(squad, col))
+    ranked = {p: sq[sq["position"] == p].sort_values("_p", ascending=False, kind="stable") for p in POS}
+    out = []
+    for counts in FORMATIONS:
+        if any(len(ranked[p]) < k for p, k in zip(POS, counts)):
+            continue
+        xi = pd.concat([ranked[p].head(k) for p, k in zip(POS, counts)])
+        out.append({"formation": f"{counts[1]}-{counts[2]}-{counts[3]}",
+                    "xpts": round(float(xi["_p"].sum() + xi["_p"].max()), 2)})
+    return sorted(out, key=lambda r: r["xpts"], reverse=True)
 
 
 XI_RANGE_SPREAD = 1.25   # widens each player's spread: teammates' points move together (shared clean

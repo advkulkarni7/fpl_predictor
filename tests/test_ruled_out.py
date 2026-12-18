@@ -1,6 +1,5 @@
-"""A ruled-out player (expected_pts 0) must not start or captain on My Squad because the old model
-still gives him points (fpl_phase4_optimizer._xpts_base)."""
-import fpl_phase4_optimizer as p4
+"""A ruled-out player (expected_pts 0) must not start, captain or vice on My Squad even though the old
+model still gives him points; My Squad's XI is transfer_maths.pick_xi, the same maths as everywhere."""
 import transfer_maths as tm
 from test_transfer_maths import base_squad
 
@@ -14,23 +13,29 @@ def squad_with_ruled_out_star():
     return sq, star
 
 
-def test_xpts_base_keeps_zero():
-    assert p4._xpts_base({"expected_pts": 0.0, "predicted_pts": 3.4}) == 0.0
-    assert p4._xpts_base({"expected_pts": float("nan"), "predicted_pts": 3.4}) == 3.4
-    assert p4._xpts_base({"predicted_pts": 2.0}) == 2.0
-
-
 def test_ruled_out_player_is_benched_and_not_captain_or_vice():
     sq, star = squad_with_ruled_out_star()
-    r = p4.optimize_xi_ilp(sq)
+    r = tm.pick_xi(sq)
     assert star not in set(r["starting_xi"]["player_id"])
     assert int(r["captain"]["player_id"]) != star
     assert int(r["vice_captain"]["player_id"]) != star
 
 
-def test_my_squad_xi_scores_the_same_as_transfer_maths():
+def test_pick_xi_is_lineup():
     sq, _ = squad_with_ruled_out_star()
-    ilp = p4.optimize_xi_ilp(sq)["starting_xi"]
-    xi, _ = tm.lineup(sq, "expected_pts")
-    # equal-points formations can tie, so compare XI points, not names
-    assert abs(float(ilp["expected_pts"].sum()) - float(xi["expected_pts"].sum())) < 1e-9
+    r = tm.pick_xi(sq)
+    xi, total = tm.lineup(sq, "expected_pts")
+    assert set(r["starting_xi"]["player_id"]) == set(xi["player_id"]) and r["total_xpts"] == total
+    assert len(r["bench"]) == 4 and r["bench"].iloc[-1]["position"] == "Goalkeeper"
+    assert r["formation"].count("-") == 2
+
+
+def test_one_vice_captain_best_of_the_rest_by_xpts_times_reliability():
+    sq, _ = squad_with_ruled_out_star()
+    sq.loc[sq["player_name"] == "P9", "p_plays_full"] = 0.2     # next-best xPts after the captain (P8), rarely the full game
+    r = tm.pick_xi(sq)
+    xi = r["starting_xi"]
+    rest = xi[xi["player_id"] != r["captain"]["player_id"]]
+    best = rest.loc[(rest["expected_pts"] * tm.reliability(rest)).idxmax()]
+    assert r["vice_captain"]["player_id"] == best["player_id"]
+    assert r["captain"]["player_name"] == "P8" and r["vice_captain"]["player_name"] != "P9"

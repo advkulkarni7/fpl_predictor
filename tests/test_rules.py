@@ -8,7 +8,7 @@ import pytest
 
 from fpl_phase1_model import estimate_free_transfers
 from fpl_phase2_fixtures import compute_chip_availability
-from chip_planner import _best_xi, plan_chips
+from chip_planner import free_hit_xi, plan_chips
 
 # bootstrap-static "chips" as served for 2026/27 (checked 2026-12-17)
 BOOTSTRAP_CHIPS = [
@@ -144,7 +144,7 @@ def synthetic_squad(gws=(16, 17, 18, 19, 20)):
     return pd.DataFrame(rows)
 
 
-def test_best_xi_respects_budget_formation_and_club_cap():
+def test_free_hit_xi_respects_budget_formation_and_club_cap():
     pool = synthetic_squad()
     # Same players again under one club (tests the cap), plus £4.0M fillers in
     # every position, as the real pool always has.
@@ -152,7 +152,7 @@ def test_best_xi_respects_budget_formation_and_club_cap():
                           price=4.0, expected_pts=0.5)
     pool = pd.concat([pool, pool.assign(player_id=pool.player_id + 100, team_name="Club0"), fillers])
     pool["_p"] = pool["expected_pts"]
-    xi = _best_xi(pool, "_p", budget=70.0, club_cap=3)
+    xi = free_hit_xi(pool, "_p", budget=70.0, club_cap=3)
     assert len(xi) == 11
     assert xi["price"].sum() <= 70.0
     counts = xi["position"].value_counts()

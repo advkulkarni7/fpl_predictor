@@ -95,10 +95,7 @@ for _import_attempt in range(2):
             validate_squad, get_differential_picks,
             get_squad_value_breakdown, track_squad_value,
         )
-        from fpl_phase4_optimizer import (
-            optimize_xi_ilp, score_all_formations,
-            compute_score_range, xpts_captain_score,
-        )
+        from fpl_phase4_optimizer import compute_score_range
         import transfer_maths as tm
         try:
             from config import TEAM_ID, VALID_FORMATIONS, POSITION_LIMITS
@@ -2203,7 +2200,7 @@ def _build_runtime_from_precomputed_files(
     except Exception:
         chip_info = {"available_chips": []}
 
-    xi_result = optimize_xi_ilp(my_team)
+    xi_result = tm.pick_xi(my_team)
     advanced_pipeline_enabled = "expected_pts" in enriched_df.columns
     advanced_pipeline_error = "served from precomputed file" if advanced_pipeline_enabled else "precomputed file missing expected_pts"
 
@@ -3139,7 +3136,7 @@ def cached_differential_picks(others_df: pd.DataFrame, bootstrap: dict, top_n: i
 
 @st.cache_data(ttl=300, show_spinner=False)
 def cached_score_all_formations(my_team_df: pd.DataFrame):
-    return score_all_formations(my_team_df)
+    return tm.formation_totals(my_team_df)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -3921,18 +3918,8 @@ if page == "Home":
         cap_df_home["reliability"] = (
             cap_df_home["player_id"].astype("Int64").map(chance_map).fillna(100).astype(float) / 100.0
         )
-    cap_df_home["xpts_score"] = cap_df_home.apply(
-        lambda r: xpts_captain_score(r, tc_this_week), axis=1
-    )
-    blank_mask_home = (
-        cap_df_home["is_blank_next_gw"].fillna(False).astype(bool)
-        if "is_blank_next_gw" in cap_df_home.columns
-        else pd.Series(False, index=cap_df_home.index)
-    )
-    cap_pool_home = cap_df_home[~blank_mask_home]
-    if not cap_pool_home.empty:
-        top_cap_home = cap_pool_home.nlargest(
-            1, "captain_ev" if "captain_ev" in cap_pool_home.columns else "xpts_score").iloc[0]
+    top_cap_home = xi_result.get("captain") if xi_result else None   # tm.pick_xi: top Cap EV in the XI
+    if top_cap_home is not None and not bool(top_cap_home.get("is_blank_next_gw", False) or False):
         captain_pick = str(top_cap_home["player_name"])
         captain_sub = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = "
                        f"{_xpts(top_cap_home) * CAP_MULT:.1f} pts" + (" (Triple Captain)" if tc_this_week else ""))
@@ -4002,8 +3989,8 @@ if page == "Home":
         # TC: use when top captain has DGW or very high EV
         _tc_has_dgw = False
         _tc_cap_ev  = 0.0
-        if not cap_pool_home.empty:
-            _tc_row = cap_pool_home.nlargest(1, "captain_ev" if "captain_ev" in cap_pool_home.columns else "xpts_score").iloc[0]
+        if top_cap_home is not None:
+            _tc_row = top_cap_home
             _tc_has_dgw = float(_tc_row.get("double_gws", 0) or 0) > 0
             _tc_cap_ev  = float(_tc_row.get("captain_ev", float(_xpts(_tc_row)) * 2.0))
         if _tc_has_dgw or _tc_cap_ev >= 14.0:
@@ -4541,7 +4528,7 @@ elif page == "My Squad":
                             import chip_planner as _cp
                             _sq = my_team.copy()
                             _sq["_p"] = _cp.project_gw_points(_sq, _bb_gw, int(NEXT_GW))
-                            _bb_bench = _sq.drop(index=_cp._best_xi(_sq, "_p").index)
+                            _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
                         except Exception:
                             _bb_bench = _bench_eval
                     _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
@@ -4577,17 +4564,15 @@ elif page == "My Squad":
                 - 0.35 * (cap_df["blank_gws"].fillna(0).astype(float) if "blank_gws" in cap_df.columns else 0.0)
             )
             has_cap_ev = "captain_ev" in cap_df.columns
-            cap_df["xpts_score"] = cap_df.apply(lambda r: xpts_captain_score(r, tc_this_week), axis=1)
             cap_df["_cap_sort"] = (
                 cap_df["captain_ev"].astype(float)
-                if has_cap_ev else cap_df["xpts_score"]
+                if has_cap_ev else 2.0 * cap_df["xpts_val"].astype(float)
             )
             _blank_mask_cap = (
                 cap_df["is_blank_next_gw"].fillna(False).astype(bool)
                 if "is_blank_next_gw" in cap_df.columns
                 else pd.Series(False, index=cap_df.index)
             )
-            cap_df["vc_score"] = (cap_df["xpts_val"].astype(float) * cap_df["reliability"]).where(~_blank_mask_cap, 0.0)
             # The armband's points: 2 x xPts, 3 x in a Triple Captain week (FPL moves it to the vice too)
             cap_df["captain_expected_return"] = cap_df["xpts_val"].astype(float) * CAP_MULT
             cap_df["captain_confidence"] = np.clip(45 + 25 * cap_df["reliability"] + 4 * cap_df["xpts_val"], 40, 95)
@@ -4602,13 +4587,12 @@ elif page == "My Squad":
 
             _non_blank_cap = cap_df[~_blank_mask_cap]
             top3_cap = _non_blank_cap.nlargest(3, "_cap_sort")
-            top_vc   = _non_blank_cap[~_non_blank_cap["player_id"].isin(
-                top3_cap.iloc[:1]["player_id"]
-            )].nlargest(1, "vc_score")
+            # the one vice-captain: the XI pick's (tm.vice_captain), as on the lineup board
+            _vc_row = xi_result.get("vice_captain") if xi_result else None
 
             if not top3_cap.empty:
                 _cap_row = top3_cap.iloc[0]
-                _vc_name = top_vc.iloc[0]["player_name"] if not top_vc.empty else "No clear VC"
+                _vc_name = str(_vc_row["player_name"]) if _vc_row is not None else "No clear VC"
                 _cap_conf = float(_cap_row.get("captain_confidence", 60.0))
                 _cap_risk = (
                     "Low" if float(_cap_row.get("reliability", 1.0)) >= 0.85
@@ -4678,9 +4662,9 @@ elif page == "My Squad":
                         st.markdown(_phtml, unsafe_allow_html=True)
 
                 # VC rec box
-                if not top_vc.empty:
-                    _vc_row2 = top_vc.iloc[0]
-                    _vc_chance2 = int(round(float(_vc_row2.get("reliability", 1.0) * 100)))
+                if _vc_row is not None:
+                    _vc_row2 = _vc_row
+                    _vc_chance2 = int(round(float(tm.reliability(_vc_row.to_frame().T).iloc[0]) * 100))
                     st.markdown(
                         f"<div class='rec-box' style='margin-top:0.75rem;'>"
                         f"<div class='kpi-label'>VICE CAPTAIN</div>"
@@ -4733,7 +4717,7 @@ elif page == "My Squad":
             # xPts bar chart
             st.divider()
             render_section_header("Full Squad xPts Ranking")
-            _cap_sort_col = "captain_ev" if has_cap_ev else "xpts_score"
+            _cap_sort_col = "_cap_sort"
             _cap_sorted = cap_df.sort_values(_cap_sort_col, ascending=True)
             _fig_cap = go.Figure()
             _fig_cap.add_trace(go.Bar(
