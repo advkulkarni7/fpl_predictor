@@ -8,6 +8,7 @@ best-XI changes.
 
   point_columns(df)            the five weekly points columns
   shift_to_next_gw(df, gw)     after a deadline, before new data: make proj_gw{gw} the next-GW points
+  add_value_columns(df)        value picks: 5-GW points, points per £m, start chance, likely starter
   xi_points(squad)             best-XI points per week (captain included)
   lineup(squad)                the best XI for next GW, by position, with the captain flagged
   single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
@@ -78,6 +79,38 @@ def point_columns(df: pd.DataFrame) -> list[str]:
                    key=lambda c: int(c[7:]))
     now = "expected_pts" if "expected_pts" in df.columns else "predicted_pts"
     return [now] + weeks[1:5]
+
+
+VALUE_MIN_START = 0.6   # value lists only show players likely to start: mean start chance over the 5 GWs
+
+
+def add_value_columns(df: pd.DataFrame, min_start: float = VALUE_MIN_START) -> pd.DataFrame:
+    """The one value measure, on the same five weeks as the transfer maths:
+      pts_5gw        next GW + the next four proj_gw weeks
+      value_5gw      pts_5gw per £m
+      start_5gw      mean chance of starting over those weeks (start_gw columns; else p_plays_full)
+      likely_starter start_5gw >= min_start (True when unknown), so cheap players who rarely start
+                     don't flood the value lists"""
+    if df is None or df.empty or "price" not in df.columns:
+        return df
+    out = df.copy()
+    cols = [c for c in point_columns(out) if c in out.columns]
+    pts = out[cols].apply(pd.to_numeric, errors="coerce").fillna(0.0).clip(lower=0.0).sum(axis=1)
+    out["pts_5gw"] = pts.round(2)
+    price = pd.to_numeric(out["price"], errors="coerce")
+    out["value_5gw"] = (pts / price.where(price > 0)).fillna(0.0).round(3)
+    weeks = [int(c[7:]) for c in cols if c.startswith("proj_gw")]
+    first = (min(weeks) - 1) if weeks else None
+    start_cols = [f"start_gw{g}" for g in ([first] if first else []) + weeks if f"start_gw{g}" in out.columns]
+    if start_cols:
+        start = out[start_cols].apply(pd.to_numeric, errors="coerce").mean(axis=1)
+    elif "p_plays_full" in out.columns:
+        start = pd.to_numeric(out["p_plays_full"], errors="coerce")
+    else:
+        start = pd.Series(np.nan, index=out.index)
+    out["start_5gw"] = start.round(2)
+    out["likely_starter"] = start.isna() | (start >= min_start)
+    return out
 
 
 def _matrix(df: pd.DataFrame, cols: list[str]) -> np.ndarray:
