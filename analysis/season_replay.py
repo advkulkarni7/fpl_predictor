@@ -12,7 +12,7 @@ starts at GW4. Every strategy uses the same decision rules; only the predictions
   scoring    actual points, FPL autosubs (bench order: GK, then outfield by prediction),
              vice-captain if the captain did not play, Bench Boost counts all 15, -4 per hit
   money      per-GW prices, FPL selling prices (purchase + half the rise), bank
-  FTs        +1 per GW, max 5, kept on Wildcard / Free Hit weeks
+  FTs        +1 per GW, max 5, kept without the +1 on Wildcard / Free Hit weeks
   chips      one per GW, each chip once per half (GW1-19, GW20-38):
                Wildcard    full rebuild beats the best normal transfers by >= 8 predicted pts
                Free Hit    one-week squad beats the current one by >= 10 (squad reverts)
@@ -144,7 +144,9 @@ def sell_price(purchase, now):
 # ── Replay ────────────────────────────────────────────────────────────────────
 
 def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, start_bank=100.0, start_ft=1,
-           chips_used=None, transfers=True, allow_wc_fh=True):
+           chips_used=None, transfers=True, allow_wc_fh=True, transfer_rule=None):
+    """transfer_rule(gw, squad, sell, bank, ft, P) -> the squad after next GW's transfers, in place of
+    the marginal rule below (exp_planner_replay.py passes the multi-week planner)."""
     pred_all = D["pred"]
     price, team, pts, mins, pos = D["price"], D["team"], D["pts"], D["mins"], D["pos"]
     col = f"pred_{predictor}"
@@ -184,7 +186,15 @@ def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, star
         if res[0] is None:
             raise RuntimeError(f"GW{k}: current squad infeasible for {predictor}")
         n_best = 0
-        if transfers:
+        if transfers and transfer_rule is not None:
+            new = set(transfer_rule(k, squad, sp, bank, ft, P))
+            n_best = len(new - squad)
+            if n_best:   # XI and captain of the new squad (its buys may be outside the top-N pool)
+                sub = P[P["player_id"].isin(new)].reset_index(drop=True)
+                res[n_best] = solve(sub, new, {i: sp.get(i, float(Pi.price[i])) for i in new}, money, 0)
+                if res[n_best] is None:
+                    raise RuntimeError(f"GW{k}: the transfer rule's squad is infeasible")
+        elif transfers:
             for n in range(1, 5):
                 r = solve(pool, squad, cost, money, n)
                 if r is None:
@@ -235,7 +245,7 @@ def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, star
                 purchase[i] = float(Pi.price[i])
             bank = round(bank, 1)
             squad = new_squad
-        ft = min(5, ft + 1) if chip in ("wildcard", "freehit") else min(5, max(0, ft - n_best) + 1)
+        ft = ft if chip in ("wildcard", "freehit") else min(5, max(0, ft - n_best) + 1)   # no +1 in WC / FH weeks
         log.append({"gw": k, "points": gw_pts, "transfers": n_best if chip not in ("wildcard", "freehit") else 15,
                     "hits": hits, "chip": chip or "", "pred_obj": round(obj, 2), "bank": bank,
                     "captain": cap, "cap_pts": float(pts[k].get(cap, 0)),

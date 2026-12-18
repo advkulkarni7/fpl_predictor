@@ -99,6 +99,7 @@ try:
     from chip_planner import plan_chips
 except ImportError:
     plan_chips = None
+import planner
 
 try:
     from fpl_phase3_constraints import (
@@ -2625,6 +2626,7 @@ def render_home_decision_cards(
     chip_action: str,
     chip_sub: str,
     chip_color: str,
+    transfer_compare: str = "",
 ):
     c1, c2, c3 = st.columns(3, gap="small")
     with c1:
@@ -2633,7 +2635,9 @@ def render_home_decision_cards(
             "<div class='kpi-label'>Transfer</div>"
             f"<div class='home-decision-value'>{_safe_text(transfer_call)}</div>"
             f"<div class='home-decision-sub'>{_safe_text(transfer_move)}</div>"
-            "</div>",
+            + (f"<div class='home-decision-sub' title='{_safe_text(PLAN_TOTALS_HELP)}'>"
+               f"{_safe_text(transfer_compare)} &#9432;</div>" if transfer_compare else "")
+            + "</div>",
             unsafe_allow_html=True,
         )
     with c2:
@@ -2756,7 +2760,25 @@ def _cached_gw_points(gw: int) -> dict:
     return fetch_gw_points(int(gw))
 
 
-CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC"}
+CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC", "Wildcard": "WC"}
+PLAN_TOTALS_HELP = (
+    "Expected points minus hits over the planned GWs, for the best plan that uses a transfer now and "
+    f"the best that rolls. The call also counts free transfers left at the end ({planner.FT_END_VALUE:g} pt each) and chips "
+    "kept for later, so it can pick the slightly lower total."
+)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_week_plan(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank_balance: float,
+                     free_transfers: int, chip_info_json: str, chip_weeks_json: str, next_gw: int,
+                     use_chips: bool, _chip_plan: dict | None) -> dict | None:
+    """planner.plan_team, once per team and data version (the chip schedule is keyed by its weeks)."""
+    try:
+        return planner.plan_team(my_team_df, others_df, float(bank_balance), int(free_transfers),
+                                 json.loads(chip_info_json or "{}"), _chip_plan, int(next_gw), use_chips)
+    except (ValueError, KeyError, TypeError) as e:
+        logging.getLogger(__name__).warning(f"Week-by-week plan failed: {e}")
+        return None
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -2825,21 +2847,48 @@ def cached_transfer_options(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
             "pairs": pairs, "hits": tm.hit_options(singles, pairs, free_transfers)}
 
 
-@st.cache_data(ttl=180, show_spinner=False)
-def cached_horizon_plans(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank_balance: float) -> list:
-    return tm.horizon_plans(my_team_df, others_df, bank_balance)
+PLAN_VIEWS = {"use": "Use now", "roll": "Roll", "wildcard": "Wildcard now"}
+
+
+def render_week_plan(result: dict | None, chip_plan_now: dict | None) -> None:
+    """The Transfer Planner's week-by-week plan: the use-or-roll totals and each GW's moves, free
+    transfers banked, hits, chips and points, for the called plan or the other one."""
+    st.markdown("**Week-by-week plan**")
+    if not result:
+        st.caption("The week-by-week plan isn't available right now: the call below uses the best "
+                   "single move next GW instead.")
+        return
+    shown = [k for k in PLAN_VIEWS if result.get(k) is not None]
+    rec_line = planner.transfer_call(result, int(free_transfers), PLAYER_NAMES)[1][0]
+    st.markdown(f"{_safe_text(rec_line)} <span title='{_safe_text(PLAN_TOTALS_HELP)}'>&#9432;</span>",
+                unsafe_allow_html=True)
+    pick = st.radio("Plan", [PLAN_VIEWS[k] for k in shown], index=shown.index(result["call"]),
+                    horizontal=True, key="tp_week_plan", label_visibility="collapsed")
+    plan = result[next(k for k in shown if PLAN_VIEWS[k] == pick)]
+    st.dataframe(pd.DataFrame(planner.week_rows(plan, PLAYER_NAMES)), hide_index=True, width="stretch",
+                 column_config={"Points": st.column_config.NumberColumn(format="%.1f")})
+    notes = ["Free transfers are before that GW's moves; you get one more each GW (up to 5), "
+             "none in a Wildcard or Free Hit week. Points are your best XI with the captain."]
+    if (chip_plan_now or {}).get("plan"):
+        notes.append("Chips play only in the week the chip plan picks for them, or are kept.")
+    st.caption(" ".join(notes))
 
 
 def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_gw: int,
-                      my_team_df: pd.DataFrame, chip_plan: dict | None = None) -> tuple[str, list[str], float]:
-    """(recommendation, reasons, confidence) for the best next-GW move: the same call on Home and
-    the Transfer Planner. A Free Hit (or Wildcard) the chip plan plays next GW overrides it."""
+                      my_team_df: pd.DataFrame, chip_plan: dict | None = None,
+                      week_plan: dict | None = None, names: dict | None = None) -> tuple[str, list[str], float]:
+    """(recommendation, reasons, confidence): the same call on Home and the Transfer Planner. The
+    week-by-week plan's roll-or-use call when there is one, else the fixed thresholds on the best
+    next-GW move. A Free Hit (or Wildcard) the chip plan plays next GW overrides it."""
     best = opts.get("best_next") or {}
+    chip_now = ((chip_plan or {}).get("this_gw") or {}).get("chip")
+    if week_plan and chip_now != "Free Hit":
+        rec, reasons = planner.transfer_call(week_plan, free_transfers, names or {})
+        return rec, reasons, compute_transfer_decision_confidence(rec, best)
     dgw = (chip_info or {}).get("dgw_gws") or []
     dgw_gw = int(current_gw) + 2 if any(d.get("gw") == int(current_gw) + 2 for d in dgw) else None
     has_blank = (bool(my_team_df["is_blank_next_gw"].fillna(False).astype(bool).any())
                  if "is_blank_next_gw" in my_team_df.columns else False)
-    chip_now = ((chip_plan or {}).get("this_gw") or {}).get("chip")
     rec, reasons = tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank, chip_now)
     return rec, reasons, compute_transfer_decision_confidence(rec, best)
 
@@ -3415,6 +3464,21 @@ chip_plan = cached_chip_plan(
 # transfer advice without chip weeks, until the next update brings v2 back.
 if chip_plan and ON_BACKUP_MODEL:
     chip_plan = {**chip_plan, "this_gw": None, "backup": True}
+# The week-by-week plan (transfers, rolls, hits, chips): the pages that show transfers or chips all
+# read this one result, computed only on those pages. Chips play only in chip_planner's weeks; none
+# on the backup model.
+PLAN_PAGES = ("Home", "My Squad", "Transfer Planner", "AI Analyst")
+week_plan = None
+if page in PLAN_PAGES:
+    with st.spinner(f"Planning your next {planner.HORIZON} GWs\u2026"):
+        week_plan = cached_week_plan(
+            my_team, others, float(bank_balance), int(free_transfers), json.dumps(chip_info, default=str),
+            json.dumps([(r["chip"], r["gw"]) for r in (chip_plan or {}).get("plan", [])]), int(current_gw) + 1,
+            not ON_BACKUP_MODEL, chip_plan,
+        )
+if not ON_BACKUP_MODEL:
+    chip_plan = planner.chip_plan_after(chip_plan, planner.best_plan(week_plan))
+PLAYER_NAMES = dict(zip(pd.concat([my_team, others])["player_id"], pd.concat([my_team, others])["player_name"]))
 # Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough)
 tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
 CAP_MULT = 3 if tc_this_week else 2
@@ -3481,12 +3545,16 @@ if page == "Home":
 
     # Transfer decision: the same numbers and call as the Transfer Planner's top card
     transfer_move = "No strong move"
+    transfer_compare = ""
     try:
         home_opts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
         transfer_call, transfer_reasons, transfer_conf = transfer_decision(
-            home_opts, free_transfers, chip_info, current_gw, my_team, chip_plan)
+            home_opts, free_transfers, chip_info, current_gw, my_team, chip_plan, week_plan, PLAYER_NAMES)
         best_transfer = home_opts.get("best_next")
-        if transfer_call in {"USE NOW", "BORDERLINE"} and best_transfer:
+        if week_plan and transfer_reasons:
+            transfer_compare = transfer_reasons[0]       # the plan's totals: use now vs roll
+            transfer_move = transfer_reasons[1] if len(transfer_reasons) > 1 else f"No moves in GW{current_gw + 1}"
+        elif transfer_call in {"USE NOW", "BORDERLINE"} and best_transfer:
             transfer_move = f"{_move_text(best_transfer)} ({_signed(float(best_transfer['gain_next']), 1)} pts)"
         elif transfer_reasons:
             transfer_move = str(transfer_reasons[0])
@@ -3623,6 +3691,7 @@ if page == "Home":
     render_home_decision_cards(
         transfer_call=transfer_call,
         transfer_move=transfer_move,
+        transfer_compare=transfer_compare,
         captain_name=captain_pick,
         captain_sub=captain_sub,
         cap_help=CAP_EV_HELP,
@@ -5062,7 +5131,8 @@ elif page == "Transfer Planner":
         f"{' | Hit analysis available' if free_transfers < 2 else ''}"
     )
 
-    rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan)
+    rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
+                                                   week_plan, PLAYER_NAMES)
     rec_risk = "Low" if rec in ("USE NOW", "FREE HIT WEEK", "WILDCARD WEEK") else "Medium" if rec == "BORDERLINE" else "High"
     best_next = topts.get("best_next")
     best_5 = topts.get("best_5gw")
@@ -5205,8 +5275,14 @@ elif page == "Transfer Planner":
         hit_txt = f", \u2212{int(p['hit'])} hit included" if int(p["hit"]) else ""
         return f"Next GW {_signed(float(p['net_next']), 1)} pts \u00b7 5 GW {_signed(float(p['net_5gw']), 1)} pts{hit_txt}"
 
-    # ── Recommendation summary: the same best move as Home and the "1 Transfer" tab ──
-    if rec in {"USE NOW", "BORDERLINE"} and best_next:
+    # ── Recommendation summary: the week-by-week plan's moves (as on Home), else the best single move ──
+    if week_plan and rec_reasons:
+        _prim_label = "Plan"
+        _prim_hl = (rec_reasons[1] if len(rec_reasons) > 1 else
+                    {"FREE HIT WEEK": "play the Free Hit", "WILDCARD WEEK": "play the Wildcard (moves in the plan below)"}
+                    .get(rec, f"no moves in GW{current_gw + 1} (roll)"))
+        _prim_nums, _prim_cost = "", 0.0
+    elif rec in {"USE NOW", "BORDERLINE"} and best_next:
         _prim_label, _prim_hl, _prim_nums = "Best now", _move_text(best_next), _gain_txt(best_next)
         _prim_cost = float(best_next["cost"])
     else:
@@ -5263,27 +5339,7 @@ elif page == "Transfer Planner":
         unsafe_allow_html=True,
     )
 
-    with st.expander("Multi-GW plan: a move now and one next GW", expanded=False):
-        _plans = cached_horizon_plans(my_team, others, float(bank_balance))
-        if not _plans:
-            st.info("No transfer plan adds points over the next 5 GWs.")
-        else:
-            st.caption("One free transfer each week. The first move counts for 5 GWs, the follow-up for the 4 after it.")
-            for i, plan in enumerate(_plans, 1):
-                w1, w2 = plan["w1"], plan["w2"]
-                st.markdown(f"**Plan {i}** \u00b7 5-GW gain `{_signed(float(plan['total_5gw']), 1)} pts`")
-                h1, h2 = st.columns(2)
-                h1.markdown(
-                    f"GW{current_gw + 1}: `{w1['out_name']}` \u2192 `{w1['in_name']}` \u00b7 "
-                    f"{_gain_txt(w1)} \u00b7 cost `{_money_delta(float(w1['cost']))}`"
-                )
-                if w2:
-                    h2.markdown(
-                        f"GW{current_gw + 2}: `{w2['out_name']}` \u2192 `{w2['in_name']}` \u00b7 "
-                        f"GW{current_gw + 2}\u2013{current_gw + 5} `{_signed(float(w2['later']), 1)} pts`"
-                    )
-                else:
-                    h2.markdown(f"GW{current_gw + 2}: no follow-up adds points.")
+    render_week_plan(week_plan, chip_plan)
 
     tab1, tab2, tab3 = st.tabs(["1 Transfer", f"2 Transfers (\u2212{two_hit})" if two_hit else "2 Transfers", "Take a Hit"])
 
@@ -5353,7 +5409,8 @@ elif page == "Transfer Planner":
         _ho = _hits.get("options")
         _ho = _ho if isinstance(_ho, pd.DataFrame) else pd.DataFrame()
         if int(free_transfers) >= 2:
-            st.success(f"You have {ft_long.lower()} - two moves cost no hit (see 2 Transfers).")
+            st.success(f"You have {ft_long.lower()}: up to {int(free_transfers)} moves cost no hit, and each "
+                       "one after that costs \u22124. The week-by-week plan above shows the best way to use them.")
         else:
             _free_desc = (
                 "doing nothing" if int(free_transfers) <= 0
@@ -6398,7 +6455,8 @@ elif page == "AI Analyst":
         ]
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
-            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan)
+            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
+                                                    week_plan, PLAYER_NAMES)
             _tpairs = _topts.get("pairs")
             _thits = (_topts.get("hits") or {}).get("options")
             _analyst_transfers = {

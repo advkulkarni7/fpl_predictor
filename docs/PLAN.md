@@ -414,6 +414,12 @@ Results: full suite 183 passed (pytest exit 0). Every page with Team 5558831, no
 - Live site, Team 5558831: all 7 pages without import or other errors, no reboot needed; new code live (Fixture Planner "Rate fixtures for" attackers / goalkeepers and defenders).
 - No precompute run came in the 30 minutes after the push (GitHub started no scheduled run after 18:12). Manual run `50383253915` (20:36 UTC, `39d797b`, force on): succeeded in 53 s. Data commit `ad5c128`: `pipeline_meta.json` status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players); both data files have `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23` with no gaps (683 rows each); `data/team_difficulty.json` written (20 teams, defence and attack, home and away) and committed, so the Fixture Planner now uses position-aware ratings instead of FPL's.
 
+### Overnight session (branch `overnight-1218`, from `phase3b`, 2026-12-18)
+
+Plan, baseline and design notes: `docs/OVERNIGHT_PLAN_1218.md`. Report: `docs/OVERNIGHT_REPORT_1218.md`.
+
+1. **Multi-week planner** (plan item B, audit #10 and #12): `planner.py`, one integer programme over the next 6 GWs (transfers, rolls, hits, free-transfer bank up to 5, Wildcard / Free Hit / Bench Boost / Triple Captain, hold values, a value for free transfers left), solved with HiGHS (`highspy`, new in requirements: PuLP's CBC hangs on it). Monotone transfers (no buying back inside the horizon) and chips pinned to chip_planner's weeks (Wildcard: next GW, its own solve) keep each solve ~2 s. Home's transfer card and the Transfer Planner's banner, top card and new week-by-week table read one cached result per rerun ("Use now: X pts over 6 GWs · Roll and make 2 next GW: Y"); the chip schedule on Home and My Squad is chip_planner's as the plan plays it. The fixed thresholds stay only as the fallback. Removed `transfer_maths.horizon_plans` (the old 2-week plan). Fixed the "two moves cost no hit" text. Tests: `tests/test_planner.py` (rules, chips, brute force on tiny cases).
+
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
 Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.

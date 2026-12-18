@@ -1,0 +1,92 @@
+"""Paired season replay: the multi-week planner's transfer calls vs the current one-week rule.
+
+Both strategies follow season_replay.replay on identical data and predictions (the app's next-GW
+mix), with the same chip rules; only next GW's transfers differ:
+  base     season_replay's marginal rule (an extra free transfer if it adds >= 1.0 predicted pts,
+           a -4 hit if >= 5.0), one week at a time
+  planner  planner.roll_or_use on honest projections made as of that GW (no look-ahead:
+           analysis/out/planner_horizon_{season}.csv from exp_planner_horizon.py), first week's moves
+The planner plans transfers only here (chips {}): the replay's own chip rules play the chips for both.
+Per start week and chips variant, the paired difference in points per GW, bootstrap 95% interval.
+
+  .venv\\Scripts\\python analysis\\exp_planner_replay.py [ft_end_value ...]
+Writes analysis/out/exp_planner_replay_{ft_end_value}.csv (cells) and prints the summary.
+"""
+import sys
+import time
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+warnings.filterwarnings("ignore")
+import planner  # noqa: E402
+import season_replay as sr  # noqa: E402
+
+OUT = HERE / "out"
+SEASONS = ("2025-26", "2026-27")
+
+
+def planner_rule(horizon: pd.DataFrame, ft_end_value: float):
+    """season_replay transfer_rule: the planner's moves for next GW on the projections as of that GW."""
+    by_as_of = {k: g.pivot(index="player_id", columns="gw", values="pts") for k, g in horizon.groupby("as_of")}
+
+    def rule(k, squad, sell, bank, ft, P):
+        wide = by_as_of.get(k)
+        df = P.rename(columns={"pos": "position", "team": "team_name"}).copy()
+        df["player_name"] = df["player_id"].astype(str)
+        df["expected_pts"] = df["pred"]                       # week 1: the replay's own prediction
+        for g in (wide.columns if wide is not None else []):
+            if g > k:
+                df[f"proj_gw{g}"] = df["player_id"].map(wide[g]).fillna(0.0)
+        sq = df[df["player_id"].isin(squad)].copy()
+        sq["sell_price"] = sq["player_id"].map(sell)
+        r = planner.roll_or_use(sq, df[~df["player_id"].isin(squad)], float(bank), int(ft), {}, int(k),
+                                ft_end_value=ft_end_value)
+        plan = planner.best_plan(r)
+        if plan is None:
+            return set(squad)
+        return (set(squad) - {o for o, _ in plan.first.moves}) | {i for _, i in plan.first.moves}
+    return rule
+
+
+def run(ft_end_value: float) -> pd.DataFrame:
+    rows = []
+    for season in SEASONS:
+        t = time.time()
+        D = sr.season_data(season, v2_path=OUT / f"cand_movers_v2_{season}.csv")
+        H = pd.read_csv(OUT / f"planner_horizon_{season}.csv")
+        M = sr.multi_start(seasons=(season,), data={season: D},
+                           strategies={"base": {"predictor": "app"},
+                                       "planner": {"predictor": "app", "transfer_rule": planner_rule(H, ft_end_value)}})
+        rows.append(M)
+        print(f"[{season}] {time.time() - t:.0f}s", flush=True)
+    M = pd.concat(rows, ignore_index=True)
+    M.to_csv(OUT / f"exp_planner_replay_{ft_end_value:g}.csv", index=False)
+    return M
+
+
+def summary(M: pd.DataFrame) -> pd.DataFrame:
+    W = M.pivot_table(index=["season", "start", "variant"], columns="strategy", values="per_gw").reset_index()
+    W["diff"] = W["planner"] - W["base"]
+    rng = np.random.default_rng(0)
+    out = []
+    scopes = [("all", W)] + [(f"{s} {v}", g) for (s, v), g in W.groupby(["season", "variant"])] \
+        + [(v, g) for v, g in W.groupby("variant")]
+    for label, g in scopes:
+        d = g["diff"].values
+        bs = rng.choice(d, (5000, len(d))).mean(axis=1)
+        out.append({"scope": label, "cells": len(d), "base_per_gw": round(g["base"].mean(), 3),
+                    "planner_per_gw": round(g["planner"].mean(), 3), "diff": round(d.mean(), 3),
+                    "ci_lo": round(np.percentile(bs, 2.5), 3), "ci_hi": round(np.percentile(bs, 97.5), 3),
+                    "planner_better": f"{int((d > 0).sum())}/{len(d)}"})
+    return pd.DataFrame(out)
+
+
+if __name__ == "__main__":
+    for v in [float(a) for a in sys.argv[1:]] or [planner.FT_END_VALUE]:
+        print(f"== ft_end_value {v:g}\n{summary(run(v)).to_string(index=False)}", flush=True)

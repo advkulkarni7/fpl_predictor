@@ -1,0 +1,257 @@
+"""Multi-week planner (planner.py): rolls, hits, the free-transfer bank, chips, and brute force on tiny cases."""
+import itertools
+
+import pandas as pd
+import pytest
+
+pytest.importorskip("highspy")
+
+import chip_planner
+import planner
+import transfer_maths as tm
+
+NEXT = 16
+POS_COUNTS = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
+
+
+@pytest.fixture(autouse=True)
+def exact(monkeypatch):
+    """Tiny plans solve exactly in milliseconds: no gap, so tests compare true optimums."""
+    monkeypatch.setattr(planner, "GAP", 1e-9)
+
+
+def players(start_id: int, spec: dict, weeks: int, price: float = 5.0, club: str = "C") -> pd.DataFrame:
+    """spec {position: [pts or [pts per week], ...]} -> rows with expected_pts and proj_gw{NEXT..}."""
+    rows, pid = [], start_id
+    for pos, lst in spec.items():
+        for p in lst:
+            wk = p if isinstance(p, list) else [p] * weeks
+            row = {"player_id": pid, "player_name": f"P{pid}", "position": pos, "team_name": f"{club}{pid}",
+                   "price": price, "sell_price": price, "expected_pts": wk[0]}
+            for k, v in enumerate(wk):
+                row[f"proj_gw{NEXT + k}"] = v
+            rows.append(row)
+            pid += 1
+    return pd.DataFrame(rows)
+
+
+def squad(weeks: int, over: dict | None = None) -> pd.DataFrame:
+    """15 players, everyone starting-quality except the bench (GK2 and the weakest DEF/MID/FWD)."""
+    spec = {"Goalkeeper": [4.0, 1.0], "Defender": [4.0, 4.0, 4.0, 4.0, 1.0],
+            "Midfielder": [5.0, 5.0, 5.0, 5.0, 1.0], "Forward": [6.0, 6.0, 1.0]}
+    df = players(1, spec, weeks)
+    for pid, wk in (over or {}).items():
+        for k, v in enumerate(wk):
+            df.loc[df.player_id == pid, f"proj_gw{NEXT + k}"] = v
+        df.loc[df.player_id == pid, "expected_pts"] = wk[0]
+    return df
+
+
+def plan(sq, pool, ft=1, chips=None, weeks=3, bank=0.0, **kw):
+    return planner.plan_weeks(sq, pool, bank, ft, chips or {}, NEXT, horizon=weeks, **kw)
+
+
+def test_rolling_beats_using_when_two_moves_next_week_are_worth_more():
+    # Two starters score 1; two replacements blank next GW then score 6. Selling one now loses its
+    # point next GW; rolling makes both moves next GW with 2 free transfers.
+    sq = squad(3, {4: [1, 1, 1], 9: [1, 1, 1]})
+    pool = players(100, {"Defender": [[0, 6, 6]], "Midfielder": [[0, 6, 6]]}, 3)
+    r = planner.roll_or_use(sq, pool, 0.0, 1, {}, NEXT, horizon=3)
+    assert r["call"] == "roll"
+    assert r["roll"].weeks[1].free_transfers == 2 and len(r["roll"].weeks[1].moves) == 2
+    assert r["roll"].objective > r["use"].objective
+
+
+def test_using_beats_rolling_when_this_weeks_gain_is_big():
+    sq = squad(3, {4: [0, 0, 0]})                       # an injured starter
+    pool = players(100, {"Defender": [8.0]}, 3)
+    r = planner.roll_or_use(sq, pool, 0.0, 1, {}, NEXT, horizon=3)
+    assert r["call"] == "use"
+    assert r["use"].first.moves == [(4, 100)]
+
+
+def test_free_transfers_cap_at_five():
+    sq = squad(4)
+    p = plan(sq, players(100, {"Defender": [0.5]}, 4), ft=5, weeks=4)
+    assert all(w.free_transfers == tm.MAX_FREE_TRANSFERS for w in p.weeks)
+    assert p.ft_end == tm.MAX_FREE_TRANSFERS
+
+
+def test_free_hit_week_keeps_free_transfers_without_the_plus_one_and_reverts():
+    # The squad blanks in the middle week, so the Free Hit is played there.
+    blank = {pid: [4, 0, 4] for pid in range(1, 16)}
+    sq = squad(3, blank)
+    pool = players(100, {"Goalkeeper": [5.0, 5.0], "Defender": [5.0] * 5, "Midfielder": [5.0] * 5,
+                         "Forward": [5.0] * 3}, 3, price=4.0, club="F")
+    p = plan(sq, pool, ft=1, chips={"Free Hit": 38}, bank=0.0)
+    w1, w2, w3 = p.weeks
+    assert w2.chip == "Free Hit" and not w2.moves and not w2.xi
+    assert w2.squad == w1.squad == w3.squad                 # permanent squad unchanged: it reverts
+    assert w3.free_transfers == w2.free_transfers           # no +1 in a Free Hit week
+    budget = chip_planner.free_hit_budget(sq, 0.0)
+    assert w2.points == pytest.approx(chip_planner.free_hit_total(pd.concat([sq, pool]), NEXT + 1, NEXT, budget), abs=0.01)
+
+
+def test_wildcard_week_has_no_hits_and_no_plus_one():
+    sq = squad(3, {pid: [0, 0, 0] for pid in (2, 3, 4, 5, 6)})
+    pool = players(100, {"Defender": [5.0] * 4, "Goalkeeper": [5.0]}, 3)
+    p = plan(sq, pool, ft=1, chips={"Wildcard": 38}, chip_weeks={"Wildcard": NEXT})
+    w1, w2 = p.weeks[:2]
+    assert w1.chip == "Wildcard" and len(w1.moves) >= 4 and w1.hit == 0
+    assert w2.free_transfers == w1.free_transfers
+
+
+@pytest.mark.parametrize("gain,expect_move", [(2.0, False), (10.0, True)])
+def test_hits_only_when_worth_it(gain, expect_move):
+    # No free transfers and a 1-GW plan: a move is a -4 hit, worth it only if it adds more than 4
+    # (+2: a 6-pt defender for the 1-pt bench one, +0.3 bench; +10 also takes the armband).
+    sq = squad(1)
+    pool = players(100, {"Defender": [4.0 + gain]}, 1)
+    p = plan(sq, pool, ft=0, weeks=1, ft_end_value=0.0)
+    moved = any(w.moves for w in p.weeks)
+    assert moved == expect_move
+    assert sum(w.hit for w in p.weeks) == (4 if expect_move else 0)
+
+
+def test_budget_and_club_limit_hold_every_week():
+    sq = squad(3, {pid: [1, 1, 1] for pid in (3, 4, 8, 9)})
+    # Great players, but all from one club and pricier than the bank allows for all of them.
+    pool = players(100, {"Defender": [9.0, 9.0], "Midfielder": [9.0, 9.0]}, 3, price=7.0)
+    pool["team_name"] = "Big"
+    p = plan(sq, pool, ft=5, bank=4.0)
+    price = dict(zip(pd.concat([sq, pool]).player_id, pd.concat([sq, pool]).price))
+    club = dict(zip(pd.concat([sq, pool]).player_id, pd.concat([sq, pool]).team_name))
+    for w in p.weeks:
+        assert len(w.squad) == 15
+        assert max(pd.Series([club[i] for i in w.squad]).value_counts()) <= tm.MAX_PER_CLUB
+        assert sum(price[i] for i in w.squad) <= 15 * 5.0 + 4.0 + 1e-6
+    assert sum(1 for i in p.weeks[-1].squad if club[i] == "Big") == 2     # bank allows two upgrades
+
+
+def test_bench_boost_and_triple_captain_are_counted():
+    sq = squad(2)
+    p = plan(sq, players(100, {"Defender": [0.1]}, 2), ft=0, weeks=2,
+             chips={"Bench Boost": NEXT, "Triple Captain": NEXT + 1})
+    bb, tc = p.weeks
+    assert bb.chip == "Bench Boost" and tc.chip == "Triple Captain"
+    total = sq[f"proj_gw{NEXT}"].sum()
+    assert bb.points == pytest.approx(total + 6.0)          # all 15 + captain once more
+    xi, xi_total = tm.lineup(sq, f"proj_gw{NEXT + 1}")      # captain counted twice
+    assert tc.points == pytest.approx(xi_total + 6.0)
+
+
+def test_blank_and_double_weeks():
+    # A forward blanks next GW (0) and has a double the week after (12): he sits out, then captains.
+    sq = squad(2, {14: [0.0, 12.0]})
+    p = plan(sq, players(100, {"Defender": [0.1]}, 2), ft=0, weeks=2)
+    assert 14 not in p.weeks[0].xi and p.weeks[1].captain == 14
+
+
+@pytest.mark.parametrize("bench_pts,played", [(1.0, False), (6.0, True)])
+def test_chips_held_unless_a_week_beats_the_hold_value(bench_pts, played):
+    sq = squad(2, {pid: [bench_pts, bench_pts] for pid in (2, 7, 12, 15)})   # the bench
+    p = plan(sq, players(100, {"Defender": [0.1]}, 2), ft=0, weeks=2, chips={"Bench Boost": 38})
+    assert any(w.chip == "Bench Boost" for w in p.weeks) == played
+    if not played:
+        assert p.chips_held["Bench Boost"] == pytest.approx(chip_planner.hold_value("Bench Boost", 38 - NEXT - 1))
+
+
+def test_team_chips_and_scheduled_weeks():
+    info = {"available_chips": ["Wildcard (first half)", "Bench Boost"],
+            "chip_expiry": {"Wildcard (first half)": 19, "Bench Boost": 19}}
+    have = planner.team_chips(info)
+    assert have == {"Wildcard": 19, "Bench Boost": 19}
+    chip_plan = {"plan": [{"chip": "Bench Boost", "gw": 18}, {"chip": "Triple Captain", "gw": None}]}
+    assert planner.scheduled_chip_weeks(chip_plan, have, NEXT) == {"Bench Boost": 18, "Wildcard": NEXT}
+
+
+def _brute(sq, pool, ft, weeks, bank):
+    """Best objective over every monotone plan with at most 2 moves a week: exhaustive."""
+    allp = pd.concat([sq, pool], ignore_index=True).set_index("player_id")
+    cols = [f"proj_gw{NEXT + k}" for k in range(weeks)]
+    owned = list(sq.player_id)
+    swaps = [(o, i) for o in owned for i in pool.player_id if allp.at[o, "position"] == allp.at[i, "position"]]
+    best = float("-inf")
+
+    def week_value(ids, col):
+        s = allp.loc[ids].reset_index()
+        xi, total = tm.lineup(s, col)
+        return total + planner.BENCH_WEIGHT * (s[col].sum() - xi[col].sum())
+
+    def rec(t, ids, money, f, acc):
+        nonlocal best
+        if t == weeks:
+            best = max(best, acc + planner.FT_END_VALUE * f)
+            return
+        for k in range(0, 3):
+            for moves in itertools.combinations(swaps, k):
+                outs, ins = [m[0] for m in moves], [m[1] for m in moves]
+                if len(set(outs)) < k or len(set(ins)) < k or any(o not in ids for o in outs) or any(i in ids for i in ins):
+                    continue
+                new = [x for x in ids if x not in outs] + ins
+                m2 = money + sum(allp.at[o, "sell_price"] for o in outs) - sum(allp.at[i, "price"] for i in ins)
+                if m2 < -1e-9 or allp.loc[new, "team_name"].value_counts().max() > tm.MAX_PER_CLUB:
+                    continue
+                hits = max(0, k - f)
+                rec(t + 1, new, m2, min(tm.MAX_FREE_TRANSFERS, max(f - k, 0) + 1),
+                    acc + week_value(new, cols[t]) - tm.HIT * hits)
+
+    rec(0, owned, bank, ft, 0.0)
+    return best
+
+
+@pytest.mark.parametrize("ft,bank", [(0, 0.0), (1, 0.0), (2, 1.0)])
+def test_matches_brute_force_on_tiny_cases(ft, bank):
+    sq = squad(2, {4: [1.0, 3.0], 9: [2.0, 0.0], 14: [0.0, 7.0]})
+    pool = players(100, {"Defender": [[5.0, 2.0]], "Midfielder": [[3.0, 6.0]], "Forward": [[4.0, 4.0]]}, 2, price=5.5)
+    p = plan(sq, pool, ft=ft, weeks=2, bank=bank)
+    assert p.objective == pytest.approx(_brute(sq, pool, ft, 2, bank), abs=0.01)
+
+
+def _result(use_obj, roll_obj, use_moves=((4, 100),), hit=0, close=False):
+    wk = lambda gw, moves, hit=0: planner.Week(gw, None, list(moves), 1, hit, 50.0, [], 1, [])
+    use = planner.Plan([wk(NEXT, use_moves, hit), wk(NEXT + 1, [])], 100.0 - hit, use_obj, 1)
+    roll = planner.Plan([wk(NEXT, []), wk(NEXT + 1, [(4, 100), (9, 101)])], 99.0, roll_obj, 1)
+    best = "use" if use_obj > roll_obj else "roll"
+    return {"use": use, "roll": roll, "wildcard": None, "call": best, "close": close}
+
+
+def test_transfer_call_shows_both_totals_and_the_moves():
+    names = {4: "Konsa", 100: "Gabriel", 9: "Kostoulas", 101: "Mateta"}
+    label, reasons = planner.transfer_call(_result(120.0, 110.0), 1, names)
+    assert label == "USE NOW"
+    assert reasons[0] == "Use now: 100.0 pts over 2 GWs \u00b7 Roll and make 2 next GW: 99.0 pts over 2 GWs"
+    assert reasons[1] == "GW16: Konsa \u2192 Gabriel."
+    label, reasons = planner.transfer_call(_result(110.0, 120.0), 1, names)
+    assert label == "ROLL" and reasons[0].startswith("Roll and make 2 next GW: 99.0")
+    assert planner.transfer_call(_result(110.0, 120.0), 0, names)[0] == "NO FREE TRANSFERS"
+    label, reasons = planner.transfer_call(_result(120.0, 119.9, close=True), 1, names)
+    assert label == "BORDERLINE" and "your call" in reasons[-1]
+
+
+def test_chip_plan_after_follows_the_plan():
+    chip_plan = {"next_gw": NEXT, "plan": [{"chip": "Triple Captain", "gw": NEXT, "gain": 7.0, "hold_value": 0.0},
+                                           {"chip": "Bench Boost", "gw": NEXT + 1, "gain": 9.0, "hold_value": 0.0}],
+                 "this_gw": {"chip": "Triple Captain", "gw": NEXT}}
+    wk = lambda gw, chip: planner.Week(gw, chip, [], 1, 0, 50.0, [], 1, [])
+    p = planner.Plan([wk(NEXT, "Wildcard"), wk(NEXT + 1, "Bench Boost")], 100.0, 100.0, 1,
+                     chips_held={"Triple Captain": 0.0})
+    out = planner.chip_plan_after(chip_plan, p)
+    assert out["this_gw"]["chip"] == "Wildcard"
+    assert [(r["chip"], r["gw"]) for r in out["plan"]] == [("Wildcard", NEXT), ("Bench Boost", NEXT + 1), ("Triple Captain", None)]
+    assert chip_plan["plan"][0]["gw"] == NEXT                     # the input isn't changed
+
+
+def test_week_rows():
+    sq = squad(2, {4: [0, 0]})
+    p = plan(sq, players(100, {"Defender": [6.0]}, 2), ft=1, weeks=2)
+    rows = planner.week_rows(p, {4: "Konsa", 100: "Gabriel"})
+    assert rows[0]["Moves"] == "Konsa \u2192 Gabriel" and rows[1]["Moves"] == "Roll"
+    assert rows[0]["Free transfers"] == 1 and rows[1]["Free transfers"] == 1 and rows[0]["Hit"] == ""
+
+
+def test_roll_or_use_flags_plans_within_the_solver_tolerance(monkeypatch):
+    monkeypatch.setattr(planner, "GAP", 0.5)          # everything is "close" at a 50% tolerance
+    sq = squad(2, {4: [0, 0]})
+    r = planner.roll_or_use(sq, players(100, {"Defender": [6.0]}, 2), 0.0, 1, {}, NEXT, horizon=2)
+    assert r["close"] is True
