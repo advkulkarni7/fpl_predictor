@@ -30,6 +30,7 @@ from fpl_phase2_fixtures import (
     build_team_form,
 )
 
+import chip_planner
 import fpl_model_v2
 import tracking
 
@@ -115,6 +116,25 @@ def _load_existing_shap_features(json_path: Path) -> dict[str, dict]:
         return out
     except Exception:
         return {}
+
+
+def fill_backup_weeks(enriched_df: pd.DataFrame, next_gw: int) -> pd.DataFrame:
+    """Model v2 failed, so there are no proj_gw columns: give the backup model weekly projections for
+    the weeks with fixture columns (gw{n}_opponent/difficulty, 5 weeks), so the 5-GW transfer gains
+    and value picks cover 5 weeks rather than one. Week 1 is the backup's next-GW points; later weeks
+    scale them by each week's fixtures and difficulty (blank 0, double x2, chip_planner's fallback)
+    and by v2's scale per week ahead. No start_gw columns: the app hides its "Starts" labels."""
+    weeks = sorted(int(c[2:].split("_")[0]) for c in enriched_df.columns
+                   if c.startswith("gw") and c.endswith("_opponent") and c[2:].split("_")[0].isdigit())
+    weeks = [g for g in weeks if g >= int(next_gw)]
+    if not weeks or weeks[0] != int(next_gw):
+        return enriched_df
+    out = enriched_df.copy()
+    for k, g in enumerate(weeks, 1):
+        pts = chip_planner.project_gw_points(out, g, int(next_gw))
+        out[f"proj_gw{g}"] = (pts * fpl_model_v2.HORIZON_SCALE.get(k, 1.0)).round(2)
+    out["proj_total"] = out[[f"proj_gw{g}" for g in weeks]].sum(axis=1).round(2)
+    return out
 
 
 def run_pipeline() -> dict:
@@ -236,6 +256,11 @@ def run_pipeline() -> dict:
             opponent_scoring_map=opp_scoring_map,
             gw_lookahead=FIXTURE_LOOKAHEAD,
         )
+
+    if v2_info.get("status") != "ok":
+        enriched_df = fill_backup_weeks(enriched_df, int(current_gw) + 1)
+        v2_info["weekly_fallback"] = "backup next-GW points scaled by fixtures and difficulty"
+        print(f"[{_iso_now()}] Weekly projections filled from the backup model")
 
     print(f"Predictions rows: {len(pred_df)}")
     print(f"Fixture scores rows: {len(enriched_df)}")
