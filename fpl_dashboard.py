@@ -2881,8 +2881,9 @@ AUTOSUB_LABEL = "incl. autosubs"
 
 def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
     """The ⓘ line for an XI total that includes autosubs: the XI's own points and what autosubs add."""
-    auto = float((xi_result or {}).get("autosub_xpts", 0.0) or 0.0)
-    xi_txt = f"{total - auto:.1f} from your best XI plus " if total is not None else ""
+    auto = round(float((xi_result or {}).get("autosub_xpts", 0.0) or 0.0), 1)
+    # the XI's part is the shown total less the shown autosub part, so the parts add up as shown
+    xi_txt = f"{round(float(total), 1) - auto:.1f} from your best XI plus " if total is not None else ""
     return (f"{xi_txt}{auto:.1f} expected from autosubs: when a starter doesn't play, FPL brings on your "
             "first bench player who did (bench ordered to get the most).")
 
