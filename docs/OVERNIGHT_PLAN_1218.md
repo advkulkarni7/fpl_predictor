@@ -45,7 +45,7 @@ Progress:
 - [x] 4 Captain picks with ownership
 - [x] 5 Price watch (backtested; below the bar, not shown)
 - [x] 6 AI Analyst fixes
-- [ ] F Finish and report
+- [x] F Finish and report (`docs/OVERNIGHT_REPORT_1218.md`)
 
 ## Design notes
 
