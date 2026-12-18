@@ -47,18 +47,39 @@ def test_typed_free_transfers_are_used_and_survive_refresh():
 
 
 @pytest.mark.smoke
-def test_home_and_transfer_planner_name_the_same_move():
-    """QA A3: Home's transfer card and the Transfer Planner's top card name the same week-by-week plan:
-    the same moves and the same use-vs-roll totals (one planner result)."""
+def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
+    """Dec 18 item 2: only the Transfer Planner and Use Chips make the week-by-week plan (5-10 s).
+    Home and My Squad show the one-week call with a pointer until then; afterwards Home names the same
+    plan as the Transfer Planner's top card (the same moves and use-vs-roll totals), without re-planning."""
     import html
+
+    import streamlit as st
+
+    import planner
+    st.cache_resource.clear()                                    # no stored plans
+    calls = []
+    orig = planner.plan_team
+    monkeypatch.setattr(planner, "plan_team", lambda *a, **k: calls.append(1) or orig(*a, **k))
+    captions = lambda at: " ".join(str(c.value) for c in at.caption)
     at = app()   # Home
-    home = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    subs = re.search(r"<div class='kpi-label'>Transfer</div>(.*?)</div>\s*</div>", home, re.S).group(1)
-    subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", subs, re.S)
+    assert not calls and "One-week call. The 6-GW plan" in captions(at)
+    at.session_state["nav_page_radio"] = "My Squad"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    if "Chip plan GW" in " ".join(str(m.value) for m in at.markdown):
+        assert not calls and "Chip weeks on their own. The 6-GW plan" in captions(at)
     at.session_state["nav_page_radio"] = "Transfer Planner"
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
+    assert calls == [1]
     tp = re.sub(r"<[^>]+>", "", html.unescape(" ".join(str(m.value) for m in at.markdown)))
+    at.session_state["nav_page_radio"] = "Home"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert calls == [1] and "One-week call" not in captions(at)  # the stored plan, not a new one
+    home = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    subs = re.search(r"<div class='kpi-label'>Transfer</div>(.*?)</div>\s*</div>", home, re.S).group(1)
+    subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", subs, re.S)
     move = subs[0]
     if "\u2192" in move:
         assert f"Plan: {move}" in tp                                  # top card: the plan's moves
