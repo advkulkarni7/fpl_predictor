@@ -470,6 +470,10 @@ Page times, first load / rerun in s (fresh process, before = `793e372`, interlea
 
 Results: full suite 250 passed (pytest exit 0). Every page with Team 5558831 in one session, before and after the plan is made: no exceptions or slips.
 
+### Phase 3 finish (branch `overnight-1218`, 2026-12-18) — in progress, not merged or pushed
+
+1. **Wildcard in later weeks** (rest of audit #10): besides next GW, the planner tries the Wildcard in one later GW: inside the horizon, up to its expiry, never a GW with another chip (nor next GW when a chip is scheduled then), the GW where the squad falls furthest behind the best XI its money buys (`planner.wildcard_later_week`, `chip_planner.free_hit_gain`, now shared with the chip planner). That plan gets its own solve with the Wildcard forced (an optional Wildcard week inside the other plans made each solve 2–4× slower: 17–42 s vs 7.5–9.5 s); it is classed by what it does next GW, so the hit margin and the bound checks apply. Keeping the Wildcard counts `chip_planner.WILDCARD_HOLD_VALUE` (+8, the replay's threshold; moved from the planner). Home's chip card shows the planned week and its gain (in the schedule, or the Wildcard card when it is the only chip, which replaces the old "3 injury risks → CONSIDER WC" rule); Use Chips shows the Wildcard squad for the planned or best week with the call and an ⓘ. Team 5558831 has no Wildcard; with one added it would hold (GW16 has the Triple Captain; best week GW20: 360.4 pts vs 357.9 keeping it, +8 kept); planner time +0.7 s with a Wildcard, unchanged without. Tests: later week planned when worth more, held under the hold value, never a chip week (and expiry), no hit in the Wildcard week.
+
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
 Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.
