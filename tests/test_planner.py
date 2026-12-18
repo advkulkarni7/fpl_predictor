@@ -89,7 +89,7 @@ def test_free_hit_week_keeps_free_transfers_without_the_plus_one_and_reverts():
     assert w2.squad == w1.squad == w3.squad                 # permanent squad unchanged: it reverts
     assert w3.free_transfers == w2.free_transfers           # no +1 in a Free Hit week
     budget = chip_planner.free_hit_budget(sq, 0.0)
-    assert w2.points == pytest.approx(chip_planner.free_hit_total(pd.concat([sq, pool]), NEXT + 1, NEXT, budget), abs=0.01)
+    assert w2.points == pytest.approx(chip_planner.free_hit_pick(pd.concat([sq, pool]), NEXT + 1, NEXT, budget)[1], abs=0.01)
 
 
 def test_wildcard_week_has_no_hits_and_no_plus_one():

@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from conftest import ROOT, TEAM_ID
 
 PAGES = [
-    "Home", "My Squad", "Fixture Planner", "Transfer Planner",
+    "Home", "My Squad", "Fixture Planner", "Transfer Planner", "Use Chips",
     "Scout", "Season Tracker", "AI Analyst",
 ]
 

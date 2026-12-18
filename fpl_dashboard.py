@@ -99,6 +99,7 @@ try:
     from chip_planner import plan_chips
 except ImportError:
     plan_chips = None
+import chip_planner
 import planner
 
 try:
@@ -3140,7 +3141,7 @@ PLOTLY_SURFACE = ui_tokens["surface"]
 PLOTLY_XPTS_SCALE = [[0, ui_tokens["line_strong"]], [0.5, ui_tokens["accent"]], [1, ui_tokens["primary"]]]
 
 PAGE_OPTIONS = [
-    "Home", "My Squad", "Fixture Planner", "Transfer Planner",
+    "Home", "My Squad", "Fixture Planner", "Transfer Planner", "Use Chips",
     "Scout", "Season Tracker", "AI Analyst",
 ]
 PAGE_ICONS = {
@@ -3148,6 +3149,7 @@ PAGE_ICONS = {
     "My Squad": "◍",
     "Fixture Planner": "▦",
     "Transfer Planner": "↔",
+    "Use Chips": "◆",
     "Scout": "◎",
     "Season Tracker": "◔",
     "AI Analyst": "◇",
@@ -3467,7 +3469,7 @@ if chip_plan and ON_BACKUP_MODEL:
 # The week-by-week plan (transfers, rolls, hits, chips): the pages that show transfers or chips all
 # read this one result, computed only on those pages. Chips play only in chip_planner's weeks; none
 # on the backup model.
-PLAN_PAGES = ("Home", "My Squad", "Transfer Planner", "AI Analyst")
+PLAN_PAGES = ("Home", "My Squad", "Transfer Planner", "Use Chips", "AI Analyst")
 week_plan = None
 if page in PLAN_PAGES:
     with st.spinner(f"Planning your next {planner.HORIZON} GWs\u2026"):
@@ -5439,6 +5441,91 @@ elif page == "Transfer Planner":
 
     render_ask_ai_bar(page)
 
+
+elif page == "Use Chips":
+    render_page_hero(
+        "Use Chips",
+        "When to play each chip, from the week-by-week plan, and what it would pick.",
+        [f"Chips {len(available_chips)}", f"Bank £{bank_balance:.1f}M", ft_short],
+    )
+    _have = planner.team_chips(chip_info)
+    if not _have:
+        st.info("You have no chips left in this half of the season.")
+    elif week_plan is None:
+        st.info("The week-by-week plan isn't available right now, so there are no chip calls. "
+                "My Squad still shows the chip schedule.")
+    else:
+        _plan = planner.best_plan(week_plan)
+        _cols = planner.week_columns(my_team, int(current_gw) + 1)
+        _gws = sorted(_cols)
+        render_section_header("Play or hold", compact=True)
+        if ON_BACKUP_MODEL:
+            st.warning("These numbers use the backup model (model v2 failed on the last update), which "
+                       "overstates chip gains: no chip calls until the next update brings v2 back.")
+        else:
+            st.dataframe(pd.DataFrame(planner.chip_calls(week_plan, chip_plan, _have))
+                         .rename(columns={"chip": "Chip", "call": "Call", "reason": "Why"}),
+                         hide_index=True, width="stretch")
+        st.caption("Each chip is planned for one week (chip plan on My Squad) or kept. A chip kept for "
+                   "later is worth what it typically gains later in the half, so the plan only plays "
+                   "it when a week beats that.")
+
+        if "Free Hit" in _have:
+            render_section_header("Free Hit squad", compact=True)
+            _fh_gw = st.selectbox("Free Hit week", _gws, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
+            _fh_xi, _fh_total = chip_planner.free_hit_pick(pd.concat([my_team, others], ignore_index=True), int(_fh_gw),
+                                                            int(current_gw) + 1, chip_planner.free_hit_budget(my_team, bank_balance))
+            _own = my_team.assign(_p=chip_planner.project_gw_points(my_team, int(_fh_gw), int(current_gw) + 1))
+            _own_xi, _own_total = tm.lineup(_own, "_p")
+            st.markdown(f"Free Hit XI **{_fh_total:.1f} pts** vs your XI **{_own_total:.1f} pts** in GW{_fh_gw} "
+                        f"({_signed(_fh_total - _own_total, 1)}), captain counted twice.")
+            _c1, _c2 = st.columns(2)
+            for _col, _xi, _title in ((_c1, _fh_xi, "Free Hit XI"), (_c2, _own_xi, "Your XI")):
+                with _col:
+                    st.markdown(f"**{_title}**")
+                    st.dataframe(_xi.assign(Pts=_xi["_p"].round(1))[["player_name", "position", "team_name", "price", "Pts"]]
+                                 .rename(columns={"player_name": "Player", "position": "Pos", "team_name": "Club",
+                                                  "price": "£M"}), hide_index=True, width="stretch")
+            st.caption("The best XI your money buys (squad value + bank, less money kept for a cheap bench), "
+                       "at most 3 per club. Your squad comes back the GW after.")
+
+        if "Triple Captain" in _have and _plan is not None:
+            render_section_header("Triple Captain", compact=True)
+            _tc = [{"GW": w.gw, "Captain": PLAYER_NAMES.get(w.captain, ""), "TC adds": round(w.captain_pts, 1)}
+                   for w in _plan.weeks if w.captain is not None]
+            st.dataframe(pd.DataFrame(_tc), hide_index=True, width="stretch",
+                         column_config={"TC adds": st.column_config.NumberColumn(format="+%.1f")})
+            st.caption("The plan's captain each GW (with its transfers): a Triple Captain adds his points once more.")
+
+        if "Wildcard" in _have:
+            render_section_header("Wildcard squad", compact=True)
+            _wc = week_plan.get("wildcard")
+            if _wc is None:
+                st.info("No Wildcard squad this week: the plan only looks at a Wildcard for next GW.")
+            else:
+                _new, _old = set(_wc.first.squad), set(my_team["player_id"])
+                st.markdown(f"Wildcard now: **{_wc.total:.1f} pts** over {len(_wc.weeks)} GWs "
+                            f"({len(_new - _old)} changes). " + str(planner.transfer_call(week_plan, int(free_transfers), PLAYER_NAMES)[1][0]))
+                _pool_all = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id").set_index("player_id")
+                _sq = _pool_all.loc[sorted(_new, key=lambda i: (tm.POS.index(_pool_all.at[i, "position"]), i))]
+                st.dataframe(pd.DataFrame({"Player": _sq["player_name"], "Pos": _sq["position"], "Club": _sq["team_name"],
+                                           "£M": _sq["price"], "New": ["✓" if i not in _old else "" for i in _sq.index]}),
+                             hide_index=True, width="stretch")
+                st.caption("Out: " + ", ".join(PLAYER_NAMES.get(i, str(i)) for i in sorted(_old - _new)))
+
+        if "Bench Boost" in _have and _plan is not None:
+            render_section_header("Bench Boost", compact=True)
+            st.dataframe(pd.DataFrame([{"GW": w.gw, "Bench pts": round(w.bench_pts, 1), "Chip": w.chip or ""}
+                                       for w in _plan.weeks]), hide_index=True, width="stretch",
+                         column_config={"Bench pts": st.column_config.NumberColumn(format="%.1f")})
+            _bb = next((r for r in (chip_plan or {}).get("plan", []) if r["chip"] == "Bench Boost" and r.get("gw")), None)
+            if _bb:
+                _ups = planner.bench_upgrades(my_team, others, float(bank_balance), _cols.get(int(_bb["gw"]), "expected_pts"))
+                if _ups:
+                    st.markdown(f"Bench upgrades before GW{_bb['gw']}: " + " · ".join(
+                        f"{PLAYER_NAMES.get(u['out_id'])} \u2192 {PLAYER_NAMES.get(u['in_id'])} "
+                        f"({_signed(u['gain'], 1)} pts, {_money_delta(u['cost'])})" for u in _ups))
+            st.caption("Bench points of the plan's squad each GW: what a Bench Boost adds that week.")
 
 elif page == "Scout":
     render_page_hero(

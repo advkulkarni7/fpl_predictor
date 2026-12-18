@@ -64,6 +64,8 @@ class Week:
     xi: list[int]                         # empty in a Free Hit week (that week plays the Free Hit XI)
     captain: int | None
     squad: list[int]                      # the permanent squad that week
+    captain_pts: float = 0.0              # the captain's points (what a Triple Captain adds)
+    bench_pts: float = 0.0                # the permanent squad's bench points (what a Bench Boost adds)
 
 
 @dataclass
@@ -168,8 +170,8 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     bq = pulp.LpVariable.dicts("bq", (P, T), cat=B) if fh_possible else None
     chip = {c: {t: pulp.LpVariable(f"chip_{c[:2]}_{t}", cat=B) for t in can[c]} for c in have}
     use = lambda c, t: chip[c][t] if c in chip and t in chip[c] else 0
-    fh_total = ({t: chip_planner.free_hit_total(pd.concat([squad, pool], ignore_index=True), gws[t], next_gw,
-                                                chip_planner.free_hit_budget(squad, bank)) for t in can["Free Hit"]}
+    fh_total = ({t: chip_planner.free_hit_pick(pd.concat([squad, pool], ignore_index=True), gws[t], next_gw,
+                                                chip_planner.free_hit_budget(squad, bank))[1] for t in can["Free Hit"]}
                 if "Free Hit" in chip else {})
     x3 = pulp.LpVariable.dicts("x3", (P, T), cat=B) if "Triple Captain" in chip else None
     bbx = pulp.LpVariable.dicts("bb", (P, T), cat=B) if "Bench Boost" in chip else None
@@ -268,9 +270,12 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         hit = int(round(val(e[t]))) * tm.HIT
         p = float(val(week_pts[t]))
         total += p - hit
+        xi = [i for i in P if on(lin[i][t])]
+        c = next((i for i in P if on(cap[i][t])), None)
         weeks.append(Week(gw=gws[t], chip=used, moves=moves, free_transfers=int(round(val(ft[t]))), hit=hit,
-                          points=round(p, 2), xi=[ids[i] for i in P if on(lin[i][t])],
-                          captain=next((ids[i] for i in P if on(cap[i][t])), None), squad=[ids[i] for i in played]))
+                          points=round(p, 2), xi=[ids[i] for i in xi], captain=ids[c] if c is not None else None,
+                          squad=[ids[i] for i in played], captain_pts=round(pts[t][c], 2) if c is not None else 0.0,
+                          bench_pts=round(sum(pts[t][i] for i in played if i not in xi), 2) if xi else 0.0))
     used_chips = {wk_.chip for wk_ in weeks if wk_.chip}
     return Plan(weeks=weeks, total=round(total, 2), objective=round(float(pulp.value(m.objective)), 2),
                 ft_end=int(round(val(ft[len(gws)]))),
@@ -355,6 +360,69 @@ def chip_plan_after(chip_plan: dict | None, plan: Plan | None) -> dict | None:
     rows.sort(key=lambda r: (r["gw"] is None, r["gw"] or 0))
     this_gw = next((r for r in rows if r["gw"] == plan.first.gw), None)
     return {**chip_plan, "plan": rows, "this_gw": this_gw}
+
+
+def chip_calls(result: dict | None, chip_plan: dict | None, have: dict[str, int]) -> list[dict]:
+    """One row per chip you have: {"chip", "call" ("Play GWx" or "Hold"), "reason"}, from the plan
+    (its captain and bench points that week) and chip_planner's schedule as the plan plays it."""
+    plan = best_plan(result)
+    by_chip = {r["chip"]: r for r in (chip_plan or {}).get("plan", [])}
+    week_of = {w.gw: w for w in (plan.weeks if plan else [])}
+    rows = []
+    for c in CHIPS:
+        if c not in have:
+            continue
+        if c == "Wildcard":
+            wc = (result or {}).get("wildcard")
+            others = [p.total for k, p in (result or {}).items() if k in ("use", "roll") and p is not None]
+            n = len(plan.weeks) if plan else HORIZON
+            if plan is not None and plan.first.chip == "Wildcard":
+                call = f"Play GW{plan.first.gw}"
+                reason = f"Wildcard now: {plan.total:.1f} pts over {n} GWs vs {max(others):.1f} without it" if others else ""
+            elif wc is not None and others:
+                call, reason = "Hold", f"Wildcard now: {wc.total:.1f} pts over {n} GWs vs {max(others):.1f} without it"
+            else:
+                call, reason = "Hold", "Checked again each GW for next GW"
+        else:
+            r = by_chip.get(c, {})
+            w = week_of.get(r.get("gw"))
+            if r.get("gw"):
+                gain = {"Triple Captain": w.captain_pts if w else None, "Bench Boost": w.bench_pts if w else None}.get(c)
+                gain = r.get("gain", 0.0) if gain is None else gain
+                call = f"Play GW{r['gw']}"
+                reason = f"+{gain:.1f} pts" + (f" ({r['detail']})" if r.get("detail") and c == "Free Hit" else "")
+            elif r.get("hold_value"):
+                call, reason = "Hold", f"No week beats +{r['hold_value']:.1f}, what it typically gains later in the half"
+            else:
+                call = "Hold"
+                reason = (f"No week left for it before it expires after GW{r['expires_gw']}" if r.get("expires_gw")
+                          else "Not in the plan's weeks")
+        rows.append({"chip": c, "call": call, "reason": reason})
+    return rows
+
+
+def bench_upgrades(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, col: str, n: int = 3) -> list[dict]:
+    """The best single moves that add bench points in one GW (for a Bench Boost week): a bench player
+    out, the best player of his position in, affordable with his selling price + bank, club limit kept."""
+    xi, _ = tm.lineup(squad, col)
+    bench = squad[~squad["player_id"].isin(xi["player_id"])]
+    clubs = squad["team_name"].value_counts()
+    others = pool[~pool["player_id"].isin(squad["player_id"])]
+    pts = lambda df: pd.to_numeric(df[col], errors="coerce").fillna(0.0)
+    rows = []
+    for _, b in bench.iterrows():
+        sell = float(b.get("sell_price", b["price"]))
+        cand = others[(others["position"] == b["position"]) & (others["price"] <= float(bank) + sell + 1e-9)]
+        room = cand["team_name"].map(lambda t: clubs.get(t, 0) - (t == b["team_name"])) < tm.MAX_PER_CLUB
+        cand = cand[room].assign(_p=pts)
+        if cand.empty:
+            continue
+        best = cand.loc[cand["_p"].idxmax()]
+        gain = float(best["_p"]) - float(pts(bench.loc[[b.name]]).iloc[0])
+        if gain > 0:
+            rows.append({"out_id": b["player_id"], "in_id": best["player_id"], "gain": round(gain, 2),
+                         "cost": round(float(best["price"]) - sell, 1)})
+    return sorted(rows, key=lambda r: -r["gain"])[:n]
 
 
 def _moves_text(week: Week, names: dict) -> str:

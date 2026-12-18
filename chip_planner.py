@@ -159,11 +159,12 @@ def free_hit_budget(my_team: pd.DataFrame, bank: float) -> float:
     return float(pd.to_numeric(my_team[price_col], errors="coerce").fillna(0).sum()) + float(bank) - _FH_BENCH_RESERVE
 
 
-def free_hit_total(all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> float:
-    """Points of the best Free Hit XI for one GW (exact, 3 per club, within budget), captain twice."""
+def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> tuple[pd.DataFrame, float]:
+    """(the best Free Hit XI for one GW with its points in _p, its total with the captain twice):
+    exact, 3 per club, within budget."""
     pool = all_players.assign(_p=project_gw_points(all_players, gw, next_gw))
     fh_xi = free_hit_xi(pool[pool["_p"] > 0.5], "_p", budget=budget, club_cap=3)
-    return float(fh_xi["_p"].sum()) + (float(fh_xi["_p"].max()) if not fh_xi.empty else 0.0)
+    return fh_xi, float(fh_xi["_p"].sum()) + (float(fh_xi["_p"].max()) if not fh_xi.empty else 0.0)
 
 
 def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
@@ -190,7 +191,7 @@ def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
             cap_detail = f"{cap['player_name']}" + (" (double)" if "&" in opp else f" vs {opp}" if opp else "")
         values["Triple Captain"][gw] = {"gain": round(cap_pts, 1), "detail": cap_detail}
 
-        fh_total = free_hit_total(all_players, gw, next_gw, fh_budget)
+        fh_total = free_hit_pick(all_players, gw, next_gw, fh_budget)[1]
         n_blank = int((xi["_p"] <= 0).sum())
         values["Free Hit"][gw] = {
             "gain": round(max(0.0, fh_total - own_total) * _FH_SHRINK, 1),

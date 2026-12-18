@@ -40,7 +40,7 @@ resume from the ticks below and the per-task notes.
 Progress:
 - [x] Phase 3 step 2 on `phase3b` (6 commits + PLAN.md log), not merged
 - [x] 1 Multi-week planner: code, tests and pages committed; replay results in the next commit
-- [ ] 2 Use Chips page
+- [x] 2 Use Chips page
 - [ ] 3 Bench order and autosubs
 - [ ] 4 Captain picks with ownership
 - [ ] 5 Price watch
