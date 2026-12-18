@@ -457,6 +457,19 @@ Not merged or pushed. One commit per item. Some of the report's numbers above ar
 
 Results: full suite 245 passed (pytest exit 0); a clean venv from `requirements.txt` (+ pytest) installs highspy 1.16.1 and PuLP 3.3.0 and passes 245. Every page with Team 5558831 in one session, before and after the plan is made: no exceptions or slips.
 
+### Overnight follow-ups, round 2 (branch `overnight-1218`, rebased onto `main` 6641cac, 2026-12-18) — done, waiting for OK
+
+Not merged or pushed. One commit per item.
+
+1. **Hit margin** (`ff834dc`): a plan with a hit next GW must beat the best plan without one (a free transfer, or rolling) by `planner.HIT_MARGIN` points over the 6 GWs, else the call takes the best plan without a hit and says the hit was close; the plans' ⓘ explains it; the Transfer Planner can show "With the hit". Replay, margins 0 / 2 / 4 / 6 vs the one-week rule: +0.37, +0.37, +0.27, +0.25 pts/GW; vs no margin cell by cell +0.00, −0.10, −0.13 (intervals around 0): none clearly helps (it gains without chips, loses with them); kept 2 (MODEL_CHECK.md). Team 5558831 now: USE NOW with the free transfer (Konsa → Gabriel, 357.9 pts) over rolling (356.2); the −4 hit plan (357.7 pts, +0.4 on the objective) is under the margin and shown as close.
+2. **Speed** (`169e60e`): every plan solved to 0.5% first, solved again to 0.2 pts only when another kind of plan's bound (less the margin for a hit) reaches the called plan's score; the no-hit plan solved alongside use and roll. Team 5558831: 4.2–4.5 s, no re-solve, the same call as solving everything to 0.2 (8.6–8.7 s). 20 replay cases: call = fully optimal in 20/20; 3.3 s a case (precise only 3.9, optimal 3.6); solved again in 3/20 (`analysis/out/exp_planner_stages.csv`).
+3. **One answer** (`476cb00`): the quick plan doesn't get under ~3 s (4.3 s here for the fast solves alone; capped at 1–2 s its plans can't settle a call), so the fallback stays and is labelled: before the plan exists Home's card reads "Transfer · Quick check, this week only" with "Quick check, this week only: the best moves for next GW alone. The 6-GW plan … is made on the Transfer Planner." Once made, every page shows the plan (tonight both name Konsa → Gabriel: quick check BORDERLINE, plan USE NOW).
+4. **Rounding** (`723fade`): the autosub part is rounded first and the XI part is the shown total less it: "60.2 xPts incl. autosubs", ⓘ "57.8 from your best XI plus 2.4"; the smoke test checks the sum as shown on My Squad and Season Tracker.
+
+Page times, first load / rerun in s (fresh process, before = `793e372`, interleaved, mean of 2): Home 5.8 / 1.0 → 5.6 / 1.0; My Squad 6.4 / 1.0 → 6.0 / 1.0; Fixture Planner 5.4 / 1.0 → 5.2 / 0.9; Transfer Planner 13.8 / 1.0 → 10.2 / 1.0; Use Chips 13.4 / 1.0 → 10.3 / 1.0; Scout 5.7 / 1.0 → 5.7 / 1.0; Season Tracker 12.1 / 1.0 → 12.6 / 1.0; AI Analyst 5.2 / 1.0 → 5.4 / 0.9. No exceptions.
+
+Results: full suite 250 passed (pytest exit 0). Every page with Team 5558831 in one session, before and after the plan is made: no exceptions or slips.
+
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
 Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.
