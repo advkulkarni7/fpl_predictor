@@ -12,6 +12,7 @@ best-XI changes.
   xi_points(squad)             best-XI points per week (captain included)
   lineup(squad)                the best XI for next GW, by position, with the captain flagged
   pick_xi(squad)               My Squad's XI: lineup + captain (Cap EV), vice-captain, bench order
+  autosub_points(...)          expected points from FPL autosubs (exact); best_bench(...) the order with the most
   formation_totals(squad)      XI points for every legal formation
   single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
   pair_moves(...)              two-move options, with -4 per move beyond the free transfers
@@ -22,6 +23,7 @@ Budgets use selling prices (sell_price) for the players sold; at most 3 players 
 """
 from __future__ import annotations
 
+import itertools
 from functools import reduce
 
 import numpy as np
@@ -210,12 +212,128 @@ def vice_captain(xi: pd.DataFrame, captain_id, col: str = "expected_pts") -> pd.
     return pool.loc[score.idxmax()]
 
 
-def bench_order(bench: pd.DataFrame, col: str = "expected_pts") -> pd.DataFrame:
-    """Autosub order: outfield players by xPts, the goalkeeper last."""
+LOW_START = 0.75   # captain / vice flagged below this chance of starting: FPL's yellow flag is 75%
+XI_MIN = {"Defender": 3, "Midfielder": 2, "Forward": 1}   # FPL's legal formation, outfield
+XI_MAX = {"Defender": 5, "Midfielder": 5, "Forward": 3}
+AUTOSUB_MIN_WEIGHT = 1e-6   # outcomes rarer than this are skipped: ~1.5x faster, the same result to
+                            # 0.001 pts on team 5558831 (at most 4,608 outcomes, so < 0.2 pts in theory)
+
+
+NO_MINUTES_SHARE = 0.58   # of a regular's non-starts, the share with 0 minutes (the rest come off the
+                          # bench, and FPL only autosubs 0 minutes): 2025/26, players with 2+ starts in their
+                          # previous 4 GWs, 2,302 non-starts; 0.58 for 2, 3 and 4 previous starts alike
+
+
+def _blank(df: pd.DataFrame) -> pd.Series:
+    return (df["is_blank_next_gw"].fillna(False).astype(bool) if "is_blank_next_gw" in df.columns
+            else pd.Series(False, index=df.index))
+
+
+def start_chance(df: pd.DataFrame) -> pd.Series:
+    """Chance each player starts next GW: start_gw{next GW} (the minutes model), else reliability; 0
+    with no fixture."""
+    weeks = _proj_weeks(df)
+    col = f"start_gw{min(weeks)}" if weeks else None       # the first proj_gw week is next GW
+    p = (pd.to_numeric(df[col], errors="coerce").fillna(reliability(df)) if col in df.columns
+         else reliability(df)).clip(0.0, 1.0)
+    return p.where(~_blank(df), 0.0)
+
+
+def play_chance(df: pd.DataFrame) -> pd.Series:
+    """Chance each player gets any minutes next GW (what FPL's autosubs go by): a non-start is 0
+    minutes NO_MINUTES_SHARE of the time; 0 with no fixture."""
+    return (1.0 - (1.0 - start_chance(df)) * NO_MINUTES_SHARE).where(~_blank(df), 0.0)
+
+
+def autosubs(xi_pos: list[str], absent: list[bool], bench_pos: list[str], bench_plays: list[bool]) -> list[bool]:
+    """FPL autosubs for one outcome: which bench players come on. The bench goalkeeper replaces an
+    absent goalkeeper; each absent outfield starter, in XI order, is replaced by the first unused
+    bench outfield player who played and keeps a legal formation (absent starters still count)."""
+    on = [False] * len(bench_pos)
+    count = {p: sum(1 for q in xi_pos if q == p) for p in XI_MIN}
+    for pos, gone in zip(xi_pos, absent):
+        if not gone:
+            continue
+        for j, (bp, plays) in enumerate(zip(bench_pos, bench_plays)):
+            if on[j] or not plays or (bp == "Goalkeeper") != (pos == "Goalkeeper"):
+                continue
+            if pos != "Goalkeeper":
+                after = {**count, pos: count[pos] - 1}
+                after[bp] += 1
+                if any(after[p] < XI_MIN[p] or after[p] > XI_MAX[p] for p in XI_MIN):
+                    continue
+                count = after
+            on[j] = True
+            break
+    return on
+
+
+def _absent_count_dist(probs: list[float]) -> np.ndarray:
+    """Distribution of how many of these players miss the GW (each plays with his own chance)."""
+    dist = np.array([1.0])
+    for p in probs:
+        dist = np.convolve(dist, [p, 1.0 - p])
+    return dist
+
+
+def autosub_points(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts",
+                   chance_xi: pd.Series | None = None, chance_bench: pd.Series | None = None) -> float:
+    """Expected points the bench adds through FPL autosubs, exactly: the starters' absences per
+    position x every bench outcome. bench in autosub order; a sub who plays scores xPts / chance."""
+    cx = (play_chance(xi) if chance_xi is None else chance_xi).to_numpy(dtype=float)
+    cb = (play_chance(bench) if chance_bench is None else chance_bench).to_numpy(dtype=float)
+    pts_b = _pts(bench, col).to_numpy(dtype=float)
+    if_plays = np.where(cb > 0, pts_b / np.where(cb > 0, cb, 1.0), 0.0)
+    xi_pos = xi["position"].tolist()
+    bench_pos = bench["position"].tolist()
+    by_pos = {p: [c for q, c in zip(xi_pos, cx) if q == p] for p in POS}
+    dists = {p: _absent_count_dist(v) for p, v in by_pos.items()}
+    order = [p for p in POS for _ in by_pos[p]]          # XI order: GK, DEF, MID, FWD
+    total = 0.0
+    for counts in np.ndindex(*(len(dists[p]) for p in POS)):
+        w = float(np.prod([dists[p][k] for p, k in zip(POS, counts)]))
+        if w < AUTOSUB_MIN_WEIGHT:
+            continue
+        absent = []
+        for p, k in zip(POS, counts):
+            absent += [True] * k + [False] * (len(by_pos[p]) - k)
+        for plays in np.ndindex(*([2] * len(bench_pos))):
+            pw = w * float(np.prod([cb[j] if s else 1.0 - cb[j] for j, s in enumerate(plays)]))
+            if pw < AUTOSUB_MIN_WEIGHT:
+                continue
+            on = autosubs(order, absent, bench_pos, [bool(s) for s in plays])
+            total += pw * sum(if_plays[j] for j in range(len(on)) if on[j])
+    return round(total, 3)
+
+
+def low_start_warnings(roles: dict) -> list[str]:
+    """One line per captain / vice-captain (role -> player row or None) whose chance of starting is
+    under LOW_START, e.g. "Captain Saka has a 60% chance to start: a safer pick may score more"."""
+    out = []
+    for role, row in roles.items():
+        if row is None:
+            continue
+        chance = float(start_chance(pd.DataFrame([row])).iloc[0])
+        if chance < LOW_START:
+            out.append(f"{role} {row['player_name']} has a {round(chance * 100):.0f}% chance to start: a safer pick may score more")
+    return out
+
+
+def best_bench(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts") -> tuple[pd.DataFrame, float]:
+    """(the bench in the outfield order with the most expected autosub points, goalkeeper last;
+    those points)."""
     if bench.empty:
-        return bench.reset_index(drop=True)
-    b = bench.assign(_gk=bench["position"] == "Goalkeeper", _p=_pts(bench, col))
-    return b.sort_values(["_gk", "_p"], ascending=[True, False], kind="stable").drop(columns=["_gk", "_p"]).reset_index(drop=True)
+        return bench.reset_index(drop=True), 0.0
+    gk = bench[bench["position"] == "Goalkeeper"]
+    out = bench[bench["position"] != "Goalkeeper"]
+    cx = play_chance(xi)
+    best, best_pts = None, -1.0
+    for perm in itertools.permutations(range(len(out))):
+        order = pd.concat([out.iloc[list(perm)], gk])
+        pts = autosub_points(xi, order, col, chance_xi=cx)
+        if pts > best_pts + 1e-9:
+            best, best_pts = order, pts
+    return best.reset_index(drop=True), best_pts
 
 
 def _lineup_blanks_zero(squad: pd.DataFrame, col: str) -> tuple[pd.DataFrame, float]:
@@ -228,38 +346,48 @@ def _lineup_blanks_zero(squad: pd.DataFrame, col: str) -> tuple[pd.DataFrame, fl
 
 
 def xi_total_and_range(squad: pd.DataFrame, col: str = "expected_pts") -> tuple[float, float | None, float | None]:
-    """(XI total, low, high) for next GW: the XI pick_xi starts, its top scorer doubled, and the
-    80% 'likely' range of that total simulated from each player's own low / high projections
-    (None, None without pts_low / pts_high). My Squad and Season Tracker show this."""
+    """(XI total, low, high) for next GW: the XI pick_xi starts, its top scorer doubled, plus the
+    expected autosub points, and the 80% 'likely' range of that total simulated from each player's
+    own low / high projections (None, None without pts_low / pts_high). My Squad and Season Tracker
+    show this."""
     xi, total = _lineup_blanks_zero(squad, col)
+    if not xi.empty:
+        total = round(total + best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)[1], 2)
     if xi.empty or not {"pts_low", "pts_high"}.issubset(xi.columns):
         return total, None, None
     lo, hi = xi_total_range(xi, col)
-    return total, max(0.0, lo), hi
+    auto = total - _lineup_blanks_zero(squad, col)[1]
+    return total, max(0.0, lo + auto), hi + auto
 
 
 def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
     """My Squad's XI for next GW: the exact best XI (lineup), captain by Cap EV (xPts without it),
-    vice-captain, bench in autosub order. total_xpts is lineup's total (top scorer doubled), as on
-    Season Tracker. A player with no fixture next GW (is_blank_next_gw) counts 0."""
+    vice-captain, the bench in the order with the most expected autosub points (autosub_xpts).
+    total_xpts is lineup's total (top scorer doubled), as on Season Tracker before autosubs. A player
+    with no fixture next GW (is_blank_next_gw) counts 0. start_warnings: captain / vice-captain with a
+    start chance under LOW_START."""
     xi, total = _lineup_blanks_zero(squad, col)
     xi = xi.drop(columns="captain")
     if xi.empty:
         return {"formation": "", "starting_xi": xi, "bench": squad.head(0), "captain": None,
-                "vice_captain": None, "total_xpts": 0.0, "blank_on_bench": 0}
+                "vice_captain": None, "total_xpts": 0.0, "autosub_xpts": 0.0, "blank_on_bench": 0,
+                "start_warnings": []}
     cap_score = pd.to_numeric(xi["captain_ev"], errors="coerce") if "captain_ev" in xi.columns else None
     if cap_score is None or cap_score.isna().all():
         cap_score = _pts(xi, col)
     captain = xi.loc[cap_score.fillna(-1e9).idxmax()]
-    bench = bench_order(squad[~squad["player_id"].isin(xi["player_id"])], col)
+    bench, auto = best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)
+    vice = vice_captain(xi, captain["player_id"], col)
     counts = xi["position"].value_counts()
     return {
         "formation": f"{counts.get('Defender', 0)}-{counts.get('Midfielder', 0)}-{counts.get('Forward', 0)}",
         "starting_xi": xi.reset_index(drop=True),
         "bench": bench,
         "captain": captain,
-        "vice_captain": vice_captain(xi, captain["player_id"], col),
+        "vice_captain": vice,
         "total_xpts": total,
+        "autosub_xpts": auto,
+        "start_warnings": low_start_warnings({"Captain": captain, "Vice-captain": vice}),
         "blank_on_bench": int(bench["is_blank_next_gw"].fillna(False).astype(bool).sum())
         if "is_blank_next_gw" in bench.columns else 0,
     }
