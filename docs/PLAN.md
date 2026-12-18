@@ -312,6 +312,18 @@ After that (not started):
 - Added Phase 4 item 4.9 (data age as "Updated 5h 47m ago").
 - Next: Step 5, the ranked list one item at a time.
 
+## Step 5 review fixes, merge and deploy check (2026-12-18)
+
+- Three more fixes on `step5`, one commit each:
+  - **Backup-model data** (`6821a59`): when v2 fails, precompute fills `proj_gw` for the 5 fixture weeks from the backup's next-GW points (fixtures, difficulty, v2's week scale), so 5-GW gains and value picks cover 5 weeks. In a simulation the backup inflated Free Hit to +17.6, so on backup data the chip plan is shown on My Squad with a warning but not acted on: Home says CHECK AFTER UPDATE, no 3x captain, no chip weeks in transfer advice. Starts labels stay hidden (no `start_gw`). Smoke test opens all 7 pages on backup-style files (`FPL_DATA_DIR`).
+  - **FPL updating** (`168aaa1`): a 503 / "being updated" (or too many failed player fetches while bootstrap answers 503) ends the run with "FPL is updating; the next hourly run will retry." and exit 0; other errors still fail.
+  - **Phase 4 item 4.15** (`1b5b13c`): value picks per position.
+- Full suite: 153 passed. Merged into `main` (`3117082`, no conflicts, no new bot commits on origin) and pushed.
+- A delayed run of the *old* 6-hourly schedule started a minute after the push (05:39 UTC, on the pre-merge `9f8fb38`) and committed data (`6e356ae`, v2 ok). Harmless; later scheduled runs use the hourly workflow.
+- Live site, Team 5558831, all 7 pages: no errors or missing-function messages (no reboot needed); new code live (Fixture Planner caption, Scout "pts/£M"). The app was still serving the 04:13 data at the time ("Data Fresh (88m)").
+- Manual workflow run `50236751060` (06:02 UTC, `6e356ae`): due check passed as a manual run, precompute 15 s, data commit `7e67258`. `data/pipeline_meta.json`: status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players). Both data files: `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23`, none empty.
+- Still to do (Left for Advait): the outside hourly scheduler (cron-job.org + fine-grained token).
+
 ## Phase 3 (next — not started)
 
 - [ ] Price watch (replaces the paused price model; until then price predictions stay hidden).
