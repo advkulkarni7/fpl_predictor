@@ -48,23 +48,22 @@ def test_typed_free_transfers_are_used_and_survive_refresh():
 
 @pytest.mark.smoke
 def test_home_and_transfer_planner_name_the_same_move():
-    """QA A3: Home's transfer card, the Transfer Planner's top card and its 1 Transfer tab agree."""
+    """QA A3: Home's transfer card and the Transfer Planner's top card name the same week-by-week plan:
+    the same moves and the same use-vs-roll totals (one planner result)."""
     import html
     at = app()   # Home
     home = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    sub = re.search(r"<div class='kpi-label'>Transfer</div>.*?home-decision-sub'>(.*?)</div>", home, re.S).group(1)
+    subs = re.search(r"<div class='kpi-label'>Transfer</div>(.*?)</div>\s*</div>", home, re.S).group(1)
+    subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", subs, re.S)
     at.session_state["nav_page_radio"] = "Transfer Planner"
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    if "\u2192" in sub:
-        move = sub.rsplit(" (", 1)[0]
-        out_name, in_name = [x.strip() for x in move.split("\u2192")]
-        assert f"Best now: {move}" in re.sub(r"<[^>]+>", "", tp)         # top card
-        tab1 = tp[tp.index("TRANSFER OUT"):]
-        assert out_name in tab1 and in_name in tab1                   # 1 Transfer tab
-    else:
-        assert sub in tp                                              # same roll/hold reason
+    tp = re.sub(r"<[^>]+>", "", html.unescape(" ".join(str(m.value) for m in at.markdown)))
+    move = subs[0]
+    if "\u2192" in move:
+        assert f"Plan: {move}" in tp                                  # top card: the plan's moves
+    if len(subs) > 1:
+        assert subs[1] in tp                                          # the same totals, side by side
 
 
 @pytest.mark.smoke

@@ -16,8 +16,8 @@ best-XI changes.
   single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
   pair_moves(...)              two-move options, with -4 per move beyond the free transfers
   hit_options(...)             options that need a hit and beat the best free option
-  horizon_plans(...)           a move now plus a follow-up next GW; same moves in another order count once
-  recommendation(...)          USE NOW / BORDERLINE / ROLL from the best next-GW gain
+  recommendation(...)          USE NOW / BORDERLINE / ROLL from the best next-GW gain (the fallback when
+                               planner.py's week-by-week plan isn't available)
 Budgets use selling prices (sell_price) for the players sold; at most 3 players per club.
 """
 from __future__ import annotations
@@ -508,39 +508,6 @@ def apply_moves(squad: pd.DataFrame, pool: pd.DataFrame, moves: list[dict]) -> p
         keep = [c for c in squad.columns if c in row.columns]
         squad = pd.concat([squad[squad["player_id"] != move["out_id"]][keep], row[keep]], ignore_index=True)
     return squad
-
-
-def horizon_plans(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: list[str] | None = None,
-                  n_first: int = 8, top_n: int = 3) -> list[dict]:
-    """A move now plus the best follow-up next GW (one free transfer each week). A plan's value is
-    the 5-GW best-XI gain: the first move counts all five weeks, the second weeks 2-5. Plans with
-    the same moves in a different order count once."""
-    cols = cols or point_columns(squad)
-    singles = single_moves(squad, pool, bank, cols)
-    if singles.empty:
-        return []
-    first = singles[singles["fits_alone"]].nlargest(n_first, "gain_5gw")
-    plans, seen = [], set()
-    for m1 in first.to_dict("records"):
-        sq2 = apply_moves(squad, pool, [m1])
-        pool2 = pool[~pool["player_id"].isin([m1["in_id"], m1["out_id"]])]
-        s2 = single_moves(sq2, pool2, round(float(bank) - float(m1["cost"]), 1), cols)
-        m2 = None
-        if not s2.empty:
-            s2 = s2[s2["fits_alone"] & (s2["out_id"] != m1["in_id"])].copy()
-            s2["later"] = (s2["gain_5gw"] - s2["gain_next"]).round(2)
-            if not s2.empty and s2["later"].max() > 0:
-                m2 = s2.nlargest(1, "later").iloc[0].to_dict()
-        key = frozenset([(m1["out_id"], m1["in_id"])] + ([(m2["out_id"], m2["in_id"])] if m2 else []))
-        if key in seen:
-            continue
-        seen.add(key)
-        plans.append({
-            "w1": m1, "w2": m2,
-            "total_5gw": round(float(m1["gain_5gw"]) + (float(m2["later"]) if m2 else 0.0), 2),
-        })
-    plans.sort(key=lambda p: p["total_5gw"], reverse=True)
-    return plans[:top_n]
 
 
 CHIP_WEEKS = ("Free Hit", "Wildcard")   # weeks whose transfers aren't paid with free transfers
