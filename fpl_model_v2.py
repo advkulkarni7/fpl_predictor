@@ -525,11 +525,30 @@ def _add_extra_minutes_features(pm, data, team_ko, sh, started, app):
     pm["team_churn"] = pd.Series(idx.map(churn), index=pm.index).fillna(0.2).values
 
 
+MIN_TRAIN_ROWS = 200   # fewer this-season rows than this (GW1-2 deadlines): last season's start rate
+
+
+class _LastSeasonRate:
+    """Minutes "model" for the first GWs of a season, before rounds 2+ exist to train on: the chance of
+    starting is the player's start rate last season (ls_start_rate); appearing a little more likely,
+    60 minutes a little less. Not backtested (the walk-forward starts at GW4)."""
+    def __init__(self, features: list, target: str):
+        self.i = features.index("ls_start_rate")
+        self.target = target
+
+    def predict_proba(self, X):
+        start = np.clip(np.asarray(X, dtype=float)[:, self.i], 0.02, 0.98)
+        p = {"y_start": start, "y_app": np.minimum(0.98, start + 0.10), "y_60": 0.85 * start}[self.target]
+        return np.column_stack([1 - p, p])
+
+
 def fit_minutes_models(feat: pd.DataFrame, before_round: int, features=None, kind=None) -> dict:
     features = features or MINUTES_FEATURES
     kind = kind or MINUTES_KIND
     tr = feat[(feat["round"] < before_round) & (feat["round"] >= 2)]
     models = {"features": features}
+    if len(tr) < MIN_TRAIN_ROWS or any(tr[y].nunique() < 2 for y in ["y_start", "y_app", "y_60"]):
+        return {**models, **{y: _LastSeasonRate(features, y) for y in ["y_start", "y_app", "y_60"]}}
     for y in ["y_start", "y_app", "y_60"]:
         if kind == "hgb":
             from sklearn.ensemble import HistGradientBoostingClassifier
@@ -950,6 +969,10 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
     players = pd.DataFrame([{"player_id": e["id"], "pos": POS_SHORT[e["element_type"]],
                              "name": f"{e['first_name']} {e['second_name']}"} for e in bootstrap["elements"]]).set_index("player_id")
     pm = history_df.copy()
+    if pm.empty:   # season start: no matches yet; v2 runs on last season's priors
+        pm = pd.DataFrame(columns=["player_id", "fixture", "round", "was_home", "kickoff_time", "minutes",
+                                   "expected_goals", "expected_assists", "expected_goals_conceded",
+                                   "total_points", "goals_scored", "assists"])
     pm["pos"] = pm["player_id"].map(players["pos"])
     pm = pm.dropna(subset=["pos", "fixture"])
     for c in ["expected_goals", "expected_assists", "expected_goals_conceded"]:
@@ -971,7 +994,7 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
                        "goals": f.team_h_score if home else f.team_a_score,
                        "conceded": f.team_a_score if home else f.team_h_score,
                        "xg": float(xg.get((f.id, t), 0.0))})
-    tm = pd.DataFrame(tm)
+    tm = pd.DataFrame(tm, columns=["fixture", "event", "kickoff", "team", "opp", "home", "goals", "conceded", "xg"])
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
     tm = _add_sot(tm, pm)
     ls_tm, ls_player = _load_last_season(players, prior_dir)
@@ -1048,7 +1071,10 @@ def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, odds_ap
 
 
 def ppg90_live(history_df: pd.DataFrame, bootstrap: dict) -> pd.Series:
-    """Season points per 90 x recent minutes share x chance of playing, per player id."""
+    """Season points per 90 x recent minutes share x chance of playing, per player id (empty before
+    anyone has played: the mix then has no per-90 part)."""
+    if history_df is None or history_df.empty or "player_id" not in history_df.columns:
+        return pd.Series(dtype=float, name="ppg90")
     h = history_df.sort_values(["player_id", "round"])
     g = h.groupby("player_id")
     pts, mins = g["total_points"].sum(), g["minutes"].sum()
@@ -1191,14 +1217,21 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
     chance = (col("chance_of_playing", 100.0) / 100).clip(0, 1).values
     parts = {"old": df["xpts_old"].fillna(0.0), "v2": v2_next.fillna(0.0), "ppg90": df["ppg90"]}
     final = pd.Series(0.0, index=df.index)
+    v2_only = pd.Series(0.0, index=df.index)
     for pos, mix in NEXT_GW_MIX.items():
         mask = (pos_short == pos).values
         for src, w in mix.items():
             final[mask] += w * to_actual(parts[src].values[mask], pos, src, active[mask], chance[mask])
+        v2_only[mask] = to_actual(parts["v2"].values[mask], pos, "v2", active[mask], chance[mask])
+    # No match history yet (pre-season, a January signing): the old model and per-90 know nothing
+    # about him, so his number is v2's alone (its position priors).
+    no_hist = ~df["has_history"].astype(bool) if "has_history" in df.columns else pd.Series(False, index=df.index)
+    final[no_hist] = v2_only[no_hist]
     df.loc[have, "expected_pts"] = final[have].round(2)
     df.loc[have, "pts_low"] = pid[have].map(proj["v2_lo"]).round(2)
     df.loc[have, "pts_high"] = np.maximum(pid[have].map(proj["v2_hi"]), df.loc[have, "expected_pts"]).round(2)
     df["xpts_source"] = np.where(have, pos_short.map(lambda p: "+".join(f"{w:g}*{s}" for s, w in NEXT_GW_MIX.get(p, {}).items())), "old")
+    df.loc[have & no_hist, "xpts_source"] = "1*v2 (no history)"
     weeks = sorted(int(c[5:]) for c in proj.columns if c.startswith("v2_gw"))
     for gw in weeks:
         if gw == next_gw:

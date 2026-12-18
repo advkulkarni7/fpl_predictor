@@ -1027,6 +1027,9 @@ def train_models(df: pd.DataFrame) -> dict:
 
     models: dict     = {}
     all_metrics: dict = {}
+    if df is None or df.empty or not {"position", "target", "gw_number"} <= set(df.columns):
+        log.warning("No match history yet (season start): the old model isn't trained; v2's priors cover it.")
+        return models
 
     for position in ["Goalkeeper", "Defender", "Midfielder", "Forward"]:
         log.info(f"  Training {position} model...")
@@ -1203,6 +1206,7 @@ def build_current_features(bootstrap: dict,
             })
 
     opp_strength_map = build_opponent_strength_map(history_df)
+    has_hist_cols = {"player_id", "round"} <= set(history_df.columns)
 
     rows = []
     for player in players_raw:
@@ -1219,10 +1223,11 @@ def build_current_features(bootstrap: dict,
             if chance is not None and chance < MIN_CHANCE_OF_PLAYING:
                 continue
 
-        p_hist = history_df[history_df["player_id"] == pid].sort_values("round")
-        if p_hist.empty:
-            continue
-        nf = next_gw_form_features(p_hist, now_cost=player.get("now_cost"))
+        # A player with no history yet (pre-season, a January signing) stays in: v2's priors cover
+        # him; the old model has nothing to go on (has_history False, predicted_pts 0 below).
+        p_hist = (history_df[history_df["player_id"] == pid].sort_values("round")
+                  if has_hist_cols else history_df.head(0))
+        nf = next_gw_form_features(p_hist, now_cost=player.get("now_cost")) if not p_hist.empty else {}
 
         pos_name  = pos_map.get(player["element_type"], "Unknown")
         team_name = team_map.get(player["team"], "Unknown")
@@ -1265,6 +1270,7 @@ def build_current_features(bootstrap: dict,
             "team_id":             player["team"],
             "player_status":       status,
             "chance_of_playing":   chance if chance is not None else 100,
+            "has_history":         not p_hist.empty,
             # ── Fixture ───────────────────────────────────────────
             "is_blank":            is_blank,
             "is_double":           is_double,
@@ -1359,6 +1365,7 @@ def build_current_features(bootstrap: dict,
         preds[double_mask] *= 2.0
         pred_df.loc[mask, "predicted_pts"] = preds.round(2)
 
+    pred_df.loc[~pred_df["has_history"].astype(bool), "predicted_pts"] = 0.0   # nothing to go on
     return pred_df
 
 # ─────────────────────────────────────────
