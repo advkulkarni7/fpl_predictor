@@ -2769,15 +2769,42 @@ PLAN_TOTALS_HELP = (
 )
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def cached_week_plan(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank_balance: float,
-                     free_transfers: int, chip_info_json: str, chip_weeks_json: str, next_gw: int,
-                     use_chips: bool, _chip_plan: dict | None) -> dict | None:
-    """planner.plan_team, once per team and data version (the chip schedule is keyed by its weeks)."""
+PLAN_STORE_SIZE = 256     # week-by-week plans kept, one per team and data version (oldest dropped)
+
+
+@st.cache_resource(show_spinner=False)
+def _plan_store() -> "OrderedDict[str, dict | None]":
+    """Week-by-week plans by plan_key, shared by every session: made on the Transfer Planner or Use
+    Chips (a plan takes 5-10 s), then shown on Home, My Squad and the AI Analyst."""
+    from collections import OrderedDict
+    return OrderedDict()
+
+
+def plan_key(*parts) -> str:
+    """One key per team and data version: a hash of the squad, the player pool and the plan's inputs."""
+    import hashlib
+    import pickle
+    h = hashlib.sha1()
+    for p in parts:
+        if isinstance(p, pd.DataFrame):
+            h.update(repr(list(p.columns)).encode())
+            try:
+                h.update(pd.util.hash_pandas_object(p, index=True).values.tobytes())
+            except TypeError:                  # a column of lists or dicts
+                h.update(pickle.dumps(p))
+        else:
+            h.update(repr(p).encode())
+    return h.hexdigest()
+
+
+def make_week_plan(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank_balance: float,
+                   free_transfers: int, chip_info_json: str, next_gw: int, use_chips: bool,
+                   chip_plan: dict | None) -> dict | None:
+    """planner.plan_team, None if it fails."""
     import pulp
     try:
         return planner.plan_team(my_team_df, others_df, float(bank_balance), int(free_transfers),
-                                 json.loads(chip_info_json or "{}"), _chip_plan, int(next_gw), use_chips)
+                                 json.loads(chip_info_json or "{}"), chip_plan, int(next_gw), use_chips)
     except (ValueError, KeyError, TypeError, IndexError, pulp.PulpError) as e:
         logging.getLogger(__name__).warning(f"Week-by-week plan failed: {e}")
         return None
@@ -3488,26 +3515,35 @@ chip_plan = cached_chip_plan(
 # transfer advice without chip weeks, until the next update brings v2 back.
 if chip_plan and ON_BACKUP_MODEL:
     chip_plan = {**chip_plan, "this_gw": None, "backup": True}
-# The week-by-week plan (transfers, rolls, hits, chips): the pages that show transfers or chips all
-# read this one result, computed only on those pages (the AI Analyst only when asked). Chips play only
-# in chip_planner's weeks; none on the backup model.
-PLAN_PAGES = ("Home", "My Squad", "Transfer Planner", "Use Chips")
+# The week-by-week plan (transfers, rolls, hits, chips) takes 5-10 s, so only the Transfer Planner and
+# Use Chips make it, once per team and data version. Home, My Squad and the AI Analyst show it when it
+# has been made, else the one-week call. Chips play only in chip_planner's weeks; none on the backup model.
+PLAN_PAGES = ("Transfer Planner", "Use Chips")
+PLAN_READERS = ("Home", "My Squad")
+PLAN_POINTER = f"The {planner.HORIZON}-GW plan (rolls, hits and chips together) is made on the Transfer Planner."
 
 
-def week_plan_and_chips(schedule: dict | None) -> tuple[dict | None, dict | None]:
-    """(the week-by-week plan, chip_planner's schedule as the plan plays it), cached per team and data."""
-    with st.spinner(f"Planning your next {planner.HORIZON} GWs\u2026"):
-        result = cached_week_plan(
-            my_team, others, float(bank_balance), int(free_transfers), json.dumps(chip_info, default=str),
-            json.dumps([(r["chip"], r["gw"]) for r in (schedule or {}).get("plan", [])]), int(current_gw) + 1,
-            not ON_BACKUP_MODEL, schedule,
-        )
-    return result, (schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result))
+def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | None, dict | None, bool]:
+    """(the week-by-week plan, chip_planner's schedule as the plan plays it, whether a plan was made
+    for this team and data): planned here only if compute is set, else read from the store."""
+    chip_info_json = json.dumps(chip_info, default=str)
+    key = plan_key(my_team, others, float(bank_balance), int(free_transfers), chip_info_json,
+                   [(r["chip"], r["gw"]) for r in (schedule or {}).get("plan", [])], int(current_gw) + 1,
+                   not ON_BACKUP_MODEL)
+    store = _plan_store()
+    if key not in store and compute:
+        with st.spinner(f"Planning your next {planner.HORIZON} GWs\u2026"):
+            store[key] = make_week_plan(my_team, others, float(bank_balance), int(free_transfers), chip_info_json,
+                                        int(current_gw) + 1, not ON_BACKUP_MODEL, schedule)
+        while len(store) > PLAN_STORE_SIZE:
+            store.popitem(last=False)
+    result = store.get(key)
+    return result, (schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result)), key in store
 
 
-week_plan = None
-if page in PLAN_PAGES:
-    week_plan, chip_plan = week_plan_and_chips(chip_plan)
+week_plan, week_planned = None, False
+if page in PLAN_PAGES + PLAN_READERS:
+    week_plan, chip_plan, week_planned = week_plan_and_chips(chip_plan, compute=page in PLAN_PAGES)
 PLAYER_NAMES = dict(zip(pd.concat([my_team, others])["player_id"], pd.concat([my_team, others])["player_name"]))
 # Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough)
 tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
@@ -3753,6 +3789,8 @@ if page == "Home":
     st.caption(
         f"Confidence {float(np.clip(transfer_conf, 35, 90)):.0f}% combines model agreement, availability, and fixture stability (not a guarantee)."
     )
+    if not week_planned:
+        st.caption(f"One-week call. {PLAN_POINTER}")
 
     render_section_header("What Needs Attention", compact=True)
     risk_lines = build_home_risk_lines(
@@ -4165,6 +4203,8 @@ elif page == "My Squad":
                     "A chip that doesn't expire in these weeks is held unless a week beats what it "
                     "typically gains later in the half (e.g. a double)."
                 )
+                if not week_planned:
+                    st.caption(f"Chip weeks on their own. {PLAN_POINTER}")
 
             # ── Bench Boost decision ──────────────────────────────────────────
             if bench_boost:
@@ -6591,7 +6631,7 @@ elif page == "AI Analyst":
             {"role": m["role"], "content": m["content"]}
             for m in st.session_state["analyst_messages"][:-1]
         ]
-        week_plan, chip_plan = week_plan_and_chips(chip_plan)
+        week_plan, chip_plan, _ = week_plan_and_chips(chip_plan, compute=False)    # the stored plan, if any
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
             _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
