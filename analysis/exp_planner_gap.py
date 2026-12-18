@@ -6,8 +6,13 @@ each one's use and roll plans three ways: stopping within 0.5% (the overnight se
 points (planner.GAP_ABS) and fully optimal. Reports how often the call differs from the optimal one,
 the use - roll margin and the seconds per case (both plans, one after the other).
 
-  .venv\\Scripts\\python analysis\\exp_planner_gap.py [record]
-Writes analysis/cache/planner_gap_cases.pkl (record) and analysis/out/exp_planner_gap.csv.
+Then (stages) the same cases through planner.roll_or_use as the app runs it, with planner.HIT_MARGIN:
+fast first (FAST_GAP), solved again to GAP_ABS only when the bounds can't settle the call, against
+precise-only and fully optimal solves: the call, the seconds and how often the re-solve was needed.
+
+  .venv\\Scripts\\python analysis\\exp_planner_gap.py [record] [stages]
+Writes analysis/cache/planner_gap_cases.pkl (record), analysis/out/exp_planner_gap.csv and
+analysis/out/exp_planner_stages.csv (stages).
 """
 import pickle
 import sys
@@ -69,9 +74,41 @@ def compare() -> pd.DataFrame:
     return df
 
 
+def stages() -> pd.DataFrame:
+    """Fast first vs precise only vs optimal, through roll_or_use with planner.HIT_MARGIN."""
+    cases = pickle.load(open(CASES, "rb"))
+    fast_gap, gap_abs = planner.FAST_GAP, planner.GAP_ABS
+    rows = []
+    for n, j in enumerate(round(i * (len(cases) - 1) / 19) for i in range(20)):
+        a, k = cases[j]
+        row = {"case": n, "gw": a[5], "free_transfers": a[3]}
+        for name, fg, ga in [("fast first", fast_gap, gap_abs), ("precise", 0.0, gap_abs), ("optimal", 0.0, 1e-6)]:
+            planner.FAST_GAP, planner.GAP_ABS = fg, ga
+            t = time.perf_counter()
+            r = planner.roll_or_use(*a, **{**k, "time_limit": 120})
+            row[f"{name} s"] = round(time.perf_counter() - t, 1)
+            row[f"{name} call"] = r["call"] + (" (hit)" if r["call"] == "use" and r["use"].first.hit else "")
+            row[f"{name} close"] = r["close"]
+            if name == "fast first":
+                row["resolved"] = "+".join(r["resolved"])
+        rows.append(row)
+    planner.FAST_GAP, planner.GAP_ABS = fast_gap, gap_abs
+    df = pd.DataFrame(rows)
+    df.to_csv(epr.OUT / "exp_planner_stages.csv", index=False)
+    return df
+
+
 if __name__ == "__main__":
     if "record" in sys.argv[1:] or not CASES.exists():
         record()
+    if "stages" in sys.argv[1:]:
+        d = stages()
+        for name in ("fast first", "precise"):
+            print(f"{name}: call differs from optimal in {int((d[f'{name} call'] != d['optimal call']).sum())}/20; "
+                  f"{d[f'{name} s'].mean():.1f} s a case (max {d[f'{name} s'].max():.1f})")
+        print(f"optimal: {d['optimal s'].mean():.1f} s a case; re-solved in {int((d['resolved'] != '').sum())}/20 "
+              f"({', '.join(d.loc[d['resolved'] != '', 'resolved'])})")
+        sys.exit(0)
     df = compare()
     for name, _, _ in SETTINGS[:2]:
         err = (df[f"{name} use-roll"] - df["optimal use-roll"]).abs()

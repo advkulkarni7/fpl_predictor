@@ -1,0 +1,21 @@
+case,gw,free_transfers,fast first s,fast first call,fast first close,resolved,precise s,precise call,precise close,optimal s,optimal call,optimal close
+0,4,1,10.7,roll,True,roll+use,14.7,roll,True,7.8,roll,False
+1,6,1,2.5,use,False,,2.5,use,False,2.4,use,False
+2,9,1,2.8,use,False,,4.0,use,False,4.4,use,False
+3,11,1,2.7,use,False,,3.0,use,False,2.7,use,False
+4,14,1,8.6,use,False,roll+use,5.6,use,False,6.0,use,False
+5,16,1,2.8,use,False,,3.4,use,False,3.6,use,False
+6,19,1,3.1,use,False,,4.7,use,False,4.5,use,False
+7,21,1,3.0,use (hit),False,,3.1,use (hit),False,4.1,use (hit),False
+8,23,1,4.3,use,False,,7.9,use,False,8.4,use,False
+9,26,1,0.6,use,False,,0.6,use,False,0.6,use,False
+10,28,1,8.5,use,False,roll+use,5.5,use,False,5.7,use,False
+11,31,1,3.3,use,False,,4.4,use,False,4.6,use,False
+12,33,1,1.7,use (hit),False,,3.0,use (hit),False,3.0,use (hit),False
+13,35,1,0.9,use,False,,0.9,use,False,0.9,use,False
+14,38,1,0.1,use,False,,0.1,use,False,0.1,use,False
+15,5,2,4.6,use,False,,6.7,use,False,6.5,use,False
+16,8,1,3.2,use,False,,3.2,use,False,3.3,use,False
+17,10,1,2.5,use,False,,3.4,use,False,4.0,use,False
+18,13,1,0.2,use,False,,0.2,use,False,0.3,use,False
+19,15,1,0.1,use,False,,0.1,use,False,0.1,use,False
