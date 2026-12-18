@@ -17,7 +17,7 @@ POS_COUNTS = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
 @pytest.fixture(autouse=True)
 def exact(monkeypatch):
     """Tiny plans solve exactly in milliseconds: no gap, so tests compare true optimums."""
-    monkeypatch.setattr(planner, "GAP", 1e-9)
+    monkeypatch.setattr(planner, "GAP_ABS", 1e-6)
 
 
 def players(start_id: int, spec: dict, weeks: int, price: float = 5.0, club: str = "C") -> pd.DataFrame:
@@ -86,7 +86,7 @@ def test_free_hit_week_keeps_free_transfers_without_the_plus_one_and_reverts():
     p = plan(sq, pool, ft=1, chips={"Free Hit": 38}, bank=0.0)
     w1, w2, w3 = p.weeks
     assert w2.chip == "Free Hit" and not w2.moves and not w2.xi
-    assert w2.squad == w1.squad == w3.squad                 # permanent squad unchanged: it reverts
+    assert w2.squad == w1.squad                             # permanent squad unchanged that week (week 3 ties)
     assert w3.free_transfers == w2.free_transfers           # no +1 in a Free Hit week
     budget = chip_planner.free_hit_budget(sq, 0.0)
     assert w2.points == pytest.approx(chip_planner.free_hit_pick(pd.concat([sq, pool]), NEXT + 1, NEXT, budget)[1], abs=0.01)
@@ -250,11 +250,40 @@ def test_week_rows():
     assert rows[0]["Free transfers"] == 1 and rows[1]["Free transfers"] == 1 and rows[0]["Hit"] == ""
 
 
-def test_roll_or_use_flags_plans_within_the_solver_tolerance(monkeypatch):
-    monkeypatch.setattr(planner, "GAP", 0.5)          # everything is "close" at a 50% tolerance
-    sq = squad(2, {4: [0, 0]})
-    r = planner.roll_or_use(sq, players(100, {"Defender": [6.0]}, 2), 0.0, 1, {}, NEXT, horizon=2)
-    assert r["close"] is True
+def _stub_plans(monkeypatch, use, roll):
+    """plan_weeks returning fixed (objective, bound) pairs for the use and roll plans."""
+    def fake(*a, week1=None, **kw):
+        obj, bound = {"use": use, "roll": roll}[week1]
+        return planner.Plan([], obj, obj, 1, bound=bound)
+    monkeypatch.setattr(planner, "plan_weeks", fake)
+
+
+def test_roll_or_use_is_close_only_when_the_solver_cant_rule_out_the_other_plan(monkeypatch):
+    # Item 1 (Dec 18): each solve stops within GAP_ABS of its best plan; the call is close when the
+    # runner-up's proven bound reaches the called plan's points, not at a percentage of the total.
+    _stub_plans(monkeypatch, use=(364.17, 364.30), roll=(362.46, 362.60))
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT)
+    assert r["call"] == "use" and r["close"] is False            # 1.7 pts apart, both proven
+    _stub_plans(monkeypatch, use=(364.17, 364.30), roll=(364.05, 364.25))
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT)
+    assert r["call"] == "use" and r["close"] is True             # roll might still reach 364.25
+    _stub_plans(monkeypatch, use=(350.0, 351.0), roll=(345.0, 380.0))
+    assert planner.roll_or_use(None, None, 0.0, 1, {}, NEXT)["close"] is True    # roll stopped at the time limit
+
+
+def test_plans_carry_the_solver_bound_within_the_gap(monkeypatch):
+    monkeypatch.setattr(planner, "GAP_ABS", 0.2)
+    sq = squad(3, {4: [1, 1, 1], 9: [1, 1, 1]})
+    p = plan(sq, players(100, {"Defender": [[0, 6, 6]], "Midfielder": [[0, 6, 6]]}, 3))
+    assert p.objective - 0.01 <= p.bound <= p.objective + 0.2 + 0.01
+
+
+def test_the_budget_counts_selling_prices_and_the_bank():
+    # The budget row: the squad at selling prices (bought players at their price) <= bank + selling value.
+    sq = squad(2, {4: [1, 1]}).assign(sell_price=4.9)            # each bought at 5.0, sells for 4.9
+    pool = players(100, {"Defender": [6.0]}, 2, price=5.5)
+    assert plan(sq, pool, weeks=2, bank=0.5).first.moves == []                 # 4.9 + 0.5 < 5.5
+    assert [i for _, i in plan(sq, pool, weeks=2, bank=0.6).first.moves] == [100]   # 4.9 + 0.6 = 5.5
 
 
 def test_free_hit_scheduled_next_gw_means_no_use_plan():

@@ -16,7 +16,8 @@ Chips not used inside the horizon are worth chip_planner's hold values (the Wild
 so the plan doesn't spend a chip just because the horizon ends; free transfers left at the end are
 worth FT_END_VALUE each, so it doesn't burn them for nothing. Inside the horizon a player you own
 is only sold and one you don't is only bought (no buying back), and each chip is played only in one
-given week or held: both keep a solve to ~2 s.
+given week or held: both cut the solver's work several times over. Each solve stops within GAP_ABS
+points of the best plan, so the roll / use call is exact to that margin (a few seconds a solve).
 
   plan_weeks(...)        the best plan (optionally with week-1 transfers forced or ruled out)
   roll_or_use(...)       the best plan that uses a transfer next GW vs the best that rolls (vs the Wildcard)
@@ -37,16 +38,17 @@ import transfer_maths as tm
 
 log = logging.getLogger(__name__)
 
-HORIZON = 6               # GWs planned together (the data has 8 proj_gw weeks; 6 keeps a solve ~2 s)
+HORIZON = 6               # GWs planned together (the data has 8 proj_gw weeks)
 SHORTLIST_PER_POS = 5     # best players per position you don't own, by points over the horizon
 SHORTLIST_CHEAP = 1       # plus the cheapest one per position who scores (a downgrade that funds upgrades)
 BENCH_WEIGHT = 0.1        # bench points outside Bench Boost weeks: the season replay's squad rule
 FT_END_VALUE = 1.0        # points per free transfer left after the horizon: the best of 0 / 1 / 2 in the replay (MODEL_CHECK.md)
 WC_HOLD_VALUE = 8.0       # keeping the Wildcard: the replay's Wildcard threshold (set in advance)
-TIME_LIMIT_S = 6.0        # per solve, a safety net: team 5558831's 6-GW solves take ~2-2.5 s each, ~3.8 s for
-                          # all three side by side; at the limit the best plan found so far is used (logged)
-GAP = 0.005               # stop within 0.5% (~2 pts over 6 GWs) of the best plan: 1% (3.5 pts) is too
-                          # loose to compare rolling with using, 0.3% no better and sometimes 2x slower
+TIME_LIMIT_S = 20.0       # per solve, a safety net: team 5558831's solves take ~5-7 s each to GAP_ABS; at
+                          # the limit the best plan found so far is used (logged, and a close call if the
+                          # solver can't rule out the other plan)
+GAP_ABS = 0.2             # stop within 0.2 pts of the best plan: the roll / use call compares two plans'
+                          # totals, so each must be nearly exact (a 0.5% gap left ~2 pts, more than many calls)
 CHIPS = ("Wildcard", "Free Hit", "Bench Boost", "Triple Captain")
 SQUAD_QUOTA = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
 XI_LIMITS = {"Goalkeeper": (1, 1), "Defender": (3, 5), "Midfielder": (2, 5), "Forward": (1, 3)}
@@ -77,6 +79,7 @@ class Plan:
     ft_end: int                           # free transfers left after the horizon
     chips_held: dict[str, float] = field(default_factory=dict)   # chip -> hold value counted
     seconds: float = 0.0
+    bound: float = float("inf")           # the most any plan of this kind can score (the solver's bound)
 
     @property
     def first(self) -> Week:
@@ -132,7 +135,7 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     "wildcard" (the Wildcard next GW). None if HiGHS is missing or no plan is feasible."""
     try:
         import pulp
-        solver = pulp.HiGHS(msg=False, timeLimit=time_limit, gapRel=GAP, threads=1)
+        solver = pulp.HiGHS(msg=False, timeLimit=time_limit, gapRel=0.0, gapAbs=GAP_ABS, threads=1)
         if not solver.available():
             raise ImportError("highspy")
     except ImportError as exc:
@@ -182,7 +185,10 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     u = pulp.LpVariable.dicts("u", T, lowBound=0, upBound=tm.MAX_FREE_TRANSFERS, cat="Integer")  # free ones used
     e = pulp.LpVariable.dicts("e", T, lowBound=0, upBound=15, cat="Integer")       # paid transfers (-4 each)
     w = pulp.LpVariable.dicts("w", T, lowBound=0, upBound=15, cat="Integer")       # Wildcard transfers
-    money = pulp.LpVariable.dicts("bank", T, lowBound=0, upBound=200)
+    # Budget, in whole tenths of £M: with no buying back, the squad each week (owned players at their
+    # selling price, bought ones at their price) costs at most the bank plus the squad's selling value.
+    cost10 = [int(round(10 * (sell[i] if owned[i] else buy[i]))) for i in P]
+    budget10 = int(round(10 * float(bank))) + sum(cost10[i] for i in P if owned[i])
 
     m += ft[0] == int(free_transfers)
     for t in T:
@@ -207,8 +213,7 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         if isinstance(fh, pulp.LpVariable):
             m += n_in <= 15 * (1 - fh)                      # Free Hit week: permanent squad unchanged
         m += ft[t + 1] <= ft[t] - u[t] + 1 - wc - fh        # +1 a week, none in WC / FH weeks
-        before = float(bank) if t == 0 else money[t - 1]
-        m += money[t] == before + pulp.lpSum(sell[i] * tout[i][t] - buy[i] * tin[i][t] for i in P)
+        m += pulp.lpSum(cost10[i] * s[i][t] for i in P) <= budget10
         # starting XI from the squad (none in a Free Hit week: that week scores the Free Hit XI)
         for i in P:
             m += lin[i][t] <= s[i][t]
@@ -279,10 +284,16 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
                           squad=[ids[i] for i in played], captain_pts=round(pts[t][c], 2) if c is not None else 0.0,
                           bench_pts=round(sum(pts[t][i] for i in played if i not in xi), 2) if xi else 0.0))
     used_chips = {wk_.chip for wk_ in weeks if wk_.chip}
-    return Plan(weeks=weeks, total=round(total, 2), objective=round(float(pulp.value(m.objective)), 2),
+    objective = float(pulp.value(m.objective))
+    try:    # the solver's proof: no plan scores more than its dual bound (the gap left when it stopped)
+        info = m.solverModel.getInfo()
+        bound = objective + abs(info.objective_function_value - info.mip_dual_bound)
+    except AttributeError:
+        bound = float("inf")
+    return Plan(weeks=weeks, total=round(total, 2), objective=round(objective, 2),
                 ft_end=int(round(val(ft[len(gws)]))),
                 chips_held={c: round(hold[c], 2) for c in have if c not in used_chips},
-                seconds=round(time.time() - t0, 2))
+                seconds=round(time.time() - t0, 2), bound=round(bound, 3))
 
 
 def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
@@ -307,9 +318,11 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
     if not found:
         return None
     best = max(("roll", "use", "wildcard"), key=lambda k: found[k].objective if k in found else float("-inf"))
-    # Within the solver's tolerance the plans can't be told apart: the call is then a close one.
-    runner_up = max((p.objective for k, p in found.items() if k != best), default=float("-inf"))
-    close = found[best].objective - runner_up <= GAP * abs(found[best].objective)
+    # A close call: the solver can't rule out that another plan beats the one called (its bound
+    # reaches the called plan's points). Each plan is within GAP_ABS of its best, so this means the
+    # plans are within about GAP_ABS of each other (more if a solve stopped at the time limit).
+    runner_up_bound = max((p.bound for k, p in found.items() if k != best), default=float("-inf"))
+    close = runner_up_bound >= found[best].objective
     return {"use": plans.get("use"), "roll": plans["roll"], "wildcard": plans.get("wildcard"), "call": best,
             "close": close}
 
