@@ -274,8 +274,9 @@ def fetch_bootstrap() -> dict:
         label="bootstrap-static",
     )
 
-def fetch_player_history(player_id: int, retries: int = 1) -> list:
-    """Per-gameweek history for a single player. Retries once on timeout."""
+def fetch_player_history(player_id: int, retries: int = 1) -> list | None:
+    """Per-gameweek history for a single player ([] if he has no matches). Retries once on an
+    error; None if the request still fails, so a failed fetch isn't mistaken for no matches."""
     for attempt in range(retries + 1):
         try:
             payload = _request_json(
@@ -291,7 +292,7 @@ def fetch_player_history(player_id: int, retries: int = 1) -> list:
                 time.sleep(1)
                 continue
             log.warning(f"Error fetching player {player_id}: {e}")
-            return []
+            return None
 
 
 def fetch_fixtures() -> pd.DataFrame:
@@ -565,11 +566,23 @@ def ewm_avg(series: pd.Series, span: int) -> pd.Series:
     return series.shift(1).ewm(span=span, adjust=False).mean()
 
 
+MAX_FAILED_FETCHES = 10        # a run stops if more player fetches fail than this ...
+MAX_FAILED_SHARE = 0.03        # ... or than this share of the players asked for
+
+
+class HistoryFetchError(RuntimeError):
+    """Too many per-player history fetches failed: stop rather than publish data with gaps."""
+
+
 def _fetch_fresh_history(bootstrap: dict,
                           max_players: int = None, only_ids: set | None = None,
-                          backfill: bool = True) -> pd.DataFrame:
+                          backfill: bool = True, failed: list | None = None) -> pd.DataFrame:
     """
     Fetches GW-by-GW history for ALL players.
+
+    Players whose fetch fails are left out and their ids appended to `failed` (the callers keep
+    their cached rows); more than MAX_FAILED_FETCHES / MAX_FAILED_SHARE failures raise
+    HistoryFetchError.
 
     v5 additions vs v4:
     - EWMA features (ewm3_*, ewm5_*) alongside rolling features
@@ -587,6 +600,7 @@ def _fetch_fresh_history(bootstrap: dict,
         all_players = [p for p in all_players if p["id"] in only_ids]
 
     all_rows = []
+    failed_ids: list = []
     log.info(f"Fetching history for {len(all_players)} players...")
 
     for i, player in enumerate(all_players):
@@ -603,6 +617,9 @@ def _fetch_fresh_history(bootstrap: dict,
         )
 
         history = fetch_player_history(pid, retries=1)
+        if history is None:
+            failed_ids.append(pid)
+            continue
         if not history:
             continue
 
@@ -679,7 +696,11 @@ def _fetch_fresh_history(bootstrap: dict,
         all_rows.append(df_h)
         time.sleep(0.05)
 
-    log.info(f"Done. {len(all_rows)} players processed.")
+    log.info(f"Done. {len(all_rows)} players processed, {len(failed_ids)} fetches failed.")
+    if failed is not None:
+        failed.extend(failed_ids)
+    if len(failed_ids) > max(MAX_FAILED_FETCHES, MAX_FAILED_SHARE * len(all_players)):
+        raise HistoryFetchError(f"{len(failed_ids)} of {len(all_players)} player history fetches failed")
     if not all_rows:
         return pd.DataFrame()
     full_df = pd.concat(all_rows, ignore_index=True)
@@ -759,8 +780,10 @@ def update_history_incremental(cached_df: pd.DataFrame, bootstrap: dict,
     teams = _teams_to_refetch(cached_df, bootstrap, fixtures_df)
     cached_ids = set(cached_df["player_id"].unique())
     refetch = {p["id"] for p in bootstrap["elements"] if p["team"] in teams or p["id"] not in cached_ids}
-    fresh = _fetch_fresh_history(bootstrap, only_ids=refetch, backfill=False) if refetch else pd.DataFrame()
-    keep = _refresh_static(cached_df[~cached_df["player_id"].isin(refetch)], bootstrap)
+    failed: list = []
+    fresh = _fetch_fresh_history(bootstrap, only_ids=refetch, backfill=False, failed=failed) if refetch else pd.DataFrame()
+    # A player whose fetch failed keeps his cached rows instead of dropping out of the data.
+    keep = _refresh_static(cached_df[~cached_df["player_id"].isin(refetch - set(failed))], bootstrap)
     full = pd.concat([keep, fresh], ignore_index=True)
     opp = build_opponent_strength_map(full)
     full["opp_strength"] = full["opponent_team"].map(opp).fillna(1.0)
@@ -872,7 +895,18 @@ def build_player_history_df(bootstrap: dict,
             else "📡 No cache found — fetching from API..."
         )
 
-    df = _fetch_fresh_history(bootstrap, max_players)
+    failed: list = []
+    df = _fetch_fresh_history(bootstrap, max_players, failed=failed)
+    if failed and os.path.exists(CACHE_FILE):
+        # keep the cached rows of players whose fetch failed (same season only)
+        try:
+            cached_df = pd.read_csv(CACHE_FILE)
+            if _cache_from_this_season(cached_df, bootstrap):
+                old = _refresh_static(cached_df[cached_df["player_id"].isin(failed)], bootstrap)
+                df = pd.concat([df, old], ignore_index=True).sort_values(["player_id", "round"]).reset_index(drop=True)
+                log.info(f"Kept cached rows for {old['player_id'].nunique()} players whose fetch failed")
+        except Exception as exc:
+            log.warning(f"Could not keep cached rows for failed fetches: {exc}")
     df.to_csv(CACHE_FILE, index=False)
     _mark_full_fetch()
     log.info(f"💾 Cached → {CACHE_FILE}")
