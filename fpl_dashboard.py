@@ -2220,6 +2220,9 @@ def _xpts(row) -> float:
         return 0.0
 
 
+dgw_next = tm.dgw_next   # a double NEXT GW (not later in the 5-GW window)
+
+
 # The price-change model says -0.1 for almost every player (QA B3), so its numbers stay hidden
 # until Phase 3's Price watch replaces it.
 SHOW_PRICE_PREDICTIONS = False
@@ -2384,7 +2387,7 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
                 roles.append("<span class='xi-role vc'>VC</span>")
             if bool(r.get("is_blank_next_gw", False)):
                 roles.append("<span class='xi-role blank'>BLK</span>")
-            if float(r.get("double_gws", 0) or 0) > 0:
+            if dgw_next(r):
                 roles.append("<span class='xi-role dgw'>DGW</span>")
             roles.append(start_badge_html(r))
             roles_html = "".join(roles)
@@ -3547,7 +3550,7 @@ if page == "Home":
         _tc_cap_ev  = 0.0
         if top_cap_home is not None:
             _tc_row = top_cap_home
-            _tc_has_dgw = float(_tc_row.get("double_gws", 0) or 0) > 0
+            _tc_has_dgw = dgw_next(_tc_row)
             _tc_cap_ev  = float(_tc_row.get("captain_ev", float(_xpts(_tc_row)) * 2.0))
         if _tc_has_dgw or _tc_cap_ev >= 14.0:
             _chip_action = "USE TC"
@@ -4108,7 +4111,7 @@ elif page == "My Squad":
             cap_df["xpts_val"] = cap_df.apply(lambda r: _xpts(r), axis=1)
             cap_df["upside"] = (
                 cap_df["xpts_val"].astype(float)
-                + 0.5 * (cap_df["double_gws"].fillna(0).astype(float) if "double_gws" in cap_df.columns else 0.0)
+                + 0.5 * cap_df.apply(dgw_next, axis=1).astype(float)
                 - 0.35 * (cap_df["blank_gws"].fillna(0).astype(float) if "blank_gws" in cap_df.columns else 0.0)
             )
             has_cap_ev = "captain_ev" in cap_df.columns
@@ -4147,7 +4150,7 @@ elif page == "My Squad":
                     else "Medium" if float(_cap_row.get("reliability", 1.0)) >= 0.70
                     else "High"
                 )
-                _dgw_note = "DGW upside available" if float(_cap_row.get("double_gws", 0) or 0) > 0 else "No DGW boost"
+                _dgw_note = "DGW upside available" if dgw_next(_cap_row) else "No DGW boost"
                 render_decision_banner(
                     title="Captain Decision",
                     primary_action=f"Captain {_cap_row['player_name']} | VC {_vc_name}",
@@ -4173,7 +4176,7 @@ elif page == "My Squad":
                 for _pi, (_, _prow) in enumerate(top3_cap.iterrows()):
                     with _cap_pod_cols[_pi % 3]:
                         _pmult = CAP_MULT
-                        _pdgw  = float(_prow.get("double_gws", 0) or 0) > 0
+                        _pdgw  = dgw_next(_prow)
                         _pev_txt = (
                             f"{_pmult} \u00d7 xPts = {_xpts(_prow) * _pmult:.1f} if captained"
                             + (f" \u00b7 Cap EV {float(_prow.get('captain_ev', 0.0)):.1f}" if has_cap_ev else "")
@@ -4238,7 +4241,7 @@ elif page == "My Squad":
                                 "Cap EV": round(float(r.get("captain_ev", 0.0)), 2),
                                 "Gain vs Others": round(float(r.get("expected_captain_gain", 0.0)), 2),
                                 "Run": r.get("fixture_run", "?"),
-                                "DGW": "Yes" if float(r.get("double_gws", 0) or 0) > 0 else "No",
+                                "DGW": "Yes" if dgw_next(r) else "No",
                             } for r in _mc[:5]]), row_density="compact")
                     except Exception as _e_mc:
                         logging.getLogger(__name__).warning(f"Monte Carlo failed: {_e_mc}")
@@ -5124,7 +5127,7 @@ elif page == "Transfer Planner":
 
     def _move_cards(t: dict, prefix: str, center_html: str):
         blank_note = " | BLANK" if bool(t.get("is_blank", False)) else ""
-        dgw_note = " | DGW" if float(t.get("double_gws", 0) or 0) > 0 else ""
+        dgw_note = " | DGW" if dgw_next(t) else ""
         out_sub = t["position"] + (f" | {_sell_note[t['out_name']]}" if t["out_name"] in _sell_note else "")
         in_sub = f"{t['position']} | \u00a3{float(t['in_price']):.1f}M | {t.get('fixture_run', '?')}{blank_note}{dgw_note}"
         in_tag = _price_tag(float(t.get("price_change", 0) or 0))

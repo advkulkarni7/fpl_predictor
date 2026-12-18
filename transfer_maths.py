@@ -39,6 +39,19 @@ def hit_cost(n_moves: int, free_transfers: int) -> int:
     return HIT * max(0, int(n_moves) - int(free_transfers))
 
 
+def dgw_next(row) -> bool:
+    """A double gameweek NEXT GW (two fixtures): n_fixtures, else is_double, from the data files. A
+    double later in the 5-GW window (double_gws) doesn't count: captaincy and Triple Captain are for
+    the next deadline."""
+    try:
+        n = row.get("n_fixtures")
+        if n is not None and not pd.isna(n):
+            return float(n) >= 2
+        return bool(row.get("is_double", False) or False)
+    except Exception:
+        return False
+
+
 def _proj_weeks(df: pd.DataFrame) -> list[int]:
     return sorted(int(c[7:]) for c in df.columns if c.startswith("proj_gw") and c[7:].isdigit())
 
@@ -363,7 +376,7 @@ def single_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: lis
         return pd.DataFrame()
     out = pd.concat(parts, ignore_index=True)
     for c_in, c_out in (("fixture_run_label", "fixture_run"), ("is_blank_next_gw", "is_blank"),
-                        ("double_gws", "double_gws"), ("predicted_price_change", "price_change"),
+                        ("double_gws", "double_gws"), ("is_double", "is_double"), ("n_fixtures", "n_fixtures"), ("predicted_price_change", "price_change"),
                         ("pts_low", "in_pts_low"), ("pts_high", "in_pts_high")):
         if c_in in pool.columns:
             out[c_out] = pool[c_in].to_numpy()[out["in_row"]]
