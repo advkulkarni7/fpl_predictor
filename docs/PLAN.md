@@ -232,8 +232,15 @@ After that (not started):
   - [x] B11 Developer text only with FPL_DEBUG_UI=1: the "Source" chip, the snapshot banner ("#file-precompute · Healthy") and the RMSE/SHAP section; "ILP-backed" and "Solver" went in part A.
   - [x] Tested every page with Team ID 5558831 (local app + a page scan for "-0.0", "£+", "x.0%", NaN). Tests: `tests/test_qa_fixes.py`, wrong-ID smoke test, return-date test. Full suite: 96 passed.
   - Seen, not fixed (not in B): Season Tracker's "Current Squad xPts" shows Q10/Q90 as sums over 15 players (14.9 / 135.0), which isn't a meaningful range.
-- [ ] 2.4 Defensive-contribution threshold chance from rate per 90
-- [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
+- [x] 2.4 Defensive-contribution threshold chance from rate per 90: tried, not kept.
+  - CBIT/CBIRT per 90 (recent + season + last season, shrunk), opponent and venue adjusted, negative-binomial threshold chance: better calibrated on both seasons (hits predicted 1.00 / 1.01 of actual vs 0.93 / 0.94; log loss and Brier better in every position).
+  - Ranking flat (DEF/MID slightly up, FWD −0.0006 this season); replay −1.15 pts/GW (−1.94 to −0.36), worse than all three placebos of the same size.
+  - The rescale was refitted for it; totals and the top of each position show no cross-position bias. The replay's squads part from the first GW; 2026/27's loss comes from high-CBIT defenders who score little else.
+  - Model removed again (code kept in phase2's history); write-up in MODEL_CHECK.md item 4.
+- [x] 2.5 BPS-based bonus (2026/27 BPS rules): tried, not kept.
+  - BPS weights fitted per season from FPL's match BPS (they follow the published 2026/27 change); player BPS per 90 for the rest; each fixture simulated, 3/2/1 to the top three.
+  - Bonus itself better predicted (lower error, better rank correlation in almost every position and season), totals 0.94 of actual.
+  - Ranking test worse this season for GK/DEF/FWD (not significant), replay −0.93 (−1.74 to −0.08). Removed again; details in MODEL_CHECK.md item 5.
 - [ ] 2.6 Penalties, set pieces, top forwards ~12% low
 - [ ] 2.7 2023/24 as extra history
 
