@@ -80,7 +80,6 @@ for _import_attempt in range(2):
             validate_squad, get_differential_picks,
             get_squad_value_breakdown, track_squad_value,
         )
-        from fpl_phase4_optimizer import compute_score_range
         import transfer_maths as tm
         BACKEND_AVAILABLE = True
         break
@@ -1875,114 +1874,6 @@ def render_page_hero(
     st.markdown(hero_html, unsafe_allow_html=True)
 
 
-def _load_shap_json(json_path) -> dict | None:
-    """Load model_metrics.json and return parsed dict, or None if unavailable."""
-    try:
-        from pathlib import Path as _Path
-        _p = _Path(json_path)
-        if _p.exists():
-            return json.loads(_p.read_text(encoding="utf-8"))
-    except Exception:
-        pass
-    return None
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def _snapshot_metrics_to_runtime(
-    model_metrics_df: pd.DataFrame,
-    shap_json: dict | None = None,
-) -> tuple[dict, dict]:
-    """Build rmse_map and models dict from metrics DataFrame.
-
-    shap_json: parsed contents of model_metrics.json (optional).
-    When provided, shap_top_features is injected into each position's
-    models entry so the Season Tracker SHAP tab has data to render.
-    """
-    rmse_map: dict = {}
-    models: dict = {}
-    if not isinstance(model_metrics_df, pd.DataFrame) or model_metrics_df.empty:
-        # If we have no CSV but do have JSON, build from JSON alone
-        if isinstance(shap_json, dict):
-            for pos, info in shap_json.get("positions", {}).items():
-                if not isinstance(info, dict):
-                    continue
-                try:
-                    rmse_val = float(info["rmse"]) if info.get("rmse") is not None else np.nan
-                except Exception:
-                    rmse_val = np.nan
-                if not np.isnan(rmse_val):
-                    rmse_map[pos] = rmse_val
-                models[pos] = {
-                    "r2":                float(info.get("r2") or 0.0),
-                    "naive_baseline_rmse": (
-                        float(info.get("naive_baseline_rmse"))
-                        if info.get("naive_baseline_rmse") is not None else None
-                    ),
-                    "beats_baseline":    bool(info.get("beats_baseline")) if info.get("beats_baseline") is not None else None,
-                    # cv_degraded: True when CV R² < 0 (added Phase 1 v5.1).
-                    # Defaults to False so old JSON files without the key are treated as non-degraded.
-                    "cv_degraded":       bool(info.get("cv_degraded", False)),
-                    "shap_top_features": info.get("shap_top_features") or {},
-                }
-        return rmse_map, models
-
-    # Build shap lookup from JSON if available
-    shap_by_pos: dict = {}
-    if isinstance(shap_json, dict):
-        for pos, info in shap_json.get("positions", {}).items():
-            if isinstance(info, dict) and info.get("shap_top_features"):
-                shap_by_pos[str(pos)] = info["shap_top_features"]
-
-    for _, row in model_metrics_df.iterrows():
-        pos = str(row.get("position", "") or "").strip()
-        if not pos:
-            continue
-        try:
-            rmse_val = float(row.get("rmse")) if row.get("rmse") is not None else np.nan
-        except Exception:
-            rmse_val = np.nan
-        try:
-            r2_val = float(row.get("r2")) if row.get("r2") is not None else 0.0
-        except Exception:
-            r2_val = 0.0
-        if not np.isnan(rmse_val):
-            rmse_map[pos] = rmse_val
-        models[pos] = {
-            "r2":                r2_val,
-            "naive_baseline_rmse": (
-                float(row.get("naive_baseline_rmse"))
-                if row.get("naive_baseline_rmse") is not None and not pd.isna(row.get("naive_baseline_rmse"))
-                else (
-                    float((shap_json or {}).get("positions", {}).get(pos, {}).get("naive_baseline_rmse"))
-                    if isinstance(shap_json, dict)
-                    and (shap_json or {}).get("positions", {}).get(pos, {}).get("naive_baseline_rmse") is not None
-                    else None
-                )
-            ),
-            "beats_baseline": (
-                bool(row.get("beats_baseline"))
-                if row.get("beats_baseline") is not None and not pd.isna(row.get("beats_baseline"))
-                else (
-                    bool((shap_json or {}).get("positions", {}).get(pos, {}).get("beats_baseline"))
-                    if isinstance(shap_json, dict)
-                    and (shap_json or {}).get("positions", {}).get(pos, {}).get("beats_baseline") is not None
-                    else None
-                )
-            ),
-            # cv_degraded: True when CV R² < 0 (added Phase 1 v5.1).
-            # Read from CSV first; fall back to JSON; default False so old
-            # files without the key are treated as non-degraded.
-            "cv_degraded": (
-                bool(row.get("cv_degraded"))
-                if row.get("cv_degraded") is not None and not pd.isna(row.get("cv_degraded"))
-                else bool(
-                    (shap_json or {}).get("positions", {}).get(pos, {}).get("cv_degraded", False)
-                )
-            ),
-            "shap_top_features": shap_by_pos.get(pos, {}),
-        }
-    return rmse_map, models
-
 
 # Precompute job runs every 6 hours (cron "23 */6 * * *") and commits data/.
 # Data counts as fresh for 30 hours. Older files are still served, with a
@@ -1994,9 +1885,6 @@ PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
-PRECOMPUTE_MODEL_METRICS_PATH      = PRECOMPUTE_DIR / "model_metrics.csv"
-PRECOMPUTE_MODEL_METRICS_JSON_PATH = PRECOMPUTE_DIR / "model_metrics.json"
-
 
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
     if not data_path.exists():
@@ -2085,13 +1973,6 @@ def _build_runtime_from_precomputed_files(
     if my_team.empty:
         return None
 
-    try:
-        model_metrics_df = pd.read_csv(PRECOMPUTE_MODEL_METRICS_PATH) if PRECOMPUTE_MODEL_METRICS_PATH.exists() else pd.DataFrame()
-    except Exception:
-        model_metrics_df = pd.DataFrame()
-    # Load SHAP from JSON — the CSV strips shap_top_features, JSON preserves them
-    _shap_json = _load_shap_json(PRECOMPUTE_MODEL_METRICS_JSON_PATH)
-    rmse_map, models = _snapshot_metrics_to_runtime(model_metrics_df, shap_json=_shap_json)
 
     try:
         chip_info = build_chip_status(team_id, bootstrap, fixtures_df, current_gw)
@@ -2112,8 +1993,6 @@ def _build_runtime_from_precomputed_files(
         "others": others,
         "xi_result": xi_result,
         "chip_info": chip_info,
-        "rmse_map": rmse_map,
-        "models": models,
         "snapshot_meta": snapshot_meta,
         "gw_notice": (
             f"The GW{int(current_gw)} deadline has passed and new projections aren't in yet, so the "
@@ -3331,7 +3210,6 @@ my_team      = data["my_team"]
 others       = data["others"]
 xi_result    = data["xi_result"]
 chip_info    = data["chip_info"]
-rmse_map     = data["rmse_map"]
 
 # FPL's short names (web_name) everywhere (QA B10); names two players share get the club's
 # short code. The full name stays in full_name for the AI Analyst's news search.
@@ -3735,16 +3613,8 @@ elif page == "My Squad":
     if squad_violations:
         st.warning("Squad validation flags: " + " | ".join(str(v) for v in squad_violations[:4]))
 
-    pred_total  = (xi_result["starting_xi"].apply(lambda r: _xpts(r), axis=1).sum()
-                   if xi_result and "starting_xi" in xi_result else my_team.apply(lambda r: _xpts(r), axis=1).sum())
-    if xi_result:
-        _score_range = compute_score_range(xi_result["starting_xi"], rmse_map)
-        if isinstance(_score_range, (tuple, list)) and len(_score_range) >= 2:
-            lo, hi = float(_score_range[0]), float(_score_range[1])
-        else:
-            lo, hi = 0.0, 0.0
-    else:
-        lo, hi = 0.0, 0.0
+    # The same total and range as Season Tracker: best XI, captain counted twice, 80% range
+    pred_total, lo, hi = tm.xi_total_and_range(my_team)
     ft_label = ft_long
     risk_players = (
         int(my_team["blank_gws"].gt(0).sum()) if "blank_gws" in my_team.columns else 0
@@ -3756,14 +3626,14 @@ elif page == "My Squad":
     if xi_result:
         _formation_str  = str(xi_result.get("formation", "Best XI"))
         _risk_color     = "#D36C73" if risk_players > 4 else "#D5A46A" if risk_players > 2 else "#BFB48F"
-        _range_str      = f"{lo:.0f}–{hi:.0f}" if lo > 0 or hi > 0 else "N/A"
+        _range_str      = f"{lo:.0f}–{hi:.0f}" if lo is not None else "N/A"
         _ft_chip        = ft_short
         st.markdown(
             "<div class='fpl-card' style='padding:0.55rem 0.9rem;margin-bottom:0.6rem;'>"
             "<div style='display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;'>"
             f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_formation_str)}</span>"
             f"<span style='font-size:0.82rem;color:#BFB48F;font-weight:700;'>{pred_total:.1f} xPts</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;'>Range {_safe_text(_range_str)}</span>"
+            f"<span style='font-size:0.78rem;color:#C4BCB5;'>Likely {_safe_text(_range_str)}</span>"
             f"<span style='font-size:0.78rem;color:{_risk_color};font-weight:700;'>"
             f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>Bench {bench_cover:.1f} xPts</span>"
@@ -6007,11 +5877,10 @@ elif page == "Season Tracker":
         if "expected_pts" in my_team.columns:
             # Best XI next GW (captain counted twice) and an 80% range of its total, simulated from each
             # player's own low / expected / high projections (transfer_maths.xi_total_range).
-            _xi_tbl, _xi_total = tm.lineup(my_team, "expected_pts")
+            _xi_total, _r_lo, _r_hi = tm.xi_total_and_range(my_team)
             _xdelta = "Best XI, captain counted twice"
-            if {"pts_low", "pts_high"}.issubset(_xi_tbl.columns):
-                _r_lo, _r_hi = tm.xi_total_range(_xi_tbl)
-                _xdelta = f"likely {max(0.0, _r_lo):.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2"
+            if _r_lo is not None:
+                _xdelta = f"likely {_r_lo:.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2"
             render_stat_cards([
                 {"label": "Starting XI xPts", "value": f"{_xi_total:.1f}", "delta": _xdelta, "tone": "neutral",
                  "help": "Expected points of your best XI next GW with the captain counted twice. The range covers "
