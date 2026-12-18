@@ -70,7 +70,7 @@ for _import_attempt in range(2):
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
             fetch_my_team, fetch_transfer_info, fetch_entry_history,
-            compute_selling_prices, fetch_transfers, free_hit_played_in,
+            compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
             fetch_gw_points, score_transfers,
         )
         from fpl_phase2_fixtures import (
@@ -1591,6 +1591,7 @@ def render_sidebar_settings():
             # re-read from data/; full rebuilds happen only in the GitHub workflow.
             load_all_data.clear()
             cached_entry_history.clear()   # picks, bank, chips and the FT estimate (a typed FT number is kept)
+            cached_transfers.clear()
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
@@ -2037,6 +2038,23 @@ def cached_entry_history(team_id: int) -> dict:
     return fetch_entry_history(int(team_id))
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_transfers(team_id: int) -> list:
+    """entry/{id}/transfers/ once per team per 5 min: selling prices, pending transfers, FT estimate.
+    Raises on failure (not cached)."""
+    return fetch_transfers(int(team_id))
+
+
+def _pending_summary(team_id: int, squad_ids: list, bank: float, free_transfers: int, next_gw: int) -> dict:
+    """apply_pending_transfers with the cached transfers; no change if they can't be fetched."""
+    try:
+        transfers = cached_transfers(int(team_id))
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
+        transfers = []
+    return apply_pending_transfers(squad_ids, bank, free_transfers, transfers, next_gw)
+
+
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int):
     """Team data live from the FPL API, projections from the data/ files.
@@ -2065,9 +2083,21 @@ def load_all_data(team_id: int):
         my_player_ids = [p["element"] for p in team_data["picks"]]
         data_warnings.append(f"GW{current_gw} was a Free Hit: planning from your GW{current_gw - 1} squad.")
 
+    # Transfers already made for the next GW: plan from the squad, bank and FTs after them.
+    pend = _pending_summary(team_id, my_player_ids, transfer_info.get("bank_balance", 0.0),
+                            int(transfer_info.get("free_transfers_est", 1)), int(current_gw) + 1)
+    if pend["pending"]:
+        _by_id = {p["element"]: p for p in team_data["picks"]}
+        team_data = {**team_data, "picks": [
+            _by_id.get(pid, {"element": pid, "position": 0, "multiplier": 1, "is_captain": False,
+                             "is_vice_captain": False}) for pid in pend["squad_ids"]]}
+        my_player_ids = list(pend["squad_ids"])
+        transfer_info["bank_balance"] = pend["bank"]
+    transfer_info["pending"] = pend
+
     # Selling prices (purchase price + half the rise) for every budget: transfers, chips, Free Hit.
     try:
-        transfers = fetch_transfers(team_id)
+        transfers = cached_transfers(team_id)
         transfer_info["transfers"] = transfers
         selling = compute_selling_prices(
             transfers, chips_played, my_player_ids,
@@ -2725,11 +2755,18 @@ def chip_plan_summary(plan: dict | None) -> str:
 
 
 def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
-    """(estimated FTs, the GW they are for) from the cached entry history. Raises on failure."""
+    """(free transfers left for the next GW, that GW): the history's estimate less transfers already
+    made for it. Raises if the history can't be fetched."""
     from fpl_phase1_model import estimate_free_transfers
     hist = cached_entry_history(int(team_id))
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
-    return int(np.clip(estimate_free_transfers(hist), 0, 5)), last_gw + 1
+    ft = int(np.clip(estimate_free_transfers(hist), 0, 5))
+    # less the transfers already made for the next GW (load_all_data applies them to the squad too)
+    try:
+        made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id)))
+    except Exception:
+        made = 0
+    return max(0, ft - made), last_gw + 1
 
 
 def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
@@ -2976,9 +3013,13 @@ if _ft_team > 0:
     _ft_est, _ft_gw = _estimate_free_transfers_for_team(_ft_team)
     _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
     _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
-    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state:
+    # a value still equal to the last estimate wasn't typed: follow the estimate (e.g. a transfer
+    # made since, then Refresh)
+    _untyped = st.session_state.get("cfg_free_transfers") == st.session_state.get("cfg_free_transfers_est")
+    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state or _untyped:
         st.session_state["cfg_free_transfers"] = _ft_est
         st.session_state["cfg_free_transfers_team"] = _ft_team
+    st.session_state["cfg_free_transfers_est"] = _ft_est
     if _ft_gw is not None:
         st.session_state["cfg_free_transfers_gw"] = _ft_gw
 if "cfg_free_transfers" not in st.session_state:
@@ -3210,6 +3251,14 @@ if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
 if data.get("gw_notice"):
     st.info(str(data["gw_notice"]))
+_pend = (data.get("transfer_info") or {}).get("pending") or {}
+if _pend.get("pending"):
+    _wn = {e["id"]: e.get("web_name", str(e["id"])) for e in data["bootstrap"].get("elements", [])}
+    _moves = ", ".join(f"{_wn.get(o, o)} \u2192 {_wn.get(i, i)}" for o, i in _pend["pending"])
+    _n = len(_pend["pending"])
+    st.info(f"Includes the {_n} transfer{'s' if _n != 1 else ''} you've made for GW{int(data['current_gw']) + 1}: "
+            f"{_moves}. {_pend['free_transfers']} free transfer{'s' if _pend['free_transfers'] != 1 else ''} left"
+            + (f", \u2212{_pend['hit']} hit taken." if _pend["hit"] else "."))
 # If model v2 failed on the last precompute run, the old model's numbers are in the files.
 ON_BACKUP_MODEL = isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok")
 if ON_BACKUP_MODEL:

@@ -390,6 +390,32 @@ def fetch_transfers(team_id: int) -> list:
     return _request_json(f"{BASE_URL}/entry/{team_id}/transfers/", label=f"entry/{team_id}/transfers")
 
 
+def apply_pending_transfers(squad_ids: list, bank: float, free_transfers: int, transfers: list,
+                            next_gw: int) -> dict:
+    """Transfers already made for the next GW (entry/{id}/transfers/ rows with event = next_gw) aren't
+    in the current GW's picks or the history's bank yet. Applies them in the order made:
+      squad_ids       the squad after them
+      bank            bank + money from players sold (their selling price) - cost of players bought
+      free_transfers  free transfers left for the next GW
+      hit             points hit already taken (4 per transfer beyond the free ones)
+      pending         [(player_out, player_in), ...]
+    A transfer whose player out isn't in the squad is skipped."""
+    squad = [int(p) for p in squad_ids]
+    rows = sorted((t for t in transfers or [] if int(t.get("event") or 0) == int(next_gw)),
+                  key=lambda t: str(t.get("time", "")))
+    pending, money = [], 0
+    for t in rows:
+        out_id, in_id = int(t["element_out"]), int(t["element_in"])
+        if out_id not in squad or in_id in squad:
+            continue
+        squad[squad.index(out_id)] = in_id
+        money += int(t.get("element_out_cost") or 0) - int(t.get("element_in_cost") or 0)
+        pending.append((out_id, in_id))
+    n, ft = len(pending), int(free_transfers)
+    return {"squad_ids": squad, "bank": round(float(bank) + money / 10, 1),
+            "free_transfers": max(0, ft - n), "hit": 4 * max(0, n - ft), "pending": pending}
+
+
 def fetch_gw_points(gw: int) -> dict:
     """Points of every player in one GW (event/{gw}/live/): {player_id: total_points}."""
     data = _request_json(f"{BASE_URL}/event/{gw}/live/", label=f"event/{gw}/live")
