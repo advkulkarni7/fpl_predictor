@@ -92,7 +92,7 @@ for _import_attempt in range(2):
         )
         from fpl_phase2_fixtures import (
             build_custom_difficulty, build_team_form,
-            build_opponent_scoring_map, build_chip_status,
+            build_opponent_scoring_map, build_chip_status, compute_chip_availability,
             build_fixture_run, build_player_fixture_scores,
             FIXTURE_LOOKAHEAD,
         )
@@ -2332,102 +2332,18 @@ def load_all_data(team_id: int):
                 return _with_selling_prices(precomputed_runtime, transfer_info)
     except Exception as e:
         logging.getLogger(__name__).warning(f"Precomputed file path failed: {e}")
-        data_warnings.append("Precomputed data unavailable; built fresh from the FPL API.")
 
-    history_df = build_player_history_df(bootstrap, fixtures_df=fixtures_df)
-    models     = train_models(history_df)
-    rmse_map   = get_rmse_from_models(models)
-
-    pred_df = build_current_features(
-        bootstrap, fixtures_df, history_df,
-        models, current_gw, my_player_ids=my_player_ids
-    )
-
-    advanced_pipeline_enabled = False
-    advanced_pipeline_error = ""
-    if HAS_ADV_COMPONENT_PIPELINE and train_component_models and predict_component_pts and compute_expected_pts:
-        try:
-            component_models = train_component_models(history_df)
-            pred_df = predict_component_pts(component_models, pred_df)
-            if {"predicted_pts", "pts_from_components"}.issubset(pred_df.columns):
-                direct_w = 1.0 - float(COMPONENT_BLEND_WEIGHT)
-                pred_df["predicted_pts"] = (
-                    direct_w * pd.to_numeric(pred_df["predicted_pts"], errors="coerce").fillna(0.0)
-                    + float(COMPONENT_BLEND_WEIGHT) * pd.to_numeric(pred_df["pts_from_components"], errors="coerce").fillna(0.0)
-                ).round(2)
-            pred_df = compute_expected_pts(pred_df)
-            advanced_pipeline_enabled = True
-        except Exception as e:
-            advanced_pipeline_error = str(e)
-
-    # Price model paused until Phase 3's Price watch (QA B3: its numbers are hidden anyway).
-
-    custom_diff     = build_custom_difficulty(history_df, bootstrap)
-    team_form_map   = build_team_form(history_df, bootstrap)
-    opp_scoring_map = build_opponent_scoring_map(history_df)
-    cs_prob_map = None
-    if HAS_CS_PROB_MAP and build_cs_probability_map:
-        try:
-            cs_prob_map = build_cs_probability_map(history_df)
-        except Exception:
-            cs_prob_map = None
-    chip_info       = build_chip_status(team_id, bootstrap, fixtures_df, current_gw)
-
-    fixture_run_df = build_fixture_run(
-        bootstrap, fixtures_df, current_gw,
-        custom_difficulty=custom_diff,
-        gw_lookahead=FIXTURE_LOOKAHEAD
-    )
-    try:
-        if cs_prob_map is not None:
-            enriched_df = build_player_fixture_scores(
-                pred_df, fixture_run_df, current_gw,
-                team_form_map, opp_scoring_map,
-                FIXTURE_LOOKAHEAD,
-                cs_probability_map=cs_prob_map,
-            )
-        else:
-            enriched_df = build_player_fixture_scores(
-                pred_df, fixture_run_df, current_gw,
-                team_form_map, opp_scoring_map,
-                FIXTURE_LOOKAHEAD
-            )
-    except TypeError:
-        enriched_df = build_player_fixture_scores(
-            pred_df, fixture_run_df, current_gw,
-            team_form_map, opp_scoring_map,
-            FIXTURE_LOOKAHEAD
-        )
-
-    my_team  = enriched_df[enriched_df["player_id"].isin(my_player_ids)].copy()
-    others   = enriched_df[~enriched_df["player_id"].isin(my_player_ids)].copy()
-
-    xi_result = optimize_xi_ilp(my_team)
-
-    my_team = _attach_sell_price(my_team, transfer_info)
+    # The data/ files are missing or unreadable: no projections until the next precompute run.
+    # Team data from the FPL API is still shown (squad, money, chips, deadline).
     return {
-        "bootstrap":     bootstrap,
-        "fixtures_df":   fixtures_df,
-        "current_gw":    current_gw,
+        "projections_missing": True,
+        "bootstrap": bootstrap,
+        "fixtures_df": fixtures_df,
+        "current_gw": current_gw,
         "my_player_ids": my_player_ids,
-        "team_data":     team_data,
+        "team_data": team_data,
         "transfer_info": transfer_info,
-        "enriched_df":   enriched_df,
-        "my_team":       my_team,
-        "others":        others,
-        "xi_result":     xi_result,
-        "chip_info":     chip_info,
-        "rmse_map":      rmse_map,
-        "models":        models,
-        "history_df":    history_df,
-        "feature_capabilities": get_feature_capabilities(),
-        "advanced_pipeline_enabled": bool(advanced_pipeline_enabled),
-        "advanced_pipeline_error": advanced_pipeline_error,
-        "cs_prob_map":   cs_prob_map,
-        "snapshot_meta": None,
-        "data_source": "live_pipeline",
         "data_warnings": data_warnings,
-        "loaded_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -3618,6 +3534,43 @@ def _render_projections_without_team():
             hide_index=True, width="stretch")
 
 
+PROJECTIONS_MISSING_NOTICE = "Projections are missing right now; the next update will rebuild them."
+
+
+def _render_team_without_projections(data: dict):
+    """The data/ files are missing or unreadable: what needs no projections, from the FPL API."""
+    boot, info = data["bootstrap"], data.get("transfer_info", {}) or {}
+    els = {e["id"]: e for e in boot.get("elements", [])}
+    teams = {t["id"]: t.get("short_name", t.get("name", "")) for t in boot.get("teams", [])}
+    pos = {t["id"]: t.get("singular_name", "") for t in boot.get("element_types", [])}
+    sell = info.get("selling_prices", {}) or {}
+    rows = []
+    for pid in data.get("my_player_ids", []):
+        e = els.get(int(pid), {})
+        rows.append({"Player": e.get("web_name", str(pid)), "Pos": pos.get(e.get("element_type"), ""),
+                     "Club": teams.get(e.get("team"), ""), "£": e.get("now_cost", 0) / 10,
+                     "Sells for": float(sell.get(int(pid), e.get("now_cost", 0) / 10)),
+                     "News": e.get("news", "") or ""})
+    squad = pd.DataFrame(rows)
+    bank = float(info.get("bank_balance", 0.0) or 0.0)
+    nxt = next((ev for ev in boot.get("events", []) if ev.get("is_next")), None)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Bank", f"£{bank:.1f}M")
+    c2.metric("Money available", f"£{float(squad['Sells for'].sum()) + bank:.1f}M" if not squad.empty else f"£{bank:.1f}M")
+    if nxt:
+        c3.metric(f"GW{nxt['id']} deadline", str(nxt.get("deadline_time", "")).replace("T", " ").replace("Z", " UTC"))
+    try:
+        chips = compute_chip_availability(info.get("chips_played", []) or [], boot.get("chips"), int(data["current_gw"]))
+        if chips.get("available_chips"):
+            st.caption("Chips left: " + ", ".join(chips["available_chips"]))
+    except Exception:
+        logging.getLogger(__name__).warning("Chip availability failed", exc_info=True)
+    render_section_header("Your squad")
+    st.dataframe(squad, hide_index=True, width="stretch",
+                 column_config={"£": st.column_config.NumberColumn(format="£%.1f"),
+                                "Sells for": st.column_config.NumberColumn(format="£%.1f")})
+
+
 def _use_typed_team_id():
     digits = "".join(ch for ch in str(st.session_state.get("retry_team_id", "")) if ch.isdigit())
     if digits:
@@ -3641,6 +3594,11 @@ except Exception as e:
     _tid_col, _go_col = st.columns([3, 1])
     _tid_col.text_input("FPL Team ID", value=str(int(team_id_input)), key="retry_team_id")
     _go_col.button("Load team", on_click=_use_typed_team_id, width="stretch", key="retry_team_go")
+    st.stop()
+
+if data.get("projections_missing"):
+    st.info(PROJECTIONS_MISSING_NOTICE)
+    _render_team_without_projections(data)
     st.stop()
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
