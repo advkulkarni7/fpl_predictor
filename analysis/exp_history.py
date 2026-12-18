@@ -1,5 +1,8 @@
 """Phase 2 item 7: the season before last as extra history.
 
+Needs the history code from commit b7eab37 (removed from fpl_model_v2.py afterwards):
+  git checkout b7eab37 -- fpl_model_v2.py   (then restore it with git checkout HEAD -- fpl_model_v2.py)
+
 2023/24 when testing 2025/26, 2024/25 when testing this season (and in production). It feeds the
 team-rating prior, the player shares/rates and the minutes models' training rows (fpl_model_v2:
 HIST2_WEIGHT, MIN_HIST). Baseline = phase2 after item 6 (forwards' mix 0.9/0.1 and top-end slope).
