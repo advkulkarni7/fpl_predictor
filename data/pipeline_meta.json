@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T08:39:46.855254+00:00",
+  "generated_at": "2026-12-18T18:13:01.553356+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,8 +17,8 @@
       22,
       23
     ],
-    "odds_source": "none",
-    "fixtures_with_odds": 0,
+    "odds_source": "football-data",
+    "fixtures_with_odds": 10,
     "news_returns": [
       {
         "player": "Saka",
@@ -26,9 +26,39 @@
         "return_gw": 17
       },
       {
+        "player": "Lindel\u00f6f",
+        "news": "Hamstring injury - Expected back 2 Jan",
+        "return_gw": 19
+      },
+      {
         "player": "Garnacho",
         "news": "Ineligible to face parent club - Expected back 21 Dec",
         "return_gw": 17
+      },
+      {
+        "player": "Goretzka",
+        "news": "Unspecified injury - Expected back 16 Jan",
+        "return_gw": 21
+      },
+      {
+        "player": "Collins",
+        "news": "Knee injury - Expected back 26 Dec",
+        "return_gw": 17
+      },
+      {
+        "player": "Furo",
+        "news": "Foot injury - Expected back 26 Dec",
+        "return_gw": 17
+      },
+      {
+        "player": "Ahanor",
+        "news": "Hamstring injury - Expected back 6 Jan",
+        "return_gw": 20
+      },
+      {
+        "player": "Timber",
+        "news": "Ankle injury - Expected back 2 Jan",
+        "return_gw": 19
       },
       {
         "player": "Bobb",
@@ -79,6 +109,16 @@
         "player": "Dominguez",
         "news": "Muscular injury - Expected back 30 Dec",
         "return_gw": 18
+      },
+      {
+        "player": "Wood",
+        "news": "Hamstring injury - Expected back 5 Jan",
+        "return_gw": 20
+      },
+      {
+        "player": "Williams-Barnett",
+        "news": "Fatigue - Expected back 26 Dec",
+        "return_gw": 17
       },
       {
         "player": "Ballard",
