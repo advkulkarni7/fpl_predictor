@@ -56,5 +56,5 @@ def test_my_squad_and_season_tracker_show_the_same_xi_total_and_range():
         # the ⓘ splits the total: the XI's own points plus what autosubs add (Dec 18 item 5)
         h = re.search(r"([\d.]+) from your best XI plus ([\d.]+) expected from autosubs", raw)
         assert h, (page, "no autosub help")
-        assert abs(float(h.group(1)) + float(h.group(2)) - float(m.group(1))) <= 0.11, (page, h.groups(), m.group(1))
+        assert f"{float(h.group(1)) + float(h.group(2)):.1f}" == m.group(1), (page, h.groups(), m.group(1))  # add up as shown
     assert out["My Squad"] == out["Season Tracker"], out
