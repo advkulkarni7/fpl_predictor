@@ -1637,7 +1637,7 @@ def render_sidebar_settings(
                 label_visibility="collapsed",
             )
         with team_cols[1]:
-            if st.button("GO", use_container_width=True, key="apply_team_id_btn"):
+            if st.button("GO", width="stretch", key="apply_team_id_btn"):
                 raw_team_id = str(st.session_state.get("cfg_team_id_text", "")).strip()
                 digits_only = "".join(ch for ch in raw_team_id if ch.isdigit())
                 if digits_only and int(digits_only) > 0:
@@ -1649,7 +1649,7 @@ def render_sidebar_settings(
                     team_id_error_msg = "Enter a valid numeric Team ID, then click GO."
         if team_id_error_msg:
             st.warning(team_id_error_msg)
-        if st.button("Find your ID?", use_container_width=True, key="open_team_id_help"):
+        if st.button("Find your ID?", width="stretch", key="open_team_id_help"):
             st.session_state["show_team_id_help"] = True
         st.number_input(
             "Bank override (leave at 0 to use your FPL bank)",
@@ -1683,7 +1683,7 @@ def render_sidebar_settings(
             st.session_state["ui_theme"] = desired_theme
             st.rerun()
         if st.button(
-            "Refresh Data", use_container_width=True, type="primary", key="sidebar_refresh_data",
+            "Refresh Data", width="stretch", type="primary", key="sidebar_refresh_data",
             help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
                  "Projections come from the scheduled GitHub workflow.",
         ):
@@ -1751,7 +1751,7 @@ If the ID doesn’t show, make sure you’re on the website in a browser, not th
             st.link_button(
                 "Open Official FPL Website",
                 "https://fantasy.premierleague.com/",
-                use_container_width=True,
+                width="stretch",
             )
             st.markdown(help_body)
         _team_id_dialog()
@@ -1761,7 +1761,7 @@ If the ID doesn’t show, make sure you’re on the website in a browser, not th
             st.link_button(
                 "Open Official FPL Website",
                 "https://fantasy.premierleague.com/",
-                use_container_width=True,
+                width="stretch",
             )
             st.markdown(help_body)
 
@@ -1899,7 +1899,7 @@ def render_entry_gate():
             )
             go_col, link_col = st.columns([1.45, 1.0])
             with go_col:
-                if st.button("Enter Dashboard →", use_container_width=True, type="primary", key="entry_gate_go"):
+                if st.button("Enter Dashboard →", width="stretch", type="primary", key="entry_gate_go"):
                     digits_only = "".join(ch for ch in str(gate_input or "").strip() if ch.isdigit())
                     if digits_only and int(digits_only) > 0:
                         st.session_state["cfg_team_id"] = int(digits_only)
@@ -1914,7 +1914,7 @@ def render_entry_gate():
                 st.link_button(
                     "Open FPL Website ↗",
                     "https://fantasy.premierleague.com/",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
     if st.session_state.get("show_team_id_help", False):
@@ -2141,6 +2141,7 @@ def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float 
         "status": str(meta.get("status", "ready")),
         "pipeline_version": meta.get("pipeline_version", "file-precompute"),
         "warnings": list(meta.get("warnings", []) or []),
+        "model_v2_status": str((meta.get("model_v2") or {}).get("status", "") or ""),
     }
     return age_hours <= float(max_age_hours), snapshot_meta
 
@@ -2306,7 +2307,8 @@ def load_all_data(team_id: int):
             )
             if precomputed_runtime is not None:
                 file_warn = list(file_snapshot_meta.get("warnings", []) or [])
-                precomputed_runtime["data_warnings"] = data_warnings + file_warn
+                precomputed_runtime["data_warnings"] = data_warnings
+                precomputed_runtime["pipeline_warnings"] = file_warn   # raw, debug mode only
                 precomputed_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
                 if not is_fresh:
                     _age_h = (
@@ -2350,12 +2352,7 @@ def load_all_data(team_id: int):
         except Exception as e:
             advanced_pipeline_error = str(e)
 
-    if HAS_PRICE_MODEL and train_price_model and add_price_predictions:
-        try:
-            price_model = train_price_model(history_df)
-            pred_df = add_price_predictions(price_model, pred_df)
-        except Exception:
-            pass
+    # Price model paused until Phase 3's Price watch (QA B3: its numbers are hidden anyway).
 
     custom_diff     = build_custom_difficulty(history_df, bootstrap)
     team_form_map   = build_team_form(history_df, bootstrap)
@@ -2858,7 +2855,7 @@ def render_insight_table(
         table_df = table_df.sort_values(default_sort[0], ascending=default_sort[1])
     st.dataframe(
         table_df,
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         height=360 if row_density == "compact" else None,
         column_config=column_config or {},
@@ -3491,6 +3488,12 @@ with st.sidebar:
         format_func=lambda p: f"{PAGE_ICONS.get(p, '•')}  {p}",
     )
     st.caption("Planning • Analysis • Tracking")
+    # Report a problem: a new GitHub issue with the page filled in (no team ID: issues are public)
+    from urllib.parse import quote as _q
+    _issue = ("https://github.com/advkulkarni7/fpl_predictor/issues/new?title="
+              + _q(f"Problem on {page}") + "&body=" + _q(
+                  f"Page: {page}\nWhat happened:\n\nWhat I expected:\n"))
+    st.markdown(f"[Report a problem]({_issue})")
 
 if st.session_state.get("show_team_id_help", False):
     st.session_state["show_team_id_help"] = False
@@ -3524,6 +3527,35 @@ def _is_missing_team(err: Exception) -> bool:
     return getattr(resp, "status_code", None) == 404 or "404 Client Error" in str(err)
 
 
+def _is_fpl_updating(err: Exception) -> bool:
+    """FPL answers 503 ('The game is being updated') for a while after each deadline."""
+    resp = getattr(err, "response", None)
+    txt = str(err).lower()
+    return (getattr(resp, "status_code", None) == 503 or "503" in txt or "being updated" in txt
+            or "being updated" in str(getattr(resp, "text", "") or "").lower())
+
+
+def _render_projections_without_team():
+    """What needs no team and no FPL call: the latest precomputed projections, top 10 per position."""
+    path = PRECOMPUTE_DIR / "player_fixture_scores.csv"
+    if not path.exists():
+        return
+    try:
+        p = pd.read_csv(path)
+    except Exception:
+        return
+    if "expected_pts" not in p.columns:
+        return
+    render_section_header("Top projected players next GW")
+    cols = st.columns(4)
+    for c, pos in zip(cols, ["Goalkeeper", "Defender", "Midfielder", "Forward"]):
+        g = p[p["position"] == pos].nlargest(10, "expected_pts")
+        c.markdown(f"**{pos}s**")
+        c.dataframe(g[["player_name", "team_name", "expected_pts"]].rename(
+            columns={"player_name": "Player", "team_name": "Team", "expected_pts": "xPts"}).round(2),
+            hide_index=True, width="stretch")
+
+
 def _use_typed_team_id():
     digits = "".join(ch for ch in str(st.session_state.get("retry_team_id", "")) if ch.isdigit())
     if digits:
@@ -3535,6 +3567,10 @@ try:
     data = load_all_data(int(team_id_input))
 except Exception as e:
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
+    if _is_fpl_updating(e):
+        st.info("FPL is updating after the deadline, back shortly.")
+        _render_projections_without_team()
+        st.stop()
     if _is_missing_team(e):
         st.error(f"No FPL team found with ID {int(team_id_input)}. Check the number in your FPL web address "
                  "(fantasy.premierleague.com/entry/<ID>/event/...).")
@@ -3542,7 +3578,7 @@ except Exception as e:
         st.error("Couldn't load your FPL data just now. Check your connection and try again.")
     _tid_col, _go_col = st.columns([3, 1])
     _tid_col.text_input("FPL Team ID", value=str(int(team_id_input)), key="retry_team_id")
-    _go_col.button("Load team", on_click=_use_typed_team_id, use_container_width=True, key="retry_team_go")
+    _go_col.button("Load team", on_click=_use_typed_team_id, width="stretch", key="retry_team_go")
     st.stop()
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
@@ -3584,9 +3620,13 @@ if dev_mode and data_source != "live_pipeline" and snapshot_meta:
     render_snapshot_freshness_banner(snapshot_meta)
 if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
-if data_warnings:
+# If model v2 failed on the last precompute run, the old model's numbers are in the files.
+if isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok"):
+    st.info("Today's projections use the backup model.")
+pipeline_warnings_raw = list(data.get("pipeline_warnings", []) or []) if dev_mode else []
+if data_warnings or pipeline_warnings_raw:
     with st.expander("Data Pipeline Warnings", expanded=False):
-        for _warn in data_warnings[:8]:
+        for _warn in (data_warnings + pipeline_warnings_raw)[:8]:
             st.warning(str(_warn))
 
 # Unpack
@@ -3789,7 +3829,7 @@ if show_qa_panel:
         with st.expander("Advanced Runtime Diagnostics", expanded=False):
             st.markdown("**Missing advanced columns (enriched_df):** " + (", ".join(adv_enriched["missing"]) if adv_enriched["missing"] else "None"))
             page_ready_df = build_page_readiness_table(my_team, others, enriched_df, feature_capabilities)
-            st.dataframe(page_ready_df, use_container_width=True, hide_index=True)
+            st.dataframe(page_ready_df, width="stretch", hide_index=True)
             st.markdown("**Manual runtime checks (recommended order):**")
             st.markdown("1. Captain Picker: confirm `captain_ev` ranking + Monte Carlo + Differential tables render.")
             st.markdown("2. Transfer Planner: confirm Horizon Plan and 2-Move Hit tab render with data.")
@@ -4117,7 +4157,7 @@ elif page == "My Squad":
                  "Lost to rule": round(v["now"] - v["sell"], 1)}
                 for pid, v in _sd.items()
             ]).sort_values("Sells for", ascending=False)
-            st.dataframe(_sd_df, hide_index=True, use_container_width=True)
+            st.dataframe(_sd_df, hide_index=True, width="stretch")
             st.caption(
                 f"Squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M = "
                 f"£{money_available:.1f}M. FPL keeps half of any rise (rounded down to £0.1M); "
@@ -4326,7 +4366,7 @@ elif page == "My Squad":
                         if st.button(
                             f"Plan transfer for {selected_player} →",
                             key="squad_plan_transfer_btn",
-                            use_container_width=True,
+                            width="stretch",
                             type="primary",
                         ):
                             st.session_state["transfer_focus_player"] = selected_player
@@ -4391,7 +4431,7 @@ elif page == "My Squad":
                         _row[f"GW{_g}"] = f"{'▶ ' if _pr['gw'] == _g else ''}+{_v:.1f}"
                     _row["Why"] = _pr["detail"] if _pr["gw"] else ""
                     _rows.append(_row)
-                st.dataframe(pd.DataFrame(_rows), hide_index=True, use_container_width=True)
+                st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch")
                 st.caption(
                     "Projected points gained by playing each chip in each GW (▶ = planned). "
                     "Later GWs scale next-GW xPts by fixture difficulty (blank = 0, double = x2); "
@@ -4652,7 +4692,7 @@ elif page == "My Squad":
                 xaxis_title="Captain EV" if has_cap_ev else "xPts Captain Score",
                 margin=dict(l=10, r=10, t=20, b=30),
             )
-            st.plotly_chart(_fig_cap, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_cap, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
 
             render_section_header("Captain Matrix: Upside vs Reliability")
             _fig_matrix = px.scatter(
@@ -4670,7 +4710,7 @@ elif page == "My Squad":
             )
             _fig_matrix.update_layout(**PLOTLY_THEME, height=360, margin=dict(l=10, r=10, t=20, b=30))
             _fig_matrix.update_xaxes(tickformat=".0%")
-            st.plotly_chart(_fig_matrix, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_matrix, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
     st.divider()
 
     if xi_result and not xi_result["bench"].empty:
@@ -4763,7 +4803,7 @@ elif page == "My Squad":
             "ownership": "Owned%"
         }).sort_values("xPts" if "expected_pts" in my_team.columns else "5GW Score", ascending=False)
 
-        st.dataframe(disp, use_container_width=True, hide_index=True,
+        st.dataframe(disp, width="stretch", hide_index=True,
                      column_config={
                          "Face": st.column_config.ImageColumn("Face", width="small"),
                          "Badge": st.column_config.ImageColumn("Badge", width="small"),
@@ -4802,7 +4842,7 @@ elif page == "My Squad":
     with _ai_col_btn:
         _ask_pressed = st.button(
             "Ask AI ◇",
-            use_container_width=True,
+            width="stretch",
             key=f"ask_ai_{page}",
         )
     if _ask_pressed and _inline_question:
@@ -5079,7 +5119,7 @@ elif page == "Fixture Planner":
         fig.update_xaxes(fixedrange=True)
         st.plotly_chart(
             fig,
-            use_container_width=True,
+            width="stretch",
             config={
                 "displayModeBar": False,
                 "responsive": True,
@@ -5154,7 +5194,7 @@ elif page == "Fixture Planner":
                 "fixture_run_label":"Run","blank_gws":"Blanks",
                 "double_gws":"DGWs","combined_score":"5GW Score",
                 "value_score":"Val/£M","ownership":"Owned%"
-            }), use_container_width=True, hide_index=True,
+            }), width="stretch", hide_index=True,
             column_config={
                 "Face": st.column_config.ImageColumn("Face", width="small"),
                 "Badge": st.column_config.ImageColumn("Badge", width="small"),
@@ -5384,7 +5424,7 @@ elif page == "Transfer Planner":
                         if st.button(
                             _btn_lbl,
                             key=f"focus_sel_{_ri}_{_rep.get('player_name','')}",
-                            use_container_width=True,
+                            width="stretch",
                             type=_btn_type,
                         ):
                             st.session_state["confirmed_transfer_out"] = _focus_player
@@ -5397,7 +5437,7 @@ elif page == "Transfer Planner":
             if st.button(
                 "\u2715 Clear focus",
                 key="clear_transfer_focus",
-                use_container_width=True,
+                width="stretch",
             ):
                 for _k in ("transfer_focus_player", "confirmed_transfer_out", "confirmed_transfer_in"):
                     st.session_state.pop(_k, None)
@@ -5684,7 +5724,7 @@ elif page == "Transfer Planner":
                         "moves": "Moves", "cost": "Cost \u00a3M", "gain_next": "Next GW", "hit": "Hit",
                         "net_next": "Next GW after hit", "gain_5gw": "5 GWs", "net_5gw": "5 GWs after hit",
                     }),
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
 
@@ -5711,7 +5751,7 @@ elif page == "Transfer Planner":
                         "moves": "Moves", "hit": "Hit", "gain_next": "Next GW", "net_next": "Next GW after hit",
                         "gain_5gw": "5 GWs", "net_5gw": "5 GWs after hit", "cost": "Cost \u00a3M",
                     }),
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
                 _top = _ho.iloc[0]
@@ -5733,7 +5773,7 @@ elif page == "Transfer Planner":
     with _ai_col_btn:
         _ask_pressed = st.button(
             "Ask AI ◇",
-            use_container_width=True,
+            width="stretch",
             key=f"ask_ai_{page}",
         )
     if _ask_pressed and _inline_question:
@@ -5788,7 +5828,7 @@ elif page == "Scout":
     with r_mode:
         mode = st.radio("Objective mode", ["Value", "Ceiling", "Safety"], horizontal=True, key="px_mode")
     with r_reset:
-        if st.button("Reset filters", use_container_width=True):
+        if st.button("Reset filters", width="stretch"):
             st.session_state["px_pos_filter"] = []
             st.session_state["px_price_range"] = (_price_lo, _price_hi)
             st.session_state["px_min_pred"] = 0.0
@@ -5966,7 +6006,7 @@ elif page == "Scout":
                 ),
             )
             st.plotly_chart(
-                fig, use_container_width=True,
+                fig, width="stretch",
                 config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True},
             )
 
@@ -6031,7 +6071,7 @@ elif page == "Scout":
             )
             with st.expander("View shortlist table"):
                 st.dataframe(
-                    shortlist, use_container_width=True, hide_index=True,
+                    shortlist, width="stretch", hide_index=True,
                     column_config={
                         "Face": st.column_config.ImageColumn("Face", width="small"),
                         "Badge": st.column_config.ImageColumn("Badge", width="small"),
@@ -6059,7 +6099,7 @@ elif page == "Scout":
             fig.update_layout(**PLOTLY_THEME, height=450,
                       margin=dict(l=10, r=10, t=30, b=30))
             fig.update_yaxes(categoryorder="total ascending")
-            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
             st.caption("Differential score = combined score x low ownership bonus. "
                        f"Only players owned by <15% shown.")
 
@@ -6122,7 +6162,7 @@ elif page == "Scout":
             ))
             fig.update_layout(**PLOTLY_THEME, barmode="group", height=380,
                               margin=dict(l=10, r=10, t=30, b=60))
-            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
 
             # GW breakdown table
             gws = list(range(current_gw+1, current_gw+1+FIXTURE_LOOKAHEAD))
@@ -6139,7 +6179,7 @@ elif page == "Scout":
                     f"{p2_name} Diff":
                         p2.get(f"gw{gw}_difficulty", "?"),
                 })
-            st.dataframe(pd.DataFrame(gw_data), use_container_width=True,
+            st.dataframe(pd.DataFrame(gw_data), width="stretch",
                          hide_index=True)
 
             def _player_window_diffs(player_row):
@@ -6201,7 +6241,7 @@ elif page == "Scout":
             "blank_gws":"Blanks","double_gws":"DGWs","predicted_price_change":"Price Δ",
         }).sort_values("xPts" if "expected_pts" in pool.columns else "5GW", ascending=False)
         st.dataframe(
-            disp_pool, use_container_width=True, hide_index=True,
+            disp_pool, width="stretch", hide_index=True,
             column_config={
                 "Face": st.column_config.ImageColumn("Face", width="small"),
                 "Badge": st.column_config.ImageColumn("Badge", width="small"),
@@ -6339,20 +6379,23 @@ elif page == "Season Tracker":
                            lambda v: "waiting" if pd.isna(v) else f"{int(v):+d}"),
                        "Wildcard": _tr_df["wildcard"].map({True: "yes", False: ""})},
                 )[["GW", "Out", "In", "Gain (GW)", "Gain (3 GWs)", "Wildcard"]].sort_values("GW", ascending=False)
-                st.dataframe(_show, hide_index=True, use_container_width=True)
+                st.dataframe(_show, hide_index=True, width="stretch")
         elif _tr_error:
             logging.getLogger(__name__).warning(f"Transfer history unavailable: {_tr_error}")
             st.caption("Your transfer history isn't available right now.")
 
         if "expected_pts" in my_team.columns:
-            _xpts_tot = float(pd.to_numeric(my_team["expected_pts"], errors="coerce").fillna(0.0).sum())
-            _q10_tot  = float(pd.to_numeric(my_team.get("pts_low",  0.0), errors="coerce").fillna(0.0).sum()) if "pts_low"  in my_team.columns else np.nan
-            _q90_tot  = float(pd.to_numeric(my_team.get("pts_high", 0.0), errors="coerce").fillna(0.0).sum()) if "pts_high" in my_team.columns else np.nan
-            _xdelta   = (f"Q10 {_q10_tot:.1f} \u00b7 Q90 {_q90_tot:.1f}"
-                         if not (np.isnan(_q10_tot) or np.isnan(_q90_tot))
-                         else "Rotation-adjusted expected points")
+            # Best XI next GW (captain counted twice) and an 80% range of its total, simulated from each
+            # player's own low / expected / high projections (transfer_maths.xi_total_range).
+            _xi_tbl, _xi_total = tm.lineup(my_team, "expected_pts")
+            _xdelta = "Best XI, captain counted twice"
+            if {"pts_low", "pts_high"}.issubset(_xi_tbl.columns):
+                _r_lo, _r_hi = tm.xi_total_range(_xi_tbl)
+                _xdelta = f"likely {max(0.0, _r_lo):.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2"
             render_stat_cards([
-                {"label": "Current Squad xPts", "value": f"{_xpts_tot:.1f}", "delta": _xdelta, "tone": "neutral"},
+                {"label": "Starting XI xPts", "value": f"{_xi_total:.1f}", "delta": _xdelta, "tone": "neutral",
+                 "help": "Expected points of your best XI next GW with the captain counted twice. The range covers "
+                         "about 8 GWs in 10, from each player's own low and high projections."},
             ])
 
         # Squad value trend chart
@@ -6393,7 +6436,7 @@ elif page == "Season Tracker":
                 legend=dict(orientation="h", y=-0.2),
                 margin=dict(l=10, r=10, t=50, b=30),
             )
-            st.plotly_chart(_fig_val, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_val, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
             st.info("The value trend appears once your team has played two gameweeks.")
 
@@ -6465,7 +6508,7 @@ elif page == "Season Tracker":
                 _fig_mov.update_xaxes(title_text="Price change (\u00a3M)", row=1, col=2)
                 _fig_mov.update_yaxes(autorange="reversed", row=1, col=1)
                 _fig_mov.update_yaxes(autorange="reversed", row=1, col=2)
-                st.plotly_chart(_fig_mov, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+                st.plotly_chart(_fig_mov, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
                 render_stat_cards([
                     {"label": "Strongest Rise",
                      "value": f"{_top_risers.iloc[0]['player_name']} {_money_delta(float(_top_risers.iloc[0]['predicted_price_change']), 2)}" if not _top_risers.empty else "None",
@@ -6513,7 +6556,7 @@ elif page == "Season Tracker":
             _fig_own.add_vline(x=_pool_own_avg,  line_dash="dot", line_color=PLOTLY_ACCENT,
                                annotation_text="Pool avg",  annotation_position="top left")
             _fig_own.update_layout(**PLOTLY_THEME, height=390, margin=dict(l=10,r=10,t=26,b=30))
-            st.plotly_chart(_fig_own, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_own, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
             st.caption("Ownership positioning unavailable (`player_id` missing).")
 
@@ -6555,20 +6598,20 @@ elif page == "Season Tracker":
                     if _sell_w.empty:
                         st.caption("No immediate sell-pressure flags.")
                     else:
-                        st.dataframe(_sell_w[_wl_cols].rename(columns=_wl_rename), use_container_width=True, hide_index=True, column_config=_wl_cfg)
+                        st.dataframe(_sell_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
                 with _ww2:
                     st.markdown("**Buy Watch (Not Owned)**")
                     if _buy_w.empty:
                         st.caption("No high-conviction buy candidates.")
                     else:
-                        st.dataframe(_buy_w[_wl_cols].rename(columns=_wl_rename), use_container_width=True, hide_index=True, column_config=_wl_cfg)
+                        st.dataframe(_buy_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
 
             if not _shield.empty:
                 with st.expander("Effective Ownership Shield (High-owned threats outside your squad)", expanded=False):
                     _sh_cols = ["player_name","position","team_name","xpts_val","ownership_pct"]
                     _sh_rename = {"player_name":"Player","position":"Pos","team_name":"Team","xpts_val":"xPts","ownership_pct":"Owned%"}
                     _sh_cfg  = {"xPts": st.column_config.NumberColumn(format="%.2f"), "Owned%": st.column_config.NumberColumn(format="%.1f")}
-                    st.dataframe(_shield[_sh_cols].rename(columns=_sh_rename), use_container_width=True, hide_index=True, column_config=_sh_cfg)
+                    st.dataframe(_shield[_sh_cols].rename(columns=_sh_rename), width="stretch", hide_index=True, column_config=_sh_cfg)
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 3 — MODEL
@@ -6578,6 +6621,12 @@ elif page == "Season Tracker":
         render_section_header("Weekly Accuracy of Live Projections")
         _track_path = PRECOMPUTE_DIR / "model_tracking.csv"
         _track = pd.read_csv(_track_path) if _track_path.exists() else pd.DataFrame()
+        if not _track.empty and "season" in _track.columns:   # this season only (GW numbers restart)
+            _track = _track[_track["season"].astype(str) == str(_track["season"].astype(str).max())]
+        _track_p4 = pd.DataFrame()
+        if not _track.empty and "horizon" in _track.columns:   # GW+4 projections are tracked apart
+            _track_p4 = _track[_track["horizon"] == 4]
+            _track = _track[_track["horizon"] == 1]
         if _track.empty:
             st.info(
                 "No gameweek scored yet. Each GW's final pre-deadline projections are saved, then "
@@ -6608,7 +6657,7 @@ elif page == "Season Tracker":
                 yaxis_title="Rank correlation (active players)", margin=dict(l=10, r=10, t=50, b=30),
                 legend=dict(orientation="h", y=-0.2),
             )
-            st.plotly_chart(_fig_tr, use_container_width=True, config={"displayModeBar": False})
+            st.plotly_chart(_fig_tr, width="stretch", config={"displayModeBar": False})
             _last_gw = int(_track.gw.max())
             _lt = _track[_track.gw == _last_gw].set_index("position").reindex(_pos_order).reset_index()
             st.dataframe(pd.DataFrame({
@@ -6618,7 +6667,7 @@ elif page == "Season Tracker":
                 "Avg error (active)": _lt.mae_active.round(2),
                 "Predicted / actual total": _lt.pred_vs_actual.round(2),
                 "Old model": _lt.rank_old.round(2), "v2": _lt.rank_v2.round(2), "Per-90": _lt.rank_ppg90.round(2),
-            }), hide_index=True, use_container_width=True)
+            }), hide_index=True, width="stretch")
             _flag_col = _track["flag_below_avg"].astype(bool) if "flag_below_avg" in _track.columns else False
             _flagged = sorted(_track[(_track.gw == _last_gw) & _flag_col].position)
             if _flagged:
@@ -6628,6 +6677,14 @@ elif page == "Season Tracker":
                 )
             st.caption(f"GW{_last_gw} scored. Ranking = within-position rank correlation between projected and "
                        "actual points for players with recent minutes.")
+            if not _track_p4.empty:
+                _p4 = _track_p4.groupby("position")["rank_final"].mean().reindex(_pos_order)
+                _p4_avg = _track_p4.groupby("position")["two_season_avg"].first().reindex(_pos_order)
+                st.caption(
+                    f"Projections made 4 GWs ahead ({_track_p4['gw'].nunique()} GW scored): ranking "
+                    + ", ".join(f"{p} {v:.2f} (avg {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
+                    + ". These feed the 5-GW transfer gains."
+                )
         # Model internals (RMSE, SHAP): debug mode only (QA B11)
         if dev_mode:
             st.divider()
@@ -6659,7 +6716,7 @@ elif page == "Season Tracker":
                 _fig_rmse.update_traces(texttemplate="%{text:.3f}", textposition="outside")
                 _fig_rmse.update_layout(**PLOTLY_THEME, height=300, showlegend=False,
                                         coloraxis_showscale=False, margin=dict(l=10,r=10,t=20,b=30))
-                st.plotly_chart(_fig_rmse, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+                st.plotly_chart(_fig_rmse, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
                 st.caption("RMSE = Root Mean Squared Error. Lower = more accurate. GK models typically most accurate due to consistent playing time.")
                 render_insight_table(
                     _rmse_df,
@@ -6701,10 +6758,10 @@ elif page == "Season Tracker":
                     )
                     _fig_shap.update_layout(**PLOTLY_THEME, height=520, showlegend=False, margin=dict(l=10,r=10,t=28,b=20))
                     _fig_shap.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
-                    st.plotly_chart(_fig_shap, use_container_width=True, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+                    st.plotly_chart(_fig_shap, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
                     st.dataframe(
                         _shap_df.rename(columns={"Mean |SHAP|": "Mean SHAP"}),
-                        use_container_width=True, hide_index=True,
+                        width="stretch", hide_index=True,
                         column_config={"Mean SHAP": st.column_config.NumberColumn(format="%.4f")},
                     )
                     st.caption("Higher SHAP magnitude means greater influence on predicted points for that position model.")
@@ -6788,14 +6845,14 @@ elif page == "AI Analyst":
         _qq_cols = st.columns(4)
         for _qi, _q in enumerate(_questions[:8]):
             with _qq_cols[_qi % 4]:
-                if st.button(_q, use_container_width=True, key=f"qq_{_qi}"):
+                if st.button(_q, width="stretch", key=f"qq_{_qi}"):
                     _quick_q = _q
 
     # ── 4. Clear button — only when thread has messages ────────────────────────
     if st.session_state["analyst_messages"]:
         _cleft, _cmid, _cright = st.columns([3, 1, 3])
         with _cmid:
-            if st.button("Clear", key="clear_chat", use_container_width=True):
+            if st.button("Clear", key="clear_chat", width="stretch"):
                 st.session_state["analyst_messages"] = []
                 st.rerun()
 

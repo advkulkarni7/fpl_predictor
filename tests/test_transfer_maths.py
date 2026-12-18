@@ -231,3 +231,21 @@ def test_horizon_plans_drop_same_moves_in_another_order():
                       ([(p["w2"]["out_id"], p["w2"]["in_id"])] if p["w2"] else [])) for p in plans]
     assert len(keys) == len(set(keys))
     assert all(p["total_5gw"] >= q["total_5gw"] for p, q in zip(plans, plans[1:]))
+
+
+
+# ── Season Tracker: range of the XI's total ─────────────────────────────────
+
+def test_xi_total_range_is_a_distribution_of_the_total():
+    xi = pd.DataFrame({"expected_pts": [4.0] * 11, "pts_low": [1.0] * 11, "pts_high": [9.0] * 11,
+                       "captain": [True] + [False] * 10})
+    lo, hi = tm.xi_total_range(xi)
+    total = 4.0 * 12
+    assert lo < total < hi
+    assert hi - lo < (9.0 * 12) - (1.0 * 12)        # far narrower than adding lows and highs
+    # skew: the spread above is wider than below, so the total's high sits further from the centre
+    assert hi - total > total - lo
+    # one player alone recovers his own 10th / 90th percentile
+    one = pd.DataFrame({"expected_pts": [4.0], "pts_low": [2.0], "pts_high": [6.0], "captain": [False]})
+    l1, h1 = tm.xi_total_range(one, sims=200000)
+    assert l1 == pytest.approx(2.0, abs=0.05) and h1 == pytest.approx(6.0, abs=0.05)

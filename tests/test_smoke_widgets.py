@@ -85,3 +85,25 @@ def test_wrong_team_id_says_so_and_offers_the_box():
     assert not at.exception, [str(e.value) for e in at.exception]
     assert at.session_state["cfg_team_id"] == TEAM_ID
     assert f"Team {TEAM_ID}" in page_text(at)
+
+
+@pytest.mark.smoke
+def test_fpl_updating_shows_one_line_and_projections(monkeypatch):
+    """Wrap-up item 12: while FPL answers 503 after a deadline, one plain line plus team-free projections."""
+    import requests
+    import fpl_phase1_model
+
+    def updating():
+        resp = requests.Response()
+        resp.status_code = 503
+        raise requests.HTTPError("503 Server Error: The game is being updated.", response=resp)
+
+    monkeypatch.setattr(fpl_phase1_model, "fetch_bootstrap", updating)
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.session_state["cfg_team_id"] = 4242424     # not cached by other tests
+    at.session_state["entry_gate_done"] = True
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert any("FPL is updating after the deadline" in str(i.value) for i in at.info)
+    assert not at.error
+    assert len(at.dataframe) == 4                  # top 10 per position from the precomputed files
