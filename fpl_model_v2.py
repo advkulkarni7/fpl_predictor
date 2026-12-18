@@ -785,7 +785,7 @@ VAASTAV_URL = "https://raw.githubusercontent.com/vaastav/Fantasy-Premier-League/
 # (MID was 0.7 old + 0.3 v2 until the Phase 2 minutes change made v2 better for midfielders;
 #  GK was 1.0 v2 until Phase 2 item 3.)
 NEXT_GW_MIX = {"GKP": {"v2": 0.9, "ppg90": 0.1}, "DEF": {"v2": 0.9, "ppg90": 0.1},
-               "MID": {"old": 0.4, "v2": 0.6}, "FWD": {"v2": 0.8, "ppg90": 0.2}}
+               "MID": {"old": 0.4, "v2": 0.6}, "FWD": {"v2": 0.9, "ppg90": 0.1}}   # FWD: item 6
 ODDS_WEIGHT = 0.75
 N_WEEKS = 8
 
@@ -798,7 +798,9 @@ TO_ACTUAL = {
     "GKP": {"old": (1.214, 0.678), "v2": (-0.380, 1.161), "ppg90": (1.076, 0.563)},
     "DEF": {"old": (0.751, 0.830), "v2": (0.125, 0.928), "ppg90": (0.946, 0.552)},
     "MID": {"old": (0.805, 0.839), "v2": (0.112, 0.917), "ppg90": (0.908, 0.585)},
-    "FWD": {"old": (1.005, 0.809), "v2": (0.137, 0.943), "ppg90": (1.049, 0.551)}
+    # FWD v2: extra slope 0.10 above a prediction of 3.514 (the top fifth of active forwards), so the
+    # forwards in each GW's top 50 score what they're predicted (Phase 2 item 6, chosen on 2025/26)
+    "FWD": {"old": (1.005, 0.809), "v2": (0.137, 0.943, 3.514, 0.10), "ppg90": (1.049, 0.551)}
 }
 
 
@@ -1046,10 +1048,11 @@ def to_actual(x, pos: str, src: str, active, chance):
     before the rescale and put back after, so a 0% player stays at 0. Zero predictions (blank GW,
     player left) stay 0; players with no recent minutes keep their raw value."""
     x = np.asarray(x, dtype=float)
-    a, b = TO_ACTUAL[pos][src]
+    a, b, *kink = TO_ACTUAL[pos][src]           # optional (k, d): extra slope d above prediction k
     c = np.asarray(chance, dtype=float)
     x0 = np.divide(x, c, out=np.zeros_like(x), where=c > 0)
-    y = np.where(np.asarray(active, dtype=bool), c * np.maximum(0.0, a + b * x0), x)
+    lin = a + b * x0 + (kink[1] * np.maximum(0.0, x0 - kink[0]) if kink else 0.0)
+    y = np.where(np.asarray(active, dtype=bool), c * np.maximum(0.0, lin), x)
     return np.where(x <= 0, 0.0, y)
 
 

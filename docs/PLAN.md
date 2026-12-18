@@ -241,7 +241,11 @@ After that (not started):
   - BPS weights fitted per season from FPL's match BPS (they follow the published 2026/27 change); player BPS per 90 for the rest; each fixture simulated, 3/2/1 to the top three.
   - Bonus itself better predicted (lower error, better rank correlation in almost every position and season), totals 0.94 of actual.
   - Ranking test worse this season for GK/DEF/FWD (not significant), replay −0.93 (−1.74 to −0.08). Removed again; details in MODEL_CHECK.md item 5.
-- [ ] 2.6 Penalties, set pieces, top forwards ~12% low
+- [ ] Re-test items 4 and 5 (commits 0153255 and 0887595) after GW25, when this season's replay covers more weeks.
+- [x] 2.6 Penalties, set pieces, top forwards ~12% low
+  - Penalties and set pieces: skipped for now. FPL's xG already includes penalties and no source has per-match penalties or free kicks for 2025/26 or 2026/27 (FPL has none, Understat's site changed, vaastav's Understat files stop at 2024/25); FPL's set-piece order exists only as snapshots (end of 2025/26, today). A penalty bump would double-count for regular takers. Revisit when a source with non-penalty xG per match exists: take penalty xG out of each player's share and give the team's expected penalty xG to the current taker.
+  - Top forwards: the shortfall comes from the rescale (slope below 1) and the 20% per-90 share in the forwards' mix; raw v2 is about right (analysis/exp_forwards.py).
+  - Kept: forwards' mix 0.9 v2 + 0.1 per-90 and an extra v2 slope (+0.10) above a prediction of 3.514. Ranking FWD +0.0003 / +0.0025, replay +0.11 (−0.48 to +0.69); this season's top-50 forwards 1.07 → 1.03 of prediction. The old/v2 mix was worse this season. Details in MODEL_CHECK.md item 6.
 - [ ] 2.7 2023/24 as extra history
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
