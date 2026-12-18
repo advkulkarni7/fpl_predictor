@@ -110,7 +110,7 @@ def test_fpl_updating_shows_one_line_and_projections(monkeypatch, fresh_streamli
 
 def _ask_ai_buttons(page, monkeypatch, llm_ready):
     import fpl_phase7_analyst as p7
-    monkeypatch.setitem(p7.ANALYST_STATUS, "llm_ready", llm_ready)
+    monkeypatch.setattr(p7, "analyst_status", lambda: {"llm_ready": llm_ready})
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True

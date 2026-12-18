@@ -44,7 +44,7 @@ Progress:
 - [x] 3 Bench order and autosubs
 - [x] 4 Captain picks with ownership
 - [x] 5 Price watch (backtested; below the bar, not shown)
-- [ ] 6 AI Analyst fixes
+- [x] 6 AI Analyst fixes
 - [ ] F Finish and report
 
 ## Design notes
@@ -155,3 +155,19 @@ the files have: net transfers since the previous night's snapshot (and since the
 change) relative to ownership, over 427 snapshots / 203 change nights. The selling-price rule
 becomes one pure function (`fpl_phase1_model.selling_price`) used by the app and the replay.
 Tests: the half-the-rise rule; the backtest's night pairing, flow (GW restarts) and scoring.
+
+### 6. AI Analyst fixes (audit #20)
+
+**What:** in `fpl_phase7_analyst.py` (the page stays hidden without a key):
+- player and comparison context on `expected_pts` and `pts_5gw` (one `_xpts` accessor; the squad
+  context's own copy removed); "Owned" from `selected_pct`; the 5-GW verdict on `pts_5gw`;
+- `_chance()`: FPL's chance of playing with 0% kept as 0 (was `or 100`, which made 0% players fit);
+- captain news for the top 3 by expected points, and every fetch list ordered (was a `set`);
+- the prompt gets the app's chip plan (Home's one line) and this season's rules (`RULES_2026_27`);
+- news fetches: feeds through `requests` with the timeout (`_parse_feed`); a slow source times out
+  alone (the answer goes ahead; the pool doesn't wait for it);
+- logs: `_redact()` removes API keys (the odds key sat in failed request URLs);
+- cache key: question, squad, free transfers, bank and GW; a cached answer keeps its own confidence
+  (was a fixed "HIGH 85%");
+- keys read when used (`_key`, `analyst_status()`), so a key added in the secrets works without a restart.
+Tests (`tests/test_analyst.py`) with a stub AI and stub fetchers; each fails on the old code.

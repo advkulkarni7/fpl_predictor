@@ -114,14 +114,14 @@ except ImportError:
 try:
     from fpl_phase7_analyst import (
         run_analyst, QUICK_QUESTIONS,
-        ANALYST_STATUS, generate_proactive_alerts,
+        analyst_status, generate_proactive_alerts,
         get_deadline_status,
     )
     ANALYST_AVAILABLE = True
 except ImportError as e:
     ANALYST_AVAILABLE = False
     ANALYST_ERROR = str(e)
-    ANALYST_STATUS = {}
+    analyst_status = dict   # no analyst module: an empty status
     get_deadline_status = None
 
 reload_backend_modules()   # stamp every freshly imported backend module (chip_planner, phase 7 too)
@@ -2910,7 +2910,7 @@ def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_
 def render_ask_ai_bar(page: str) -> None:
     """'Ask AI' box at the foot of My Squad and the Transfer Planner. Hidden without an AI key, as the
     AI Analyst page is off then; the question is answered on the AI Analyst page."""
-    if not ANALYST_STATUS.get("llm_ready", False):
+    if not analyst_status().get("llm_ready", False):
         return
     st.divider()
     _ai_col_q, _ai_col_btn = st.columns([4, 1])
@@ -6508,7 +6508,7 @@ elif page == "AI Analyst":
             else:
                 st.info(f"{_title}: {_message}")
 
-    if not ANALYST_STATUS.get("llm_ready", False):
+    if not analyst_status().get("llm_ready", False):
         st.info("The AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets.")
         st.stop()
 
@@ -6608,6 +6608,7 @@ elif page == "AI Analyst":
                     bootstrap=bootstrap,
                     chat_history=_llm_history,
                     transfers=_analyst_transfers,
+                    chip_plan=chip_plan_summary(chip_plan),
                 )
                 _clabel, _cscore = _result["confidence"]
                 st.session_state["analyst_messages"].append({
