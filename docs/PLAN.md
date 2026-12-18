@@ -394,9 +394,9 @@ Results:
 - Manual precompute run `50258623302` (08:38 UTC, `58b8b8c`, first with the slim install and shallow clone): succeeded in 1 min 19 s (install 16 s, was ~39 s; precompute 9 s). The history cache was restored from the previous run's `fpl-history-50236751060` and saved as `fpl-history-50258623302`; `vaastav-prior-2025-26` was restored with the key from the due step. Data commit `c5f057a`: status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players); both data files have `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23` with no gaps; the removed columns are gone.
 - Not seen: the due step's printed reason and the cache steps' "restored from key" log lines (GitHub's job logs need a token); cache use is confirmed from the repository's cache list (access and creation times).
 
-### Phase 3 step 2: rules and data fixes (branch `phase3b`, 2026-12-18) — done, waiting for OK
+### Phase 3 step 2: rules and data fixes (branch `phase3b`, 2026-12-18) — done, merged to main 2026-12-18
 
-Not merged or pushed. One commit per item.
+One commit per item (merge and deploy check below).
 
 1. **Pending transfers** (audit #16, `b9baedd`): transfers already made for the next GW (`entry/{id}/transfers/`, event = next GW) are applied before anything else: squad, bank (+ selling price received − cost), selling prices of the new players, free transfers left and any hit; one line says which are included. The sidebar's FT box follows the estimate after them unless you typed a number. Checked with a synthetic Konsa → Gabriel: bank £4.4M → £0.7M, FT 1 → 0, Home "NO FREE TRANSFERS".
 2. **Season start and January signings** (audit #21, `398908e`): an empty history no longer crashes training; v2 runs on last season's priors (its minutes models fall back to last season's start rate until 200 rows of this season exist, i.e. the GW1–2 deadlines). Players without history stay in the data with v2's number alone. Existing projections unchanged (identical precompute output for all 683 players). End-to-end tests: pre-season run, new signing.
@@ -406,6 +406,13 @@ Not merged or pushed. One commit per item.
 6. **Small fixes** (audit #23, `459b013`): Free Hit fallback points at blanks; head-to-head bonuses dropped; Refresh refetches only this user's team (per-session cache key); no file logging at import (`configure_logging()` in precompute and the app); `utcnow` replaced. Skipped `pulp.value(x) == 1.0`: it went with `fpl_phase4_optimizer.py` in step 1.
 
 Results: full suite 183 passed (pytest exit 0). Every page with Team 5558831, no errors or slips; first load Home 5.1 s, My Squad 5.4, Fixture Planner 5.1, Transfer Planner 5.6, Scout 5.5, Season Tracker 11.5, AI Analyst 5.0; reruns 0.8–1.0 s (unchanged from step 1). `data/team_difficulty.json` appears after the next precompute run; until then the Fixture Planner uses FPL's ratings.
+
+### Phase 3 step 2: merge and deploy check (2026-12-18)
+
+- Pulled origin/main (one data commit, `3343769`, no conflicts), merged `phase3b` into `main` (`39d797b`); full suite 183 passed (pytest exit 0); pushed 18:20 UTC.
+- Tests workflow on `39d797b`: passed.
+- Live site, Team 5558831: all 7 pages without import or other errors, no reboot needed; new code live (Fixture Planner "Rate fixtures for" attackers / goalkeepers and defenders).
+- No precompute run came in the 30 minutes after the push (GitHub started no scheduled run after 18:12). Manual run `50383253915` (20:36 UTC, `39d797b`, force on): succeeded in 53 s. Data commit `ad5c128`: `pipeline_meta.json` status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players); both data files have `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23` with no gaps (683 rows each); `data/team_difficulty.json` written (20 teams, defence and attack, home and away) and committed, so the Fixture Planner now uses position-aware ratings instead of FPL's.
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
