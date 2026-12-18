@@ -14,9 +14,11 @@ Chip value in a gameweek (points gained over not playing the chip):
                     (max 3 per club) minus the squad's own best XI, captains
                     included on both sides
 
-The plan picks one chip per gameweek to maximise total gain. Chips whose
-window ends inside the projected horizon must be played (an unplayed chip is
-lost); chips whose window runs past it may be held.
+The plan picks one chip per gameweek to maximise total gain over the projected weeks (8 with v2's
+columns). Chips whose window ends inside those weeks must be played (an unplayed chip is lost).
+A chip whose window runs past them may be held, and holding is worth HOLD_VALUE: what the chip
+typically gains when played at a good week in the unseen rest of the half. So a chip is played only
+in a week that beats that, e.g. a double, not in the first ordinary week of the second half.
 """
 
 from __future__ import annotations
@@ -40,6 +42,25 @@ _FH_BENCH_RESERVE = 17.0  # money kept back for a cheap Free Hit bench (GK + 3)
 # halved. Checked on past gameweeks (analysis/exp_fh_shrink.py): actual / predicted Free Hit gain
 # 1.03 (95% interval 0.71 to 1.32) over 186 XI-GWs, so no shrink is applied now.
 _FH_SHRINK = 1.0
+
+# What holding a chip is worth, by the number of weeks left in its half after the projected ones
+# (index n = 0..19; beyond 19 the last value). Optimal stopping on 2025/26's second-half chip gains
+# (analysis/exp_chip_hold.py: 110 replay XI-GWs, GW20-38): V_0 = 0, V_n = E[max(gain, V_{n-1})].
+# Median week: Bench Boost 9.1, Triple Captain 6.1, Free Hit 5.4 points.
+HOLD_VALUE = {
+    "Bench Boost": [0.0, 8.45, 9.82, 10.53, 10.98, 11.31, 11.56, 11.77, 11.94, 12.08, 12.21, 12.32,
+                    12.42, 12.5, 12.59, 12.66, 12.73, 12.8, 12.86, 12.92],
+    "Triple Captain": [0.0, 7.19, 8.18, 9.02, 9.72, 10.32, 10.86, 11.34, 11.77, 12.15, 12.49, 12.79,
+                       13.06, 13.3, 13.52, 13.73, 13.93, 14.12, 14.29, 14.46],
+    "Free Hit": [0.0, 7.02, 8.7, 9.94, 10.94, 11.77, 12.48, 13.09, 13.62, 14.08, 14.49, 14.86, 15.19,
+                 15.48, 15.75, 15.99, 16.21, 16.41, 16.6, 16.77],
+}
+
+
+def hold_value(chip: str, weeks_left: int) -> float:
+    """What holding the chip is worth with weeks_left unseen weeks left in its half."""
+    vals = HOLD_VALUE.get(chip, [0.0])
+    return float(vals[max(0, min(int(weeks_left), len(vals) - 1))])
 
 
 def _num(v, default: float = 0.0) -> float:
@@ -223,6 +244,7 @@ def plan_chips(my_team: pd.DataFrame, all_players: pd.DataFrame, chip_info: dict
       this_gw      {"chip", "gain", "detail"} planned for the next deadline, or None
       next_gw      the next deadline's GW
       must_use     True when the chips expire inside the horizon
+    A plan row with gw None is held: hold_value is what it typically gains later in the half.
     """
     available = list(chip_info.get("available_chips", []) or [])
     expiry = dict(chip_info.get("chip_expiry", {}) or {})
@@ -231,10 +253,14 @@ def plan_chips(my_team: pd.DataFrame, all_players: pd.DataFrame, chip_info: dict
         return None
 
     next_gw = int(chip_info.get("chip_target_gw") or (int(current_gw) + 1))
-    projected = sorted(
-        int(c[2:].split("_")[0]) for c in my_team.columns
-        if c.startswith("gw") and c.endswith("_difficulty") and c[2:].split("_")[0].isdigit()
-    )
+    # Weeks with a projection: v2's proj_gw{n} (8 weeks), else the fixture-difficulty columns.
+    projected = sorted(int(c[7:]) for c in my_team.columns if c.startswith("proj_gw") and c[7:].isdigit()
+                       and pd.to_numeric(my_team[c], errors="coerce").notna().any())
+    if not projected:
+        projected = sorted(
+            int(c[2:].split("_")[0]) for c in my_team.columns
+            if c.startswith("gw") and c.endswith("_difficulty") and c[2:].split("_")[0].isdigit()
+        )
     last_projected = max([g for g in projected if g >= next_gw], default=next_gw)
     expires_gw = max(int(expiry.get(c, 38)) for c in chips)
     horizon = list(range(next_gw, min(expires_gw, last_projected) + 1))
@@ -250,10 +276,14 @@ def plan_chips(my_team: pd.DataFrame, all_players: pd.DataFrame, chip_info: dict
         for chip, gw in zip(chips, assign):
             chip_end = int(expiry.get(chip, 38))
             if gw is None:
-                # Holding is only free if the chip outlives the projected horizon.
-                if chip_end <= last_projected and len(horizon) >= len(chips):
-                    ok = False
-                    break
+                # A chip that expires inside the projected weeks must be played (if they have room);
+                # one that outlives them is worth what it typically gains later in the half.
+                if chip_end <= last_projected:
+                    if len(horizon) >= len(chips):
+                        ok = False
+                        break
+                    continue
+                total += hold_value(chip, chip_end - last_projected)
                 continue
             if gw > chip_end:
                 ok = False
@@ -267,11 +297,14 @@ def plan_chips(my_team: pd.DataFrame, all_players: pd.DataFrame, chip_info: dict
     plan = []
     for chip, gw in zip(chips, best_assign):
         v = values[chip].get(gw, {}) if gw is not None else {}
+        chip_end = int(expiry.get(chip, 38))
         plan.append({
             "chip": chip, "gw": gw,
             "gain": float(v.get("gain", 0.0)),
             "detail": str(v.get("detail", "")),
-            "expires_gw": int(expiry.get(chip, 38)),
+            "expires_gw": chip_end,
+            # held: what it typically gains later in the half (0 when it simply doesn't fit)
+            "hold_value": hold_value(chip, chip_end - last_projected) if gw is None and chip_end > last_projected else 0.0,
         })
     plan.sort(key=lambda r: (r["gw"] is None, r["gw"] or 0))
     this_gw = next((r for r in plan if r["gw"] == next_gw), None)
