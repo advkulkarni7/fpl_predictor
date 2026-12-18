@@ -49,6 +49,9 @@ TIME_LIMIT_S = 20.0       # per solve, a safety net: team 5558831's solves take 
                           # solver can't rule out the other plan)
 GAP_ABS = 0.2             # stop within 0.2 pts of the best plan: the roll / use call compares two plans'
                           # totals, so each must be nearly exact (a 0.5% gap left ~2 pts, more than many calls)
+FAST_GAP = 0.005          # the first, fast solve: within 0.5%; solved again to GAP_ABS only when the
+                          # plans' bounds can't settle the call (1% and 2% were no faster)
+SPECULATE_FREE = True     # solve the no-hit "free" plan with the others, not after them (wall ~7.4 -> 5.2 s)
 HIT_MARGIN = 2.0          # points over the horizon a plan with a hit next GW must gain over the best plan
                           # without one. Replay (MODEL_CHECK.md): 2 ties with 0 and beats 4 and 6, none clearly
                           # helps; 2 stops the closest hits without costing points
@@ -83,6 +86,7 @@ class Plan:
     chips_held: dict[str, float] = field(default_factory=dict)   # chip -> hold value counted
     seconds: float = 0.0
     bound: float = float("inf")           # the most any plan of this kind can score (the solver's bound)
+    precise: bool = True                  # solved to GAP_ABS (else to FAST_GAP)
 
     @property
     def first(self) -> Week:
@@ -131,15 +135,17 @@ def shortlist(squad: pd.DataFrame, pool: pd.DataFrame, cols: list[str]) -> pd.Da
 def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
                chips: dict[str, int], next_gw: int, horizon: int = HORIZON, week1: str | None = None,
                ft_end_value: float = FT_END_VALUE, time_limit: float = TIME_LIMIT_S,
-               chip_weeks: dict[str, int] | None = None) -> Plan | None:
+               chip_weeks: dict[str, int] | None = None, precise: bool = True) -> Plan | None:
     """The best plan for the next `horizon` GWs. chips: {chip: last GW it can be played} for the chips
     you have; chip_weeks: {chip: the one GW it may be played} (play it then or hold it; a GW outside
     the horizon holds it). week1: None (free), "use" (at least one transfer next GW), "free" (at
-    least one, no hit), "roll" (none) or "wildcard" (the Wildcard next GW). None if HiGHS is
-    missing or no plan is feasible."""
+    least one, no hit), "roll" (none) or "wildcard" (the Wildcard next GW). precise: stop within
+    GAP_ABS points of the best plan, else within FAST_GAP (the plan's bound says how far it can be).
+    None if HiGHS is missing or no plan is feasible."""
     try:
         import pulp
-        solver = pulp.HiGHS(msg=False, timeLimit=time_limit, gapRel=0.0, gapAbs=GAP_ABS, threads=1)
+        gaps = {"gapRel": 0.0, "gapAbs": GAP_ABS} if precise else {"gapRel": FAST_GAP, "gapAbs": GAP_ABS}
+        solver = pulp.HiGHS(msg=False, timeLimit=time_limit, threads=1, **gaps)
         if not solver.available():
             raise ImportError("highspy")
     except ImportError as exc:
@@ -299,7 +305,7 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     return Plan(weeks=weeks, total=round(total, 2), objective=round(objective, 4),
                 ft_end=int(round(val(ft[len(gws)]))),
                 chips_held={c: round(hold[c], 2) for c in have if c not in used_chips},
-                seconds=round(time.time() - t0, 2), bound=round(bound, 4))
+                seconds=round(time.time() - t0, 2), bound=round(bound, 4), precise=precise)
 
 
 def _candidates(plans: dict, margin: float) -> list[tuple[str, float, float]]:
@@ -320,29 +326,32 @@ def _candidates(plans: dict, margin: float) -> list[tuple[str, float, float]]:
     return out
 
 
-def _decide(plans: dict, margin: float) -> tuple[str, bool]:
-    """(the winning key, settled). Ties go to rolling, then to plans without a hit. Settled: no other
-    kind of plan can reach the winner's score (its bound)."""
+def _decide(plans: dict, margin: float) -> tuple[str, bool, set[str]]:
+    """(the winning key, settled, the keys to solve again to settle it). Ties go to rolling, then to
+    plans without a hit. Settled: no other kind of plan can reach the winner's score (its bound)."""
     order = {"roll": 0, "free": 1, "wildcard": 2, "use": 3}
     cands = _candidates(plans, margin)
     win = max((c for c in cands if c[0] != "hit?"), key=lambda c: (c[1], -order[c[0]]))
-    return win[0], not any(k != win[0] and b >= win[1] for k, _, b in cands)
+    rivals = {("use" if k == "hit?" else k) for k, _, b in cands if k != win[0] and b >= win[1]}
+    return win[0], not rivals, (rivals | {win[0]}) if rivals else set()
 
 
 def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
                 chips: dict[str, int], next_gw: int, chip_weeks: dict[str, int] | None = None,
-                hit_margin: float | None = None, **kw) -> dict | None:
+                hit_margin: float | None = None, precise: bool = True, **kw) -> dict | None:
     """The roll-or-use call from the best plans of each kind: "use" (a transfer next GW), "roll" (none),
     "wildcard" (the Wildcard next GW, only if chip_weeks puts it there) and, when the best use plan
     takes a hit, "free" (transfers next GW without a hit). A plan with a hit next GW must beat the best
     plan without one by hit_margin points (HIT_MARGIN); else the call goes to the best plan without a
-    hit and hit_close says the hit was close. Close: the solver can't rule out that another kind of
-    plan beats the one called (its bound reaches the called plan's score).
+    hit and hit_close says the hit was close.
 
-    Returns {"use": the use plan shown (the called one if the call is use), "roll", "wildcard", "hit":
-    the best plan with a hit next GW or None, "call": "use" / "roll" / "wildcard", "close",
-    "hit_close", "margin", "seconds"}; None if nothing could be planned. With the Free Hit scheduled
-    next GW there is no use plan (no transfers in a Free Hit week)."""
+    Every plan is solved fast first (FAST_GAP). If the plans' bounds can't settle the call, the plans
+    that could change it are solved again to GAP_ABS (precise=True; with precise=False the call is
+    left unsettled: "close"). Returns {"use": the use plan shown (the called one if the call is
+    use), "roll", "wildcard", "hit": the best plan with a hit next GW or None, "call": "use" / "roll"
+    / "wildcard", "close", "precise": whether a precise solve settled or tried to, "hit_close",
+    "margin", "resolved": the keys solved again, "seconds"}; None if nothing could be planned. With
+    the Free Hit scheduled next GW there is no use plan (no transfers in a Free Hit week)."""
     from concurrent.futures import ThreadPoolExecutor
     t0 = time.time()
     margin = HIT_MARGIN if hit_margin is None else float(hit_margin)
@@ -353,30 +362,48 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
     week_chips = ({} if fh_now else {"use": held_wc, "free": held_wc}) | {"roll": held_wc} \
         | ({"wildcard": weeks} if wc_now else {})
     args = (squad, pool, bank, free_transfers, chips, next_gw)
-    plans: dict = {}
 
-    def solve(keys: set[str]) -> None:
+    def solve(keys: set[str], fine: bool) -> None:
         with ThreadPoolExecutor(max_workers=max(1, len(keys))) as ex:   # HiGHS runs outside the GIL
-            futures = {k: ex.submit(plan_weeks, *args, week1=k, chip_weeks=week_chips[k], **kw) for k in keys}
+            futures = {k: ex.submit(plan_weeks, *args, week1=k, chip_weeks=week_chips[k], precise=fine, **kw)
+                       for k in keys}
             plans.update({k: f.result() for k, f in futures.items()})
 
-    solve({k for k in week_chips if k != "free"})
-    use = plans.get("use")
-    if use is not None and use.first.hit and int(free_transfers) >= 1:
-        solve({"free"})                       # the best plan with a transfer next GW but no hit
+    def need_free(fine: bool) -> set[str]:
+        """The free plan, when the use plan takes a hit and free transfers allow one without."""
+        use = plans.get("use")
+        if use is None or not use.first.hit or int(free_transfers) < 1:
+            return set()
+        if "free" not in plans:
+            return {"free"}
+        free = plans["free"]
+        return {"free"} if fine and free is not None and not free.precise else set()
+
+    plans: dict = {}
+    solve({k for k in week_chips if k != "free" or SPECULATE_FREE and int(free_transfers) >= 1}, False)
+    solve(need_free(False), False)
     found = {k: p for k, p in plans.items() if p is not None}
     if not found:
         return None
-    key, settled = _decide(found, margin)
+    key, settled, again = _decide(found, margin)
+    resolved: set[str] = set()
+    if not settled and precise:
+        resolved = {k for k in again if found[k].precise is False}
+        solve(resolved, True)
+        extra = need_free(True)
+        solve(extra, True)
+        resolved |= extra
+        found = {k: p for k, p in plans.items() if p is not None}
+        key, settled, _ = _decide(found, margin)
     use, free = found.get("use"), found.get("free")
     hit = use if use is not None and use.first.hit else None
     no_hit_use = free if free is not None else (use if hit is None else None)
     called = found[key]
     return {"use": called if key in ("use", "free") else (no_hit_use or use), "roll": found.get("roll"),
             "wildcard": found.get("wildcard"), "hit": hit, "call": "use" if key in ("use", "free") else key,
-            "close": not settled, "margin": margin,
+            "close": not settled, "precise": precise, "margin": margin,
             "hit_close": hit is not None and key != "use" and hit.objective > called.objective,
-            "seconds": round(time.time() - t0, 2)}
+            "resolved": sorted(resolved), "seconds": round(time.time() - t0, 2)}
 
 
 def team_chips(chip_info: dict | None) -> dict[str, int]:
@@ -562,6 +589,10 @@ def transfer_call(result: dict, free_transfers: int, names: dict) -> tuple[str, 
     elif call == "use" and plan.first.hit and margin > 0:
         reasons.append(f"The \u2212{plan.first.hit} hit clears the {margin:g} pts a hit must gain.")
     if result.get("close") and call != "wildcard":
-        label = "BORDERLINE"
-        reasons.append("The plans are within the planner's precision: your call.")
+        if result.get("precise", True):
+            label = "BORDERLINE"
+            reasons.append("The plans are within the planner's precision: your call.")
+        else:
+            label = "CLOSE CALL"
+            reasons.append("Too close for the quick check: the Transfer Planner settles it.")
     return label, reasons

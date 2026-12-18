@@ -250,20 +250,20 @@ def test_week_rows():
     assert rows[0]["Free transfers"] == 1 and rows[1]["Free transfers"] == 1 and rows[0]["Hit"] == ""
 
 
-def _stub_plans(monkeypatch, use=None, roll=None, free=None):
+def _stub_plans(monkeypatch, use=None, roll=None, free=None, fast=None):
     """plan_weeks returning fixed plans: {week1: (objective, bound[, hit next GW])}, the precise solve's
-    numbers. Returns the calls made."""
+    numbers; fast: the same for the fast solve (default: the precise ones). Returns the calls made."""
     calls = []
     precise_specs = {"use": use, "roll": roll, "free": free}
 
-    def fake(*a, week1=None, **kw):
-        calls.append(week1)
-        spec = precise_specs[week1]
+    def fake(*a, week1=None, precise=True, **kw):
+        calls.append((week1, precise))
+        spec = precise_specs[week1] if precise else (fast or {}).get(week1, precise_specs[week1])
         if spec is None:
             return None
         obj, bound, hit = (*spec, 0)[:3]
         wk = planner.Week(NEXT, None, [(4, 100)] if week1 != "roll" else [], 1, hit, 50.0, [], 1, [])
-        return planner.Plan([wk], obj, obj, 1, bound=bound)
+        return planner.Plan([wk], obj, obj, 1, bound=bound, precise=precise)
     monkeypatch.setattr(planner, "plan_weeks", fake)
     return calls
 
@@ -309,7 +309,39 @@ def test_with_no_free_transfers_a_hit_below_the_margin_means_rolling(monkeypatch
     calls = _stub_plans(monkeypatch, use=(100.0, 100.1, 4), roll=(97.0, 97.1))
     r = planner.roll_or_use(None, None, 0.0, 0, {}, NEXT, hit_margin=4.0)
     assert r["call"] == "roll" and r["hit_close"] is True
-    assert "free" not in calls and planner.transfer_call(r, 0, {})[0] == "NO FREE TRANSFERS"
+    assert ("free", False) not in calls and planner.transfer_call(r, 0, {})[0] == "NO FREE TRANSFERS"
+
+
+def test_fast_solves_settle_clear_calls_and_close_ones_are_solved_again(monkeypatch):
+    # Follow-up item 2: the fast solve's bounds settle the call -> no precise solve
+    calls = _stub_plans(monkeypatch, use=(364.17, 364.3), roll=(358.0, 358.2),
+                        fast={"use": (363.0, 365.5), "roll": (357.5, 359.8)})
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=4.0)
+    assert r["call"] == "use" and not r["close"] and r["resolved"] == []
+    assert all(not precise for _, precise in calls)
+    # roll's fast bound reaches use's score: both are solved again, then settled
+    calls = _stub_plans(monkeypatch, use=(364.17, 364.3), roll=(362.46, 362.6),
+                        fast={"use": (363.0, 365.5), "roll": (362.0, 364.0)})
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=4.0)
+    assert r["call"] == "use" and not r["close"] and r["resolved"] == ["roll", "use"]
+    assert sorted(k for k, precise in calls if precise) == ["roll", "use"]
+    # quick check only (Home): not settled -> a close call, nothing solved again
+    calls = _stub_plans(monkeypatch, use=(364.17, 364.3), roll=(362.46, 362.6),
+                        fast={"use": (363.0, 365.5), "roll": (362.0, 364.0)})
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, precise=False, hit_margin=4.0)
+    assert r["close"] and not r["precise"] and all(not precise for _, precise in calls)
+    assert planner.transfer_call(r, 1, {})[0] == "CLOSE CALL"
+    # a use plan without a hit still leaves room for a hit plan up to its bound minus the margin
+    _stub_plans(monkeypatch, use=(364.17, 364.3), roll=(362.0, 362.1), fast={"use": (363.0, 368.0)})
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=4.0)
+    assert r["resolved"] == ["use"] and not r["close"]
+
+
+def test_a_use_plan_without_a_hit_bounds_the_free_plan_too(monkeypatch):
+    # the free plan's own (looser) bound doesn't unsettle the call: no plan without a hit can beat use's bound
+    calls = _stub_plans(monkeypatch, use=(364.0, 364.2), free=(364.1, 366.0), roll=(360.0, 360.1))
+    r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT)
+    assert r["call"] == "use" and not r["close"] and r["resolved"] == [] and r["use"].objective == 364.1
 
 
 def test_the_free_plan_takes_no_hit_next_gw():
