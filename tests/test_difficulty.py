@@ -59,7 +59,7 @@ def test_players_get_their_positions_difficulty():
     assert leaky["difficulty_def"] > leaky["difficulty"], "their defenders face the league's best attack"
     pred = pd.DataFrame({"player_id": [1, 2], "team_id": [3, 3], "position": ["Defender", "Forward"],
                          "expected_pts": [3.0, 3.0], "predicted_pts": [3.0, 3.0], "price": [5.0, 5.0]})
-    out = p2.build_player_fixture_scores(pred, run, 6, {}, {}, gw_lookahead=1).set_index("player_id")
+    out = p2.build_player_fixture_scores(pred, run, 6, {}, gw_lookahead=1).set_index("player_id")
     assert out.loc[1, "gw7_difficulty"] == leaky["difficulty_def"]      # defender: Attackers FC's attack
     assert out.loc[2, "gw7_difficulty"] == leaky["difficulty"]          # forward: Attackers FC's defence
     assert out.loc[1, "avg_difficulty"] > out.loc[2, "avg_difficulty"]

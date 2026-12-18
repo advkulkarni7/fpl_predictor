@@ -46,7 +46,7 @@ try:
     from config import (
         CACHE_FILE, CACHE_MAX_AGE_DAYS,
         ROLLING_TRAIN_WINDOW, RANDOM_STATE,
-        MIN_CHANCE_OF_PLAYING, LOG_FILE
+        MIN_CHANCE_OF_PLAYING,
     )
 except ImportError:
     CACHE_FILE             = "player_history_cache.csv"
@@ -54,19 +54,18 @@ except ImportError:
     ROLLING_TRAIN_WINDOW   = 10
     RANDOM_STATE           = 42
     MIN_CHANCE_OF_PLAYING  = 75
-    LOG_FILE               = "fpl_assistant.log"
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.StreamHandler(
-            open(sys.stdout.fileno(), mode='w', encoding='utf-8', closefd=False)
-        ),
-        logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8"),
-    ]
-)
 log = logging.getLogger(__name__)
+
+
+def configure_logging() -> None:
+    """Log INFO and above to stdout (UTF-8). Called by the entry points (precompute, the app), not at
+    import: importing a module shouldn't set up logging or write a log file."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[logging.StreamHandler(open(sys.stdout.fileno(), mode="w", encoding="utf-8", closefd=False))],
+    )
 
 BASE_URL = "https://fantasy.premierleague.com/api"
 API_TIMEOUT_SECONDS = 15

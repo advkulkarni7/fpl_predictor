@@ -10,13 +10,10 @@ What the app still uses from the old phase-3 module; the transfer engine moved t
   track_squad_value                    team value and bank per GW (Season Tracker)
 """
 
-import sys
 import logging
 
 import pandas as pd
 import numpy as np
-
-from fpl_phase1_model import LOG_FILE
 
 try:
     from config import SQUAD_SIZE, MAX_PER_CLUB, POSITION_LIMITS, DIFFERENTIAL_THRESH
@@ -29,16 +26,6 @@ except ImportError:
 # Monte Carlo simulations for captain EV and transfer uncertainty
 MONTE_CARLO_N       = 1000
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        logging.StreamHandler(
-            open(sys.stdout.fileno(), mode='w', encoding='utf-8', closefd=False)
-        ),
-        logging.FileHandler(LOG_FILE, mode="a", encoding="utf-8"),
-    ]
-)
 log = logging.getLogger(__name__)
 
 

@@ -10,6 +10,7 @@ Run locally:  streamlit run fpl_dashboard.py
 
 import os
 import json
+import requests
 import logging
 from pathlib import Path
 from datetime import datetime, timezone
@@ -71,6 +72,7 @@ for _import_attempt in range(2):
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
             fetch_my_team, fetch_transfer_info, fetch_entry_history,
             compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
+            configure_logging,
             fetch_gw_points, score_transfers,
         )
         from fpl_phase2_fixtures import (
@@ -121,6 +123,8 @@ except ImportError as e:
     get_deadline_status = None
 
 reload_backend_modules()   # stamp every freshly imported backend module (chip_planner, phase 7 too)
+if BACKEND_AVAILABLE:
+    configure_logging()    # INFO to stdout (Streamlit Cloud's logs); a no-op once set up
 
 st.set_page_config(
     page_title="FPL AI Assistant",
@@ -1588,11 +1592,10 @@ def render_sidebar_settings():
             help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
                  "Projections come from the scheduled GitHub workflow.",
         ):
-            # Team data only: drop the per-team caches and reload. Projections are
-            # re-read from data/; full rebuilds happen only in the GitHub workflow.
-            load_all_data.clear()
-            cached_entry_history.clear()   # picks, bank, chips and the FT estimate (a typed FT number is kept)
-            cached_transfers.clear()
+            # Team data only: a new key for this user's team caches (picks, bank, chips, transfers,
+            # the FT estimate; a typed FT number is kept), so other users' cached data is left alone.
+            # Projections are re-read from data/; full rebuilds happen only in the GitHub workflow.
+            st.session_state["team_refresh_n"] = team_refresh_n() + 1
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
@@ -2051,34 +2054,41 @@ def cached_fixtures() -> pd.DataFrame:
     return fetch_fixtures()
 
 
+def team_refresh_n() -> int:
+    """This session's Refresh Data count: part of the per-team cache keys, so Refresh refetches only
+    this user's team (st.cache_data can only clear a whole cache, i.e. every user's)."""
+    return int(st.session_state.get("team_refresh_n", 0))
+
+
 @st.cache_data(ttl=300, show_spinner=False)
-def cached_entry_history(team_id: int) -> dict:
+def cached_entry_history(team_id: int, refresh: int = 0) -> dict:
     """entry/{id}/history/, fetched once per team per 5 min: the FT estimate, bank, value history and
     chips all read it. Raises on failure (not cached)."""
     return fetch_entry_history(int(team_id))
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def cached_transfers(team_id: int) -> list:
+def cached_transfers(team_id: int, refresh: int = 0) -> list:
     """entry/{id}/transfers/ once per team per 5 min: selling prices, pending transfers, FT estimate.
     Raises on failure (not cached)."""
     return fetch_transfers(int(team_id))
 
 
-def _pending_summary(team_id: int, squad_ids: list, bank: float, free_transfers: int, next_gw: int) -> dict:
+def _pending_summary(team_id: int, squad_ids: list, bank: float, free_transfers: int, next_gw: int,
+                     refresh: int = 0) -> dict:
     """apply_pending_transfers with the cached transfers; no change if they can't be fetched."""
     try:
-        transfers = cached_transfers(int(team_id))
-    except Exception as e:
+        transfers = cached_transfers(int(team_id), refresh)
+    except (requests.RequestException, ValueError) as e:
         logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
         transfers = []
     return apply_pending_transfers(squad_ids, bank, free_transfers, transfers, next_gw)
 
 
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
-def load_all_data(team_id: int):
+def load_all_data(team_id: int, refresh: int = 0):
     """Team data live from the FPL API, projections from the data/ files.
-    Cached for 5 mins per team; Refresh Data clears this cache. When the data/ files are missing or
+    Cached for 5 mins per team; Refresh Data bumps `refresh` for this user. When the data/ files are missing or
     unreadable it returns the team data only (projections_missing)."""
     data_warnings: list[str] = []
     bootstrap   = cached_bootstrap()
@@ -2089,8 +2099,8 @@ def load_all_data(team_id: int):
     my_player_ids = [p["element"] for p in team_data["picks"]]
 
     try:
-        entry_history = cached_entry_history(team_id)
-    except Exception as e:
+        entry_history = cached_entry_history(team_id, refresh)
+    except (requests.RequestException, ValueError) as e:
         logging.getLogger(__name__).warning(f"Entry history failed for {team_id}: {e}")
         entry_history = None
     transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
@@ -2105,7 +2115,7 @@ def load_all_data(team_id: int):
 
     # Transfers already made for the next GW: plan from the squad, bank and FTs after them.
     pend = _pending_summary(team_id, my_player_ids, transfer_info.get("bank_balance", 0.0),
-                            int(transfer_info.get("free_transfers_est", 1)), int(current_gw) + 1)
+                            int(transfer_info.get("free_transfers_est", 1)), int(current_gw) + 1, refresh)
     if pend["pending"]:
         _by_id = {p["element"]: p for p in team_data["picks"]}
         team_data = {**team_data, "picks": [
@@ -2117,7 +2127,7 @@ def load_all_data(team_id: int):
 
     # Selling prices (purchase price + half the rise) for every budget: transfers, chips, Free Hit.
     try:
-        transfers = cached_transfers(team_id)
+        transfers = cached_transfers(team_id, refresh)
         transfer_info["transfers"] = transfers
         selling = compute_selling_prices(
             transfers, chips_played, my_player_ids,
@@ -2777,17 +2787,18 @@ def chip_plan_summary(plan: dict | None) -> str:
     return txt
 
 
-def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
+def _cached_free_transfer_estimate(team_id: int, refresh: int = 0) -> tuple[int, int]:
     """(free transfers left for the next GW, that GW): the history's estimate less transfers already
     made for it. Raises if the history can't be fetched."""
     from fpl_phase1_model import estimate_free_transfers
-    hist = cached_entry_history(int(team_id))
+    hist = cached_entry_history(int(team_id), refresh)
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
     ft = int(np.clip(estimate_free_transfers(hist), 0, 5))
     # less the transfers already made for the next GW (load_all_data applies them to the squad too)
     try:
-        made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id)))
-    except Exception:
+        made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id), refresh))
+    except (requests.RequestException, ValueError) as e:
+        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
         made = 0
     return max(0, ft - made), last_gw + 1
 
@@ -2795,7 +2806,7 @@ def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
 def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
     """(free transfers for the next deadline, that GW) from entry/{id}/history/; (1, None) on failure."""
     try:
-        return _cached_free_transfer_estimate(int(team_id))
+        return _cached_free_transfer_estimate(int(team_id), team_refresh_n())
     except Exception as e:
         logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
         return 1, None
@@ -3218,7 +3229,7 @@ def _use_typed_team_id():
 
 
 try:
-    data = load_all_data(int(team_id_input))
+    data = load_all_data(int(team_id_input), team_refresh_n())
 except Exception as e:
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
     if _is_fpl_updating(e):
@@ -3583,16 +3594,15 @@ if page == "Home":
         _chip_label = "Triple Captain"
 
     elif any("Free Hit" in ac for ac in available_chips):
-        # FH: flag upcoming BGW or bad fixture run
-        _has_fh_dgw = bool(chip_info.get("free_hit_recommendation"))
-        _fh_gw      = chip_info.get("free_hit_recommendation")
-        if _has_fh_dgw:
+        # FH: flag an upcoming blank gameweek
+        _fh_gw = chip_info.get("free_hit_recommendation")
+        if _fh_gw:
             _chip_action = f"PLAN FH GW{_fh_gw}"
-            _chip_sub    = "DGW window approaching"
+            _chip_sub    = "Blank gameweek coming"
             _chip_color  = "#BFB48F"
         else:
             _chip_action = "HOLD FH"
-            _chip_sub    = "No DGW window yet"
+            _chip_sub    = "No blank gameweek yet"
             _chip_color  = "#D5A46A"
         _chip_label = "Free Hit"
 
@@ -3649,7 +3659,7 @@ if page == "Home":
     )
     deadline_raw = next_event.get("deadline_time", "") if next_event else ""
     deadline_ts = pd.to_datetime(deadline_raw, utc=True, errors="coerce") if deadline_raw else pd.NaT
-    now_utc = pd.Timestamp.utcnow()
+    now_utc = pd.Timestamp.now(tz="UTC")
     if pd.notna(deadline_ts):
         hours_left = float((deadline_ts - now_utc).total_seconds() / 3600.0)
         deadline_text = deadline_ts.strftime("%Y-%m-%d %H:%M UTC")
