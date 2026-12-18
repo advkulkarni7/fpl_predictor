@@ -279,7 +279,12 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
           - tm.HIT * pulp.lpSum(e.values())
           + pulp.lpSum(hold[c] * (1 - pulp.lpSum(chip[c].values())) for c in chip)
           + ft_end_value * ft[len(gws)])
-    m.solve(solver)
+    try:
+        m.solve(solver)
+    except KeyError as exc:
+        # PuLP 3.3 has no status for some HiGHS stops (e.g. kMemoryLimit) and raises KeyError: no plan
+        log.warning("Planner: %s plan stopped by the solver (%s)", week1, exc)
+        return None
     if pulp.LpStatus[m.status] != "Optimal" and m.sol_status <= 0:
         log.warning("Planner: no plan (%s)", pulp.LpStatus[m.status])
         return None
