@@ -324,3 +324,24 @@ def test_swaps_keep_the_position():
 @pytest.mark.parametrize("ft,cost", [(0, 8), (1, 4), (2, 0), (5, 0)])
 def test_two_move_hit_cost_depends_on_free_transfers(ft, cost):
     assert tm.hit_cost(2, ft) == cost
+
+
+# ── My Squad and Season Tracker: one XI total and range (Phase 3 item 3) ──────
+
+def test_xi_total_and_range_is_lineup_total_with_simulated_range():
+    sq = base_squad().assign(pts_low=lambda d: d["expected_pts"] * 0.3, pts_high=lambda d: d["expected_pts"] * 2.2)
+    total, lo, hi = tm.xi_total_and_range(sq)
+    xi, lineup_total = tm.lineup(sq, "expected_pts")
+    assert total == lineup_total                               # captain counted twice
+    assert (lo, hi) == pytest.approx((max(0.0, tm.xi_total_range(xi)[0]), tm.xi_total_range(xi)[1]))
+    assert lo < total < hi
+    assert tm.xi_total_and_range(base_squad())[1:] == (None, None)   # no low/high columns: no range
+
+
+def test_missing_low_high_is_filled_from_the_players_own_points():
+    xi, _ = tm.lineup(base_squad().assign(pts_low=1.0, pts_high=9.0), "expected_pts")
+    xi = xi.set_index(xi.index + 100)                      # non-contiguous labels, as lineup can give
+    xi.loc[xi.index[3], ["pts_low", "pts_high"]] = float("nan")
+    draws = tm.xi_total_draws(xi, sims=4000)
+    assert np.isfinite(draws).all()
+    assert draws.mean() == pytest.approx(float((xi["expected_pts"] * np.where(xi["captain"], 2, 1)).sum()), abs=0.3)

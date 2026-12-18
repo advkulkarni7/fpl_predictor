@@ -205,17 +205,31 @@ def bench_order(bench: pd.DataFrame, col: str = "expected_pts") -> pd.DataFrame:
     return b.sort_values(["_gk", "_p"], ascending=[True, False], kind="stable").drop(columns=["_gk", "_p"]).reset_index(drop=True)
 
 
+def _lineup_blanks_zero(squad: pd.DataFrame, col: str) -> tuple[pd.DataFrame, float]:
+    """lineup, with a player who has no fixture next GW (is_blank_next_gw) counting 0."""
+    if "is_blank_next_gw" not in squad.columns:
+        return lineup(squad, col)
+    blank = squad["is_blank_next_gw"].fillna(False).astype(bool)
+    xi, total = lineup(squad.assign(_xi_pts=_pts(squad, col).where(~blank, 0.0)), "_xi_pts")
+    return xi.drop(columns="_xi_pts"), total
+
+
+def xi_total_and_range(squad: pd.DataFrame, col: str = "expected_pts") -> tuple[float, float | None, float | None]:
+    """(XI total, low, high) for next GW: the XI pick_xi starts, its top scorer doubled, and the
+    80% 'likely' range of that total simulated from each player's own low / high projections
+    (None, None without pts_low / pts_high). My Squad and Season Tracker show this."""
+    xi, total = _lineup_blanks_zero(squad, col)
+    if xi.empty or not {"pts_low", "pts_high"}.issubset(xi.columns):
+        return total, None, None
+    lo, hi = xi_total_range(xi, col)
+    return total, max(0.0, lo), hi
+
+
 def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
     """My Squad's XI for next GW: the exact best XI (lineup), captain by Cap EV (xPts without it),
     vice-captain, bench in autosub order. total_xpts is lineup's total (top scorer doubled), as on
     Season Tracker. A player with no fixture next GW (is_blank_next_gw) counts 0."""
-    if "is_blank_next_gw" in squad.columns:
-        blank = squad["is_blank_next_gw"].fillna(False).astype(bool)
-        sq = squad.assign(_xi_pts=_pts(squad, col).where(~blank, 0.0))
-        xi, total = lineup(sq, "_xi_pts")
-        xi = xi.drop(columns="_xi_pts")
-    else:
-        xi, total = lineup(squad, col)
+    xi, total = _lineup_blanks_zero(squad, col)
     xi = xi.drop(columns="captain")
     if xi.empty:
         return {"formation": "", "starting_xi": xi, "bench": squad.head(0), "captain": None,
@@ -266,9 +280,10 @@ def xi_total_draws(xi: pd.DataFrame, col: str = "expected_pts", lo_col: str = "p
     expected points; so the totals average the XI's expected total. Players are drawn independently
     (the widening makes up for teammates' points moving together)."""
     rng = np.random.default_rng(seed)
-    mu = pd.to_numeric(xi[col], errors="coerce").fillna(0.0).values
-    lo = pd.to_numeric(xi[lo_col], errors="coerce").fillna(pd.Series(mu)).values if lo_col in xi else mu
-    hi = pd.to_numeric(xi[hi_col], errors="coerce").fillna(pd.Series(mu)).values if hi_col in xi else mu
+    mu = pd.to_numeric(xi[col], errors="coerce").fillna(0.0).to_numpy(float)
+    # a missing low / high is the expected value (filled by position: lineup renumbers its rows)
+    lo = np.where(np.isnan(v := pd.to_numeric(xi[lo_col], errors="coerce").to_numpy(float)), mu, v) if lo_col in xi else mu
+    hi = np.where(np.isnan(v := pd.to_numeric(xi[hi_col], errors="coerce").to_numpy(float)), mu, v) if hi_col in xi else mu
     k = XI_RANGE_SPREAD if spread is None else spread
     sd_lo = k * np.maximum(mu - lo, 0.0) / 1.2816
     sd_hi = k * np.maximum(hi - mu, 0.0) / 1.2816
