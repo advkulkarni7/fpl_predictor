@@ -39,10 +39,29 @@ def _fake_fpl(tmp_path):
     return boot, fx, by_player, prior
 
 
-def _run(tmp_path, monkeypatch):
-    """Run precompute.main() on the synthetic season; returns (exit code, data dir)."""
+def _preseason(boot, fx, by_player):
+    """The same season before GW1: nothing played, no history, GW1 next."""
+    for ev in boot["events"]:
+        ev.update({"is_current": False, "is_next": ev["id"] == 1, "finished": False, "data_checked": False})
+    fx = fx.assign(finished=False, team_h_score=None, team_a_score=None)
+    return boot, fx, {}
+
+
+def _january_signing(boot, fx, by_player):
+    """A midfielder who just joined club 1: in bootstrap, no Premier League history yet."""
+    new = dict(next(e for e in boot["elements"] if e["team"] == 1 and e["element_type"] == 3),
+               id=99, second_name="New", web_name="PNew")
+    boot["elements"].append(new)
+    return boot, fx, by_player
+
+
+def _run(tmp_path, monkeypatch, variant=None):
+    """Run precompute.main() on the synthetic season (optionally changed by variant); returns
+    (exit code, data dir)."""
     warnings.filterwarnings("ignore")
     boot, fx, by_player, prior = _fake_fpl(tmp_path)
+    if variant:
+        boot, fx, by_player = variant(boot, fx, by_player)
     monkeypatch.chdir(tmp_path)                       # the history cache file is written here
     monkeypatch.setattr(precompute, "fetch_bootstrap", lambda: boot)
     monkeypatch.setattr(precompute, "fetch_fixtures", lambda: fx.copy())
@@ -89,3 +108,29 @@ def test_a_blank_next_gw_projects_zero(tmp_path, monkeypatch):
     code, data = _run(tmp_path, monkeypatch)
     scores = pd.read_csv(data / "player_fixture_scores.csv").set_index("team_name")
     assert (scores.loc["Club4", "proj_gw4"] == 0).all()     # club 4 has no GW4 fixture
+
+
+def test_a_season_start_run_with_no_history_writes_valid_files(tmp_path, monkeypatch):
+    """Audit #21: before GW1 there is no history; train_models used to crash and precompute exit 1."""
+    code, data = _run(tmp_path, monkeypatch, _preseason)
+    assert code == 0
+    meta = json.loads((data / "pipeline_meta.json").read_text())
+    assert meta["current_gw"] == 0 and meta["model_v2"]["status"] == "ok", meta["model_v2"]
+    scores = pd.read_csv(data / "player_fixture_scores.csv")
+    assert len(scores) == 20, "every player is in the files"
+    assert scores["expected_pts"].notna().all() and (scores["expected_pts"] > 0).all()   # v2's priors
+    assert "proj_gw1" in scores.columns and scores["proj_gw1"].notna().all()
+
+
+def test_a_january_signing_gets_v2s_prior_for_his_position(tmp_path, monkeypatch):
+    """Audit #21: a player with no history rows was dropped before v2's priors reached the app."""
+    code, data = _run(tmp_path, monkeypatch, _january_signing)
+    assert code == 0
+    scores = pd.read_csv(data / "player_fixture_scores.csv").set_index("player_id")
+    assert 99 in scores.index, "the new signing is in the files"
+    new = scores.loc[99]
+    assert new["xpts_source"] != "old" and new["expected_pts"] > 0
+    assert new["proj_gw4"] > 0 and pd.notna(new.get("start_gw4", 0))
+    # his projection is v2's alone: no share from the old model or per-90, which know nothing about him
+    mids = scores[(scores.position == "Midfielder") & (scores.index != 99) & (scores.team_name == "Club1")]
+    assert new["expected_pts"] > 0.25 * mids["expected_pts"].mean()
