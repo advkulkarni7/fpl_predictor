@@ -326,7 +326,8 @@ After that (not started):
 
 ## Phase 3 (next — not started)
 
-- [ ] Price watch (replaces the paused price model; until then price predictions stay hidden). Overnight task 5: backtested, below the 70% bar, not shown; next step: save FPL's own `price_change_percent` / projections and test those.
+- [ ] Price watch (replaces the paused price model; until then price predictions stay hidden). Overnight task 5: backtested, below the 70% bar, not shown. Since Dec 18 precompute saves FPL's own fields each run (`data/price_changes.csv`, see below).
+- [ ] After GW25: backtest Price watch on `data/price_changes.csv` (FPL's progress towards a change, in whole percent, and its likelihood for each of the next 3 nights; cost shows when a change happened; read with `groupby("player_id").ffill()`). Show it only if it reaches the 70% bar. Check the file's size after a week of runs: estimated 3–5 MB for the season.
 - [x] Bench order and autosub-aware advice (overnight task 3).
 - [x] Captain advice that accounts for ownership (safe vs differential picks) (overnight task 4).
 - [x] Chip planner on v2's weekly projections (`proj_gw`, difficulty scaling only as fallback); exact Free Hit XI; Free Hit halving removed (actual / predicted gain 1.03, 0.71 to 1.32); Bench Boost start labels for the planned week. Re-check the Free Hit ratio with the monthly re-tune (this season's 36 XI-GWs gave 0.25).
