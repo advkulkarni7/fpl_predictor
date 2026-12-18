@@ -383,6 +383,17 @@ Results:
 - Not checked: the workflows on GitHub and the live app (not pushed).
 - Follow-ups: `requirements.txt` still installs shap, matplotlib and seaborn, which nothing imports any more (slower Streamlit Cloud installs); `data/fpl_model.pkl`, `model_metrics.json` and `shap_*.png` in the working folder are stale local leftovers (gitignored).
 
+### Phase 3 step 1: merge and deploy check (2026-12-18)
+
+- Before merging:
+  - `requirements.txt` (`33b7757`): dropped shap, matplotlib and seaborn, plus contourpy, cycler, fonttools, kiwisolver and pyparsing (pinned only for matplotlib); pillow stays (Streamlit). Nothing needs matplotlib indirectly: no pandas Styler gradients or bars, no colormaps, no `st.pyplot` (Plotly has its own colour scales). A clean venv from the new file passes the full suite (162 passed, 1 xfail).
+  - Season Tracker's Model tab: only the dev-mode RMSE/SHAP block (82 lines) was removed. With scored tracking rows (a temp data copy) it shows the weekly accuracy chart, the position table, the 3-week flag and both captions; live it shows "No gameweek scored yet" until GW16 is scored.
+- Full suite 162 passed, 1 xfail (pytest exit 0). Merged `phase3` into `main` (`58b8b8c`, no new commits on origin, no conflicts) and pushed 08:32 UTC.
+- Tests workflow on `58b8b8c`: passed, one run (fast tests 10 s).
+- Live site, Team 5558831: all 7 pages without import or other errors, before and after your reboot; new code live (My Squad "57.3 xPts · Likely 36–79", Scout "pts/£M"); after the run "Data Fresh (2m)".
+- Manual precompute run `50258623302` (08:38 UTC, `58b8b8c`, first with the slim install and shallow clone): succeeded in 1 min 19 s (install 16 s, was ~39 s; precompute 9 s). The history cache was restored from the previous run's `fpl-history-50236751060` and saved as `fpl-history-50258623302`; `vaastav-prior-2025-26` was restored with the key from the due step. Data commit `c5f057a`: status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players); both data files have `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23` with no gaps; the removed columns are gone.
+- Not seen: the due step's printed reason and the cache steps' "restored from key" log lines (GitHub's job logs need a token); cache use is confirmed from the repository's cache list (access and creation times).
+
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
 Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.
