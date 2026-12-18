@@ -162,7 +162,55 @@ def test_team_chips_and_scheduled_weeks():
     have = planner.team_chips(info)
     assert have == {"Wildcard": 19, "Bench Boost": 19}
     chip_plan = {"plan": [{"chip": "Bench Boost", "gw": 18}, {"chip": "Triple Captain", "gw": None}]}
-    assert planner.scheduled_chip_weeks(chip_plan, have, NEXT) == {"Bench Boost": 18, "Wildcard": NEXT}
+    assert planner.scheduled_chip_weeks(chip_plan, have, NEXT) == {"Bench Boost": 18, "Wildcard": [NEXT]}
+    # never in a week with another chip: not next GW when a chip is scheduled then
+    chip_plan = {"plan": [{"chip": "Bench Boost", "gw": NEXT}]}
+    assert planner.scheduled_chip_weeks(chip_plan, have, NEXT) == {"Bench Boost": NEXT, "Wildcard": []}
+
+
+def _wildcard_case(later_pts: float):
+    """A squad scoring 4 a week, blanking in the last 2 of 4 GWs; 15 cheap players scoring 0 then
+    later_pts in those 2 GWs. Only a Wildcard can swap the whole squad."""
+    sq = squad(4, {pid: [4, 4, 0, 0] for pid in range(1, 16)})
+    pool = players(100, {"Goalkeeper": [[0, 0, later_pts, later_pts]] * 2,
+                         "Defender": [[0, 0, later_pts, later_pts]] * 5,
+                         "Midfielder": [[0, 0, later_pts, later_pts]] * 5,
+                         "Forward": [[0, 0, later_pts, later_pts]] * 3}, 4, price=4.0, club="W")
+    info = {"available_chips": ["Wildcard"], "chip_expiry": {"Wildcard": 38}}
+    return sq, pool, info
+
+
+def test_a_wildcard_is_planned_for_a_later_week_when_it_is_worth_more_there(monkeypatch):
+    # Phase 3 item 1: the planner tried a Wildcard only next GW
+    monkeypatch.setattr(planner, "HORIZON", 4)
+    sq, pool, info = _wildcard_case(5.0)
+    assert planner.wildcard_later_week(sq, pool, 0.0, NEXT, 38, set()) == NEXT + 2    # the first blank GW
+    r = planner.plan_team(sq, pool, 0.0, 1, info, None, NEXT)
+    plan = planner.best_plan(r)
+    assert planner.wildcard_week(plan) == NEXT + 2 and r["call"] == "roll"
+    wk = next(w for w in plan.weeks if w.chip == "Wildcard")
+    assert wk.hit == 0 and len(wk.moves) == 15                      # the whole squad, no hit in that week
+    call, why = planner.wildcard_call(r, 38)
+    assert call == f"Play GW{NEXT + 2}" and "keeping it" in why
+    assert planner.wildcard_gain(r) == pytest.approx(plan.total - r["no_wc"].total, abs=0.051) and planner.wildcard_gain(r) > 8
+    after = planner.chip_plan_after({"plan": [{"chip": "Bench Boost", "gw": None, "hold_value": 9.0}]}, r)
+    assert [(x["chip"], x["gw"], x["gain"]) for x in after["plan"] if x["gw"]] == [("Wildcard", NEXT + 2, planner.wildcard_gain(r))]
+
+
+def test_the_wildcard_is_held_when_no_week_beats_its_hold_value(monkeypatch):
+    monkeypatch.setattr(planner, "HORIZON", 4)
+    sq, pool, info = _wildcard_case(0.3)                             # the swap gains ~7 pts, under the +8 kept
+    r = planner.plan_team(sq, pool, 0.0, 1, info, None, NEXT)
+    assert planner.wildcard_week(planner.best_plan(r)) is None
+    assert planner.wildcard_call(r, 38)[0] == "Hold" and r["wc_later"] is not None
+
+
+def test_the_later_wildcard_week_skips_weeks_with_another_chip(monkeypatch):
+    monkeypatch.setattr(planner, "HORIZON", 4)
+    sq, pool, info = _wildcard_case(5.0)
+    assert planner.wildcard_later_week(sq, pool, 0.0, NEXT, 38, {NEXT + 2}) == NEXT + 3
+    assert planner.wildcard_later_week(sq, pool, 0.0, NEXT, NEXT + 1, set()) == NEXT + 1   # expiry caps it
+    assert planner.wildcard_later_week(sq, pool, 0.0, NEXT, NEXT, set()) is None
 
 
 def _brute(sq, pool, ft, weeks, bank):
@@ -381,7 +429,7 @@ def test_free_hit_scheduled_next_gw_means_no_use_plan():
 
 def test_a_wildcard_expiring_inside_the_horizon_still_counts_while_it_can_be_played_later():
     # Review finding: held value 0 made a Wildcard expiring inside the horizon win at any gain.
-    assert planner._hold_value("Wildcard", NEXT + 2, NEXT + 5, NEXT) == planner.WC_HOLD_VALUE
+    assert planner._hold_value("Wildcard", NEXT + 2, NEXT + 5, NEXT) == chip_planner.WILDCARD_HOLD_VALUE
     assert planner._hold_value("Wildcard", NEXT, NEXT + 5, NEXT) == 0.0
     assert planner._hold_value("Bench Boost", NEXT + 2, NEXT + 5, NEXT) == 0.0
 

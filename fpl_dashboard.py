@@ -2907,7 +2907,13 @@ def cached_xi_total(my_team_df: pd.DataFrame) -> tuple:
     return tm.xi_total_and_range(my_team_df)
 
 
-PLAN_VIEWS = {"use": "Use now", "roll": "Roll", "wildcard": "Wildcard now", "hit": "With the hit"}
+PLAN_VIEWS = {"use": "Use now", "roll": "Roll", "wildcard": "Wildcard now", "wc_later": "Wildcard later",
+              "hit": "With the hit"}
+WILDCARD_HELP = (
+    "The plan tries the Wildcard next GW and in one later GW: the one where your squad falls furthest "
+    "behind the best XI your money buys, never a GW with another chip. It plays it only if that beats "
+    f"keeping it, which counts +{chip_planner.WILDCARD_HOLD_VALUE:g} pts while it can still be played later."
+)
 
 
 def render_week_plan(result: dict | None, chip_plan_now: dict | None) -> None:
@@ -2918,8 +2924,10 @@ def render_week_plan(result: dict | None, chip_plan_now: dict | None) -> None:
         st.caption("The week-by-week plan isn't available right now: the call below uses the best "
                    "single move next GW instead.")
         return
-    # "With the hit": the hit plan the margin turned down (when the call takes the hit it is "Use now")
-    shown = [k for k in PLAN_VIEWS if result.get(k) is not None and (k != "hit" or result.get("hit_close"))]
+    # "With the hit": the hit plan the margin turned down (when the call takes the hit it is "Use now");
+    # "Wildcard later": the later-Wildcard plan when the call doesn't take it
+    shown = [k for k in PLAN_VIEWS if result.get(k) is not None and (k != "hit" or result.get("hit_close"))
+             and (k != "wc_later" or result[k] is not planner.best_plan(result))]
     rec_line = planner.transfer_call(result, int(free_transfers), PLAYER_NAMES)[1][0]
     st.markdown(f"{_safe_text(rec_line)} <span title='{_safe_text(PLAN_TOTALS_HELP)}'>&#9432;</span>",
                 unsafe_allow_html=True)
@@ -3708,7 +3716,8 @@ if page == "Home":
             _chip_color  = "#BFB48F"
         elif _cp_next:
             _chip_action = f"{CHIP_SHORT.get(_cp_next['chip'], _cp_next['chip'])} GW{_cp_next['gw']}"
-            _chip_sub    = f"No chip this GW · plan {chip_plan_summary(chip_plan)}"
+            _chip_sub    = (f"No chip this GW · {_signed(float(_cp_next.get('gain', 0.0)), 1)} proj then "
+                            f"· plan {chip_plan_summary(chip_plan)}")
             _chip_color  = "#D5A46A"
         else:
             _chip_action = "HOLD CHIPS"
@@ -3773,17 +3782,14 @@ if page == "Home":
         _chip_label = "Free Hit"
 
     elif any("Wildcard" in ac for ac in available_chips):
-        # WC: nudge if squad has several high-risk players
-        _wc_risk = int((my_team["player_id"].map(chance_map).fillna(100) < 75).sum())
-        _wc_blanks = int(my_team.get("blank_gws", 0).gt(0).sum()) if "blank_gws" in my_team.columns else 0
-        if _wc_risk >= 3 or _wc_blanks >= 4:
-            _chip_action = "CONSIDER WC"
-            _chip_sub    = f"{_wc_risk} injury risk · {_wc_blanks} blanks"
-            _chip_color  = "#D5A46A"
+        # WC on its own: the week-by-week plan's call (a planned Wildcard week shows above, in the plan)
+        _wc_call, _wc_why = planner.wildcard_call(week_plan, planner.team_chips(chip_info).get("Wildcard", 38))
+        if _wc_call == "Hold":
+            _chip_action, _chip_sub, _chip_color = "HOLD WC", _wc_why, "#C4BCB5"
         else:
-            _chip_action = "HOLD WC"
-            _chip_sub    = "Squad looks stable"
-            _chip_color  = "#C4BCB5"
+            _chip_action = _wc_call.replace("Play GW", "WC GW")
+            _chip_sub    = f"{_signed(planner.wildcard_gain(week_plan), 1)} pts over keeping it · {_wc_why}"
+            _chip_color  = "#BFB48F"
         _chip_label = "Wildcard"
 
     render_home_decision_cards(
@@ -5600,13 +5606,20 @@ elif page == "Use Chips":
 
         if "Wildcard" in _have:
             render_section_header("Wildcard squad", compact=True)
-            _wc = week_plan.get("wildcard")
+            # the called plan's Wildcard, else the best one tried (next GW or the later week)
+            _tried = [p for p in (_plan, week_plan.get("wildcard"), week_plan.get("wc_later"))
+                      if p is not None and planner.wildcard_week(p) is not None]
+            _wc = max(_tried, key=lambda p: (p is _plan, p.objective)) if _tried else None
             if _wc is None:
-                st.info("No Wildcard squad this week: the plan only looks at a Wildcard for next GW.")
+                st.info("No Wildcard squad: every GW the plan could use for it has another chip.")
             else:
-                _new, _old = set(_wc.first.squad), set(my_team["player_id"])
-                st.markdown(f"Wildcard now: **{_wc.total:.1f} pts** over {len(_wc.weeks)} GWs "
-                            f"({len(_new - _old)} change{'s' if len(_new - _old) != 1 else ''}). " + str(planner.transfer_call(week_plan, int(free_transfers), PLAYER_NAMES)[1][0]))
+                _wc_gw = planner.wildcard_week(_wc)
+                _new = set(next(w.squad for w in _wc.weeks if w.gw == _wc_gw))
+                _old = set(my_team["player_id"])
+                _wc_call, _wc_why = planner.wildcard_call(week_plan, _have["Wildcard"])
+                st.markdown(f"**{_wc_call}** · Wildcard GW{_wc_gw}: {len(_new - _old)} change"
+                            f"{'s' if len(_new - _old) != 1 else ''}. {_safe_text(_wc_why)}. "
+                            f"<span title='{_safe_text(WILDCARD_HELP)}'>&#9432;</span>", unsafe_allow_html=True)
                 _pool_all = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id").set_index("player_id")
                 _sq = _pool_all.loc[sorted(_new, key=lambda i: (tm.POS.index(_pool_all.at[i, "position"]), i))]
                 st.dataframe(pd.DataFrame({"Player": _sq["player_name"], "Pos": _sq["position"], "Club": _sq["team_name"],

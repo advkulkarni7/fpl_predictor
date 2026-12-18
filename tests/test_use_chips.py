@@ -59,7 +59,7 @@ def test_chip_calls_rows():
     use = planner.Plan([wk(NEXT, "Triple Captain", cap=7.5), wk(NEXT + 1, "Bench Boost", bench=11.0)], 100.0, 101.0, 1)
     roll = planner.Plan([wk(NEXT), wk(NEXT + 1)], 98.0, 99.0, 1)
     wc = planner.Plan([wk(NEXT, "Wildcard"), wk(NEXT + 1)], 97.0, 98.0, 1)
-    result = {"use": use, "roll": roll, "wildcard": wc, "call": "use", "close": False}
+    result = {"use": use, "roll": roll, "wildcard": wc, "no_wc": use, "call": "use", "close": False}
     chip_plan = {"plan": [{"chip": "Triple Captain", "gw": NEXT, "gain": 7.0},
                           {"chip": "Bench Boost", "gw": NEXT + 1, "gain": 10.0},
                           {"chip": "Free Hit", "gw": None, "hold_value": 8.7, "expires_gw": 19}]}
