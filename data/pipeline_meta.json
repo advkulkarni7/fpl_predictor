@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T06:03:37.699665+00:00",
+  "generated_at": "2026-12-18T08:39:46.855254+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -111,7 +111,6 @@
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
     "model_metrics_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.csv",
     "model_metrics_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.json",
-    "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json",
-    "fpl_model_pkl": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_model.pkl"
+    "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
   }
 }

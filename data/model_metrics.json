@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T06:03:37.690068+00:00",
+  "generated_at": "2026-12-18T08:39:46.855090+00:00",
   "positions": {
     "Goalkeeper": {
       "rmse": 1.8999761931283101,
@@ -10,14 +10,7 @@
       "beats_baseline": false,
       "cv_degraded": false,
       "train_size": null,
-      "test_size": null,
-      "shap_top_features": {
-        "ewm3_mins": 0.9191,
-        "roll3_mins": 0.1504,
-        "roll5_pts": 0.1334,
-        "roll3_saves": 0.0917,
-        "ewm3_pts": 0.0642
-      }
+      "test_size": null
     },
     "Defender": {
       "rmse": 2.0208959930248818,
@@ -28,14 +21,7 @@
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
-      "test_size": null,
-      "shap_top_features": {
-        "ewm3_mins": 0.6223,
-        "ewm3_pts": 0.2686,
-        "roll5_pts": 0.0919,
-        "price": 0.0547,
-        "ewm5_pts": 0.0545
-      }
+      "test_size": null
     },
     "Midfielder": {
       "rmse": 2.180250088406843,
@@ -46,14 +32,7 @@
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
-      "test_size": null,
-      "shap_top_features": {
-        "ewm3_mins": 0.7964,
-        "ewm3_creativity": 0.2173,
-        "ewm3_threat": 0.2016,
-        "ewm3_pts": 0.1323,
-        "ewm5_pts": 0.1312
-      }
+      "test_size": null
     },
     "Forward": {
       "rmse": 3.0954255469994107,
@@ -64,14 +43,7 @@
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
-      "test_size": null,
-      "shap_top_features": {
-        "ewm3_mins": 0.5401,
-        "ewm3_pts": 0.218,
-        "roll5_pts": 0.1235,
-        "roll3_threat": 0.1045,
-        "ewm3_threat": 0.0962
-      }
+      "test_size": null
     }
   }
 }
