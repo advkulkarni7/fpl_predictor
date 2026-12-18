@@ -193,3 +193,13 @@ def test_weeks_ahead_are_scaled_down_by_distance():
         v2.HORIZON_SCALE.update(saved)
     assert (out["proj_gw16"] == raw["proj_gw16"]).all()
     assert out.loc[2, "proj_gw17"] == pytest.approx(round(raw.loc[2, "proj_gw17"] * saved[2], 2), abs=0.011)
+
+
+def test_start_chances_are_carried_to_the_output():
+    """Item 8: start_gw{N} from the minutes model goes into the precompute output (empty for a blank)."""
+    pred, proj, ppg90 = frames()
+    proj["start_gw16"] = [0.9, 0.8, 0.7, 0.6]
+    proj["start_gw17"] = [0.9, 0.8, 0.7, np.nan]          # player 4 blanks in GW17
+    out = v2.apply_next_gw_mix(pred, proj, ppg90, next_gw=16).set_index("player_id")
+    assert out.loc[1, "start_gw16"] == 0.9 and np.isnan(out.loc[4, "start_gw17"])
+    assert np.isnan(out.loc[5, "start_gw16"])             # no v2 projection: no start chance shown

@@ -2516,6 +2516,35 @@ def _pct(x, dp: int = 1) -> str:
     return f"{'0' if txt in ('-0', '') else txt}%"
 
 
+START_HELP = ("Chance he starts the next gameweek, from the minutes model: his recent starts and minutes, "
+              "returns from injury and FPL's chance of playing. It doesn't know team news or a manager's plans.")
+
+
+def start_chance(row, gw=None):
+    """Chance of starting GW gw (default: the next GW) from the precomputed start_gw{N} column, or None."""
+    gw = gw or globals().get("NEXT_GW")
+    if gw is None:
+        return None
+    try:
+        v = row.get(f"start_gw{int(gw)}")
+    except Exception:
+        return None
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if v != v else v
+
+
+def start_badge_html(row, gw=None) -> str:
+    """'Starts 85% ⓘ' with the explanation on hover; empty when the column is missing (old data files)."""
+    v = start_chance(row, gw)
+    if v is None:
+        return ""
+    return (f"<span class='xi-role' title='{_safe_text(START_HELP)}' style='cursor:help;'>"
+            f"Starts {_pct(v * 100, 0)} &#9432;</span>")
+
+
 def _price_tag(change: float) -> str:
     try:
         c = float(change or 0.0)
@@ -2687,6 +2716,7 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
                 roles.append("<span class='xi-role blank'>BLK</span>")
             if float(r.get("double_gws", 0) or 0) > 0:
                 roles.append("<span class='xi-role dgw'>DGW</span>")
+            roles.append(start_badge_html(r))
             roles_html = "".join(roles)
 
             face = _safe_text(r.get("player_face", ""))
@@ -3633,6 +3663,7 @@ if data_warnings or pipeline_warnings_raw:
 bootstrap    = data["bootstrap"]
 fixtures_df  = data["fixtures_df"]
 current_gw   = data["current_gw"]
+NEXT_GW = int(current_gw) + 1   # start_badge_html shows the chance of starting this GW
 team_data    = data.get("team_data", {})
 transfer_info= data["transfer_info"]
 enriched_df  = data["enriched_df"].copy()
@@ -4494,6 +4525,11 @@ elif page == "My Squad":
                         ] + ([f"Chip plan: {chip_plan_summary(chip_plan)}"] if chip_plan else []),
                         risk_level=_bb_risk,
                     )
+                    _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r)}</span>"
+                                  for _, r in _bench_eval.iterrows() if start_badge_html(r)]
+                    if _bb_starts:
+                        st.markdown("<div style='font-size:0.78rem;margin:-0.3rem 0 0.6rem;'>Bench: "
+                                    + "".join(_bb_starts) + "</div>", unsafe_allow_html=True)
                     render_stat_cards([
                         {"label": "Bench EV", "value": f"{_bench_ev:.2f}", "delta": "Reliability-weighted", "tone": "positive" if _bench_ev >= 10 else "warning"},
                         {"label": "Raw xPts", "value": f"{_bench_raw:.2f}", "delta": "Bench total", "tone": "neutral"},
@@ -4614,6 +4650,7 @@ elif page == "My Squad":
                             f"<div style='font-family:Space Mono;font-size:1.25rem;color:#BFB48F;margin-top:0.45rem;'>{_xpts(_prow):.2f} xPts</div>"
                             f"<div style='font-size:0.7rem;color:#C9BDC3;margin-top:0.15rem;'>{_safe_text(_psubline)}</div>"
                             f"<div style='display:flex;justify-content:center;gap:0.28rem;flex-wrap:wrap;margin-top:0.25rem;'>"
+                            f"{start_badge_html(_prow)}"
                             f"<span class='xi-role'>Reliability {float(_prow.get('reliability',1.0))*100:.0f}%</span>"
                             f"<span class='xi-role'>Upside {float(_prow.get('upside',0.0)):.1f}</span>"
                             f"<span class='xi-role'>Conf {float(_prow.get('captain_confidence',60)):.0f}%</span>"
@@ -4742,6 +4779,7 @@ elif page == "My Squad":
                             subtitle,
                             'player-face-sm',
                         )}
+                        <div style='margin-top:0.3rem;'>{start_badge_html(row)}</div>
                     </div>
                     """, unsafe_allow_html=True)
 
@@ -5546,6 +5584,13 @@ elif page == "Transfer Planner":
         p3.markdown(f"**After XI \u00b7 {pts_a:.1f} pts**")
         p3.markdown(_xi_by_position_html(xi_a, {m["in_id"] for m in moves}), unsafe_allow_html=True)
 
+    _start_col = f"start_gw{NEXT_GW}"
+    _start_map = (enriched_df.drop_duplicates("player_id").set_index("player_id")[_start_col].to_dict()
+                  if _start_col in enriched_df.columns else {})
+
+    def _start_of(pid) -> str:
+        return start_badge_html({_start_col: _start_map.get(pid)})
+
     def _move_cards(t: dict, prefix: str, center_html: str):
         blank_note = " | BLANK" if bool(t.get("is_blank", False)) else ""
         dgw_note = " | DGW" if float(t.get("double_gws", 0) or 0) > 0 else ""
@@ -5562,6 +5607,7 @@ elif page == "Transfer Planner":
                     transfer_face_map.get(t['out_name'], ''), transfer_badge_map.get(t['out_name'], ''),
                     out_sub, 'player-face-sm'
                 )}
+                <div style='margin-top:0.3rem;'>{_start_of(t.get('out_id'))}</div>
             </div>
             """, unsafe_allow_html=True)
         with col_b:
@@ -5575,6 +5621,7 @@ elif page == "Transfer Planner":
                     transfer_face_map.get(t['in_name'], ''), transfer_badge_map.get(t['in_name'], ''),
                     in_sub, 'player-face-sm'
                 )}
+                <div style='margin-top:0.3rem;'>{_start_of(t.get('in_id'))}</div>
             </div>
             """, unsafe_allow_html=True)
 
