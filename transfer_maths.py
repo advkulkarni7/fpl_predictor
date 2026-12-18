@@ -7,6 +7,7 @@ next GW (expected_pts) and the four proj_gw weeks after it; a move's 5-GW gain s
 best-XI changes.
 
   point_columns(df)            the five weekly points columns
+  shift_to_next_gw(df, gw)     after a deadline, before new data: make proj_gw{gw} the next-GW points
   xi_points(squad)             best-XI points per week (captain included)
   lineup(squad)                the best XI for next GW, by position, with the captain flagged
   single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
@@ -33,6 +34,42 @@ FORMATIONS = [(1, d, m, 10 - d - m) for d in range(3, 6) for m in range(2, 6) if
 
 def hit_cost(n_moves: int, free_transfers: int) -> int:
     return HIT * max(0, int(n_moves) - int(free_transfers))
+
+
+def _proj_weeks(df: pd.DataFrame) -> list[int]:
+    return sorted(int(c[7:]) for c in df.columns if c.startswith("proj_gw") and c[7:].isdigit())
+
+
+def shift_to_next_gw(df: pd.DataFrame, next_gw: int) -> tuple[pd.DataFrame, bool]:
+    """After a deadline the data files still describe the week that just started until the next
+    precompute run. If proj_gw{next_gw} exists and earlier weeks are still there, make it the next-GW
+    points: expected_pts = proj_gw{next_gw}, pts_low/pts_high scaled by the same ratio (the median
+    ratio for players at 0 before), captain_ev recomputed (2 x xPts + 0.15 x the high-low gap), and the
+    started weeks' proj_gw/start_gw columns dropped. Returns (frame, whether it shifted)."""
+    col = f"proj_gw{int(next_gw)}"
+    weeks = _proj_weeks(df)
+    if col not in df.columns or not weeks or weeks[0] >= int(next_gw):
+        return df, False
+    new = pd.to_numeric(df[col], errors="coerce")
+    if new.notna().sum() == 0:
+        return df, False
+    out = df.copy()
+    new = new.fillna(0.0).clip(lower=0.0)
+    old = pd.to_numeric(out.get("expected_pts", pd.Series(np.nan, index=out.index)), errors="coerce")
+    has_old = old > 0
+    for c in ("pts_low", "pts_high"):
+        if c in out.columns:
+            v = pd.to_numeric(out[c], errors="coerce")
+            ratio = (v / old).where(has_old)
+            out[c] = (new * ratio.fillna(ratio.median() if ratio.notna().any() else 1.0)).round(2)
+    out["expected_pts"] = new.round(3)
+    if {"pts_low", "pts_high"}.issubset(out.columns):
+        out["captain_ev"] = (2.0 * new + 0.15 * (out["pts_high"] - out["pts_low"])).round(2)
+    else:
+        out["captain_ev"] = (2.0 * new).round(2)
+    started = [c for c in out.columns if c.startswith(("proj_gw", "start_gw"))
+               and c.split("gw")[-1].isdigit() and int(c.split("gw")[-1]) < int(next_gw)]
+    return out.drop(columns=started), True
 
 
 def point_columns(df: pd.DataFrame) -> list[str]:

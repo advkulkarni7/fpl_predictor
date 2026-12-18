@@ -2187,6 +2187,10 @@ def _build_runtime_from_precomputed_files(
     if not my_player_ids:
         return None
 
+    # After a deadline, until the next precompute run, the files still describe the week that just
+    # started: use their projection for the live next GW instead.
+    enriched_df, gw_shifted = tm.shift_to_next_gw(enriched_df, int(current_gw) + 1)
+
     my_team = enriched_df[enriched_df["player_id"].isin(my_player_ids)].copy()
     others = enriched_df[~enriched_df["player_id"].isin(my_player_ids)].copy()
     if my_team.empty:
@@ -2230,6 +2234,10 @@ def _build_runtime_from_precomputed_files(
         "cs_prob_map": None,
         "snapshot_meta": snapshot_meta,
         "data_source": "precomputed_file",
+        "gw_notice": (
+            f"The GW{int(current_gw)} deadline has passed and new projections aren't in yet, so the "
+            f"advice uses the last update's projections for GW{int(current_gw) + 1}."
+        ) if gw_shifted else None,
     }
 
 
@@ -3651,6 +3659,8 @@ if dev_mode and data_source != "live_pipeline" and snapshot_meta:
     render_snapshot_freshness_banner(snapshot_meta)
 if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
+if data.get("gw_notice"):
+    st.info(str(data["gw_notice"]))
 # If model v2 failed on the last precompute run, the old model's numbers are in the files.
 if isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok"):
     st.info("Today's projections use the backup model.")
