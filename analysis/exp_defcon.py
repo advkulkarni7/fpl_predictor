@@ -36,7 +36,7 @@ import backtest as bt  # noqa: E402
 OUT = HERE / "out"
 SEASONS = ["2025-26", "2026-27"]
 DEFAULTS = {k: (dict(v) if isinstance(v, dict) else v) for k, v in
-            {k: getattr(mv, k) for k in ["DC_MODEL", "DC_PSEUDO_90S", "DC_DISPERSION", "DC_OPP", "DC_MU_SCALE"]}.items()}
+            {k: getattr(mv, k, None) for k in ["DC_MODEL", "DC_PSEUDO_90S", "DC_DISPERSION", "DC_OPP", "DC_MU_SCALE"]}.items()}
 
 
 def setup(**cfg):
@@ -158,14 +158,15 @@ def cand(cfg):
     setup()
 
 
-def evaluate():
-    """Two-season ranking test and paired replay, candidate vs current main (lean-minutes v2,
-    production mix). Each side's v2 rescale is fitted on 2025/26 the same way."""
+def evaluate(tag="defcon"):
+    """Two-season ranking test and paired replay, candidate (analysis/out/cand_{tag}_v2_*.csv) vs
+    current main (lean-minutes v2, production mix). Each side's v2 rescale is fitted on 2025/26
+    the same way. Also used by item 5 (exp_bonus.py)."""
     import season_replay as sr
     from backtest import boot_diff, cell_spearman
     from evaluate_change import _table, app_mix, fit_v2_affine
     base_p = {s: OUT / f"cand_minutes_lean_v2_{s}.csv" for s in SEASONS}
-    cand_p = {s: OUT / f"cand_defcon_v2_{s}.csv" for s in SEASONS}
+    cand_p = {s: OUT / f"cand_{tag}_v2_{s}.csv" for s in SEASONS}
     aff_b = fit_v2_affine(_table("2025-26", base_p["2025-26"]))
     aff_c = fit_v2_affine(_table("2025-26", cand_p["2025-26"]))
     prod = {ps: mv.TO_ACTUAL[ps]["v2"] for ps in aff_b}
@@ -210,19 +211,19 @@ def evaluate():
     P = pd.DataFrame(rep)
     print("\n== Replay guardrail (app, paired vs current main, pts/GW) ==")
     print(P.to_string(index=False))
-    R.to_csv(OUT / "exp_defcon_ranking.csv", index=False)
-    P.to_csv(OUT / "exp_defcon_replay.csv", index=False)
-    m.to_csv(OUT / "exp_defcon_replay_cells.csv", index=False)
-    (OUT / "exp_defcon_affine.json").write_text(json.dumps({"base": aff_b, "cand": aff_c, "production": prod}, indent=1))
+    R.to_csv(OUT / f"exp_{tag}_ranking.csv", index=False)
+    P.to_csv(OUT / f"exp_{tag}_replay.csv", index=False)
+    m.to_csv(OUT / f"exp_{tag}_replay_cells.csv", index=False)
+    (OUT / f"exp_{tag}_affine.json").write_text(json.dumps({"base": aff_b, "cand": aff_c, "production": prod}, indent=1))
 
 
-def picks():
+def picks(tag="defcon"):
     """What the replay does differently with the count model: per start x variant, transfers,
     hits, chips, captain points, XI shape and points by position, and the players each side held."""
     import season_replay as sr
-    aff = json.loads((OUT / "exp_defcon_affine.json").read_text())
+    aff = json.loads((OUT / f"exp_{tag}_affine.json").read_text())
     paths = {"base": {s: OUT / f"cand_minutes_lean_v2_{s}.csv" for s in SEASONS},
-             "count": {s: OUT / f"cand_defcon_v2_{s}.csv" for s in SEASONS}}
+             "count": {s: OUT / f"cand_{tag}_v2_{s}.csv" for s in SEASONS}}
     saved = {ps: mv.TO_ACTUAL[ps]["v2"] for ps in sr.POS_LONG}
     cells, held = [], []
     for s in SEASONS:

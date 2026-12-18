@@ -237,7 +237,10 @@ After that (not started):
   - Ranking flat (DEF/MID slightly up, FWD −0.0006 this season); replay −1.15 pts/GW (−1.94 to −0.36), worse than all three placebos of the same size.
   - The rescale was refitted for it; totals and the top of each position show no cross-position bias. The replay's squads part from the first GW; 2026/27's loss comes from high-CBIT defenders who score little else.
   - Model removed again (code kept in phase2's history); write-up in MODEL_CHECK.md item 4.
-- [ ] 2.5 BPS-based bonus (2026/27 BPS rules)
+- [x] 2.5 BPS-based bonus (2026/27 BPS rules): tried, not kept.
+  - BPS weights fitted per season from FPL's match BPS (they follow the published 2026/27 change); player BPS per 90 for the rest; each fixture simulated, 3/2/1 to the top three.
+  - Bonus itself better predicted (lower error, better rank correlation in almost every position and season), totals 0.94 of actual.
+  - Ranking test worse this season for GK/DEF/FWD (not significant), replay −0.93 (−1.74 to −0.08). Removed again; details in MODEL_CHECK.md item 5.
 - [ ] 2.6 Penalties, set pieces, top forwards ~12% low
 - [ ] 2.7 2023/24 as extra history
 
