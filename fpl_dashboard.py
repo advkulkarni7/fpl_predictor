@@ -85,16 +85,11 @@ for _import_attempt in range(2):
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
             fetch_my_team, fetch_transfer_info,
-            build_player_history_df, build_current_features,
-            train_models, FEATURE_COLS,
             compute_selling_prices, fetch_transfers, free_hit_played_in,
             fetch_gw_points, score_transfers,
         )
         from fpl_phase2_fixtures import (
-            build_custom_difficulty, build_team_form,
-            build_opponent_scoring_map, build_chip_status, compute_chip_availability,
-            build_fixture_run, build_player_fixture_scores,
-            FIXTURE_LOOKAHEAD,
+            build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
@@ -102,8 +97,7 @@ for _import_attempt in range(2):
         )
         from fpl_phase4_optimizer import (
             optimize_xi_ilp, score_all_formations,
-            compute_score_range, get_rmse_from_models,
-            xpts_captain_score,
+            compute_score_range, xpts_captain_score,
         )
         import transfer_maths as tm
         try:

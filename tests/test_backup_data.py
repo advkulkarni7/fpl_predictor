@@ -54,7 +54,7 @@ PAGES = ["Home", "My Squad", "Fixture Planner", "Transfer Planner", "Scout", "Se
 
 
 @pytest.mark.smoke
-def test_every_page_works_on_backup_model_files(tmp_path, monkeypatch):
+def test_every_page_works_on_backup_model_files(tmp_path, monkeypatch, fresh_streamlit_cache):
     monkeypatch.setenv("FPL_DATA_DIR", str(backup_files(tmp_path)))
     for page in PAGES:
         at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)

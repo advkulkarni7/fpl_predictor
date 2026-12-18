@@ -9,7 +9,7 @@ from conftest import ROOT, TEAM_ID
 @pytest.mark.smoke
 @pytest.mark.parametrize("page", ["Home", "Transfer Planner"])
 @pytest.mark.parametrize("files", ["missing", "unreadable"])
-def test_missing_projections_show_team_data_only(page, files, tmp_path, monkeypatch):
+def test_missing_projections_show_team_data_only(page, files, tmp_path, monkeypatch, fresh_streamlit_cache):
     d = tmp_path / "data"
     d.mkdir()
     if files == "unreadable":

@@ -1,4 +1,5 @@
-"""FPL rule tests: chips per half, the free-transfer estimate and budget maths.
+"""FPL rule tests: chips per half, the free-transfer estimate, selling prices and the chip planner
+(budget maths: tests/test_transfer_maths.py).
 
 No network: everything here runs on hand-built inputs.
 """
@@ -7,11 +8,6 @@ import pytest
 
 from fpl_phase1_model import estimate_free_transfers
 from fpl_phase2_fixtures import compute_chip_availability
-from fpl_phase3_constraints import (
-    MAX_PER_CLUB,
-    check_transfer_validity,
-    double_move_hit_cost,
-)
 from chip_planner import _best_xi, plan_chips
 
 # bootstrap-static "chips" as served for 2026/27 (checked 2026-12-17)
@@ -131,54 +127,6 @@ def test_no_history_defaults_to_one():
     assert estimate_free_transfers({}) == 1
 
 
-# ── Budget maths ──────────────────────────────────────────────────────────────
-
-def player(pid, pos="Midfielder", club="A", price=8.0, name=None):
-    return pd.Series({"player_id": pid, "player_name": name or f"P{pid}",
-                      "position": pos, "team_name": club, "price": price})
-
-
-def squad(*players):
-    return pd.DataFrame([p.to_dict() for p in players])
-
-
-def test_transfer_that_exactly_fits_the_bank_is_allowed():
-    out_p = player(1, price=8.0)
-    in_p = player(99, price=8.3, club="Z")
-    v = check_transfer_validity(squad(out_p), out_p, in_p, bank_balance=0.3)
-    assert v == [], v  # 8.3 - 8.0 is 0.30000000000000071 in floats
-
-
-def test_transfer_over_budget_by_point_one_is_rejected():
-    out_p = player(1, price=8.0)
-    in_p = player(99, price=8.5, club="Z")
-    v = check_transfer_validity(squad(out_p), out_p, in_p, bank_balance=0.4)
-    assert any("Over budget" in x for x in v)
-
-
-def test_club_limit_blocks_a_fourth_player():
-    sq = squad(*[player(i, club="A") for i in range(1, 4)], player(4, club="B"))
-    v = check_transfer_validity(sq, player(4, club="B"), player(99, club="A"), bank_balance=5.0)
-    assert any("Club limit" in x for x in v)
-    assert MAX_PER_CLUB == 3
-
-
-def test_swapping_within_a_full_club_is_allowed():
-    sq = squad(*[player(i, club="A") for i in range(1, 4)])
-    v = check_transfer_validity(sq, player(1, club="A"), player(99, club="A"), bank_balance=0.0)
-    assert v == [], v
-
-
-def test_position_must_match():
-    v = check_transfer_validity(squad(player(1)), player(1), player(99, pos="Forward", club="Z"), 5.0)
-    assert any("Position mismatch" in x for x in v)
-
-
-@pytest.mark.parametrize("ft,cost", [(0, 8), (1, 4), (2, 0), (5, 0)])
-def test_two_move_hit_cost_depends_on_free_transfers(ft, cost):
-    assert double_move_hit_cost(ft) == cost
-
-
 # ── Chip planner ──────────────────────────────────────────────────────────────
 
 POS = ["Goalkeeper"] * 2 + ["Defender"] * 5 + ["Midfielder"] * 5 + ["Forward"] * 3
@@ -273,15 +221,6 @@ def test_wildcard_buys_count_free_hit_buys_do_not():
 def test_late_joiner_initial_squad_is_flagged_approximate():
     s = compute_selling_prices([], [], [1], el(1, 60, 2), first_event=10)
     assert s[1]["exact"] is False
-
-
-def test_transfer_check_uses_selling_price():
-    out_p = pd.Series({"player_id": 1, "player_name": "Out", "position": "Midfielder", "team_name": "A",
-                       "price": 5.7, "sell_price": 5.3})
-    in_p = player(99, price=6.0, club="Z")
-    # 6.0 - 5.3 = 0.7 needed, only 0.5 in the bank (current price would wrongly allow it)
-    v = check_transfer_validity(squad(out_p), out_p, in_p, bank_balance=0.5)
-    assert any("Over budget" in x for x in v)
 
 
 # ── Transfer record (manager scorecard) ───────────────────────────────────────
