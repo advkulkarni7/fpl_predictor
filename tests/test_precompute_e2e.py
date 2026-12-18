@@ -1,0 +1,91 @@
+"""precompute.py end to end on a small synthetic season, offline: FPL's API and last season's files
+are faked at the lowest level (bootstrap, fixtures, per-player history, the vaastav download), and
+everything else is the real pipeline (history features, old model, v2, tracking, fixture scores,
+writing data/). Checks the files the app reads."""
+import json
+import warnings
+
+import pandas as pd
+import pytest
+
+import fpl_model_v2
+import fpl_phase1_model as p1
+import precompute
+import tracking
+from test_transfers_dgw import _synthetic_season
+
+
+def _fake_fpl(tmp_path):
+    boot, fx, hist, prior = _synthetic_season(tmp_path)
+    boot["element_types"] = [{"id": i, "singular_name": n} for i, n in
+                             [(1, "Goalkeeper"), (2, "Defender"), (3, "Midfielder"), (4, "Forward")]]
+    for t in boot["teams"]:
+        t["short_name"] = f"C{t['id']}"
+    for e in boot["elements"]:
+        e.update({"web_name": f"P{e['second_name']}", "now_cost": 50 + e["element_type"] * 5,
+                  "selected_by_percent": "5.0", "news": "", "chance_of_playing_this_round": None,
+                  "transfers_in_event": 0, "transfers_out_event": 0, "form": "2.0", "points_per_game": "2.0"})
+    for ev in boot["events"]:
+        ev.update({"is_current": ev["id"] == 3, "is_next": ev["id"] == 4,
+                   "finished": ev["id"] <= 3, "data_checked": ev["id"] <= 3})
+    fx = fx.assign(team_h_difficulty=3, team_a_difficulty=3)
+    opp = {}
+    for r in fx.itertuples():
+        opp[(r.id, r.team_h)], opp[(r.id, r.team_a)] = r.team_a, r.team_h
+    team_of = {e["id"]: e["team"] for e in boot["elements"]}
+    hist = hist.assign(opponent_team=[opp[(f, team_of[p])] for f, p in zip(hist.fixture, hist.player_id)],
+                       value=55, threat="10.0", creativity="10.0", influence="10.0", element=hist.player_id)
+    by_player = {pid: g.drop(columns="player_id").to_dict("records") for pid, g in hist.groupby("player_id")}
+    return boot, fx, by_player, prior
+
+
+def _run(tmp_path, monkeypatch):
+    """Run precompute.main() on the synthetic season; returns (exit code, data dir)."""
+    warnings.filterwarnings("ignore")
+    boot, fx, by_player, prior = _fake_fpl(tmp_path)
+    monkeypatch.chdir(tmp_path)                       # the history cache file is written here
+    monkeypatch.setattr(precompute, "fetch_bootstrap", lambda: boot)
+    monkeypatch.setattr(precompute, "fetch_fixtures", lambda: fx.copy())
+    monkeypatch.setattr(p1, "fetch_player_history", lambda pid, retries=1: by_player.get(pid, []))
+    monkeypatch.setattr(p1.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fpl_model_v2, "fetch_prior", lambda season, dest: prior)
+    data = tmp_path / "data"
+    data.mkdir()
+    for name, f in [("PREDICTIONS_CSV", "fpl_predictions.csv"), ("FIXTURE_SCORES_CSV", "player_fixture_scores.csv"),
+                    ("PIPELINE_META_JSON", "pipeline_meta.json"), ("MODEL_METRICS_CSV", "model_metrics.csv"),
+                    ("MODEL_METRICS_JSON", "model_metrics.json")]:
+        monkeypatch.setattr(precompute, name, data / f)
+    monkeypatch.setattr(tracking, "DATA_DIR", data)
+    monkeypatch.setattr(tracking, "PROJ_DIR", data / "projections")
+    monkeypatch.setattr(tracking, "TRACKING_CSV", data / "model_tracking.csv")
+
+    return precompute.main(), data
+
+
+def test_precompute_writes_the_files_the_app_reads(tmp_path, monkeypatch):
+    code, data = _run(tmp_path, monkeypatch)
+    assert code == 0
+
+    meta = json.loads((data / "pipeline_meta.json").read_text())
+    assert meta["current_gw"] == 3
+    assert meta["model_v2"]["status"] == "ok", meta["model_v2"]
+    scores = pd.read_csv(data / "player_fixture_scores.csv")
+    assert len(scores) == 20 and scores["player_id"].is_unique
+    weeks = sorted(int(c[7:]) for c in scores.columns if c.startswith("proj_gw"))
+    assert weeks == [4]                                     # the synthetic season ends at GW4
+    assert any(c.startswith("start_gw") for c in scores.columns)
+    assert scores["expected_pts"].notna().all() and (scores["expected_pts"] >= 0).all()
+    # week 1 of the weekly projections is the next-GW number the app shows
+    assert (scores["proj_gw4"] - scores["expected_pts"]).abs().max() < 0.011
+    # GW4: club 1 plays twice
+    club = scores.set_index("team_name")
+    assert club.loc["Club1", "proj_gw4"].mean() > club.loc["Club2", "proj_gw4"].mean()
+    assert "error" not in meta["tracking"], meta["tracking"]   # (no snapshot: the synthetic GW4 deadline has passed)
+
+
+@pytest.mark.xfail(strict=True, reason="audit #11 (Phase 3): the 10% per-90 share of the next-GW mix "
+                                       "ignores fixtures, so a blanking player keeps ~0.2-0.4 pts")
+def test_a_blank_next_gw_projects_zero(tmp_path, monkeypatch):
+    code, data = _run(tmp_path, monkeypatch)
+    scores = pd.read_csv(data / "player_fixture_scores.csv").set_index("team_name")
+    assert (scores.loc["Club4", "proj_gw4"] == 0).all()     # club 4 has no GW4 fixture
