@@ -1152,6 +1152,30 @@ One solve in the three replays hit the time limit (now 20 s; 0 pts run). The one
   wrong by up to 0.84 points (0.2: 0.00). Seconds per case (both plans): 0.5% 2.2, 0.2 points 3.3,
   optimal 3.4 (`analysis/out/exp_planner_gap.csv`).
 
+## Margin for hits (2026-12-18, follow-up item 1)
+
+A plan with a hit next GW must beat the best plan without one (using a free transfer, or rolling)
+by `planner.HIT_MARGIN` points over the horizon; below that the call takes the best plan without a
+hit. Same replay, starts and chip variants, 1 pt per free transfer left; margins 0 / 2 / 4 / 6
+(`exp_planner_replay.py 1 --margin m`, cells `analysis/out/exp_planner_margin_{m}_{season}.csv`). The
+planner ran as the app now runs it: fast solves first, solved again to 0.2 points when the bounds
+can't settle the call (follow-up item 2), and the no-hit plan solved when the best use plan takes
+a hit.
+
+| Margin | Planner − one-week rule | Better cells | With chips | Without chips | vs margin 0, cell by cell |
+|---|---|---|---|---|---|
+| 0 | +0.37 (−0.72 to +1.47) | 11/20 | +0.98 | −0.24 | |
+| **2** | **+0.37 (−0.91 to +1.58)** | 10/20 | +0.78 | −0.03 | +0.00 (−0.69 to +0.63) |
+| 4 | +0.27 (−0.88 to +1.38) | 12/20 | +0.47 | +0.08 | −0.10 (−0.74 to +0.51) |
+| 6 | +0.25 (−0.96 to +1.38) | 12/20 | +0.29 | +0.21 | −0.13 (−0.87 to +0.63) |
+
+- **None clearly helps.** A margin gains without chips (+0.21 to +0.45 per GW vs 0) and loses with
+  them (−0.21 to −0.70: a hit that sets up a chip week pays), and every interval includes 0.
+- **Kept 2:** it ties with 0 (best of the four against the one-week rule) and turns down the closest
+  hits, as on team 5558831 today (a −4 hit plan 0.4 points above the free transfer). 4 and 6 cost
+  a little.
+- Time-limit stops (20 s): 3, 2, 1 and 0 of the runs' solves, with four replays side by side.
+
 # Overnight: price watch (`analysis/exp_price_watch.py`, 2026-12-18) — not shown
 
 - **FPL's own field:** bootstrap now has `price_change_percent` (progress towards a change),
