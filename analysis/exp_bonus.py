@@ -1,5 +1,8 @@
 """Phase 2 item 5: a BPS-based bonus estimate.
 
+Needs the BPS model from commit 0887595 (removed from fpl_model_v2.py afterwards):
+  git checkout 0887595 -- fpl_model_v2.py   (then restore it with git checkout HEAD -- fpl_model_v2.py)
+
   calib  predicted vs actual bonus by position on both seasons (walk-forward, production settings),
          for the old bonus rate and the BPS model: totals, mean squared error per player-fixture,
          rank correlation among players who appeared, and the fitted BPS weights per season

@@ -856,6 +856,6 @@ Totals 0.94 of actual on both seasons (old 1.07 and 1.10), but too low for keepe
 
 **Replay guardrail** (paired vs current main, points per GW): −0.93 (−1.74 to −0.08); 2025/26 +0.13 (−0.82 to +1.11), 2026/27 −2.52 (−3.13 to −1.98), worse in all 8 cells.
 
-**Verdict: not kept.** Bonus is better predicted player by player, but it doesn't improve the ranking of total points, which gets worse in three positions this season, and the replay is below zero. The model was removed from `fpl_model_v2.py` after the commit "Phase 2 item 5: BPS-based bonus model (tried)"; `analysis/exp_bonus.py` needs that commit's model to re-run.
+**Verdict: not kept.** Bonus is better predicted player by player, but it doesn't improve the ranking of total points, which gets worse in three positions this season, and the replay is below zero. The model was removed from `fpl_model_v2.py` after commit 0887595 ("Phase 2 item 5: BPS-based bonus model (tried)"); `analysis/exp_bonus.py` needs that commit's model to re-run.
 
 **Both items lose most in this season's replay** (item 4 −1.57, item 5 −2.52): its starts run only to GW15, so a small change in the first picks has little time to wash out. The placebo (item 4) shows that same-sized changes without information land within about ±0.65 over both seasons.
