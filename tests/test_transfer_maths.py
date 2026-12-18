@@ -245,7 +245,17 @@ def test_xi_total_range_is_a_distribution_of_the_total():
     assert hi - lo < (9.0 * 12) - (1.0 * 12)        # far narrower than adding lows and highs
     # skew: the spread above is wider than below, so the total's high sits further from the centre
     assert hi - total > total - lo
-    # one player alone recovers his own 10th / 90th percentile
+    # one symmetric player with no widening recovers his own 10th / 90th percentile
     one = pd.DataFrame({"expected_pts": [4.0], "pts_low": [2.0], "pts_high": [6.0], "captain": [False]})
-    l1, h1 = tm.xi_total_range(one, sims=200000)
+    l1, h1 = tm.xi_total_range(one, sims=200000, spread=1.0)
     assert l1 == pytest.approx(2.0, abs=0.05) and h1 == pytest.approx(6.0, abs=0.05)
+
+
+def test_xi_total_range_is_centred_on_the_expected_total():
+    """Skewed players (wider above than below): the simulated total still averages the expected total."""
+    xi = pd.DataFrame({"expected_pts": [3.0, 4.0, 6.0] + [2.5] * 8, "pts_low": [1.0, 1.0, 2.0] + [1.0] * 8,
+                       "pts_high": [9.0, 10.0, 14.0] + [7.0] * 8, "captain": [False, False, True] + [False] * 8})
+    expected = float((xi.expected_pts * np.where(xi.captain, 2, 1)).sum())
+    total = tm.xi_total_draws(xi)
+    assert total.mean() == pytest.approx(expected, abs=1e-6)    # centred exactly
+    assert float(np.median(total)) < expected                   # right-skewed total: median below the mean
