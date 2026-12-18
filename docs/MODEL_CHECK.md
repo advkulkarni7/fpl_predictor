@@ -1042,3 +1042,10 @@ Subsets (rest and match counts only; cup/European game and rotation only) were n
 | 8 | | All-competition congestion features |
 
 Phase start → now (same tests and starts; "now" includes the wrap-up): replay 56.87 → 59.47 points per GW, **+2.59 (+1.39 to +3.75)**, better in 18 of 20 cells (2025/26 58.91 → 60.48, 2026/27 53.82 → 57.94). Ranking unchanged by the wrap-up (all positions 0.483 on 2025/26, 0.454 on 2026/27, as in the summary above).
+
+## Starting XI range, fixed (`transfer_maths.xi_total_draws`, `analysis/exp_xi_range.py`)
+
+- **Cause of the off-centre range** ("56.2, likely 48–82", middle 65): each player's simulated points came from a split normal centred on his expected points, but a split normal with a wider upper side averages above its centre (by 0.80 × the difference between the two spreads, plus the floor at −1), so the XI's simulated total averaged about 9 points too high.
+- **Fix:** each player's draws are shifted to average his expected points, so the simulated total averages the XI's expected total exactly (the skew stays: the median sits a little below the mean).
+- **Coverage on past gameweeks** (the replay's app XIs, every start, no chips; actual XI total with the captain doubled, no autosubs): centred, the range held 66.7% (2025/26, 150 XI-GWs) and 63.9% (2026/27, 36) of actual totals, too narrow on both sides (players drawn independently miss teammates' points moving together: shared clean sheets, goals and assists). A spread factor of 1.25, chosen on 2025/26, gives **80.0% (2025/26) and 77.8% (2026/27)**, 79.6% overall (11.8% below, 8.6% above).
+- **Today:** 56.2, likely 35–78.

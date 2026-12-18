@@ -101,23 +101,39 @@ def lineup(squad: pd.DataFrame, col: str | None = None) -> tuple[pd.DataFrame, f
     return best.drop(columns="_pts"), round(total, 2)
 
 
-def xi_total_range(xi: pd.DataFrame, col: str = "expected_pts", lo_col: str = "pts_low",
-                   hi_col: str = "pts_high", q=(0.10, 0.90), sims: int = 20000, seed: int = 0) -> tuple[float, float]:
-    """Range of the XI's total points (captain counted twice) by simulation: each player's points are
-    drawn from a split normal with his expected points as the centre and his own 10th / 90th
-    percentile projections setting the spread below and above (FPL points are skewed), floored at
-    -1; the XI's totals are summed per simulation and the q-quantiles of that total returned.
-    Players are treated as independent."""
+XI_RANGE_SPREAD = 1.25   # widens each player's spread: teammates' points move together (shared clean
+                         # sheets, goals and assists), which independent draws miss; chosen on 2025/26
+                         # so 80% of actual XI totals land inside (analysis/exp_xi_range.py)
+
+
+def xi_total_draws(xi: pd.DataFrame, col: str = "expected_pts", lo_col: str = "pts_low",
+                   hi_col: str = "pts_high", sims: int = 20000, seed: int = 0, spread: float | None = None) -> np.ndarray:
+    """Simulated totals of the XI's points (captain counted twice). Each player's points come from a
+    split normal whose two sides take their spread from his own 10th / 90th percentile projections
+    (FPL points are skewed), widened by XI_RANGE_SPREAD, floored at -1 and shifted so they average his
+    expected points; so the totals average the XI's expected total. Players are drawn independently
+    (the widening makes up for teammates' points moving together)."""
     rng = np.random.default_rng(seed)
     mu = pd.to_numeric(xi[col], errors="coerce").fillna(0.0).values
     lo = pd.to_numeric(xi[lo_col], errors="coerce").fillna(pd.Series(mu)).values if lo_col in xi else mu
     hi = pd.to_numeric(xi[hi_col], errors="coerce").fillna(pd.Series(mu)).values if hi_col in xi else mu
-    sd_lo = np.maximum(mu - lo, 0.0) / 1.2816
-    sd_hi = np.maximum(hi - mu, 0.0) / 1.2816
+    k = XI_RANGE_SPREAD if spread is None else spread
+    sd_lo = k * np.maximum(mu - lo, 0.0) / 1.2816
+    sd_hi = k * np.maximum(hi - mu, 0.0) / 1.2816
     z = rng.standard_normal((sims, len(mu)))
     pts = np.maximum(mu + np.where(z < 0, sd_lo, sd_hi) * z, -1.0)
+    # A split normal with a wider upper side averages above its centre (by 0.80 x the difference in
+    # spreads, plus the floor): shift each player's draws so they average his expected points.
+    pts -= pts.mean(axis=0) - mu
     mult = np.where(xi["captain"].astype(bool).values, 2.0, 1.0) if "captain" in xi else np.ones(len(mu))
-    total = (pts * mult).sum(axis=1)
+    return (pts * mult).sum(axis=1)
+
+
+def xi_total_range(xi: pd.DataFrame, col: str = "expected_pts", lo_col: str = "pts_low",
+                   hi_col: str = "pts_high", q=(0.10, 0.90), sims: int = 20000, seed: int = 0,
+                   spread: float | None = None) -> tuple[float, float]:
+    """The q-quantiles (default 10th and 90th: the 'likely' range) of the simulated XI total."""
+    total = xi_total_draws(xi, col, lo_col, hi_col, sims, seed, spread)
     return float(np.quantile(total, q[0])), float(np.quantile(total, q[1]))
 
 
