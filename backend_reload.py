@@ -8,6 +8,7 @@ Keep this module small and stable: it is the one piece that cannot reload itself
 """
 from __future__ import annotations
 
+import hashlib
 import importlib
 import logging
 import os
@@ -21,11 +22,21 @@ BACKEND_MODULES = ["fpl_phase1_model", "fpl_phase2_fixtures", "fpl_phase3_constr
                    "fpl_phase4_optimizer", "chip_planner", "fpl_model_v2", "tracking",
                    "transfer_maths", "fpl_phase7_analyst"]
 STAMP = "_dashboard_loaded_at"
+HASH = "_dashboard_src_hash"   # the source a module was loaded from; file times alone missed a deploy
+
+
+def _src_hash(path: str) -> str | None:
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()
+    except OSError:
+        return None
 
 
 def reload_stale(modules=None, force: bool = False) -> list[str]:
-    """Reload modules already in memory whose source file changed since they were loaded (or all
-    of them if force). Modules seen for the first time are stamped with their load time.
+    """Reload modules already in memory whose source file changed since they were loaded (newer file
+    time, or different content: a deploy can leave file times that miss the change), or all of them
+    if force. Modules seen for the first time are stamped with their load time and source hash.
     Returns the names reloaded."""
     reloaded = []
     for name in modules or BACKEND_MODULES:
@@ -37,7 +48,9 @@ def reload_stale(modules=None, force: bool = False) -> list[str]:
         except (OSError, TypeError, AttributeError):
             continue
         stamp = getattr(mod, STAMP, None)
-        if force or (stamp is not None and src_mtime > stamp):
+        old_hash, new_hash = getattr(mod, HASH, None), _src_hash(mod.__file__)
+        changed = (stamp is not None and src_mtime > stamp) or (old_hash is not None and new_hash != old_hash)
+        if force or changed:
             try:
                 mod = importlib.reload(mod)
                 reloaded.append(name)
@@ -46,6 +59,7 @@ def reload_stale(modules=None, force: bool = False) -> list[str]:
                 continue
         if getattr(mod, STAMP, None) is None or name in reloaded:
             setattr(mod, STAMP, time.time())
+            setattr(mod, HASH, _src_hash(mod.__file__))
     if reloaded:
         log.info("Reloaded stale backend modules: %s", reloaded)
     return reloaded
