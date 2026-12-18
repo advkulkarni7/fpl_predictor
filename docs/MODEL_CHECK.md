@@ -1128,6 +1128,30 @@ free-transfer rule was corrected first (it added +1 in Wildcard / Free Hit weeks
   timing (chips use chip_planner's weeks in the app).
 - Cells: `analysis/out/exp_planner_replay_{0,1,2}_{season}.csv`.
 
+## Re-run after the 0.2-point gap (2026-12-18, Part 2 items 1–3)
+
+Same starts, data and chip variants; the planner now stops each solve within 0.2 points of its best
+plan (was 0.5%, ~2 points) and calls it close from the solver's bound; budget as one row per week.
+One solve in the three replays hit the time limit (now 20 s; 0 pts run). The one-week rule's cells are identical to the run above.
+
+| Free transfers left at the end worth | All cells | 2025/26 chips | 2025/26 no chips | 2026/27 chips | 2026/27 no chips |
+|---|---|---|---|---|---|
+| 0 pts | +0.13 (−1.02 to +1.27) | +2.97 | −0.28 | −1.74 | −1.68 |
+| **1 pt** | **+0.33 (−0.76 to +1.44)**, 10/20 better | +1.84 (+0.03 to +3.56) | −0.03 | −0.29 | −0.77 |
+| 2 pts | +0.08 (−1.30 to +1.37) | +2.62 | +0.64 | −2.93 | −1.57 |
+
+- With chips +0.99 (−0.90 to +2.62), without −0.32 (−1.52 to +0.93).
+- New planner − old planner, cell by cell, 1 pt: −0.14 (−0.71 to +0.41); 9 of 20 cells identical,
+  5 better, 6 worse. 0 pts: −0.07; 2 pts: +0.22. Within noise: a nearer-exact plan changes some
+  transfers, and one changed transfer moves the rest of a replay.
+- **Kept:** the planner's calls (still ahead of the one-week rule) and 1 point per free transfer left
+  (still the best of 0 / 1 / 2).
+- Run time: three replays side by side, ~38 min (2025/26 21–33 min, 2026/27 4–5 min).
+- Roll vs use precision (`analysis/exp_planner_gap.py`, 20 of this replay's planner inputs): the call
+  matches a fully optimal solve in 20/20 at 0.5% and at 0.2 points, but 0.5% got the use − roll margin
+  wrong by up to 0.84 points (0.2: 0.00). Seconds per case (both plans): 0.5% 2.2, 0.2 points 3.3,
+  optimal 3.4 (`analysis/out/exp_planner_gap.csv`).
+
 # Overnight: price watch (`analysis/exp_price_watch.py`, 2026-12-18) — not shown
 
 - **FPL's own field:** bootstrap now has `price_change_percent` (progress towards a change),
