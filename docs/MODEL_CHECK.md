@@ -946,3 +946,55 @@ More history helps 2025/26 slightly and hurts this season: last season's and old
 | Ranking all | 0.454 → 0.483 | 0.421 → 0.454 |
 
 Both seasons together: replay +2.41 points per GW (+1.27 to +3.50), better in 18 of 20 start × variant cells. Most of it came from the minutes model (item 2); the mixes (2b, 3, 6) added small, consistent gains.
+
+# Wrap-up before Phase 3: model-related results
+
+## January window and new arrivals (`analysis/exp_movers.py`)
+
+- **Attribution:** FPL's per-match history has no club column, but every loader credits each match to the side the player was on (fixture + home/away for this season, that week's club in the vaastav seasons). A synthetic move (A, then C) keeps the first match with A (`tests/test_transfers_dgw.py`).
+- **New arrivals with no Premier League history** had no row in the player rates, and `predict_gw` filled their xG/xA shares and bonus/card rates with 0: no goals, assists or bonus until they had played. They now get the position prior share and the position median of the other rates. Ranking unchanged (they aren't "active"); replay +0.19 points per GW (+0.06 to +0.33), all of it this season (+0.48, better in 7 of 8 cells). **Kept.**
+- **Mover adjustment** (for a player's first 3 matches at a new club, shares and minutes chances pulled halfway, then less, towards the position average): forwards 2025/26 −0.0017 (−0.0036 to −0.0001), replay −0.09 (−0.20 to 0.00), 0 of 12 cells better in 2025/26. **Removed.** 15 movers in 2025/26 (Semenyo, Eze, Brennan Johnson, ...) and 5 this season would have been affected.
+
+## Multi-week accuracy (`analysis/exp_horizon.py`)
+
+Data cut at GW k's deadline (no later matches, no FPL news), v2 projecting GW k .. k+7 through the live path; within-position rank correlation of active players, averaged over starts (2025/26: 10 starts, GW4–31; 2026/27: GW4–8).
+
+| Week | 2025/26 v2 | 2025/26 week-1 carried forward | 2026/27 v2 | 2026/27 week-1 carried forward | Predicted / actual (2025/26 · 2026/27) |
+|---|---|---|---|---|---|
+| 1 | 0.467 | 0.467 | 0.449 | 0.449 | 1.02 · 1.00 |
+| 2 | 0.416 | 0.352 | 0.398 | 0.395 | 1.05 · 1.03 |
+| 3 | 0.402 | 0.389 | 0.379 | 0.366 | 1.06 · 1.06 |
+| 4 | 0.349 | 0.320 | 0.354 | 0.347 | 1.10 · 1.06 |
+| 5 | 0.318 | 0.266 | 0.299 | 0.312 | 1.09 · 1.05 |
+| 6 | 0.347 | 0.295 | 0.294 | 0.276 | 1.09 · 1.07 |
+| 7 | 0.322 | 0.315 | 0.320 | 0.324 | 1.12 · 1.06 |
+| 8 | 0.295 | 0.284 | 0.341 | 0.335 | 1.13 · 1.06 |
+
+- Ranking falls from about 0.46 in week 1 to about 0.35 by week 4 and 0.30–0.34 by week 8.
+- v2's fixture-by-fixture weeks beat carrying week 1 forward, clearly in 2025/26 and slightly this season.
+- The 5-week sum the transfer planner uses ranks at 0.488 (2025/26) and 0.495 (2026/27), above week 1 alone (carrying week 1 forward: 0.467 and 0.488).
+- Later weeks run 5–13% high (injuries and rotation that can't be foreseen), so the 5-GW gains slightly favoured far-off weeks; fixed by a scale per week ahead (below). The chip planner doesn't use these weeks: it scales next GW's xPts by each later fixture's difficulty.
+- The GW+4 projection is now saved in each weekly snapshot and scored when that GW finishes (tracking rows with horizon 4, compared with these week-4 averages: GK 0.23, DEF 0.35, MID 0.39, FWD 0.43).
+
+## Scale per week ahead (`analysis/exp_horizon_scale.py`)
+
+The same backtest rows, put on production's scale (v2's per-position rescale, active players). One
+scale per week ahead, chosen on 2025/26 so predicted / actual is 1.00, applied to the `proj_gw`
+columns in precompute (`fpl_model_v2.HORIZON_SCALE`):
+
+| Week ahead | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|
+| Scale | 0.972 | 0.967 | 0.931 | 0.938 | 0.936 | 0.912 | 0.903 |
+| 2025/26 predicted / actual, before → after | 1.029 → 1.000 | 1.034 → 1.000 | 1.074 → 1.000 | 1.066 → 1.000 | 1.069 → 1.000 | 1.097 → 1.000 | 1.108 → 1.000 |
+| 2026/27 predicted / actual, before → after | 1.011 → 0.983 | 1.041 → 1.006 | 1.035 → 0.964 | 1.033 → 0.969 | 1.048 → 0.981 | 1.042 → 0.951 | 1.045 → 0.943 |
+
+- Week 1 (GW+1) is untouched: 1.003 (2025/26), 0.979 (2026/27).
+- This season's mean distance from 1.00 over weeks 2–8: 0.036 → 0.031 (closer, but mixed by week: weeks 3, 6 and 7 closer, week 2 slightly further, weeks 4, 5 and 8 overshoot below 1). This season's later weeks run less high than 2025/26's.
+- 5-week-sum ranking: 0.4883 → 0.4884 (2025/26), 0.4951 → 0.4952 (2026/27).
+- **Kept** (this season closer to 1.00 on average, 5-week ranking not lower). In a local precompute the next 8 GWs' totals go from rising (879, 895, 904, 935, 923, 934, 932, 937) to level (881, 870, 876, 871, 867, 876, 850, 847).
+- **Chip plan: unchanged.** The chip planner doesn't use the `proj_gw` weeks: it scales next GW's xPts by each later fixture's difficulty (`chip_planner.project_gw_points`). The scale changes the Transfer Planner's 5-GW gains only. Switching the chip planner to the weekly projections is a Phase 3 to-do.
+- The GW+4 tracking reference (a within-position ranking) doesn't move with a constant scale; its predicted / actual should now sit near 1.00.
+
+## Season Tracker range
+
+"Starting XI xPts 56.2, likely 39–73" came from a normal approximation of the XI's total (each player's 10th–90th percentile spread, variances added, captain doubled), not from adding lows and highs. FPL points are skewed, so it is now simulated (`transfer_maths.xi_total_range`): each player's points drawn from a split normal around his expected points with his own low and high setting the two sides, the XI summed with the captain doubled, 20,000 times; the range is the 10th–90th percentile of the total (players independent). Today: 56.2, likely 48–82.

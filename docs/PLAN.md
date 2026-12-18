@@ -250,6 +250,33 @@ After that (not started):
   - Season before last in the team prior, player shares and minutes training (with last season's rows), weight chosen on 2025/26 (0.75): 2025/26 +0.0020, but this season midfielders −0.0052 (significant), goalkeepers and forwards down. Minutes-only and priors-only versions also make a position worse. Removed again; details in MODEL_CHECK.md item 7.
 - Phase 2 result (phase start → now): replay +2.41 pts/GW (+1.27 to +3.50); ranking all 0.454 → 0.483 (2025/26), 0.421 → 0.454 (2026/27). Summary table in MODEL_CHECK.md.
 
+## Wrap-up before Phase 3 (branch `phase2`)
+
+- [x] 1 Tracking per season: snapshots in `data/projections/<season>/gw{N}.csv`, a season column in `data/model_tracking.csv`, the old top-level `gw16.csv` moved on the next run.
+- [x] 2 Precompute workflow: concurrency group that queues runs, 30-minute timeout, pip cache; the FPL history cache saved under each run's id and restored from the newest (`fpl-history-<run id>`, restore-keys `fpl-history-`), the prior-season files under one key per season.
+- [x] 3 FPL history: only clubs with a finished fixture the cache doesn't hold, or whose latest match is in a gameweek FPL hasn't marked data_checked, are refetched (84 players instead of 683 after one match; identical data); everyone is refetched if the last full fetch is over 7 days old (`player_history_cache.meta.json`).
+- [x] 4 Backup model: the app shows "Today's projections use the backup model." and the workflow run gets a warning; raw pipeline messages only in debug mode.
+- [x] 5 Tests workflow: the fast tests (`-m "not smoke"`) on every push and pull request.
+- [x] 6 January window: each past match already counts for the club he played for. New arrivals with no history got 0 shares (no goals, assists or bonus); now position priors (replay +0.19). A mover adjustment (shares and minutes towards the position for 3 matches) made forwards worse and was removed.
+- [x] 7 Doubles and blanks: tests through v2's projections (a synthetic season, runs anywhere), transfer_maths, the XI picker and the chip planner.
+- [x] 8 Multi-week accuracy backtest (`analysis/exp_horizon.py`); one scale per week ahead for weeks 2-8 (`HORIZON_SCALE`, chosen on 2025/26) so later weeks aren't inflated; GW+4 projection saved in the snapshot and scored (tracking rows with horizon 4).
+- [x] 9 Re-tune script (`analysis/retune.py`), see "Monthly re-tune" below.
+- [x] 10 Housekeeping: price model no longer trained; hard-coded 2025-26 path in `load_data` removed; `width="stretch"` everywhere; merged local branches deleted; `analysis/profile_transfer_planner.py` deleted (it profiled functions the planner no longer uses); `TODO.md` folded in here (both its items are done: `use_container_width` replaced, Transfer Planner speed in QA A6).
+- [x] 11 Season Tracker: "Starting XI xPts" with an 80% range of the best XI's total (captain x2), simulated from each player's low / expected / high projections.
+- [x] 12 FPL updating after a deadline: one line plus the top projected players from the precomputed files.
+- [x] 13 "Report a problem" link in the sidebar (new GitHub issue, page filled in, no team ID).
+- [x] 14 Staging: `staging` branch created locally from main (push and Streamlit Cloud steps in the wrap-up report).
+
+### Monthly re-tune
+- [ ] Once a month (next: mid-January, after GW21): `.venv\Scripts\python analysis\retune.py --refresh`. It refits the rescale and mix weights on 2025/26 and this season pooled and writes `analysis/out/retune_report.md`. Apply a proposal only if it passes the ranking test (no position worse) and the paired replay.
+
+## Phase 3 (next)
+
+- [ ] Price watch (replaces the paused price model; until then price predictions stay hidden).
+- [ ] Bench order and autosub-aware advice.
+- [ ] Captain advice that accounts for ownership (safe vs differential picks).
+- [ ] Chip planner: it scales next GW's xPts by fixture difficulty (`chip_planner.project_gw_points`) instead of using v2's weekly projections; consider switching it to the (now week-scaled) `proj_gw` columns and backtesting both.
+
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
 Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.
