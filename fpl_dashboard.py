@@ -3726,6 +3726,12 @@ def _with_full_names(df):
 enriched_df = _with_short_names(enriched_df)
 my_team = _with_short_names(my_team)
 others = _with_short_names(others)
+# One value measure for every page: 5-GW points per £m, likely starters only (transfer_maths).
+enriched_df = tm.add_value_columns(enriched_df)
+my_team = tm.add_value_columns(my_team)
+others = tm.add_value_columns(others)
+VALUE_HELP = (f"Value = projected points over the next 5 GWs per £m. Value lists leave out players "
+              f"under a {tm.VALUE_MIN_START:.0%} average chance of starting and players you own.")
 if isinstance(xi_result, dict):
     xi_result = {k: (_with_short_names(v) if isinstance(v, pd.DataFrame)
                      else _with_short_names(v.to_frame().T).iloc[0] if isinstance(v, pd.Series) and "player_id" in v.index
@@ -4848,7 +4854,7 @@ elif page == "My Squad":
             disp_cols.append("expected_pts")
         if "pts_low" in my_team.columns and "pts_high" in my_team.columns:
             disp_cols += ["pts_low", "pts_high"]
-        disp_cols += ["combined_score", "avg_difficulty", "fixture_run_label", "blank_gws", "double_gws"]
+        disp_cols += ["pts_5gw", "avg_difficulty", "fixture_run_label", "blank_gws", "double_gws"]
         if "predicted_price_change" in my_team.columns:
             disp_cols.append("predicted_price_change")
         disp = my_team[disp_cols].copy()
@@ -4862,11 +4868,11 @@ elif page == "My Squad":
             "player_name": "Player", "position": "Pos",
             "team_name": "Team", "price": "£",
             "expected_pts": "xPts", "pts_low": "Q10", "pts_high": "Q90",
-            "predicted_price_change": "Price Δ", "combined_score": "5GW Score",
+            "predicted_price_change": "Price Δ", "pts_5gw": "5GW pts",
             "avg_difficulty": "Avg Diff", "fixture_run_label": "Run",
             "blank_gws": "Blanks", "double_gws": "DGWs",
             "ownership": "Owned%"
-        }).sort_values("xPts" if "expected_pts" in my_team.columns else "5GW Score", ascending=False)
+        }).sort_values("xPts" if "expected_pts" in my_team.columns else "5GW pts", ascending=False)
 
         st.dataframe(disp, width="stretch", hide_index=True,
                      column_config={
@@ -4875,7 +4881,7 @@ elif page == "My Squad":
                          "xPts": st.column_config.NumberColumn(format="%.2f"),
                          "Q10": st.column_config.NumberColumn(format="%.2f"),
                          "Q90": st.column_config.NumberColumn(format="%.2f"),
-                         "5GW Score": st.column_config.NumberColumn(format="%.2f"),
+                         "5GW pts": st.column_config.NumberColumn(format="%.1f"),
                          "Avg Diff": st.column_config.NumberColumn(format="%.1f"),
                          "£": st.column_config.NumberColumn(format="£%.1f"),
                      })
@@ -5232,18 +5238,19 @@ elif page == "Fixture Planner":
     st.divider()
 
     render_section_header("Top Transfer Targets by Fixture Run")
+    st.caption("Most projected points over the next 5 GWs, players likely to start. " + VALUE_HELP)
 
     pos_tab = st.tabs(["Goalkeeper", "Defender", "Midfielder", "Forward"])
     for pos, tab in zip(["Goalkeeper", "Defender", "Midfielder", "Forward"], pos_tab):
         with tab:
             top = (
-                others[others["position"] == pos]
-                .nlargest(10, "combined_score")
+                others[(others["position"] == pos) & others["likely_starter"]]
+                .nlargest(10, "pts_5gw")
                 [[
                     "player_face", "team_badge", "player_name", "team_name", "price",
                     "expected_pts", "avg_difficulty",
                     "fixture_run_label", "blank_gws",
-                    "double_gws", "combined_score", "value_score"
+                    "double_gws", "pts_5gw", "value_5gw"
                 ]]
                 .copy()
             )
@@ -5257,8 +5264,8 @@ elif page == "Fixture Planner":
                 "player_name":"Player","team_name":"Team","price":"£",
                 "expected_pts":"xPts","avg_difficulty":"Avg Diff",
                 "fixture_run_label":"Run","blank_gws":"Blanks",
-                "double_gws":"DGWs","combined_score":"5GW Score",
-                "value_score":"Val/£M","ownership":"Owned%"
+                "double_gws":"DGWs","pts_5gw":"5GW pts",
+                "value_5gw":"Pts/£M","ownership":"Owned%"
             }), width="stretch", hide_index=True,
             column_config={
                 "Face": st.column_config.ImageColumn("Face", width="small"),
@@ -5968,9 +5975,7 @@ elif page == "Scout":
             st.info("No players match the current filters.")
         else:
             plot_df["xpts_val"] = plot_df.apply(lambda r: _xpts(r), axis=1)
-            plot_df["value_index"] = (
-                plot_df["xpts_val"] / plot_df["price"].replace(0, np.nan)
-            ).fillna(0.0)
+            plot_df["value_index"] = plot_df["value_5gw"]
             if "p_plays_full" in plot_df.columns:
                 safety = plot_df["p_plays_full"].fillna(1.0).astype(float)
             elif "chance_of_playing" in plot_df.columns:
@@ -5990,8 +5995,9 @@ elif page == "Scout":
             x_med = float(active["price"].median()) if not active.empty else float(plot_df["price"].median())
             y_med = float(active["xpts_val"].median()) if not active.empty else float(plot_df["xpts_val"].median())
 
-            # Top picks — reduce to 5 labels to avoid overlap
-            top_value = plot_df.nlargest(5, "objective_score")
+            # Top picks (5 labels): players to buy, so not your own, and likely to start
+            pick_pool = plot_df[~plot_df["player_id"].isin(data["my_player_ids"]) & plot_df["likely_starter"]]
+            top_value = pick_pool.nlargest(5, "objective_score")
 
             fig = px.scatter(
                 plot_df,
@@ -6009,9 +6015,11 @@ elif page == "Scout":
                     "xpts_val": ":.2f",
                     "fixture_run_label": True,
                     "ownership": ":.1f",
+                    "pts_5gw": ":.1f",
                     "value_index": ":.2f",
                 },
-                labels={"price": "Price (£M)", "xpts_val": "xPts"},
+                labels={"price": "Price (£M)", "xpts_val": "xPts", "pts_5gw": "5-GW pts",
+                        "value_index": "Pts/£M (5 GW)"},
                 color_discrete_map=POSITION_COLOR_MAP,
             )
 
@@ -6091,7 +6099,7 @@ elif page == "Scout":
                 f"**Bottom-right** = expensive underperformers · "
                 f"Reference lines use active-player medians only (xPts > 0.5). "
                 f"⬦ = top 5 by {mode.lower()} · ★ = your squad · "
-                f"Objective: **{mode}**."
+                f"Objective: **{mode}**. " + VALUE_HELP
             )
 
             render_section_header(f"Top Picks by {mode}")
@@ -6100,14 +6108,14 @@ elif page == "Scout":
             for i, (_, row) in enumerate(top_strip.iterrows(), 1):
                 with strip_cols[(i - 1) % len(strip_cols)]:
                     objective_label = (
-                        f"{float(row.get('value_index', 0.0)):.2f} xPts/£M"
+                        f"{float(row.get('value_index', 0.0)):.2f} pts/£M"
                         if mode == "Value"
                         else f"{float(row.get('xpts_val', _xpts(row))):.2f} xPts"
                         if mode == "Ceiling"
                         else f"{float(row.get('p_plays_full', row.get('reliability', row.get('chance_of_playing', 100) / 100))):.0%} reliability"
                     )
                     rank_tag = f"#{i}"
-                    subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('xpts_val', _xpts(row))):.2f} xPts{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
+                    subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('pts_5gw', 0.0)):.1f} pts in 5 GWs{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
                     st.markdown(
                         f"""
                         <div class='fpl-card'>
@@ -6133,14 +6141,14 @@ elif page == "Scout":
 
             shortlist_cols = [
                 "player_face", "team_badge", "player_name", "team_name", "position",
-                "price", "xpts_val", "value_index", "fixture_run_label"
+                "price", "xpts_val", "pts_5gw", "value_index", "fixture_run_label"
             ]
             shortlist = (
                 top_value.sort_values("objective_score", ascending=False)[shortlist_cols]
                 .rename(columns={
                     "player_face": "Face", "team_badge": "Badge", "player_name": "Player",
                     "team_name": "Team", "position": "Pos", "price": "£",
-                    "xpts_val": "xPts", "value_index": "Value/£", "fixture_run_label": "Run",
+                    "xpts_val": "xPts", "pts_5gw": "5GW pts", "value_index": "Pts/£M", "fixture_run_label": "Run",
                 })
             )
             with st.expander("View shortlist table"):
@@ -6151,7 +6159,8 @@ elif page == "Scout":
                         "Badge": st.column_config.ImageColumn("Badge", width="small"),
                         "£": st.column_config.NumberColumn(format="£%.1f"),
                         "xPts": st.column_config.NumberColumn(format="%.2f"),
-                        "Value/£": st.column_config.NumberColumn(format="%.2f"),
+                        "Pts/£M": st.column_config.NumberColumn(format="%.2f"),
+                        "5GW pts": st.column_config.NumberColumn(format="%.1f"),
                     },
                 )
 
@@ -6174,8 +6183,8 @@ elif page == "Scout":
                       margin=dict(l=10, r=10, t=30, b=30))
             fig.update_yaxes(categoryorder="total ascending")
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-            st.caption("Differential score = combined score x low ownership bonus. "
-                       f"Only players owned by <15% shown.")
+            st.caption("Differential score = projected points over the next 5 GWs x a low-ownership bonus. "
+                       f"Only players owned by <15% and likely to start are shown.")
 
     with tab_compare:
         st.markdown("Select two players to compare head-to-head:")
@@ -6211,11 +6220,11 @@ elif page == "Scout":
 
             metrics = [
                 ("xPts",           _xpts(p1),                 _xpts(p2)),
-                ("Combined Score", p1["combined_score"],      p2["combined_score"]),
+                ("5-GW pts",       p1.get("pts_5gw",0),       p2.get("pts_5gw",0)),
                 ("Price £M",       p1["price"],               p2["price"]),
                 ("Avg Difficulty", p1.get("avg_difficulty",3),p2.get("avg_difficulty",3)),
                 ("Momentum",       p1.get("momentum_score",3),p2.get("momentum_score",3)),
-                ("Value Score",    p1.get("value_score",0),   p2.get("value_score",0)),
+                ("Pts/£M (5 GW)",  p1.get("value_5gw",0),     p2.get("value_5gw",0)),
                 ("p_plays_full",   p1.get("p_plays_full",1),  p2.get("p_plays_full",1)),
                 ("Blank GWs",      p1.get("blank_gws",0),     p2.get("blank_gws",0)),
                 ("Double GWs",     p1.get("double_gws",0),    p2.get("double_gws",0)),
@@ -6303,22 +6312,23 @@ elif page == "Scout":
         disp_cols = ["player_face","team_badge","player_name","team_name","position","price"]
         if "expected_pts" in pool.columns:
             disp_cols.append("expected_pts")
-        disp_cols += ["combined_score","value_score",
+        disp_cols += ["pts_5gw","value_5gw","start_5gw",
                      "fixture_run_label","blank_gws","double_gws"]
         if "predicted_price_change" in pool.columns:
             disp_cols.append("predicted_price_change")
         disp_pool = pool[disp_cols].rename(columns={
             "player_face":"Face","team_badge":"Badge",
             "player_name":"Player","team_name":"Team","position":"Pos",
-            "price":"£","expected_pts":"xPts","combined_score":"5GW",
-            "value_score":"Val","fixture_run_label":"Run",
+            "price":"£","expected_pts":"xPts","pts_5gw":"5GW pts",
+            "value_5gw":"Pts/£M","start_5gw":"Starts","fixture_run_label":"Run",
             "blank_gws":"Blanks","double_gws":"DGWs","predicted_price_change":"Price Δ",
-        }).sort_values("xPts" if "expected_pts" in pool.columns else "5GW", ascending=False)
+        }).sort_values("xPts" if "expected_pts" in pool.columns else "5GW pts", ascending=False)
         st.dataframe(
             disp_pool, width="stretch", hide_index=True,
             column_config={
                 "Face": st.column_config.ImageColumn("Face", width="small"),
                 "Badge": st.column_config.ImageColumn("Badge", width="small"),
+                "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw="each of the next 5 GWs")),
             }
         )
 

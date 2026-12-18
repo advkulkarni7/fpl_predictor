@@ -1339,16 +1339,20 @@ def get_differential_picks(other_enriched: pd.DataFrame,
     enriched = other_enriched.copy()
     enriched["ownership_pct"] = enriched["player_id"].map(ownership_map).fillna(0)
     differentials = enriched[enriched["ownership_pct"] < DIFFERENTIAL_THRESH].copy()
+    # The app's value measure (transfer_maths.add_value_columns): 5-GW points, likely starters only.
+    if "likely_starter" in differentials.columns:
+        differentials = differentials[differentials["likely_starter"]]
     if differentials.empty:
         return pd.DataFrame()
+    base = "pts_5gw" if "pts_5gw" in differentials.columns else "combined_score"
     differentials["differential_score"] = (
-        differentials["combined_score"] *
+        differentials[base] *
         (1 + (DIFFERENTIAL_THRESH - differentials["ownership_pct"]) / 100)
     ).round(2)
     cols = [c for c in [
         "player_name","team_name","position","price",
-        "predicted_pts","fixture_run_label","combined_score",
-        "value_score","ownership_pct","differential_score",
+        "expected_pts","pts_5gw","value_5gw","fixture_run_label",
+        "ownership_pct","differential_score",
     ] if c in differentials.columns]
     return (
         differentials.sort_values("differential_score", ascending=False)
