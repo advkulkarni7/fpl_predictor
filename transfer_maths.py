@@ -7,6 +7,8 @@ next GW (expected_pts) and the four proj_gw weeks after it; a move's 5-GW gain s
 best-XI changes.
 
   point_columns(df)            the five weekly points columns
+  shift_to_next_gw(df, gw)     after a deadline, before new data: make proj_gw{gw} the next-GW points
+  add_value_columns(df)        value picks: 5-GW points, points per £m, start chance, likely starter
   xi_points(squad)             best-XI points per week (captain included)
   lineup(squad)                the best XI for next GW, by position, with the captain flagged
   single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
@@ -35,12 +37,80 @@ def hit_cost(n_moves: int, free_transfers: int) -> int:
     return HIT * max(0, int(n_moves) - int(free_transfers))
 
 
+def _proj_weeks(df: pd.DataFrame) -> list[int]:
+    return sorted(int(c[7:]) for c in df.columns if c.startswith("proj_gw") and c[7:].isdigit())
+
+
+def shift_to_next_gw(df: pd.DataFrame, next_gw: int) -> tuple[pd.DataFrame, bool]:
+    """After a deadline the data files still describe the week that just started until the next
+    precompute run. If proj_gw{next_gw} exists and earlier weeks are still there, make it the next-GW
+    points: expected_pts = proj_gw{next_gw}, pts_low/pts_high scaled by the same ratio (the median
+    ratio for players at 0 before), captain_ev recomputed (2 x xPts + 0.15 x the high-low gap), and the
+    started weeks' proj_gw/start_gw columns dropped. Returns (frame, whether it shifted)."""
+    col = f"proj_gw{int(next_gw)}"
+    weeks = _proj_weeks(df)
+    if col not in df.columns or not weeks or weeks[0] >= int(next_gw):
+        return df, False
+    new = pd.to_numeric(df[col], errors="coerce")
+    if new.notna().sum() == 0:
+        return df, False
+    out = df.copy()
+    new = new.fillna(0.0).clip(lower=0.0)
+    old = pd.to_numeric(out.get("expected_pts", pd.Series(np.nan, index=out.index)), errors="coerce")
+    has_old = old > 0
+    for c in ("pts_low", "pts_high"):
+        if c in out.columns:
+            v = pd.to_numeric(out[c], errors="coerce")
+            ratio = (v / old).where(has_old)
+            out[c] = (new * ratio.fillna(ratio.median() if ratio.notna().any() else 1.0)).round(2)
+    out["expected_pts"] = new.round(3)
+    if {"pts_low", "pts_high"}.issubset(out.columns):
+        out["captain_ev"] = (2.0 * new + 0.15 * (out["pts_high"] - out["pts_low"])).round(2)
+    else:
+        out["captain_ev"] = (2.0 * new).round(2)
+    started = [c for c in out.columns if c.startswith(("proj_gw", "start_gw"))
+               and c.split("gw")[-1].isdigit() and int(c.split("gw")[-1]) < int(next_gw)]
+    return out.drop(columns=started), True
+
+
 def point_columns(df: pd.DataFrame) -> list[str]:
     """Next GW (expected_pts) followed by the next four proj_gw weeks: five weeks in all."""
     weeks = sorted((c for c in df.columns if c.startswith("proj_gw") and c[7:].isdigit()),
                    key=lambda c: int(c[7:]))
     now = "expected_pts" if "expected_pts" in df.columns else "predicted_pts"
     return [now] + weeks[1:5]
+
+
+VALUE_MIN_START = 0.6   # value lists only show players likely to start: mean start chance over the 5 GWs
+
+
+def add_value_columns(df: pd.DataFrame, min_start: float = VALUE_MIN_START) -> pd.DataFrame:
+    """The one value measure, on the same five weeks as the transfer maths:
+      pts_5gw        next GW + the next four proj_gw weeks
+      value_5gw      pts_5gw per £m
+      start_5gw      mean chance of starting over those weeks (start_gw columns; else p_plays_full)
+      likely_starter start_5gw >= min_start (True when unknown), so cheap players who rarely start
+                     don't flood the value lists"""
+    if df is None or df.empty or "price" not in df.columns:
+        return df
+    out = df.copy()
+    cols = [c for c in point_columns(out) if c in out.columns]
+    pts = out[cols].apply(pd.to_numeric, errors="coerce").fillna(0.0).clip(lower=0.0).sum(axis=1)
+    out["pts_5gw"] = pts.round(2)
+    price = pd.to_numeric(out["price"], errors="coerce")
+    out["value_5gw"] = (pts / price.where(price > 0)).fillna(0.0).round(3)
+    weeks = [int(c[7:]) for c in cols if c.startswith("proj_gw")]
+    first = (min(weeks) - 1) if weeks else None
+    start_cols = [f"start_gw{g}" for g in ([first] if first else []) + weeks if f"start_gw{g}" in out.columns]
+    if start_cols:
+        start = out[start_cols].apply(pd.to_numeric, errors="coerce").mean(axis=1)
+    elif "p_plays_full" in out.columns:
+        start = pd.to_numeric(out["p_plays_full"], errors="coerce")
+    else:
+        start = pd.Series(np.nan, index=out.index)
+    out["start_5gw"] = start.round(2)
+    out["likely_starter"] = start.isna() | (start >= min_start)
+    return out
 
 
 def _matrix(df: pd.DataFrame, cols: list[str]) -> np.ndarray:
@@ -203,6 +273,15 @@ def single_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: lis
     return out.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").reset_index(drop=True)
 
 
+def replacements_for(singles: pd.DataFrame, out_id, n: int = 5) -> pd.DataFrame:
+    """The best swaps for one player you own that fit your bank alone, best next-GW XI gain first:
+    the list My Squad's inspector and the Transfer Planner's focus panel both show."""
+    if singles is None or singles.empty:
+        return pd.DataFrame(columns=["out_id", "in_id", "in_name", "cost", "gain_next", "gain_5gw"])
+    rows = singles[(singles["out_id"] == out_id) & singles["fits_alone"].astype(bool)]
+    return rows.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").head(n)
+
+
 def best_singles(singles: pd.DataFrame) -> tuple[dict | None, dict | None]:
     """(best move for next GW, best move over 5 GWs) among swaps that fit the bank on their own."""
     if singles is None or singles.empty:
@@ -354,23 +433,33 @@ def horizon_plans(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: li
     return plans[:top_n]
 
 
+CHIP_WEEKS = ("Free Hit", "Wildcard")   # weeks whose transfers aren't paid with free transfers
+
+
 def recommendation(best_next_gain: float, free_transfers: int, dgw_next_week_gw: int | None = None,
-                   squad_has_blank: bool = False) -> tuple[str, list[str]]:
-    """USE NOW / BORDERLINE / ROLL / NO FREE TRANSFERS from the best next-GW XI gain
-    (same thresholds as before: >= 2.0 use, < 0.5 roll)."""
+                   squad_has_blank: bool = False, chip_this_week: str | None = None) -> tuple[str, list[str]]:
+    """USE NOW / BORDERLINE / ROLL / NO FREE TRANSFERS from the best next-GW XI gain (>= 2.0 use,
+    < 0.5 roll), or FREE HIT WEEK / WILDCARD WEEK when the chip plan plays one next GW.
+    Order: chip week, no FTs, FTs at the cap, a blank in the squad, a strong gain; only then does a
+    double the week after next mean rolling."""
     ft = int(free_transfers)
     g = float(best_next_gain or 0.0)
+    if chip_this_week in CHIP_WEEKS:
+        keep = f"your {ft} free transfer{'s' if ft != 1 else ''} carr{'y' if ft != 1 else 'ies'} over" if ft > 0 else "no free transfers are used"
+        how = ("make this week's changes in the Free Hit squad (it reverts after the GW)"
+               if chip_this_week == "Free Hit" else "rebuild the squad with the Wildcard")
+        return f"{chip_this_week.upper()} WEEK", [f"{chip_this_week} planned next GW: {how}; {keep}."]
     if ft <= 0:
         return "NO FREE TRANSFERS", ["No free transfers left - any move costs a -4 hit (see Take a Hit)."]
     if ft >= MAX_FREE_TRANSFERS and g > 0:
         return "USE NOW", [f"You have {ft} free transfers (the maximum) - rolling would waste one."]
-    if dgw_next_week_gw:
-        return "ROLL", [f"DGW coming in GW{dgw_next_week_gw} - roll to have "
-                        f"{min(ft + 1, MAX_FREE_TRANSFERS)} free transfers."]
     if squad_has_blank:
         return "USE NOW", ["Squad player with a blank next GW - use your transfer."]
     if g >= 2.0:
         return "USE NOW", [f"Strong gain: your best XI scores {g:+.2f} pts more next GW - use your free transfer."]
+    if dgw_next_week_gw:
+        return "ROLL", [f"DGW coming in GW{dgw_next_week_gw} - roll to have "
+                        f"{min(ft + 1, MAX_FREE_TRANSFERS)} free transfers."]
     if g < 0.5:
         return "ROLL", [f"Best move adds only {g:+.2f} pts to your best XI next GW - roll."]
     return "BORDERLINE", [f"Best move adds {g:+.2f} pts to your best XI next GW - your call."]

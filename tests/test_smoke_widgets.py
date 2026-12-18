@@ -107,3 +107,22 @@ def test_fpl_updating_shows_one_line_and_projections(monkeypatch):
     assert any("FPL is updating after the deadline" in str(i.value) for i in at.info)
     assert not at.error
     assert len(at.dataframe) == 4                  # top 10 per position from the precomputed files
+
+
+def _ask_ai_buttons(page, monkeypatch, llm_ready):
+    import fpl_phase7_analyst as p7
+    monkeypatch.setitem(p7.ANALYST_STATUS, "llm_ready", llm_ready)
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    at.session_state["nav_page_radio"] = page
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    return [b for b in at.button if str(b.key or "").startswith("ask_ai_")]
+
+
+@pytest.mark.smoke
+@pytest.mark.parametrize("page", ["My Squad", "Transfer Planner"])
+def test_ask_ai_box_only_with_an_ai_key(page, monkeypatch):
+    assert _ask_ai_buttons(page, monkeypatch, llm_ready=False) == []
+    assert len(_ask_ai_buttons(page, monkeypatch, llm_ready=True)) == 1

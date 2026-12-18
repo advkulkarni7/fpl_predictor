@@ -11,6 +11,7 @@ import pandas as pd
 
 from fpl_phase1_model import (
     build_current_features,
+    HistoryFetchError,
     build_player_history_df,
     compute_expected_pts,
     fetch_bootstrap,
@@ -30,6 +31,7 @@ from fpl_phase2_fixtures import (
     build_team_form,
 )
 
+import chip_planner
 import fpl_model_v2
 import tracking
 
@@ -115,6 +117,25 @@ def _load_existing_shap_features(json_path: Path) -> dict[str, dict]:
         return out
     except Exception:
         return {}
+
+
+def fill_backup_weeks(enriched_df: pd.DataFrame, next_gw: int) -> pd.DataFrame:
+    """Model v2 failed, so there are no proj_gw columns: give the backup model weekly projections for
+    the weeks with fixture columns (gw{n}_opponent/difficulty, 5 weeks), so the 5-GW transfer gains
+    and value picks cover 5 weeks rather than one. Week 1 is the backup's next-GW points; later weeks
+    scale them by each week's fixtures and difficulty (blank 0, double x2, chip_planner's fallback)
+    and by v2's scale per week ahead. No start_gw columns: the app hides its "Starts" labels."""
+    weeks = sorted(int(c[2:].split("_")[0]) for c in enriched_df.columns
+                   if c.startswith("gw") and c.endswith("_opponent") and c[2:].split("_")[0].isdigit())
+    weeks = [g for g in weeks if g >= int(next_gw)]
+    if not weeks or weeks[0] != int(next_gw):
+        return enriched_df
+    out = enriched_df.copy()
+    for k, g in enumerate(weeks, 1):
+        pts = chip_planner.project_gw_points(out, g, int(next_gw))
+        out[f"proj_gw{g}"] = (pts * fpl_model_v2.HORIZON_SCALE.get(k, 1.0)).round(2)
+    out["proj_total"] = out[[f"proj_gw{g}" for g in weeks]].sum(axis=1).round(2)
+    return out
 
 
 def run_pipeline() -> dict:
@@ -237,6 +258,11 @@ def run_pipeline() -> dict:
             gw_lookahead=FIXTURE_LOOKAHEAD,
         )
 
+    if v2_info.get("status") != "ok":
+        enriched_df = fill_backup_weeks(enriched_df, int(current_gw) + 1)
+        v2_info["weekly_fallback"] = "backup next-GW points scaled by fixtures and difficulty"
+        print(f"[{_iso_now()}] Weekly projections filled from the backup model")
+
     print(f"Predictions rows: {len(pred_df)}")
     print(f"Fixture scores rows: {len(enriched_df)}")
     return {
@@ -337,9 +363,70 @@ def save_outputs(pipeline: dict) -> None:
     print(f"[{_iso_now()}] Wrote outputs to {DATA_DIR}")
 
 
+KEEP_GOOD_DATA_HOURS = 24   # a failed v2 run doesn't overwrite v2 data younger than this
+
+
+def keep_previous_data(v2_status: str, old_meta: dict | None, now: datetime | None = None) -> tuple[bool, str]:
+    """True when model v2 failed this run but data/ holds a successful v2 run under
+    KEEP_GOOD_DATA_HOURS old: the backup model's files (no 8-week projections, no start chances)
+    shouldn't replace it. After that, backup data beats no update."""
+    if str(v2_status) == "ok" or not isinstance(old_meta, dict):
+        return False, ""
+    if str((old_meta.get("model_v2") or {}).get("status", "")) != "ok":
+        return False, ""
+    try:
+        made = datetime.fromisoformat(str(old_meta.get("generated_at")).replace("Z", "+00:00"))
+    except ValueError:
+        return False, ""
+    if made.tzinfo is None:
+        made = made.replace(tzinfo=timezone.utc)
+    age_h = ((now or datetime.now(timezone.utc)) - made).total_seconds() / 3600.0
+    if age_h < KEEP_GOOD_DATA_HOURS:
+        return True, f"model v2 failed; keeping the v2 data from {age_h:.1f} h ago"
+    return False, ""
+
+
+UPDATING_NOTICE = "FPL is updating; the next hourly run will retry."
+
+
+def fpl_is_updating(exc: BaseException) -> bool:
+    """FPL answers HTTP 503 ('The game is being updated') for an hour or two after each deadline."""
+    resp = getattr(exc, "response", None)
+    if getattr(resp, "status_code", None) == 503:
+        return True
+    return "being updated" in (str(exc) + str(getattr(resp, "text", "") or "")).lower()
+
+
+def _stopped_by_fpl_update(exc: BaseException) -> bool:
+    """The run failed because FPL is updating: a 503 itself, or too many player fetches failed
+    (each one's error is swallowed) while bootstrap-static answers 503 right now."""
+    if fpl_is_updating(exc):
+        return True
+    if isinstance(exc, HistoryFetchError):
+        try:
+            fetch_bootstrap()
+        except Exception as probe:
+            return fpl_is_updating(probe)
+    return False
+
+
+def _read_meta() -> dict | None:
+    try:
+        return json.loads(PIPELINE_META_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def main() -> int:
     try:
+        old_meta = _read_meta()
         pipeline = run_pipeline()
+        keep, why = keep_previous_data((pipeline.get("model_v2") or {}).get("status", ""), old_meta)
+        if keep:
+            print(f"[{_iso_now()}] Precompute stopped: {why}. Nothing written.")
+            for warning in list(pipeline.get("pipeline_warnings", []) or []):
+                print(f"[{_iso_now()}] Reason: {warning}")
+            return 1
         save_outputs(pipeline)
         if str(pipeline.get("pipeline_status", "ready")) == "degraded":
             print(f"[{_iso_now()}] Precompute complete (degraded)")
@@ -349,6 +436,11 @@ def main() -> int:
             print(f"[{_iso_now()}] Precompute complete")
         return 0
     except Exception as exc:
+        if _stopped_by_fpl_update(exc):
+            # Not a failure: nothing is written and the next hourly run retries (no failure email).
+            print(f"[{_iso_now()}] {UPDATING_NOTICE} ({exc})")
+            print(f"::notice title=FPL updating::{UPDATING_NOTICE}")
+            return 0
         print(f"[{_iso_now()}] Precompute failed: {exc}")
         traceback.print_exc()
         return 1

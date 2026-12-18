@@ -2101,7 +2101,7 @@ def _snapshot_metrics_to_runtime(
 DATA_FRESH_MAX_HOURS = 30
 PRECOMPUTE_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
 LIVE_PIPELINE_CACHE_TTL_SECONDS = 300
-PRECOMPUTE_DIR = Path(__file__).with_name("data")
+PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name("data"))   # tests point it elsewhere
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
@@ -2187,6 +2187,10 @@ def _build_runtime_from_precomputed_files(
     if not my_player_ids:
         return None
 
+    # After a deadline, until the next precompute run, the files still describe the week that just
+    # started: use their projection for the live next GW instead.
+    enriched_df, gw_shifted = tm.shift_to_next_gw(enriched_df, int(current_gw) + 1)
+
     my_team = enriched_df[enriched_df["player_id"].isin(my_player_ids)].copy()
     others = enriched_df[~enriched_df["player_id"].isin(my_player_ids)].copy()
     if my_team.empty:
@@ -2230,6 +2234,10 @@ def _build_runtime_from_precomputed_files(
         "cs_prob_map": None,
         "snapshot_meta": snapshot_meta,
         "data_source": "precomputed_file",
+        "gw_notice": (
+            f"The GW{int(current_gw)} deadline has passed and new projections aren't in yet, so the "
+            f"advice uses the last update's projections for GW{int(current_gw) + 1}."
+        ) if gw_shifted else None,
     }
 
 
@@ -3128,7 +3136,7 @@ def chip_plan_summary(plan: dict | None) -> str:
     if unplayed:
         txt += (" · " if txt else "") + (
             f"{'/'.join(unplayed)} won't fit before GW{plan['expires_gw']}"
-            if plan.get("must_use") else f"hold {'/'.join(unplayed)}"
+            if plan.get("must_use") else f"hold {'/'.join(unplayed)} for a better week"
         )
     return txt
 
@@ -3175,16 +3183,39 @@ def cached_horizon_plans(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank
 
 
 def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_gw: int,
-                      my_team_df: pd.DataFrame) -> tuple[str, list[str], float]:
+                      my_team_df: pd.DataFrame, chip_plan: dict | None = None) -> tuple[str, list[str], float]:
     """(recommendation, reasons, confidence) for the best next-GW move: the same call on Home and
-    the Transfer Planner."""
+    the Transfer Planner. A Free Hit (or Wildcard) the chip plan plays next GW overrides it."""
     best = opts.get("best_next") or {}
     dgw = (chip_info or {}).get("dgw_gws") or []
-    dgw_gw = dgw[0].get("gw") if dgw and dgw[0].get("gw") == int(current_gw) + 2 else None
+    dgw_gw = int(current_gw) + 2 if any(d.get("gw") == int(current_gw) + 2 for d in dgw) else None
     has_blank = (bool(my_team_df["is_blank_next_gw"].fillna(False).astype(bool).any())
                  if "is_blank_next_gw" in my_team_df.columns else False)
-    rec, reasons = tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank)
+    chip_now = ((chip_plan or {}).get("this_gw") or {}).get("chip")
+    rec, reasons = tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank, chip_now)
     return rec, reasons, compute_transfer_decision_confidence(rec, best)
+
+
+def render_ask_ai_bar(page: str) -> None:
+    """'Ask AI' box at the foot of My Squad and the Transfer Planner. Hidden without an AI key, as the
+    AI Analyst page is off then; the question is answered on the AI Analyst page."""
+    if not ANALYST_STATUS.get("llm_ready", False):
+        return
+    st.divider()
+    _ai_col_q, _ai_col_btn = st.columns([4, 1])
+    with _ai_col_q:
+        _inline_question = st.text_input(
+            "Ask AI",
+            placeholder=f"Ask about your squad for GW{current_gw+1}...",
+            key=f"inline_ai_{page}",
+            label_visibility="collapsed",
+        )
+    with _ai_col_btn:
+        _ask_pressed = st.button("Ask AI ◇", width="stretch", key=f"ask_ai_{page}")
+    if _ask_pressed and _inline_question:
+        st.session_state["_pending_ai_question"] = _inline_question
+        st.session_state["_pending_nav"] = "AI Analyst"
+        st.rerun()
 
 
 def _move_text(m: dict | None) -> str:
@@ -3651,8 +3682,11 @@ if dev_mode and data_source != "live_pipeline" and snapshot_meta:
     render_snapshot_freshness_banner(snapshot_meta)
 if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
+if data.get("gw_notice"):
+    st.info(str(data["gw_notice"]))
 # If model v2 failed on the last precompute run, the old model's numbers are in the files.
-if isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok"):
+ON_BACKUP_MODEL = isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok")
+if ON_BACKUP_MODEL:
     st.info("Today's projections use the backup model.")
 pipeline_warnings_raw = list(data.get("pipeline_warnings", []) or []) if dev_mode else []
 if data_warnings or pipeline_warnings_raw:
@@ -3716,6 +3750,12 @@ def _with_full_names(df):
 enriched_df = _with_short_names(enriched_df)
 my_team = _with_short_names(my_team)
 others = _with_short_names(others)
+# One value measure for every page: 5-GW points per £m, likely starters only (transfer_maths).
+enriched_df = tm.add_value_columns(enriched_df)
+my_team = tm.add_value_columns(my_team)
+others = tm.add_value_columns(others)
+VALUE_HELP = (f"Value = projected points over the next 5 GWs per £m. Value lists leave out players "
+              f"under a {tm.VALUE_MIN_START:.0%} average chance of starting and players you own.")
 if isinstance(xi_result, dict):
     xi_result = {k: (_with_short_names(v) if isinstance(v, pd.DataFrame)
                      else _with_short_names(v.to_frame().T).iloc[0] if isinstance(v, pd.Series) and "player_id" in v.index
@@ -3768,6 +3808,11 @@ bench_boost    = "Bench Boost" in available_chips
 chip_plan = cached_chip_plan(
     my_team, enriched_df, json.dumps(chip_info, default=str), int(current_gw), float(bank_balance)
 )
+# On the backup model (v2 failed) the plan is shown on My Squad but not acted on: its noisier
+# numbers inflate chip gains (Free Hit most), and a chip can't be undone. No PLAY call, no 3x captain,
+# transfer advice without chip weeks, until the next update brings v2 back.
+if chip_plan and ON_BACKUP_MODEL:
+    chip_plan = {**chip_plan, "this_gw": None, "backup": True}
 # Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough)
 tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
 CAP_MULT = 3 if tc_this_week else 2
@@ -3900,7 +3945,7 @@ if page == "Home":
     try:
         home_opts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
         transfer_call, transfer_reasons, transfer_conf = transfer_decision(
-            home_opts, free_transfers, chip_info, current_gw, my_team)
+            home_opts, free_transfers, chip_info, current_gw, my_team, chip_plan)
         best_transfer = home_opts.get("best_next")
         if transfer_call in {"USE NOW", "BORDERLINE"} and best_transfer:
             transfer_move = f"{_move_text(best_transfer)} ({_signed(float(best_transfer['gain_next']), 1)} pts)"
@@ -3951,7 +3996,12 @@ if page == "Home":
     _chip_sub    = "All chips used this half"
     _chip_color  = "#C4BCB5"  # muted
 
-    if chip_plan and chip_plan.get("plan"):
+    if chip_plan and chip_plan.get("backup"):
+        _chip_label  = f"Chips (expire after GW{chip_plan['expires_gw']})"
+        _chip_action = "CHECK AFTER UPDATE"
+        _chip_sub    = "Today's projections are from the backup model; the chip plan returns with the next update"
+        _chip_color  = "#D5A46A"
+    elif chip_plan and chip_plan.get("plan"):
         # Plan FH / BB / TC across the GWs left before they expire (one per GW).
         _cp_now  = chip_plan.get("this_gw")
         _cp_next = next((r for r in chip_plan["plan"] if r["gw"]), None)
@@ -4355,25 +4405,22 @@ elif page == "My Squad":
 
                     # ── Best replacements card ────────────────────────────────────
                     with col_replace:
-                        player_pos = str(pr.get("position", ""))
-                        player_price = float(pr.get("sell_price", pr.get("price", 0)))
-                        budget_for_replacement = player_price + bank_balance
+                        # The Transfer Planner's swaps for this player (transfer_maths): gain = your
+                        # best XI's points next GW, re-picked after the swap; within bank, 3 per club.
+                        _sq_opts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
+                        _sq_moves = tm.replacements_for(_sq_opts.get("singles"), pr["player_id"], n=4)
+                        top_reps = others.set_index("player_id").loc[_sq_moves["in_id"]].reset_index()
+                        top_reps["_gain"] = _sq_moves["gain_next"].to_numpy()
+                        top_reps["_cost"] = _sq_moves["cost"].to_numpy()
 
-                        same_pos = others[others["position"] == player_pos].copy()
-                        same_pos["_xpts"] = same_pos.apply(lambda r: _xpts(r), axis=1)
-                        same_pos["_affordable"] = same_pos["price"] <= budget_for_replacement + 0.05
-                        top_reps = (
-                            same_pos[same_pos["_affordable"]]
-                            .nlargest(4, "_xpts")
-                        )
-
-                        rep_html = "<div class='fpl-card' style='min-height:160px;'><div class='kpi-label'>Best Replacements</div>"
+                        rep_html = ("<div class='fpl-card' style='min-height:160px;'><div class='kpi-label'>Best Replacements</div>"
+                                    "<div style='font-size:0.68rem; color:var(--muted);'>gain = your best XI next GW</div>")
                         if top_reps.empty:
                             rep_html += "<div style='font-size:0.8rem; color:var(--muted); margin-top:0.5rem;'>No affordable alternatives found.</div>"
                         else:
                             for _, rep in top_reps.iterrows():
-                                gain = float(_xpts(rep)) - float(_xpts(pr))
-                                cost_diff = float(rep["price"]) - player_price
+                                gain = float(rep["_gain"])
+                                cost_diff = float(rep["_cost"])
                                 gain_color = "var(--primary)" if gain > 0 else "var(--danger)"
                                 rep_face = _safe_text(rep.get("player_face", ""))
                                 rep_html += (
@@ -4456,19 +4503,27 @@ elif page == "My Squad":
                         continue
                     _pr = _plan_by_chip[_chip_name]
                     _row = {"Chip": _chip_name,
-                            "Planned": f"GW{_pr['gw']}" if _pr["gw"] else "Not played",
+                            "Planned": (f"GW{_pr['gw']}" if _pr["gw"]
+                                        else "Hold" if _pr.get("hold_value") else "Not played"),
                             "Expires": f"after GW{_pr['expires_gw']}"}
                     for _g in _hz:
                         _v = _gw_vals.get(_g, {}).get("gain", 0.0)
                         _row[f"GW{_g}"] = f"{'▶ ' if _pr['gw'] == _g else ''}+{_v:.1f}"
-                    _row["Why"] = _pr["detail"] if _pr["gw"] else ""
+                    _row["Why"] = (_pr["detail"] if _pr["gw"]
+                                   else f"No week beats +{_pr['hold_value']:.1f}, what it typically gains later in the half"
+                                   if _pr.get("hold_value") else "")
                     _rows.append(_row)
+                if chip_plan.get("backup"):
+                    st.warning("These numbers use the backup model (model v2 failed on the last update), "
+                               "which overstates chip gains. Don't play a chip on them: check again after the next update.")
                 st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch")
                 st.caption(
                     "Projected points gained by playing each chip in each GW (▶ = planned). "
                     "Each GW uses the model's own weekly projections (fixtures, returning players, "
                     "doubles and blanks); Free Hit is the best XI your money buys minus your own. "
-                    "Later weeks are less certain: re-check each week as projections update."
+                    "Later weeks are less certain: re-check each week as projections update. "
+                    "A chip that doesn't expire in these weeks is held unless a week beats what it "
+                    "typically gains later in the half (e.g. a double)."
                 )
 
             # ── Bench Boost decision ──────────────────────────────────────────
@@ -4833,7 +4888,7 @@ elif page == "My Squad":
             disp_cols.append("expected_pts")
         if "pts_low" in my_team.columns and "pts_high" in my_team.columns:
             disp_cols += ["pts_low", "pts_high"]
-        disp_cols += ["combined_score", "avg_difficulty", "fixture_run_label", "blank_gws", "double_gws"]
+        disp_cols += ["pts_5gw", "avg_difficulty", "fixture_run_label", "blank_gws", "double_gws"]
         if "predicted_price_change" in my_team.columns:
             disp_cols.append("predicted_price_change")
         disp = my_team[disp_cols].copy()
@@ -4847,11 +4902,11 @@ elif page == "My Squad":
             "player_name": "Player", "position": "Pos",
             "team_name": "Team", "price": "£",
             "expected_pts": "xPts", "pts_low": "Q10", "pts_high": "Q90",
-            "predicted_price_change": "Price Δ", "combined_score": "5GW Score",
+            "predicted_price_change": "Price Δ", "pts_5gw": "5GW pts",
             "avg_difficulty": "Avg Diff", "fixture_run_label": "Run",
             "blank_gws": "Blanks", "double_gws": "DGWs",
             "ownership": "Owned%"
-        }).sort_values("xPts" if "expected_pts" in my_team.columns else "5GW Score", ascending=False)
+        }).sort_values("xPts" if "expected_pts" in my_team.columns else "5GW pts", ascending=False)
 
         st.dataframe(disp, width="stretch", hide_index=True,
                      column_config={
@@ -4860,7 +4915,7 @@ elif page == "My Squad":
                          "xPts": st.column_config.NumberColumn(format="%.2f"),
                          "Q10": st.column_config.NumberColumn(format="%.2f"),
                          "Q90": st.column_config.NumberColumn(format="%.2f"),
-                         "5GW Score": st.column_config.NumberColumn(format="%.2f"),
+                         "5GW pts": st.column_config.NumberColumn(format="%.1f"),
                          "Avg Diff": st.column_config.NumberColumn(format="%.1f"),
                          "£": st.column_config.NumberColumn(format="£%.1f"),
                      })
@@ -4879,28 +4934,7 @@ elif page == "My Squad":
                 render_insight_table(vb, row_density="compact")
 
 
-    # ── Inline AI bar ─────────────────────────────────────────────────────────
-    st.divider()
-    _ai_col_q, _ai_col_btn = st.columns([4, 1])
-    with _ai_col_q:
-        _inline_question = st.text_input(
-            "Ask AI",
-            placeholder=f"Ask about your squad for GW{current_gw+1}...",
-            key=f"inline_ai_{page}",
-            label_visibility="collapsed",
-        )
-    with _ai_col_btn:
-        _ask_pressed = st.button(
-            "Ask AI ◇",
-            width="stretch",
-            key=f"ask_ai_{page}",
-        )
-    if _ask_pressed and _inline_question:
-        st.session_state.setdefault("analyst_messages", []).append(
-            {"role": "user", "content": _inline_question}
-        )
-        st.session_state["_pending_nav"] = "AI Analyst"
-        st.rerun()
+    render_ask_ai_bar(page)
 
 
 elif page == "Fixture Planner":
@@ -5217,18 +5251,19 @@ elif page == "Fixture Planner":
     st.divider()
 
     render_section_header("Top Transfer Targets by Fixture Run")
+    st.caption("Most projected points over the next 5 GWs, players likely to start. " + VALUE_HELP)
 
     pos_tab = st.tabs(["Goalkeeper", "Defender", "Midfielder", "Forward"])
     for pos, tab in zip(["Goalkeeper", "Defender", "Midfielder", "Forward"], pos_tab):
         with tab:
             top = (
-                others[others["position"] == pos]
-                .nlargest(10, "combined_score")
+                others[(others["position"] == pos) & others["likely_starter"]]
+                .nlargest(10, "pts_5gw")
                 [[
                     "player_face", "team_badge", "player_name", "team_name", "price",
                     "expected_pts", "avg_difficulty",
                     "fixture_run_label", "blank_gws",
-                    "double_gws", "combined_score", "value_score"
+                    "double_gws", "pts_5gw", "value_5gw"
                 ]]
                 .copy()
             )
@@ -5242,8 +5277,8 @@ elif page == "Fixture Planner":
                 "player_name":"Player","team_name":"Team","price":"£",
                 "expected_pts":"xPts","avg_difficulty":"Avg Diff",
                 "fixture_run_label":"Run","blank_gws":"Blanks",
-                "double_gws":"DGWs","combined_score":"5GW Score",
-                "value_score":"Val/£M","ownership":"Owned%"
+                "double_gws":"DGWs","pts_5gw":"5GW pts",
+                "value_5gw":"Pts/£M","ownership":"Owned%"
             }), width="stretch", hide_index=True,
             column_config={
                 "Face": st.column_config.ImageColumn("Face", width="small"),
@@ -5335,7 +5370,7 @@ elif page == "Transfer Planner":
 
             # ── Compute replacements ──────────────────────────────────────────
             # Replacements ranked by how much they add to your best XI next GW (re-picked after the swap)
-            _fs = _tsingles[(_tsingles["out_id"] == _fr["player_id"]) & _tsingles["fits_alone"].astype(bool)].head(5)
+            _fs = tm.replacements_for(_tsingles, _fr["player_id"], n=5)
             _top_reps = others.set_index("player_id").loc[_fs["in_id"]].reset_index()
             _top_reps["_xpts"] = _top_reps.apply(lambda r: _xpts(r), axis=1)
             _top_reps["_gain"] = _fs["gain_next"].to_numpy()
@@ -5501,8 +5536,8 @@ elif page == "Transfer Planner":
         f"{' | Hit analysis available' if free_transfers < 2 else ''}"
     )
 
-    rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team)
-    rec_risk = "Low" if rec == "USE NOW" else "Medium" if rec == "BORDERLINE" else "High"
+    rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan)
+    rec_risk = "Low" if rec in ("USE NOW", "FREE HIT WEEK", "WILDCARD WEEK") else "Medium" if rec == "BORDERLINE" else "High"
     best_next = topts.get("best_next")
     best_5 = topts.get("best_5gw")
     pairs_df = topts.get("pairs")
@@ -5819,28 +5854,7 @@ elif page == "Transfer Planner":
                 st.caption(f"Top option {_verdict}: {_top['moves']}.")
 
 
-    # ── Inline AI bar ─────────────────────────────────────────────────────────
-    st.divider()
-    _ai_col_q, _ai_col_btn = st.columns([4, 1])
-    with _ai_col_q:
-        _inline_question = st.text_input(
-            "Ask AI",
-            placeholder=f"Ask about your squad for GW{current_gw+1}...",
-            key=f"inline_ai_{page}",
-            label_visibility="collapsed",
-        )
-    with _ai_col_btn:
-        _ask_pressed = st.button(
-            "Ask AI ◇",
-            width="stretch",
-            key=f"ask_ai_{page}",
-        )
-    if _ask_pressed and _inline_question:
-        st.session_state.setdefault("analyst_messages", []).append(
-            {"role": "user", "content": _inline_question}
-        )
-        st.session_state["_pending_nav"] = "AI Analyst"
-        st.rerun()
+    render_ask_ai_bar(page)
 
 
 elif page == "Scout":
@@ -5953,9 +5967,7 @@ elif page == "Scout":
             st.info("No players match the current filters.")
         else:
             plot_df["xpts_val"] = plot_df.apply(lambda r: _xpts(r), axis=1)
-            plot_df["value_index"] = (
-                plot_df["xpts_val"] / plot_df["price"].replace(0, np.nan)
-            ).fillna(0.0)
+            plot_df["value_index"] = plot_df["value_5gw"]
             if "p_plays_full" in plot_df.columns:
                 safety = plot_df["p_plays_full"].fillna(1.0).astype(float)
             elif "chance_of_playing" in plot_df.columns:
@@ -5975,8 +5987,9 @@ elif page == "Scout":
             x_med = float(active["price"].median()) if not active.empty else float(plot_df["price"].median())
             y_med = float(active["xpts_val"].median()) if not active.empty else float(plot_df["xpts_val"].median())
 
-            # Top picks — reduce to 5 labels to avoid overlap
-            top_value = plot_df.nlargest(5, "objective_score")
+            # Top picks (5 labels): players to buy, so not your own, and likely to start
+            pick_pool = plot_df[~plot_df["player_id"].isin(data["my_player_ids"]) & plot_df["likely_starter"]]
+            top_value = pick_pool.nlargest(5, "objective_score")
 
             fig = px.scatter(
                 plot_df,
@@ -5994,9 +6007,11 @@ elif page == "Scout":
                     "xpts_val": ":.2f",
                     "fixture_run_label": True,
                     "ownership": ":.1f",
+                    "pts_5gw": ":.1f",
                     "value_index": ":.2f",
                 },
-                labels={"price": "Price (£M)", "xpts_val": "xPts"},
+                labels={"price": "Price (£M)", "xpts_val": "xPts", "pts_5gw": "5-GW pts",
+                        "value_index": "Pts/£M (5 GW)"},
                 color_discrete_map=POSITION_COLOR_MAP,
             )
 
@@ -6076,7 +6091,7 @@ elif page == "Scout":
                 f"**Bottom-right** = expensive underperformers · "
                 f"Reference lines use active-player medians only (xPts > 0.5). "
                 f"⬦ = top 5 by {mode.lower()} · ★ = your squad · "
-                f"Objective: **{mode}**."
+                f"Objective: **{mode}**. " + VALUE_HELP
             )
 
             render_section_header(f"Top Picks by {mode}")
@@ -6085,14 +6100,14 @@ elif page == "Scout":
             for i, (_, row) in enumerate(top_strip.iterrows(), 1):
                 with strip_cols[(i - 1) % len(strip_cols)]:
                     objective_label = (
-                        f"{float(row.get('value_index', 0.0)):.2f} xPts/£M"
+                        f"{float(row.get('value_index', 0.0)):.2f} pts/£M"
                         if mode == "Value"
                         else f"{float(row.get('xpts_val', _xpts(row))):.2f} xPts"
                         if mode == "Ceiling"
                         else f"{float(row.get('p_plays_full', row.get('reliability', row.get('chance_of_playing', 100) / 100))):.0%} reliability"
                     )
                     rank_tag = f"#{i}"
-                    subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('xpts_val', _xpts(row))):.2f} xPts{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
+                    subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('pts_5gw', 0.0)):.1f} pts in 5 GWs{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
                     st.markdown(
                         f"""
                         <div class='fpl-card'>
@@ -6118,14 +6133,14 @@ elif page == "Scout":
 
             shortlist_cols = [
                 "player_face", "team_badge", "player_name", "team_name", "position",
-                "price", "xpts_val", "value_index", "fixture_run_label"
+                "price", "xpts_val", "pts_5gw", "value_index", "fixture_run_label"
             ]
             shortlist = (
                 top_value.sort_values("objective_score", ascending=False)[shortlist_cols]
                 .rename(columns={
                     "player_face": "Face", "team_badge": "Badge", "player_name": "Player",
                     "team_name": "Team", "position": "Pos", "price": "£",
-                    "xpts_val": "xPts", "value_index": "Value/£", "fixture_run_label": "Run",
+                    "xpts_val": "xPts", "pts_5gw": "5GW pts", "value_index": "Pts/£M", "fixture_run_label": "Run",
                 })
             )
             with st.expander("View shortlist table"):
@@ -6136,7 +6151,8 @@ elif page == "Scout":
                         "Badge": st.column_config.ImageColumn("Badge", width="small"),
                         "£": st.column_config.NumberColumn(format="£%.1f"),
                         "xPts": st.column_config.NumberColumn(format="%.2f"),
-                        "Value/£": st.column_config.NumberColumn(format="%.2f"),
+                        "Pts/£M": st.column_config.NumberColumn(format="%.2f"),
+                        "5GW pts": st.column_config.NumberColumn(format="%.1f"),
                     },
                 )
 
@@ -6159,8 +6175,8 @@ elif page == "Scout":
                       margin=dict(l=10, r=10, t=30, b=30))
             fig.update_yaxes(categoryorder="total ascending")
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-            st.caption("Differential score = combined score x low ownership bonus. "
-                       f"Only players owned by <15% shown.")
+            st.caption("Differential score = projected points over the next 5 GWs x a low-ownership bonus. "
+                       f"Only players owned by <15% and likely to start are shown.")
 
     with tab_compare:
         st.markdown("Select two players to compare head-to-head:")
@@ -6196,11 +6212,11 @@ elif page == "Scout":
 
             metrics = [
                 ("xPts",           _xpts(p1),                 _xpts(p2)),
-                ("Combined Score", p1["combined_score"],      p2["combined_score"]),
+                ("5-GW pts",       p1.get("pts_5gw",0),       p2.get("pts_5gw",0)),
                 ("Price £M",       p1["price"],               p2["price"]),
                 ("Avg Difficulty", p1.get("avg_difficulty",3),p2.get("avg_difficulty",3)),
                 ("Momentum",       p1.get("momentum_score",3),p2.get("momentum_score",3)),
-                ("Value Score",    p1.get("value_score",0),   p2.get("value_score",0)),
+                ("Pts/£M (5 GW)",  p1.get("value_5gw",0),     p2.get("value_5gw",0)),
                 ("p_plays_full",   p1.get("p_plays_full",1),  p2.get("p_plays_full",1)),
                 ("Blank GWs",      p1.get("blank_gws",0),     p2.get("blank_gws",0)),
                 ("Double GWs",     p1.get("double_gws",0),    p2.get("double_gws",0)),
@@ -6288,22 +6304,23 @@ elif page == "Scout":
         disp_cols = ["player_face","team_badge","player_name","team_name","position","price"]
         if "expected_pts" in pool.columns:
             disp_cols.append("expected_pts")
-        disp_cols += ["combined_score","value_score",
+        disp_cols += ["pts_5gw","value_5gw","start_5gw",
                      "fixture_run_label","blank_gws","double_gws"]
         if "predicted_price_change" in pool.columns:
             disp_cols.append("predicted_price_change")
         disp_pool = pool[disp_cols].rename(columns={
             "player_face":"Face","team_badge":"Badge",
             "player_name":"Player","team_name":"Team","position":"Pos",
-            "price":"£","expected_pts":"xPts","combined_score":"5GW",
-            "value_score":"Val","fixture_run_label":"Run",
+            "price":"£","expected_pts":"xPts","pts_5gw":"5GW pts",
+            "value_5gw":"Pts/£M","start_5gw":"Starts","fixture_run_label":"Run",
             "blank_gws":"Blanks","double_gws":"DGWs","predicted_price_change":"Price Δ",
-        }).sort_values("xPts" if "expected_pts" in pool.columns else "5GW", ascending=False)
+        }).sort_values("xPts" if "expected_pts" in pool.columns else "5GW pts", ascending=False)
         st.dataframe(
             disp_pool, width="stretch", hide_index=True,
             column_config={
                 "Face": st.column_config.ImageColumn("Face", width="small"),
                 "Badge": st.column_config.ImageColumn("Badge", width="small"),
+                "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw="each of the next 5 GWs")),
             }
         )
 
@@ -6946,7 +6963,7 @@ elif page == "AI Analyst":
 
     # ── 7. Chat input (sticky bottom) + answer pipeline ───────────────────────
     _user_input = st.chat_input("Ask anything about your squad, transfers, captain, injuries...")
-    _question   = _quick_q or _user_input
+    _question   = _quick_q or _user_input or st.session_state.pop("_pending_ai_question", None)
 
     if _question:
         st.session_state["analyst_messages"].append({"role": "user", "content": _question})
@@ -6958,7 +6975,7 @@ elif page == "AI Analyst":
         ]
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
-            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team)
+            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan)
             _tpairs = _topts.get("pairs")
             _thits = (_topts.get("hits") or {}).get("options")
             _analyst_transfers = {

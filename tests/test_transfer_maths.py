@@ -259,3 +259,41 @@ def test_xi_total_range_is_centred_on_the_expected_total():
     total = tm.xi_total_draws(xi)
     assert total.mean() == pytest.approx(expected, abs=1e-6)    # centred exactly
     assert float(np.median(total)) < expected                   # right-skewed total: median below the mean
+
+
+# ── My Squad's "Best Replacements" = the Planner's focus list (audit item 6) ──
+
+def test_replacements_for_uses_xi_gain_and_bank():
+    sq = base_squad()
+    # bench defender P7 (0.5): a 2.0 defender would still sit on the bench (in minus out = +1.5);
+    # a 4.5 defender would start; a 6.0 defender costs more than the bank allows
+    pool = pd.concat([make_players(100, {"Defender": [2.0]}),
+                      make_players(101, {"Defender": [4.5]}),
+                      make_players(102, {"Defender": [6.0]}, price=9.0)])
+    s = tm.single_moves(sq, pool, bank=1.0)
+    reps = tm.replacements_for(s, 7, n=5)
+    assert list(reps["in_name"]) == ["P101", "P100"], "best XI gain first, the unaffordable one left out"
+    assert reps.iloc[1]["gain_next"] == pytest.approx(0.0), "a swap that stays on the bench gains nothing"
+    # the 4.5 defender starts: the gain is the re-picked XI's change (here a 4-4-2 that drops the
+    # 2.0 forward), not 4.5 minus the benched 0.5
+    best = reps.iloc[0]
+    assert best["gain_next"] == pytest.approx(
+        tm.xi_points(tm.apply_moves(sq, pool, [best]), ["expected_pts"])[0] - tm.xi_points(sq, ["expected_pts"])[0])
+    assert best["gain_next"] != pytest.approx(4.5 - 0.5)
+    assert tm.replacements_for(pd.DataFrame(), 7).empty
+
+
+# ── Transfer advice: chip weeks and the DGW roll (audit item 7) ───────────────
+
+def test_a_planned_free_hit_week_is_not_use_now():
+    rec, why = tm.recommendation(3.0, 2, chip_this_week="Free Hit")
+    assert rec == "FREE HIT WEEK" and "carry over" in why[0]
+    assert tm.recommendation(3.0, 2, chip_this_week="Wildcard")[0] == "WILDCARD WEEK"
+    # Bench Boost and Triple Captain weeks are normal transfer weeks
+    assert tm.recommendation(3.0, 2, chip_this_week="Bench Boost")[0] == "USE NOW"
+
+
+def test_a_strong_gain_or_a_blank_beats_rolling_for_a_double():
+    assert tm.recommendation(6.0, 1, dgw_next_week_gw=18)[0] == "USE NOW"
+    assert tm.recommendation(0.3, 1, dgw_next_week_gw=18, squad_has_blank=True)[0] == "USE NOW"
+    assert tm.recommendation(1.0, 1, dgw_next_week_gw=18)[0] == "ROLL"
