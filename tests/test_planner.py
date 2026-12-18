@@ -400,6 +400,18 @@ def test_the_free_plan_takes_no_hit_next_gw():
     assert free.first.hit == 0 and len(free.first.moves) == 1
 
 
+def test_a_solver_stop_pulp_does_not_know_gives_no_plan_not_a_crash(monkeypatch):
+    # PuLP 3.3 raises KeyError for HiGHS statuses it has no name for (kMemoryLimit stopped a replay)
+    import pulp
+
+    def out_of_memory(self, solver=None, **kw):
+        raise KeyError("HighsModelStatus.kMemoryLimit")
+    monkeypatch.setattr(pulp.LpProblem, "solve", out_of_memory)
+    sq = squad(2, {4: [0, 0]})
+    assert plan(sq, players(100, {"Defender": [6.0]}, 2), weeks=2) is None
+    assert planner.roll_or_use(sq, players(100, {"Defender": [6.0]}, 2), 0.0, 1, {}, NEXT, horizon=2) is None
+
+
 def test_plans_carry_the_solver_bound_within_the_gap(monkeypatch):
     monkeypatch.setattr(planner, "GAP_ABS", 0.2)
     sq = squad(3, {4: [1, 1, 1], 9: [1, 1, 1]})
