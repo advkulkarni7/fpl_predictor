@@ -38,10 +38,10 @@ def backup_files(tmp_path):
         df = pd.read_csv(d / f)
         if "xpts_old" in df.columns:
             df["expected_pts"] = df["xpts_old"]
-            df["pts_low"], df["pts_high"] = df["pts_low_old"], df["pts_high_old"]
-        df["captain_ev"] = (2 * df["expected_pts"] + 0.15 * (df["pts_high"] - df["pts_low"])).round(2)
+        df["captain_ev"] = (2 * df["expected_pts"]).round(2)   # the backup has no low/high range
         df = df.drop(columns=[c for c in df.columns if c.startswith(("proj_gw", "start_gw")) or c in
-                              ("proj_total", "xpts_v2", "ppg90", "xpts_source", "xpts_old", "pts_low_old", "pts_high_old")])
+                              ("proj_total", "xpts_v2", "ppg90", "xpts_source", "xpts_old", "pts_low", "pts_high",
+                               "pts_low_old", "pts_high_old")])
         if f == "player_fixture_scores.csv":
             df = precompute.fill_backup_weeks(df, int(meta["current_gw"]) + 1)
         df.to_csv(d / f, index=False)
@@ -54,7 +54,7 @@ PAGES = ["Home", "My Squad", "Fixture Planner", "Transfer Planner", "Scout", "Se
 
 
 @pytest.mark.smoke
-def test_every_page_works_on_backup_model_files(tmp_path, monkeypatch):
+def test_every_page_works_on_backup_model_files(tmp_path, monkeypatch, fresh_streamlit_cache):
     monkeypatch.setenv("FPL_DATA_DIR", str(backup_files(tmp_path)))
     for page in PAGES:
         at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)

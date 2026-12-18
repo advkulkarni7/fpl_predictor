@@ -333,21 +333,55 @@ After that (not started):
 
 From the Step 4 audit (`docs/AUDIT.md` ranked list; numbers are the audit's):
 
-- [ ] Speed (audit #9): build the asset maps without `st.cache_data` hashing the 2 MB bootstrap (~0.7 s every rerun) and key `cached_differential_picks` on `others` only; fetch `entry/{id}/history/` once per load (now 3×); cache bootstrap and fixtures for all teams; import shap/sklearn/xgboost/matplotlib (phase1) and groq/google-genai (phase7) lazily (~4 s per cold start).
+- [x] Speed (audit #9): build the asset maps without `st.cache_data` hashing the 2 MB bootstrap (~0.7 s every rerun) and key `cached_differential_picks` on `others` only; fetch `entry/{id}/history/` once per load (now 3×); cache bootstrap and fixtures for all teams; import shap/sklearn/xgboost/matplotlib (phase1) and groq/google-genai (phase7) lazily (~4 s per cold start).
 - [ ] Wildcard planning (audit #10): plan the second-half Wildcard with FH/BB/TC, one chip per GW, and show it on Home's chip card.
 - [ ] Blank and double weeks in the next-GW mix (audit #11): scale the 10% per-90 share by next GW's fixture count (a blanking GK/DEF/FWD now gets ~0.4, a DGW player runs ~0.3 low). Before the GW30 blank.
 - [ ] 3+ free transfers (audit #12): 3-move plans when 3–5 FTs are banked; the multi-GW plan takes the FT count (−4 with 0 FT); fix "two moves cost no hit" text.
-- [ ] Delete dead code, one XI picker (audit #13): ~5,000 lines (phase3 ~1,900, phase4 ~830, phase2 ~550, phase1 ~600, phase7 ~500, dashboard ~400; CLIs, superseded transfer engine, component/price/quantile models, dev QA panel, config/team fallbacks); replace `optimize_xi_ilp` and `chip_planner._best_xi` with `transfer_maths.lineup` + vice/bench helpers (fixes the two vice-captains); move `test_rules.py`'s budget tests to `transfer_maths`.
-- [ ] My Squad XI total and range (audit #14): `tm.lineup` + `tm.xi_total_range` (captain ×2) instead of summed Q10/Q90, so it matches Season Tracker.
+- [x] Delete dead code, one XI picker (audit #13): ~5,000 lines (phase3 ~1,900, phase4 ~830, phase2 ~550, phase1 ~600, phase7 ~500, dashboard ~400; CLIs, superseded transfer engine, component/price/quantile models, dev QA panel, config/team fallbacks); replace `optimize_xi_ilp` and `chip_planner._best_xi` with `transfer_maths.lineup` + vice/bench helpers (fixes the two vice-captains); move `test_rules.py`'s budget tests to `transfer_maths`.
+- [x] My Squad XI total and range (audit #14): `tm.lineup` + `tm.xi_total_range` (captain ×2) instead of summed Q10/Q90, so it matches Season Tracker.
 - [ ] DGW labels for next GW only (audit #15): captain "DGW upside", Home's TC fallback use `double_gws` (any double in 5 GWs).
 - [ ] Pending transfers (audit #16): apply transfers already made for the next GW (`fetch_transfers`, `event == next GW`) to the squad and the FT count.
 - [ ] Position-aware fixture difficulty (audit #19): rate GK/DEF fixtures on the opponent's attack, not its defence (`fpl_phase2_fixtures.py:609-623`).
 - [ ] AI Analyst before turning it on (audit #20): player/compare context on `expected_pts`/`pts_5gw` (not `predicted_pts`/`combined_score`); "Owned" from `selected_pct`; `chance or 100` hides 0% players; captain news for the top 3 by xPts; chip plan and 2026/27 rules in the prompt (DGW alerts contradict Home); catch the news-fetch timeout (one slow source fails the answer) and give feedparser a timeout; keep the odds key out of logs; cache key with FT/bank/GW; read keys at use, not import.
 - [ ] Season start and January signings (audit #21): `train_models` crashes on empty history (precompute exits 1 in August); players without history rows are dropped before v2's priors reach the app. Before August 2027.
-- [ ] Live fallback pipeline (audit #22): it uses the old model (no v2, no `proj_gw`); replace it with a "data missing" message or call `precompute.run_pipeline`.
+- [x] Live fallback pipeline (audit #22): it uses the old model (no v2, no `proj_gw`); replace it with a "data missing" message or call `precompute.run_pipeline`.
 - [ ] Small back-end fixes (audit #23): `free_hit_recommendation` points FH at doubles not blanks; opponent/clean-sheet history bonuses become one-match noise after GW20; Refresh clears every user's cache; `pulp.value(x)==1.0`; phase modules set up file logging at import; `pd.Timestamp.utcnow()` deprecated.
-- [ ] Reload safeguard (audit #24): reload the modules that import from a changed one; stamp `chip_planner`/phase7 in the same rerun; drop `fpl_model_v2`/`tracking` from the list.
-- [ ] Workflow hygiene (audit #25): drop the four secrets precompute never reads; slim requirements for precompute (~20–30 s); shallow clone (119 MB of bot history); prior season from one place; tests run once per PR; an end-to-end precompute test.
+- [x] Reload safeguard (audit #24): reload the modules that import from a changed one; stamp `chip_planner`/phase7 in the same rerun; drop `fpl_model_v2`/`tracking` from the list.
+- [x] Workflow hygiene (audit #25): drop the four secrets precompute never reads; slim requirements for precompute (~20–30 s); shallow clone (119 MB of bot history); prior season from one place; tests run once per PR; an end-to-end precompute test.
+
+### Phase 3, step 1: cleanup and speed (branch `phase3`, 2026-12-18) — done, waiting for OK
+
+Not merged or pushed. One commit per item (item 2 in four parts, item 4 plus a test follow-up).
+
+1. **Missing projections** (audit #22, `89617f1`): when `data/` is missing or unreadable the app no longer runs the old pipeline; it says "Projections are missing right now; the next update will rebuild them." and shows the squad (prices, selling prices), bank, money available, chips left and the next deadline. Smoke test with an empty and an unreadable data folder.
+2. **Dead code, one XI picker** (audit #13):
+   - a (`9c18590`) phase 2–4 CLIs and the superseded phase 3 transfer engine (~2,950 lines), found with an AST reachability scan over pages, precompute, workflows, tests, analysis and jobs; `test_rules.py`'s budget tests moved to `transfer_maths`.
+   - b (`15d8ca0`) `transfer_maths.pick_xi` (lineup + captain by Cap EV + `vice_captain` + `bench_order`) for Home, My Squad, the Bench Boost banner and the analyst; `formation_totals`; the chip planner uses `lineup` for the squad and keeps an exact Free Hit solver (`free_hit_xi`) for the whole-pool budget case. One vice-captain everywhere (De Cuyper today on the board, the captain tab and the VC box).
+   - c (`b35b877`) component, price and q10/q90 models, SHAP and its charts, `fpl_model.pkl`, the phase 1 CLI; the old model's training and CV (its 60/40 blend) stay. Precompute's projections are identical (compared column by column with a pre-change run; only the removed columns differ); a run takes ~21 s instead of ~27 s.
+   - d (`2a06d91`) dashboard: `FPL_DEBUG_UI` dev mode entirely (QA panel, readiness table, Source chip, RMSE/SHAP, system status), the config fallback to someone else's team, never-used helpers.
+   - Lines: 19,421 → 14,113 across the Python modules (−5,308, all six items); `fpl_phase4_optimizer.py` deleted (item 3).
+3. **My Squad total and range** (audit #14, `afb7ebb`): `tm.xi_total_and_range` for My Squad and Season Tracker: both show 57.3 xPts, likely 36–79 (My Squad showed "Range 14–111" from summed Q10/Q90). Fixed `xi_total_draws` filling a missing low/high by index. Smoke test that both pages agree.
+4. **Speed** (audit #9, `781ad8f`, `63a0db4`): asset maps uncached (no 2 MB bootstrap hashing), differentials keyed on `others`, one `entry/{id}/history/` fetch per team per 5 min (was 3 per load), bootstrap and fixtures cached once for all teams, sklearn/xgboost and groq/google-genai imported only where used. Local, fresh process per page, Team 5558831:
+
+   | Page | First load before → after | Rerun before → after |
+   |---|---|---|
+   | Home | 9.4 → 5.2 s | 1.3 → 0.8 s |
+   | My Squad | 9.2 → 5.4 s | 1.4 → 1.0 s |
+   | Fixture Planner | 8.8 → 5.0 s | 1.3 → 0.8 s |
+   | Transfer Planner | 10.2 → 5.9 s | 2.0 → 1.0 s |
+   | Scout | 9.5 → 5.6 s | 1.9 → 0.9 s |
+   | Season Tracker | 15.4 → 11.8 s | 1.4 → 0.9 s |
+   | AI Analyst | 8.5 → 4.9 s | 1.4 → 0.8 s |
+
+   ("Before" is after items 1–3; on `main` at the start of this step Home took ~11 s.) Season Tracker's extra ~6 s is the per-GW `event/{gw}/live` fetches (Phase 4 item 4.12).
+5. **Reload safeguard** (audit #24, `ba6660a`): a reloaded module's dependents are reloaded too; every backend module (chip_planner and phase 7 included) is stamped in the first rerun; the list is the dashboard's modules in dependency order.
+6. **Workflow hygiene** (audit #25, `4304075`): only `ODDS_API_KEY` passed; `requirements-precompute.txt` (checked in a clean venv: a real run trains the old model and gives identical projections); shallow clone (`pull --rebase` from a depth-1 clone checked locally); prior season from `fpl_season.py` for both v2 and the cache key; tests once per PR (pushes to main and pull requests); `tests/test_precompute_e2e.py` runs precompute end to end offline on a synthetic season.
+
+Results:
+- Full suite: 162 passed, 1 expected failure (strict xfail: audit #11, a blanking player still projects ~0.2–0.4 from the per-90 share; found by the new end-to-end test).
+- Every page with Team 5558831: no errors or slips. Home: BORDERLINE Konsa → Gabriel (+1.6), captain Haaland 3 × 6.68, chip plan TC GW16 · BB GW17 · FH GW19. My Squad: 3-4-3, 57.3 xPts, likely 36–79, VC De Cuyper.
+- Not checked: the workflows on GitHub and the live app (not pushed).
+- Follow-ups: `requirements.txt` still installs shap, matplotlib and seaborn, which nothing imports any more (slower Streamlit Cloud installs); `data/fpl_model.pkl`, `model_metrics.json` and `shap_*.png` in the working folder are stale local leftovers (gitignored).
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 

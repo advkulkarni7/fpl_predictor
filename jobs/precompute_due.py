@@ -9,7 +9,8 @@ never created (1-2 a day, none failed). So the workflow is scheduled hourly and 
       or  there is no readable data/pipeline_meta.json
   a manual run (FORCE=true) always runs.
 
-Writes run=true/false to $GITHUB_OUTPUT and prints the reason.
+Writes run=true/false and prior=<last season, e.g. 2025-26> (the cache key for v2's prior-season
+files, from fpl_season like fpl_model_v2) to $GITHUB_OUTPUT and prints the reason.
 """
 from __future__ import annotations
 
@@ -19,6 +20,9 @@ import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import fpl_season  # noqa: E402
 
 META_PATH = Path(__file__).resolve().parent.parent / "data" / "pipeline_meta.json"
 BOOTSTRAP_URL = "https://fantasy.premierleague.com/api/bootstrap-static/"
@@ -66,6 +70,7 @@ def _events() -> list | None:
 
 
 def main() -> int:
+    events = _events()
     if os.environ.get("FORCE", "").lower() == "true":
         run, reason = True, "manual run"
     else:
@@ -73,12 +78,13 @@ def main() -> int:
             meta = json.loads(META_PATH.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             meta = None
-        run, reason = decide(meta, _events(), datetime.now(timezone.utc))
-    print(f"Run due: {run} ({reason})")
+        run, reason = decide(meta, events, datetime.now(timezone.utc))
+    prior = fpl_season.prior_season_of(events) if events else "unknown"
+    print(f"Run due: {run} ({reason}); prior season {prior}")
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
         with open(out, "a") as f:
-            f.write(f"run={'true' if run else 'false'}\n")
+            f.write(f"run={'true' if run else 'false'}\nprior={prior}\n")
     return 0
 
 

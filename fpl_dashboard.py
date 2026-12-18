@@ -1,28 +1,16 @@
 """
-FPL AI Assistant ” Phase 6: Streamlit Dashboard
-================================================
-Interactive web dashboard bringing all phases together.
+FPL AI Assistant: the Streamlit app (deployed on Streamlit Cloud from main).
 
-6 Pages:
-  1. My Squad      ” pitch layout, KPI cards, injury flags
-  2. Fixture Planner ” interactive colour-coded heatmap
-  3. Transfer Planner ” ILP suggestions, before/after XI preview
-  4. Scout             ” scatter plots, filters, side-by-side comparison
-  5. Captain Picker   ” xPts ranking, chip detection, DGW awareness
-  6. Season Tracker   ” squad value trend, transfer accuracy
+Pages: Home, My Squad, Fixture Planner, Transfer Planner, Scout, Season Tracker, AI Analyst.
+Team data comes live from the FPL API; projections from the data/ files that precompute.py writes
+in GitHub Actions. Transfer, XI and value maths: transfer_maths.py; chips: chip_planner.py.
 
-Run:
-  streamlit run fpl_dashboard.py
-
-Install dependencies first:
-  pip install streamlit plotly
+Run locally:  streamlit run fpl_dashboard.py
 """
 
 import os
-import sys
 import json
 import logging
-import importlib.util
 from pathlib import Path
 from datetime import datetime, timezone
 
@@ -32,9 +20,6 @@ import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-
-LAST_TEAM_ID_PATH = Path(".streamlit") / "last_team_id.txt"
-logger = logging.getLogger(__name__)
 
 
 def _load_last_team_id() -> int | None:
@@ -84,57 +69,18 @@ for _import_attempt in range(2):
     try:
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
-            fetch_my_team, fetch_transfer_info,
-            build_player_history_df, build_current_features,
-            train_models, FEATURE_COLS,
+            fetch_my_team, fetch_transfer_info, fetch_entry_history,
             compute_selling_prices, fetch_transfers, free_hit_played_in,
             fetch_gw_points, score_transfers,
         )
         from fpl_phase2_fixtures import (
-            build_custom_difficulty, build_team_form,
-            build_opponent_scoring_map, build_chip_status,
-            build_fixture_run, build_player_fixture_scores,
-            FIXTURE_LOOKAHEAD,
+            build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
             get_squad_value_breakdown, track_squad_value,
         )
-        from fpl_phase4_optimizer import (
-            optimize_xi_ilp, score_all_formations,
-            compute_score_range, get_rmse_from_models,
-            xpts_captain_score,
-        )
         import transfer_maths as tm
-        try:
-            from config import TEAM_ID, VALID_FORMATIONS, POSITION_LIMITS
-        except ImportError:
-            # Streamlit Cloud-safe fallback: load repo-tracked config.example.py if config.py is absent.
-            _cfg_example = Path(__file__).with_name("config.example.py")
-            if _cfg_example.exists():
-                _spec = importlib.util.spec_from_file_location("_fpl_config_example", str(_cfg_example))
-                if _spec and _spec.loader:
-                    _cfg_mod = importlib.util.module_from_spec(_spec)
-                    _spec.loader.exec_module(_cfg_mod)
-                    TEAM_ID = int(getattr(_cfg_mod, "TEAM_ID", 9179961))
-                    VALID_FORMATIONS = getattr(_cfg_mod, "VALID_FORMATIONS", [
-                        (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
-                        (4, 5, 1), (5, 3, 2), (5, 4, 1),
-                    ])
-                    POSITION_LIMITS = getattr(_cfg_mod, "POSITION_LIMITS", {
-                        "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
-                    })
-                else:
-                    raise ImportError("Could not load config.example.py")
-            else:
-                TEAM_ID = 9179961
-                VALID_FORMATIONS = [
-                    (3, 4, 3), (3, 5, 2), (4, 3, 3), (4, 4, 2),
-                    (4, 5, 1), (5, 3, 2), (5, 4, 1),
-                ]
-                POSITION_LIMITS = {
-                    "Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3,
-                }
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -145,33 +91,6 @@ for _import_attempt in range(2):
         BACKEND_AVAILABLE = False
         IMPORT_ERROR = str(e)
 
-reload_backend_modules()   # stamp freshly imported modules with their load time
-
-# Optional advanced analytics imports (capability-gated to preserve compatibility)
-try:
-    from fpl_phase1_model import (
-        train_component_models, predict_component_pts,
-        add_price_predictions, train_price_model, compute_expected_pts,
-        COMPONENT_BLEND_WEIGHT,
-    )
-    HAS_ADV_COMPONENT_PIPELINE = True
-    HAS_PRICE_MODEL = True
-except ImportError:
-    train_component_models = None
-    predict_component_pts = None
-    add_price_predictions = None
-    train_price_model = None
-    compute_expected_pts = None
-    COMPONENT_BLEND_WEIGHT = 0.40
-    HAS_ADV_COMPONENT_PIPELINE = False
-    HAS_PRICE_MODEL = False
-
-try:
-    from fpl_phase2_fixtures import build_cs_probability_map
-    HAS_CS_PROB_MAP = True
-except ImportError:
-    build_cs_probability_map = None
-    HAS_CS_PROB_MAP = False
 
 try:
     from chip_planner import plan_chips
@@ -183,24 +102,15 @@ try:
         run_monte_carlo_captain,
         get_captaincy_differential_analysis,
     )
-    HAS_CAPTAIN_MC = True
-    HAS_CAPTAIN_DIFF = True
-    HAS_HORIZON_PLAN = True
-    HAS_DOUBLE_HIT = True
 except ImportError:
     run_monte_carlo_captain = None
     get_captaincy_differential_analysis = None
-    HAS_CAPTAIN_MC = False
-    HAS_CAPTAIN_DIFF = False
-    HAS_HORIZON_PLAN = False
-    HAS_DOUBLE_HIT = False
 
 try:
     from fpl_phase7_analyst import (
         run_analyst, QUICK_QUESTIONS,
         ANALYST_STATUS, generate_proactive_alerts,
         get_deadline_status,
-        get_odds_usage_summary,
     )
     ANALYST_AVAILABLE = True
 except ImportError as e:
@@ -208,6 +118,8 @@ except ImportError as e:
     ANALYST_ERROR = str(e)
     ANALYST_STATUS = {}
     get_deadline_status = None
+
+reload_backend_modules()   # stamp every freshly imported backend module (chip_planner, phase 7 too)
 
 st.set_page_config(
     page_title="FPL AI Assistant",
@@ -597,15 +509,6 @@ html, body {
 </style>
 """, unsafe_allow_html=True)
 
-PLOTLY_THEME = dict(
-    paper_bgcolor="#090e1a",
-    plot_bgcolor="#111a2e",
-    font=dict(family="Syne, sans-serif", color="#eaf2ff", size=12),
-    xaxis=dict(gridcolor="#1f3459", linecolor="#1f3459", tickcolor="#37b6ff"),
-    yaxis=dict(gridcolor="#1f3459", linecolor="#1f3459", tickcolor="#37b6ff"),
-    colorway=["#27e8a7", "#37b6ff", "#ffb547", "#ff5d73", "#70d0ff", "#8ae8c7"],
-    transition=dict(duration=380, easing="cubic-in-out"),
-)
 
 def get_theme_tokens(theme_name: str) -> dict:
     """Return UI theme tokens for light/dark modes."""
@@ -1618,10 +1521,7 @@ def get_current_page_title(page: str) -> str:
     return titles.get(page, page or "Dashboard")
 
 
-def render_sidebar_settings(
-    *,
-    dev_mode: bool,
-):
+def render_sidebar_settings():
     """Condensed left-sidebar settings panel. Returns a slot for the data-age caption,
     filled once the data has loaded."""
     with st.expander("Settings", expanded=bool(st.session_state.get("ui_settings_expanded", False))):
@@ -1690,16 +1590,10 @@ def render_sidebar_settings(
             # Team data only: drop the per-team caches and reload. Projections are
             # re-read from data/; full rebuilds happen only in the GitHub workflow.
             load_all_data.clear()
-            _cached_free_transfer_estimate.clear()   # a typed FT number is kept (see below)
+            cached_entry_history.clear()   # picks, bank, chips and the FT estimate (a typed FT number is kept)
             st.session_state["run"] = True
             st.rerun()
         data_age_slot = st.empty()
-        if dev_mode:
-            st.toggle(
-                "Show QA panel",
-                key="cfg_show_qa_panel",
-                help="Developer diagnostics for UI/runtime health.",
-            )
     return data_age_slot, money_slot
 
 
@@ -1928,14 +1822,9 @@ def render_top_status_bar(
     app_name: str,
     team_id: int,
     bank_chip: str,
-    data_source_label: str,
     freshness_label: str,
     freshness_color: str,
-    show_source: bool = False,
 ):
-    # Kept on the bank chip's line: an empty line here would turn the rest into a code block
-    source_chip = (f'<span class="fpl-shell-chip">Source {_safe_text(data_source_label)}</span>'
-                   if show_source else "")
     page_title = get_current_page_title(page)
     st.markdown(
         f"""
@@ -1947,7 +1836,7 @@ def render_top_status_bar(
                 </div>
                 <div class="fpl-shell-chips">
                     <span class="fpl-shell-chip">Team {int(team_id)}</span>
-                    <span class="fpl-shell-chip">{_safe_text(bank_chip)}</span>{source_chip}
+                    <span class="fpl-shell-chip">{_safe_text(bank_chip)}</span>
                     <span class="fpl-shell-chip" style="border-color:{_safe_text(freshness_color)}; color:{_safe_text(freshness_color)};">
                         Data {_safe_text(freshness_label)}
                     </span>
@@ -1986,114 +1875,6 @@ def render_page_hero(
     st.markdown(hero_html, unsafe_allow_html=True)
 
 
-def _load_shap_json(json_path) -> dict | None:
-    """Load model_metrics.json and return parsed dict, or None if unavailable."""
-    try:
-        from pathlib import Path as _Path
-        _p = _Path(json_path)
-        if _p.exists():
-            return json.loads(_p.read_text(encoding="utf-8"))
-    except Exception:
-        pass
-    return None
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def _snapshot_metrics_to_runtime(
-    model_metrics_df: pd.DataFrame,
-    shap_json: dict | None = None,
-) -> tuple[dict, dict]:
-    """Build rmse_map and models dict from metrics DataFrame.
-
-    shap_json: parsed contents of model_metrics.json (optional).
-    When provided, shap_top_features is injected into each position's
-    models entry so the Season Tracker SHAP tab has data to render.
-    """
-    rmse_map: dict = {}
-    models: dict = {}
-    if not isinstance(model_metrics_df, pd.DataFrame) or model_metrics_df.empty:
-        # If we have no CSV but do have JSON, build from JSON alone
-        if isinstance(shap_json, dict):
-            for pos, info in shap_json.get("positions", {}).items():
-                if not isinstance(info, dict):
-                    continue
-                try:
-                    rmse_val = float(info["rmse"]) if info.get("rmse") is not None else np.nan
-                except Exception:
-                    rmse_val = np.nan
-                if not np.isnan(rmse_val):
-                    rmse_map[pos] = rmse_val
-                models[pos] = {
-                    "r2":                float(info.get("r2") or 0.0),
-                    "naive_baseline_rmse": (
-                        float(info.get("naive_baseline_rmse"))
-                        if info.get("naive_baseline_rmse") is not None else None
-                    ),
-                    "beats_baseline":    bool(info.get("beats_baseline")) if info.get("beats_baseline") is not None else None,
-                    # cv_degraded: True when CV R² < 0 (added Phase 1 v5.1).
-                    # Defaults to False so old JSON files without the key are treated as non-degraded.
-                    "cv_degraded":       bool(info.get("cv_degraded", False)),
-                    "shap_top_features": info.get("shap_top_features") or {},
-                }
-        return rmse_map, models
-
-    # Build shap lookup from JSON if available
-    shap_by_pos: dict = {}
-    if isinstance(shap_json, dict):
-        for pos, info in shap_json.get("positions", {}).items():
-            if isinstance(info, dict) and info.get("shap_top_features"):
-                shap_by_pos[str(pos)] = info["shap_top_features"]
-
-    for _, row in model_metrics_df.iterrows():
-        pos = str(row.get("position", "") or "").strip()
-        if not pos:
-            continue
-        try:
-            rmse_val = float(row.get("rmse")) if row.get("rmse") is not None else np.nan
-        except Exception:
-            rmse_val = np.nan
-        try:
-            r2_val = float(row.get("r2")) if row.get("r2") is not None else 0.0
-        except Exception:
-            r2_val = 0.0
-        if not np.isnan(rmse_val):
-            rmse_map[pos] = rmse_val
-        models[pos] = {
-            "r2":                r2_val,
-            "naive_baseline_rmse": (
-                float(row.get("naive_baseline_rmse"))
-                if row.get("naive_baseline_rmse") is not None and not pd.isna(row.get("naive_baseline_rmse"))
-                else (
-                    float((shap_json or {}).get("positions", {}).get(pos, {}).get("naive_baseline_rmse"))
-                    if isinstance(shap_json, dict)
-                    and (shap_json or {}).get("positions", {}).get(pos, {}).get("naive_baseline_rmse") is not None
-                    else None
-                )
-            ),
-            "beats_baseline": (
-                bool(row.get("beats_baseline"))
-                if row.get("beats_baseline") is not None and not pd.isna(row.get("beats_baseline"))
-                else (
-                    bool((shap_json or {}).get("positions", {}).get(pos, {}).get("beats_baseline"))
-                    if isinstance(shap_json, dict)
-                    and (shap_json or {}).get("positions", {}).get(pos, {}).get("beats_baseline") is not None
-                    else None
-                )
-            ),
-            # cv_degraded: True when CV R² < 0 (added Phase 1 v5.1).
-            # Read from CSV first; fall back to JSON; default False so old
-            # files without the key are treated as non-degraded.
-            "cv_degraded": (
-                bool(row.get("cv_degraded"))
-                if row.get("cv_degraded") is not None and not pd.isna(row.get("cv_degraded"))
-                else bool(
-                    (shap_json or {}).get("positions", {}).get(pos, {}).get("cv_degraded", False)
-                )
-            ),
-            "shap_top_features": shap_by_pos.get(pos, {}),
-        }
-    return rmse_map, models
-
 
 # Precompute job runs every 6 hours (cron "23 */6 * * *") and commits data/.
 # Data counts as fresh for 30 hours. Older files are still served, with a
@@ -2105,9 +1886,6 @@ PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
-PRECOMPUTE_MODEL_METRICS_PATH      = PRECOMPUTE_DIR / "model_metrics.csv"
-PRECOMPUTE_MODEL_METRICS_JSON_PATH = PRECOMPUTE_DIR / "model_metrics.json"
-
 
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
     if not data_path.exists():
@@ -2196,22 +1974,15 @@ def _build_runtime_from_precomputed_files(
     if my_team.empty:
         return None
 
-    try:
-        model_metrics_df = pd.read_csv(PRECOMPUTE_MODEL_METRICS_PATH) if PRECOMPUTE_MODEL_METRICS_PATH.exists() else pd.DataFrame()
-    except Exception:
-        model_metrics_df = pd.DataFrame()
-    # Load SHAP from JSON — the CSV strips shap_top_features, JSON preserves them
-    _shap_json = _load_shap_json(PRECOMPUTE_MODEL_METRICS_JSON_PATH)
-    rmse_map, models = _snapshot_metrics_to_runtime(model_metrics_df, shap_json=_shap_json)
 
     try:
-        chip_info = build_chip_status(team_id, bootstrap, fixtures_df, current_gw)
+        chip_info = build_chip_status(
+            team_id, bootstrap, fixtures_df, current_gw,
+            chips_played=transfer_info.get("chips_played") if transfer_info.get("_history_ok") else None)
     except Exception:
         chip_info = {"available_chips": []}
 
-    xi_result = optimize_xi_ilp(my_team)
-    advanced_pipeline_enabled = "expected_pts" in enriched_df.columns
-    advanced_pipeline_error = "served from precomputed file" if advanced_pipeline_enabled else "precomputed file missing expected_pts"
+    xi_result = tm.pick_xi(my_team)
 
     return {
         "bootstrap": bootstrap,
@@ -2225,15 +1996,7 @@ def _build_runtime_from_precomputed_files(
         "others": others,
         "xi_result": xi_result,
         "chip_info": chip_info,
-        "rmse_map": rmse_map,
-        "models": models,
-        "history_df": pd.DataFrame(),
-        "feature_capabilities": get_feature_capabilities(),
-        "advanced_pipeline_enabled": bool(advanced_pipeline_enabled),
-        "advanced_pipeline_error": advanced_pipeline_error,
-        "cs_prob_map": None,
         "snapshot_meta": snapshot_meta,
-        "data_source": "precomputed_file",
         "gw_notice": (
             f"The GW{int(current_gw)} deadline has passed and new projections aren't in yet, so the "
             f"advice uses the last update's projections for GW{int(current_gw) + 1}."
@@ -2256,20 +2019,44 @@ def _with_selling_prices(runtime: dict, transfer_info: dict) -> dict:
     return runtime
 
 
+# FPL data every team shares, cached once for all users (5 min), not per team.
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_bootstrap() -> dict:
+    return fetch_bootstrap()
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_fixtures() -> pd.DataFrame:
+    return fetch_fixtures()
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def cached_entry_history(team_id: int) -> dict:
+    """entry/{id}/history/, fetched once per team per 5 min: the FT estimate, bank, value history and
+    chips all read it. Raises on failure (not cached)."""
+    return fetch_entry_history(int(team_id))
+
+
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int):
     """Team data live from the FPL API, projections from the data/ files.
-    Cached for 5 mins per team; Refresh Data clears this cache. Runs the full
-    pipeline only when the data/ files are missing or unreadable."""
+    Cached for 5 mins per team; Refresh Data clears this cache. When the data/ files are missing or
+    unreadable it returns the team data only (projections_missing)."""
     data_warnings: list[str] = []
-    bootstrap   = fetch_bootstrap()
-    fixtures_df = fetch_fixtures()
+    bootstrap   = cached_bootstrap()
+    fixtures_df = cached_fixtures()
     current_gw  = fetch_current_gw(bootstrap)
 
     team_data     = fetch_my_team(team_id, current_gw)
     my_player_ids = [p["element"] for p in team_data["picks"]]
 
-    transfer_info = fetch_transfer_info(team_id, current_gw)
+    try:
+        entry_history = cached_entry_history(team_id)
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"Entry history failed for {team_id}: {e}")
+        entry_history = None
+    transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
+    transfer_info["_history_ok"] = entry_history is not None
 
     # Free Hit squads revert after the GW: plan from the squad before the Free Hit.
     chips_played = transfer_info.get("chips_played", []) or []
@@ -2314,9 +2101,7 @@ def load_all_data(team_id: int):
                 snapshot_meta=file_snapshot_meta,
             )
             if precomputed_runtime is not None:
-                file_warn = list(file_snapshot_meta.get("warnings", []) or [])
                 precomputed_runtime["data_warnings"] = data_warnings
-                precomputed_runtime["pipeline_warnings"] = file_warn   # raw, debug mode only
                 precomputed_runtime["loaded_at"] = datetime.now(timezone.utc).isoformat()
                 if not is_fresh:
                     _age_h = (
@@ -2332,106 +2117,21 @@ def load_all_data(team_id: int):
                 return _with_selling_prices(precomputed_runtime, transfer_info)
     except Exception as e:
         logging.getLogger(__name__).warning(f"Precomputed file path failed: {e}")
-        data_warnings.append("Precomputed data unavailable; built fresh from the FPL API.")
 
-    history_df = build_player_history_df(bootstrap, fixtures_df=fixtures_df)
-    models     = train_models(history_df)
-    rmse_map   = get_rmse_from_models(models)
-
-    pred_df = build_current_features(
-        bootstrap, fixtures_df, history_df,
-        models, current_gw, my_player_ids=my_player_ids
-    )
-
-    advanced_pipeline_enabled = False
-    advanced_pipeline_error = ""
-    if HAS_ADV_COMPONENT_PIPELINE and train_component_models and predict_component_pts and compute_expected_pts:
-        try:
-            component_models = train_component_models(history_df)
-            pred_df = predict_component_pts(component_models, pred_df)
-            if {"predicted_pts", "pts_from_components"}.issubset(pred_df.columns):
-                direct_w = 1.0 - float(COMPONENT_BLEND_WEIGHT)
-                pred_df["predicted_pts"] = (
-                    direct_w * pd.to_numeric(pred_df["predicted_pts"], errors="coerce").fillna(0.0)
-                    + float(COMPONENT_BLEND_WEIGHT) * pd.to_numeric(pred_df["pts_from_components"], errors="coerce").fillna(0.0)
-                ).round(2)
-            pred_df = compute_expected_pts(pred_df)
-            advanced_pipeline_enabled = True
-        except Exception as e:
-            advanced_pipeline_error = str(e)
-
-    # Price model paused until Phase 3's Price watch (QA B3: its numbers are hidden anyway).
-
-    custom_diff     = build_custom_difficulty(history_df, bootstrap)
-    team_form_map   = build_team_form(history_df, bootstrap)
-    opp_scoring_map = build_opponent_scoring_map(history_df)
-    cs_prob_map = None
-    if HAS_CS_PROB_MAP and build_cs_probability_map:
-        try:
-            cs_prob_map = build_cs_probability_map(history_df)
-        except Exception:
-            cs_prob_map = None
-    chip_info       = build_chip_status(team_id, bootstrap, fixtures_df, current_gw)
-
-    fixture_run_df = build_fixture_run(
-        bootstrap, fixtures_df, current_gw,
-        custom_difficulty=custom_diff,
-        gw_lookahead=FIXTURE_LOOKAHEAD
-    )
-    try:
-        if cs_prob_map is not None:
-            enriched_df = build_player_fixture_scores(
-                pred_df, fixture_run_df, current_gw,
-                team_form_map, opp_scoring_map,
-                FIXTURE_LOOKAHEAD,
-                cs_probability_map=cs_prob_map,
-            )
-        else:
-            enriched_df = build_player_fixture_scores(
-                pred_df, fixture_run_df, current_gw,
-                team_form_map, opp_scoring_map,
-                FIXTURE_LOOKAHEAD
-            )
-    except TypeError:
-        enriched_df = build_player_fixture_scores(
-            pred_df, fixture_run_df, current_gw,
-            team_form_map, opp_scoring_map,
-            FIXTURE_LOOKAHEAD
-        )
-
-    my_team  = enriched_df[enriched_df["player_id"].isin(my_player_ids)].copy()
-    others   = enriched_df[~enriched_df["player_id"].isin(my_player_ids)].copy()
-
-    xi_result = optimize_xi_ilp(my_team)
-
-    my_team = _attach_sell_price(my_team, transfer_info)
+    # The data/ files are missing or unreadable: no projections until the next precompute run.
+    # Team data from the FPL API is still shown (squad, money, chips, deadline).
     return {
-        "bootstrap":     bootstrap,
-        "fixtures_df":   fixtures_df,
-        "current_gw":    current_gw,
+        "projections_missing": True,
+        "bootstrap": bootstrap,
+        "fixtures_df": fixtures_df,
+        "current_gw": current_gw,
         "my_player_ids": my_player_ids,
-        "team_data":     team_data,
+        "team_data": team_data,
         "transfer_info": transfer_info,
-        "enriched_df":   enriched_df,
-        "my_team":       my_team,
-        "others":        others,
-        "xi_result":     xi_result,
-        "chip_info":     chip_info,
-        "rmse_map":      rmse_map,
-        "models":        models,
-        "history_df":    history_df,
-        "feature_capabilities": get_feature_capabilities(),
-        "advanced_pipeline_enabled": bool(advanced_pipeline_enabled),
-        "advanced_pipeline_error": advanced_pipeline_error,
-        "cs_prob_map":   cs_prob_map,
-        "snapshot_meta": None,
-        "data_source": "live_pipeline",
         "data_warnings": data_warnings,
-        "loaded_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
 def build_asset_maps(bootstrap: dict):
     """Build player and team image URL maps from FPL bootstrap payload."""
     player_face_map = {}
@@ -2569,75 +2269,6 @@ def _price_tag(change: float) -> str:
 def pick_points_col(df: pd.DataFrame) -> str:
     return "expected_pts" if isinstance(df, pd.DataFrame) and "expected_pts" in df.columns else "predicted_pts"
 
-
-def pick_reliability_col(df: pd.DataFrame) -> str | None:
-    if isinstance(df, pd.DataFrame) and "p_plays_full" in df.columns:
-        return "p_plays_full"
-    return None
-
-
-def get_quantile_bounds(row) -> tuple[float | None, float | None]:
-    lo = row.get("pts_low") if hasattr(row, "get") else None
-    hi = row.get("pts_high") if hasattr(row, "get") else None
-    try:
-        lo = None if lo is None or pd.isna(lo) else float(lo)
-    except Exception:
-        lo = None
-    try:
-        hi = None if hi is None or pd.isna(hi) else float(hi)
-    except Exception:
-        hi = None
-    return lo, hi
-
-
-def get_feature_capabilities() -> dict:
-    return {
-        "adv_component_pipeline": bool(HAS_ADV_COMPONENT_PIPELINE),
-        "price_model": bool(HAS_PRICE_MODEL),
-        "cs_prob_map": bool(HAS_CS_PROB_MAP),
-        "captain_mc": bool(HAS_CAPTAIN_MC),
-        "captain_diff": bool(HAS_CAPTAIN_DIFF),
-        "horizon_plan": bool(HAS_HORIZON_PLAN),
-        "double_hit": bool(HAS_DOUBLE_HIT),
-    }
-
-
-ADVANCED_METRIC_COLUMNS = [
-    "expected_pts",
-    "pts_low",
-    "pts_high",
-    "captain_ev",
-    "p_plays_full",
-    "predicted_price_change",
-]
-
-
-def summarize_advanced_columns(df: pd.DataFrame) -> dict:
-    if not isinstance(df, pd.DataFrame):
-        return {"present": 0, "missing": ADVANCED_METRIC_COLUMNS.copy()}
-    present = [c for c in ADVANCED_METRIC_COLUMNS if c in df.columns]
-    missing = [c for c in ADVANCED_METRIC_COLUMNS if c not in df.columns]
-    return {"present": len(present), "present_cols": present, "missing": missing}
-
-
-def build_page_readiness_table(
-    my_team_df: pd.DataFrame,
-    others_df: pd.DataFrame,
-    enriched_df: pd.DataFrame,
-    caps: dict,
-) -> pd.DataFrame:
-    col_checks = summarize_advanced_columns(enriched_df)
-    has_enriched_core = col_checks["present"]
-    rows = [
-        {"Page": "Home", "Needs": "expected_pts,captain_ev,p_plays_full", "Ready": "Yes" if has_enriched_core >= 1 else "Partial"},
-        {"Page": "My Squad", "Needs": "expected_pts,pts_low,pts_high,priceΔ", "Ready": "Yes" if all(c in my_team_df.columns for c in ["expected_pts", "pts_low", "pts_high", "predicted_price_change"]) else "Partial"},
-        {"Page": "Transfer Planner", "Needs": "horizon,double-hit,total_ev,price", "Ready": "Yes" if caps.get("horizon_plan") and caps.get("double_hit") else "Partial"},
-        {"Page": "Scout", "Needs": "expected_pts,p_plays_full,priceΔ", "Ready": "Yes" if all(c in enriched_df.columns for c in ["expected_pts", "p_plays_full"]) else "Partial"},
-        {"Page": "My Squad (Captain tab)", "Needs": "captain_ev,p_plays_full,MC,diff", "Ready": "Yes" if all([caps.get("captain_mc"), caps.get("captain_diff")]) and all(c in my_team_df.columns for c in ["captain_ev", "p_plays_full"]) else "Partial"},
-        {"Page": "Season Tracker", "Needs": "sell-price (+ xPts optional)", "Ready": "Yes" if True else "Yes"},
-        {"Page": "AI Analyst", "Needs": "xPts context text + enriched_df", "Ready": "Yes" if "expected_pts" in enriched_df.columns else "Partial"},
-    ]
-    return pd.DataFrame(rows)
 
 
 def player_identity_html(
@@ -2841,43 +2472,6 @@ def render_stat_cards(cards: list[dict], compact: bool | None = None):
                     unsafe_allow_html=True,
                 )
 
-
-def render_recommendation_card(
-    headline: str,
-    impact_now: float,
-    impact_horizon: float,
-    confidence: float,
-    risk_notes: list[str],
-    supporting_points: list[str],
-):
-    risks = "".join(
-        f"<li style='margin:0.12rem 0; color:var(--danger); font-size:0.76rem;'>{_safe_text(r)}</li>"
-        for r in (risk_notes or [])
-    )
-    points = "".join(
-        f"<li style='margin:0.12rem 0; color:var(--muted); font-size:0.76rem;'>{_safe_text(p)}</li>"
-        for p in (supporting_points or [])
-    )
-    st.markdown(
-        f"""
-        <div class='transfer-card'>
-            <div class='kpi-label'>Recommendation</div>
-            <div style='font-size:1rem; font-weight:800; color:var(--text); margin-bottom:0.35rem;'>{_safe_text(headline)}</div>
-            <div style='display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:0.45rem;'>
-                <span class='xi-role'>Next GW: {_signed(impact_now, 2)}</span>
-                <span class='xi-role'>5 GW: {_signed(impact_horizon, 2)}</span>
-                <span class='xi-role' title='Confidence is signal strength from model agreement, gain margin, fixture context, and availability. It is not a guarantee.'>
-                    Confidence: {confidence:.0f}% ⓘ
-                </span>
-            </div>
-            <div style='display:grid; grid-template-columns:1fr 1fr; gap:0.8rem;'>
-                <div><div class='kpi-label'>Why</div><ul style='margin:0.2rem 0 0 1rem; padding:0;'>{points}</ul></div>
-                <div><div class='kpi-label'>Risks</div><ul style='margin:0.2rem 0 0 1rem; padding:0;'>{risks}</ul></div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
 
 
 def render_insight_table(
@@ -3092,17 +2686,6 @@ def verify_runtime_schema(my_team_df: pd.DataFrame, others_df: pd.DataFrame, fix
     return issues
 
 
-def render_loading_skeleton():
-    st.markdown(
-        """
-        <div class='skeleton-card skeleton-sm'></div>
-        <div class='skeleton-card skeleton-md'></div>
-        <div class='skeleton-card skeleton-md'></div>
-        <div class='skeleton-card skeleton-lg'></div>
-        """,
-        unsafe_allow_html=True,
-    )
-
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
 def _cached_gw_points(gw: int) -> dict:
@@ -3141,16 +2724,10 @@ def chip_plan_summary(plan: dict | None) -> str:
     return txt
 
 
-@st.cache_data(ttl=600, show_spinner=False)
 def _cached_free_transfer_estimate(team_id: int) -> tuple[int, int]:
-    """(estimated FTs, the GW they are for). Raises on failure so a failed request is never cached."""
-    import requests
+    """(estimated FTs, the GW they are for) from the cached entry history. Raises on failure."""
     from fpl_phase1_model import estimate_free_transfers
-    r = requests.get(
-        f"https://fantasy.premierleague.com/api/entry/{int(team_id)}/history/", timeout=10
-    )
-    r.raise_for_status()
-    hist = r.json()
+    hist = cached_entry_history(int(team_id))
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
     return int(np.clip(estimate_free_transfers(hist), 0, 5)), last_gw + 1
 
@@ -3223,28 +2800,15 @@ def _move_text(m: dict | None) -> str:
 
 
 @st.cache_data(ttl=300, show_spinner=False)
-def cached_differential_picks(others_df: pd.DataFrame, bootstrap: dict, top_n: int = 15):
-    return get_differential_picks(others_df, bootstrap, top_n=top_n)
+def cached_differential_picks(others_df: pd.DataFrame, _bootstrap: dict, top_n: int = 15):
+    """Keyed on others_df only: the leading underscore stops Streamlit hashing the 2 MB bootstrap."""
+    return get_differential_picks(others_df, _bootstrap, top_n=top_n)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
 def cached_score_all_formations(my_team_df: pd.DataFrame):
-    return score_all_formations(my_team_df)
+    return tm.formation_totals(my_team_df)
 
-
-@st.cache_data(ttl=300, show_spinner=False)
-def build_ui_health_snapshot() -> dict:
-    from pathlib import Path
-    p = Path(__file__)
-    txt = p.read_text(encoding="utf-8")
-    unsafe_count = txt.count("unsafe_allow_html=True")
-    plotly_calls = txt.count("st.plotly_chart(")
-    plotly_cfg = txt.count('config={"displayModeBar"')
-    return {
-        "unsafe_html_count": unsafe_count,
-        "plotly_calls": plotly_calls,
-        "plotly_configured": plotly_cfg,
-    }
 
 
 def inject_dropdown_overrides(tokens: dict):
@@ -3389,77 +2953,13 @@ def get_snapshot_freshness_status(snapshot_meta: dict | None) -> dict | None:
     }
 
 
-def get_runtime_freshness_status(data_source: str, snapshot_meta: dict | None, loaded_at: str | None) -> dict | None:
-    if str(data_source or "").strip().lower() == "live_pipeline":
-        dt = _coerce_snapshot_datetime(loaded_at)
-        if dt is None:
-            return None
-        age_min = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 60.0)
-        label, tone = _freshness_label_tone(age_min)
-        return {
-            "label": label,
-            "tone": tone,
-            "age_min": age_min,
-            "created_at": dt,
-            "pipeline_status": "live",
-        }
-    return get_snapshot_freshness_status(snapshot_meta)
 
-
-def format_data_source_label(data_source: str) -> str:
-    src = str(data_source or "").strip().lower()
-    mapping = {
-        "precomputed_file": "Precomputed File",
-        "live_pipeline": "Live Pipeline",
-    }
-    return mapping.get(src, src.replace("_", " ").title() or "Unknown")
-
-
-def render_snapshot_freshness_banner(snapshot_meta: dict | None):
-    status = get_snapshot_freshness_status(snapshot_meta)
-    if not status:
-        return
-    tone_color = {
-        "fresh": PLOTLY_PRIMARY,
-        "stale": PLOTLY_DANGER,
-    }.get(status["tone"], PLOTLY_PRIMARY)
-    created_at = status["created_at"].strftime("%Y-%m-%d %H:%M UTC")
-    age_txt = f"{status['age_min']:.0f}m ago"
-    snapshot_id = snapshot_meta.get("id", "—")
-    pipeline_status = str(status.get("pipeline_status", "ready")).lower()
-    health_label = "Degraded" if pipeline_status == "degraded" else "Healthy"
-    health_color = PLOTLY_WARNING if pipeline_status == "degraded" else PLOTLY_PRIMARY
-    st.markdown(
-        f"""
-        <div class="fpl-card" style="padding:0.6rem 0.85rem; margin-top:-0.2rem; margin-bottom:0.75rem;">
-            <div style="display:flex; justify-content:space-between; gap:0.6rem; align-items:center; flex-wrap:wrap;">
-                <div style="font-size:0.78rem; color:var(--muted);">
-                    Global Snapshot <span style="color:var(--text); font-weight:700;">#{_safe_text(snapshot_id)}</span>
-                    · {_safe_text(created_at)} · {_safe_text(age_txt)}
-                </div>
-                <div style="display:flex; gap:0.4rem; align-items:center;">
-                    <span class="fpl-shell-chip" style="border-color:{_safe_text(tone_color)}; color:{_safe_text(tone_color)};">
-                        Snapshot {_safe_text(status["label"])}
-                    </span>
-                    <span class="fpl-shell-chip" style="border-color:{_safe_text(health_color)}; color:{_safe_text(health_color)};">
-                        {_safe_text(health_label)}
-                    </span>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-dev_mode = os.getenv("FPL_DEBUG_UI", "0") == "1"
 # Read team ID from ?team_id= URL param — per-user, no server-side sharing.
 # Returns None on first visit (no param set), so the entry gate fires.
 # Returns the user's own ID on return visits (they kept the URL/bookmark).
 saved_team_id = _load_last_team_id()
 if "cfg_team_id" not in st.session_state:
     # Use query-param ID if present, otherwise 0 so entry gate fires.
-    # TEAM_ID from config.py is a developer default for local single-user runs only.
     st.session_state["cfg_team_id"] = int(saved_team_id) if saved_team_id else 0
 if "cfg_team_id_text" not in st.session_state:
     st.session_state["cfg_team_id_text"] = str(saved_team_id) if saved_team_id else ""
@@ -3467,8 +2967,6 @@ if "entry_gate_team_id" not in st.session_state:
     st.session_state["entry_gate_team_id"] = str(saved_team_id) if saved_team_id else ""
 if "cfg_bank_override" not in st.session_state:
     st.session_state["cfg_bank_override"] = 0.0
-if "cfg_show_qa_panel" not in st.session_state:
-    st.session_state["cfg_show_qa_panel"] = False
 if "ui_theme" not in st.session_state:
     st.session_state["ui_theme"] = "dark"
 _ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
@@ -3515,9 +3013,7 @@ PLOTLY_WARNING = ui_tokens["warning"]
 PLOTLY_DANGER = ui_tokens["danger"]
 PLOTLY_TEXT = ui_tokens["text"]
 PLOTLY_SURFACE = ui_tokens["surface"]
-PLOTLY_LINE = ui_tokens["line"]
 PLOTLY_XPTS_SCALE = [[0, ui_tokens["line_strong"]], [0.5, ui_tokens["accent"]], [1, ui_tokens["primary"]]]
-PLOTLY_RMSE_SCALE = [[0, ui_tokens["primary"]], [0.5, ui_tokens["warning"]], [1, ui_tokens["danger"]]]
 
 PAGE_OPTIONS = [
     "Home", "My Squad", "Fixture Planner", "Transfer Planner",
@@ -3536,7 +3032,7 @@ PAGE_ICONS = {
 with st.sidebar:
     st.markdown("### FPL AI Assistant")
     st.caption("Decision-first FPL workflow")
-    sidebar_data_age_slot, sidebar_money_slot = render_sidebar_settings(dev_mode=dev_mode)
+    sidebar_data_age_slot, sidebar_money_slot = render_sidebar_settings()
     st.divider()
     # Apply pending navigation before widget instantiation to avoid StreamlitAPIException
     _pending_nav = st.session_state.pop("_pending_nav", None)
@@ -3563,15 +3059,10 @@ if st.session_state.get("show_team_id_help", False):
 
 team_id_input = int(st.session_state["cfg_team_id"])
 bank_override = float(st.session_state["cfg_bank_override"])
-show_qa_panel = bool(st.session_state["cfg_show_qa_panel"]) if dev_mode else False
 
 if team_id_input <= 0:
     st.warning("Team ID is not set. Enter your FPL Team ID in Settings and click GO.")
-    fallback_team_id = int(TEAM_ID if BACKEND_AVAILABLE and int(TEAM_ID) > 0 else 9179961)
-    team_id_input = fallback_team_id
-    st.session_state["cfg_team_id"] = fallback_team_id
-    if not str(st.session_state.get("cfg_team_id_text", "")).strip():
-        st.session_state["cfg_team_id_text"] = str(fallback_team_id)
+    st.stop()
 
 
 
@@ -3618,6 +3109,43 @@ def _render_projections_without_team():
             hide_index=True, width="stretch")
 
 
+PROJECTIONS_MISSING_NOTICE = "Projections are missing right now; the next update will rebuild them."
+
+
+def _render_team_without_projections(data: dict):
+    """The data/ files are missing or unreadable: what needs no projections, from the FPL API."""
+    boot, info = data["bootstrap"], data.get("transfer_info", {}) or {}
+    els = {e["id"]: e for e in boot.get("elements", [])}
+    teams = {t["id"]: t.get("short_name", t.get("name", "")) for t in boot.get("teams", [])}
+    pos = {t["id"]: t.get("singular_name", "") for t in boot.get("element_types", [])}
+    sell = info.get("selling_prices", {}) or {}
+    rows = []
+    for pid in data.get("my_player_ids", []):
+        e = els.get(int(pid), {})
+        rows.append({"Player": e.get("web_name", str(pid)), "Pos": pos.get(e.get("element_type"), ""),
+                     "Club": teams.get(e.get("team"), ""), "£": e.get("now_cost", 0) / 10,
+                     "Sells for": float(sell.get(int(pid), e.get("now_cost", 0) / 10)),
+                     "News": e.get("news", "") or ""})
+    squad = pd.DataFrame(rows)
+    bank = float(info.get("bank_balance", 0.0) or 0.0)
+    nxt = next((ev for ev in boot.get("events", []) if ev.get("is_next")), None)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Bank", f"£{bank:.1f}M")
+    c2.metric("Money available", f"£{float(squad['Sells for'].sum()) + bank:.1f}M" if not squad.empty else f"£{bank:.1f}M")
+    if nxt:
+        c3.metric(f"GW{nxt['id']} deadline", str(nxt.get("deadline_time", "")).replace("T", " ").replace("Z", " UTC"))
+    try:
+        chips = compute_chip_availability(info.get("chips_played", []) or [], boot.get("chips"), int(data["current_gw"]))
+        if chips.get("available_chips"):
+            st.caption("Chips left: " + ", ".join(chips["available_chips"]))
+    except Exception:
+        logging.getLogger(__name__).warning("Chip availability failed", exc_info=True)
+    render_section_header("Your squad")
+    st.dataframe(squad, hide_index=True, width="stretch",
+                 column_config={"£": st.column_config.NumberColumn(format="£%.1f"),
+                                "Sells for": st.column_config.NumberColumn(format="£%.1f")})
+
+
 def _use_typed_team_id():
     digits = "".join(ch for ch in str(st.session_state.get("retry_team_id", "")) if ch.isdigit())
     if digits:
@@ -3643,13 +3171,15 @@ except Exception as e:
     _go_col.button("Load team", on_click=_use_typed_team_id, width="stretch", key="retry_team_go")
     st.stop()
 
+if data.get("projections_missing"):
+    st.info(PROJECTIONS_MISSING_NOTICE)
+    _render_team_without_projections(data)
+    st.stop()
+
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
-data_source = str(data.get("data_source", "live_pipeline"))
-loaded_at = str(data.get("loaded_at", "") or "")
-data_source_label = format_data_source_label(data_source)
 data_warnings = list(data.get("data_warnings", []) or [])
 # Every freshness badge uses the data's own timestamp and the 30 h rule.
-runtime_freshness = get_runtime_freshness_status(data_source, snapshot_meta, loaded_at)
+runtime_freshness = get_snapshot_freshness_status(snapshot_meta)
 if runtime_freshness:
     ui_freshness_label = str(runtime_freshness["label"])
     is_stale = runtime_freshness.get("tone") == "stale"
@@ -3673,13 +3203,9 @@ render_top_status_bar(
     app_name="FPL AI Assistant",
     team_id=int(st.session_state["cfg_team_id"]),
     bank_chip=bank_chip,
-    data_source_label=data_source_label,
     freshness_label=data_freshness_label,
     freshness_color=data_freshness_color,
-    show_source=dev_mode,
 )
-if dev_mode and data_source != "live_pipeline" and snapshot_meta:
-    render_snapshot_freshness_banner(snapshot_meta)
 if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
 if data.get("gw_notice"):
@@ -3688,10 +3214,9 @@ if data.get("gw_notice"):
 ON_BACKUP_MODEL = isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok")
 if ON_BACKUP_MODEL:
     st.info("Today's projections use the backup model.")
-pipeline_warnings_raw = list(data.get("pipeline_warnings", []) or []) if dev_mode else []
-if data_warnings or pipeline_warnings_raw:
+if data_warnings:
     with st.expander("Data Pipeline Warnings", expanded=False):
-        for _warn in (data_warnings + pipeline_warnings_raw)[:8]:
+        for _warn in data_warnings[:8]:
             st.warning(str(_warn))
 
 # Unpack
@@ -3706,12 +3231,6 @@ my_team      = data["my_team"]
 others       = data["others"]
 xi_result    = data["xi_result"]
 chip_info    = data["chip_info"]
-rmse_map     = data["rmse_map"]
-history_df   = data["history_df"]
-feature_capabilities = data.get("feature_capabilities", get_feature_capabilities())
-advanced_pipeline_enabled = bool(data.get("advanced_pipeline_enabled", False))
-advanced_pipeline_error = str(data.get("advanced_pipeline_error", "") or "")
-cs_prob_map = data.get("cs_prob_map")
 
 # FPL's short names (web_name) everywhere (QA B10); names two players share get the club's
 # short code. The full name stays in full_name for the AI Analyst's news search.
@@ -3849,70 +3368,7 @@ try:
     value_breakdown = get_squad_value_breakdown(my_team, bootstrap, team_data)
 except Exception:
     value_breakdown = pd.DataFrame()
-squad_sell_value = (
-    float(value_breakdown["sell_price"].sum())
-    if isinstance(value_breakdown, pd.DataFrame) and not value_breakdown.empty and "sell_price" in value_breakdown.columns
-    else float(pd.to_numeric(my_team.get("price", 0), errors="coerce").fillna(0).sum())
-)
 
-if show_qa_panel:
-    snap = build_ui_health_snapshot()
-    with st.expander("QA Panel", expanded=False):
-        st.caption(f"available_chips raw: {available_chips}")
-        st.caption(f"triple_captain={triple_captain} | bench_boost={bench_boost}")
-        render_stat_cards(
-            [
-                {
-                    "label": "unsafe_allow_html",
-                    "value": str(snap["unsafe_html_count"]),
-                    "delta": "Lower is safer",
-                    "tone": "positive" if snap["unsafe_html_count"] <= 25 else "warning",
-                },
-                {
-                    "label": "Plotly Config Coverage",
-                    "value": f"{snap['plotly_configured']}/{snap['plotly_calls']}",
-                    "delta": "displayModeBar off + responsive",
-                    "tone": "positive" if snap["plotly_calls"] == snap["plotly_configured"] else "warning",
-                },
-                {
-                    "label": "Schema Issues",
-                    "value": str(len(schema_issues)),
-                    "delta": "Runtime validation",
-                    "tone": "positive" if len(schema_issues) == 0 else "danger",
-                },
-                {
-                    "label": "Adv Pipeline",
-                    "value": "On" if advanced_pipeline_enabled else "Fallback",
-                    "delta": "v5 enrichment active" if advanced_pipeline_enabled else (advanced_pipeline_error[:42] or "Baseline pipeline"),
-                    "tone": "positive" if advanced_pipeline_enabled else "warning",
-                },
-            ],
-            compact=False,
-        )
-        st.caption(
-            "Capabilities: "
-            + ", ".join([f"{k}={'Y' if bool(v) else 'N'}" for k, v in sorted(feature_capabilities.items())])
-        )
-        adv_enriched = summarize_advanced_columns(enriched_df)
-        adv_my = summarize_advanced_columns(my_team)
-        adv_others = summarize_advanced_columns(others)
-        render_stat_cards(
-            [
-                {"label": "Enriched Adv Cols", "value": f"{adv_enriched['present']}/{len(ADVANCED_METRIC_COLUMNS)}", "delta": ", ".join(adv_enriched.get("present_cols", [])[:3]) or "None", "tone": "positive" if adv_enriched["present"] >= 4 else "warning"},
-                {"label": "My Team Adv Cols", "value": f"{adv_my['present']}/{len(ADVANCED_METRIC_COLUMNS)}", "delta": "Expected page inputs", "tone": "positive" if adv_my["present"] >= 4 else "warning"},
-                {"label": "Pool Adv Cols", "value": f"{adv_others['present']}/{len(ADVANCED_METRIC_COLUMNS)}", "delta": "Explorer/transfer pool", "tone": "positive" if adv_others["present"] >= 4 else "warning"},
-            ]
-        )
-        with st.expander("Advanced Runtime Diagnostics", expanded=False):
-            st.markdown("**Missing advanced columns (enriched_df):** " + (", ".join(adv_enriched["missing"]) if adv_enriched["missing"] else "None"))
-            page_ready_df = build_page_readiness_table(my_team, others, enriched_df, feature_capabilities)
-            st.dataframe(page_ready_df, width="stretch", hide_index=True)
-            st.markdown("**Manual runtime checks (recommended order):**")
-            st.markdown("1. Captain Picker: confirm `captain_ev` ranking + Monte Carlo + Differential tables render.")
-            st.markdown("2. Transfer Planner: confirm Horizon Plan and 2-Move Hit tab render with data.")
-            st.markdown("3. My Squad / Scout: confirm xPts, Q10/Q90, Price Δ columns appear.")
-            st.markdown("4. AI Analyst: ask a question and inspect Sources & Confidence + response quality with xPts context.")
-        st.caption("Use compact layout for 768/430/390 widths during manual UI checks.")
 
 
 if page == "Home":
@@ -3969,18 +3425,8 @@ if page == "Home":
         cap_df_home["reliability"] = (
             cap_df_home["player_id"].astype("Int64").map(chance_map).fillna(100).astype(float) / 100.0
         )
-    cap_df_home["xpts_score"] = cap_df_home.apply(
-        lambda r: xpts_captain_score(r, tc_this_week), axis=1
-    )
-    blank_mask_home = (
-        cap_df_home["is_blank_next_gw"].fillna(False).astype(bool)
-        if "is_blank_next_gw" in cap_df_home.columns
-        else pd.Series(False, index=cap_df_home.index)
-    )
-    cap_pool_home = cap_df_home[~blank_mask_home]
-    if not cap_pool_home.empty:
-        top_cap_home = cap_pool_home.nlargest(
-            1, "captain_ev" if "captain_ev" in cap_pool_home.columns else "xpts_score").iloc[0]
+    top_cap_home = xi_result.get("captain") if xi_result else None   # tm.pick_xi: top Cap EV in the XI
+    if top_cap_home is not None and not bool(top_cap_home.get("is_blank_next_gw", False) or False):
         captain_pick = str(top_cap_home["player_name"])
         captain_sub = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = "
                        f"{_xpts(top_cap_home) * CAP_MULT:.1f} pts" + (" (Triple Captain)" if tc_this_week else ""))
@@ -4050,8 +3496,8 @@ if page == "Home":
         # TC: use when top captain has DGW or very high EV
         _tc_has_dgw = False
         _tc_cap_ev  = 0.0
-        if not cap_pool_home.empty:
-            _tc_row = cap_pool_home.nlargest(1, "captain_ev" if "captain_ev" in cap_pool_home.columns else "xpts_score").iloc[0]
+        if top_cap_home is not None:
+            _tc_row = top_cap_home
             _tc_has_dgw = float(_tc_row.get("double_gws", 0) or 0) > 0
             _tc_cap_ev  = float(_tc_row.get("captain_ev", float(_xpts(_tc_row)) * 2.0))
         if _tc_has_dgw or _tc_cap_ev >= 14.0:
@@ -4188,16 +3634,8 @@ elif page == "My Squad":
     if squad_violations:
         st.warning("Squad validation flags: " + " | ".join(str(v) for v in squad_violations[:4]))
 
-    pred_total  = (xi_result["starting_xi"].apply(lambda r: _xpts(r), axis=1).sum()
-                   if xi_result and "starting_xi" in xi_result else my_team.apply(lambda r: _xpts(r), axis=1).sum())
-    if xi_result:
-        _score_range = compute_score_range(xi_result["starting_xi"], rmse_map)
-        if isinstance(_score_range, (tuple, list)) and len(_score_range) >= 2:
-            lo, hi = float(_score_range[0]), float(_score_range[1])
-        else:
-            lo, hi = 0.0, 0.0
-    else:
-        lo, hi = 0.0, 0.0
+    # The same total and range as Season Tracker: best XI, captain counted twice, 80% range
+    pred_total, lo, hi = tm.xi_total_and_range(my_team)
     ft_label = ft_long
     risk_players = (
         int(my_team["blank_gws"].gt(0).sum()) if "blank_gws" in my_team.columns else 0
@@ -4209,14 +3647,14 @@ elif page == "My Squad":
     if xi_result:
         _formation_str  = str(xi_result.get("formation", "Best XI"))
         _risk_color     = "#D36C73" if risk_players > 4 else "#D5A46A" if risk_players > 2 else "#BFB48F"
-        _range_str      = f"{lo:.0f}–{hi:.0f}" if lo > 0 or hi > 0 else "N/A"
+        _range_str      = f"{lo:.0f}–{hi:.0f}" if lo is not None else "N/A"
         _ft_chip        = ft_short
         st.markdown(
             "<div class='fpl-card' style='padding:0.55rem 0.9rem;margin-bottom:0.6rem;'>"
             "<div style='display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;'>"
             f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_formation_str)}</span>"
             f"<span style='font-size:0.82rem;color:#BFB48F;font-weight:700;'>{pred_total:.1f} xPts</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;'>Range {_safe_text(_range_str)}</span>"
+            f"<span style='font-size:0.78rem;color:#C4BCB5;'>Likely {_safe_text(_range_str)}</span>"
             f"<span style='font-size:0.78rem;color:{_risk_color};font-weight:700;'>"
             f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
             f"<span style='font-size:0.78rem;color:#C4BCB5;'>Bench {bench_cover:.1f} xPts</span>"
@@ -4589,7 +4027,7 @@ elif page == "My Squad":
                             import chip_planner as _cp
                             _sq = my_team.copy()
                             _sq["_p"] = _cp.project_gw_points(_sq, _bb_gw, int(NEXT_GW))
-                            _bb_bench = _sq.drop(index=_cp._best_xi(_sq, "_p").index)
+                            _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
                         except Exception:
                             _bb_bench = _bench_eval
                     _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
@@ -4625,17 +4063,15 @@ elif page == "My Squad":
                 - 0.35 * (cap_df["blank_gws"].fillna(0).astype(float) if "blank_gws" in cap_df.columns else 0.0)
             )
             has_cap_ev = "captain_ev" in cap_df.columns
-            cap_df["xpts_score"] = cap_df.apply(lambda r: xpts_captain_score(r, tc_this_week), axis=1)
             cap_df["_cap_sort"] = (
                 cap_df["captain_ev"].astype(float)
-                if has_cap_ev else cap_df["xpts_score"]
+                if has_cap_ev else 2.0 * cap_df["xpts_val"].astype(float)
             )
             _blank_mask_cap = (
                 cap_df["is_blank_next_gw"].fillna(False).astype(bool)
                 if "is_blank_next_gw" in cap_df.columns
                 else pd.Series(False, index=cap_df.index)
             )
-            cap_df["vc_score"] = (cap_df["xpts_val"].astype(float) * cap_df["reliability"]).where(~_blank_mask_cap, 0.0)
             # The armband's points: 2 x xPts, 3 x in a Triple Captain week (FPL moves it to the vice too)
             cap_df["captain_expected_return"] = cap_df["xpts_val"].astype(float) * CAP_MULT
             cap_df["captain_confidence"] = np.clip(45 + 25 * cap_df["reliability"] + 4 * cap_df["xpts_val"], 40, 95)
@@ -4650,13 +4086,12 @@ elif page == "My Squad":
 
             _non_blank_cap = cap_df[~_blank_mask_cap]
             top3_cap = _non_blank_cap.nlargest(3, "_cap_sort")
-            top_vc   = _non_blank_cap[~_non_blank_cap["player_id"].isin(
-                top3_cap.iloc[:1]["player_id"]
-            )].nlargest(1, "vc_score")
+            # the one vice-captain: the XI pick's (tm.vice_captain), as on the lineup board
+            _vc_row = xi_result.get("vice_captain") if xi_result else None
 
             if not top3_cap.empty:
                 _cap_row = top3_cap.iloc[0]
-                _vc_name = top_vc.iloc[0]["player_name"] if not top_vc.empty else "No clear VC"
+                _vc_name = str(_vc_row["player_name"]) if _vc_row is not None else "No clear VC"
                 _cap_conf = float(_cap_row.get("captain_confidence", 60.0))
                 _cap_risk = (
                     "Low" if float(_cap_row.get("reliability", 1.0)) >= 0.85
@@ -4726,9 +4161,9 @@ elif page == "My Squad":
                         st.markdown(_phtml, unsafe_allow_html=True)
 
                 # VC rec box
-                if not top_vc.empty:
-                    _vc_row2 = top_vc.iloc[0]
-                    _vc_chance2 = int(round(float(_vc_row2.get("reliability", 1.0) * 100)))
+                if _vc_row is not None:
+                    _vc_row2 = _vc_row
+                    _vc_chance2 = int(round(float(tm.reliability(_vc_row.to_frame().T).iloc[0]) * 100))
                     st.markdown(
                         f"<div class='rec-box' style='margin-top:0.75rem;'>"
                         f"<div class='kpi-label'>VICE CAPTAIN</div>"
@@ -4743,7 +4178,7 @@ elif page == "My Squad":
                     )
 
             # Advanced analysis expanders
-            if feature_capabilities.get("captain_mc") and run_monte_carlo_captain:
+            if run_monte_carlo_captain:
                 with st.expander("Monte Carlo Captain Analysis (1,000 simulations)", expanded=False):
                     try:
                         _mc = run_monte_carlo_captain(my_team)
@@ -4760,7 +4195,7 @@ elif page == "My Squad":
                         logging.getLogger(__name__).warning(f"Monte Carlo failed: {_e_mc}")
                         st.caption("Monte Carlo isn't available right now.")
 
-            if feature_capabilities.get("captain_diff") and get_captaincy_differential_analysis:
+            if get_captaincy_differential_analysis:
                 with st.expander("Captaincy Differential (vs Average Manager)", expanded=False):
                     try:
                         _cdiff = get_captaincy_differential_analysis(my_team, bootstrap)
@@ -4781,7 +4216,7 @@ elif page == "My Squad":
             # xPts bar chart
             st.divider()
             render_section_header("Full Squad xPts Ranking")
-            _cap_sort_col = "captain_ev" if has_cap_ev else "xpts_score"
+            _cap_sort_col = "_cap_sort"
             _cap_sorted = cap_df.sort_values(_cap_sort_col, ascending=True)
             _fig_cap = go.Figure()
             _fig_cap.add_trace(go.Bar(
@@ -6463,11 +5898,10 @@ elif page == "Season Tracker":
         if "expected_pts" in my_team.columns:
             # Best XI next GW (captain counted twice) and an 80% range of its total, simulated from each
             # player's own low / expected / high projections (transfer_maths.xi_total_range).
-            _xi_tbl, _xi_total = tm.lineup(my_team, "expected_pts")
+            _xi_total, _r_lo, _r_hi = tm.xi_total_and_range(my_team)
             _xdelta = "Best XI, captain counted twice"
-            if {"pts_low", "pts_high"}.issubset(_xi_tbl.columns):
-                _r_lo, _r_hi = tm.xi_total_range(_xi_tbl)
-                _xdelta = f"likely {max(0.0, _r_lo):.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2"
+            if _r_lo is not None:
+                _xdelta = f"likely {_r_lo:.0f}\u2013{_r_hi:.0f} \u00b7 best XI, captain x2"
             render_stat_cards([
                 {"label": "Starting XI xPts", "value": f"{_xi_total:.1f}", "delta": _xdelta, "tone": "neutral",
                  "help": "Expected points of your best XI next GW with the captain counted twice. The range covers "
@@ -6761,88 +6195,6 @@ elif page == "Season Tracker":
                     + ", ".join(f"{p} {v:.2f} (avg {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
                     + ". These feed the 5-GW transfer gains."
                 )
-        # Model internals (RMSE, SHAP): debug mode only (QA B11)
-        if dev_mode:
-            st.divider()
-            # RMSE chart
-            render_section_header("Model Performance by Position")
-            _rmse_data = [
-                {
-                    "Position": _pos,
-                    "RMSE (pts)": round(_rmse, 3),
-                    "Naive RMSE (pts)": (
-                        round(float(data["models"].get(_pos, {}).get("naive_baseline_rmse")), 3)
-                        if data["models"].get(_pos, {}).get("naive_baseline_rmse") is not None else np.nan
-                    ),
-                    "R2": round(data["models"].get(_pos, {}).get("r2", 0), 3),
-                    "Beats Baseline": (
-                        "Yes" if data["models"].get(_pos, {}).get("beats_baseline") is True
-                        else "No" if data["models"].get(_pos, {}).get("beats_baseline") is False
-                        else "Unknown"
-                    ),
-                }
-                for _pos, _rmse in rmse_map.items()
-            ]
-            if _rmse_data:
-                _rmse_df = pd.DataFrame(_rmse_data)
-                _fig_rmse = px.bar(
-                    _rmse_df, x="Position", y="RMSE (pts)",
-                    color="RMSE (pts)", color_continuous_scale=PLOTLY_RMSE_SCALE, text="RMSE (pts)",
-                )
-                _fig_rmse.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                _fig_rmse.update_layout(**PLOTLY_THEME, height=300, showlegend=False,
-                                        coloraxis_showscale=False, margin=dict(l=10,r=10,t=20,b=30))
-                st.plotly_chart(_fig_rmse, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-                st.caption("RMSE = Root Mean Squared Error. Lower = more accurate. GK models typically most accurate due to consistent playing time.")
-                render_insight_table(
-                    _rmse_df,
-                    row_density="compact",
-                    column_config={
-                        "RMSE (pts)": st.column_config.NumberColumn(format="%.3f"),
-                        "Naive RMSE (pts)": st.column_config.NumberColumn(format="%.3f"),
-                    },
-                )
-                _under_baseline = _rmse_df[_rmse_df["Beats Baseline"] == "No"]
-                if not _under_baseline.empty:
-                    st.warning(
-                        "Model under baseline for: "
-                        + ", ".join(_under_baseline["Position"].astype(str).tolist())
-                    )
-
-            # SHAP
-            with st.expander("SHAP Explainability (Top Features by Position)", expanded=False):
-                _shap_rows = []
-                _models_obj = data.get("models", {})
-                if isinstance(_models_obj, dict):
-                    for _pos, _minfo in _models_obj.items():
-                        if not isinstance(_minfo, dict):
-                            continue
-                        _top_feats = _minfo.get("shap_top_features", {})
-                        if not isinstance(_top_feats, dict) or not _top_feats:
-                            continue
-                        for _feat, _val in _top_feats.items():
-                            try:
-                                _shap_rows.append({"Position": str(_pos), "Feature": str(_feat), "Mean |SHAP|": float(_val)})
-                            except Exception:
-                                continue
-                if _shap_rows:
-                    _shap_df = pd.DataFrame(_shap_rows).sort_values("Mean |SHAP|", ascending=False)
-                    _fig_shap = px.bar(
-                        _shap_df, x="Mean |SHAP|", y="Feature", color="Position",
-                        orientation="h", facet_col="Position", facet_col_wrap=2,
-                        color_discrete_map=POSITION_COLOR_MAP,
-                    )
-                    _fig_shap.update_layout(**PLOTLY_THEME, height=520, showlegend=False, margin=dict(l=10,r=10,t=28,b=20))
-                    _fig_shap.for_each_annotation(lambda a: a.update(text=a.text.split("=")[-1]))
-                    st.plotly_chart(_fig_shap, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-                    st.dataframe(
-                        _shap_df.rename(columns={"Mean |SHAP|": "Mean SHAP"}),
-                        width="stretch", hide_index=True,
-                        column_config={"Mean SHAP": st.column_config.NumberColumn(format="%.4f")},
-                    )
-                    st.caption("Higher SHAP magnitude means greater influence on predicted points for that position model.")
-                else:
-                    st.caption("SHAP feature importances are unavailable for this data source/run.")
 
 
 elif page == "AI Analyst":
@@ -6932,26 +6284,6 @@ elif page == "AI Analyst":
                 st.session_state["analyst_messages"] = []
                 st.rerun()
 
-    # ── 5. System status (dev mode only) ──────────────────────────────────────
-    if dev_mode:
-        with st.expander("System Status", expanded=False):
-            _status_items = [
-                ("LLM (Groq)",    ANALYST_STATUS.get("groq", False),       "Ready", "Not installed"),
-                ("NewsAPI",       ANALYST_STATUS.get("newsapi", False),     "Ready", "No key"),
-                ("RSS Feeds",     ANALYST_STATUS.get("feedparser", False),  "Ready", "Not installed"),
-                ("Understat xG",  ANALYST_STATUS.get("understat", False),  "Ready", "Not installed"),
-                ("The Odds API",  ANALYST_STATUS.get("odds_api", False),   "Ready", "No key"),
-            ]
-            _st_cols = st.columns(len(_status_items))
-            for _si, (_slabel, _sok, _ok_txt, _fail_txt) in enumerate(_status_items):
-                _st_cols[_si].markdown(
-                    f"<div class='kpi-block'><div class='kpi-label'>{_slabel}</div>"
-                    f"<div style='font-weight:800;'>"
-                    f"{_ok_txt if _sok else _fail_txt}</div></div>",
-                    unsafe_allow_html=True,
-                )
-            if ANALYST_STATUS.get("odds_api", False):
-                st.caption(get_odds_usage_summary())
 
     # ── 6. Padding for sticky chat input ──────────────────────────────────────
     st.markdown(

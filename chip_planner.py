@@ -28,6 +28,8 @@ import math
 
 import pandas as pd
 
+import transfer_maths as tm
+
 PLANNABLE_CHIPS = ("Free Hit", "Bench Boost", "Triple Captain")
 
 _POS_LIMITS = {  # position -> (min, max) in a starting XI
@@ -115,24 +117,17 @@ def _difficulty_projection(df: pd.DataFrame, gw: int, next_gw: int) -> pd.Series
     return df.apply(_one, axis=1)
 
 
-def _best_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
-             club_cap: int | None = None) -> pd.DataFrame:
-    """Best valid XI by points, optionally under a budget and club cap: exact (PuLP) when a budget
-    or club cap applies, else greedy (exact without those limits)."""
-    if (budget is not None or club_cap is not None) and len(df) > 11:
-        exact = _best_xi_ilp(df, pts_col, budget, club_cap)
-        if exact is not None:
-            return exact
-    return _best_xi_greedy(df, pts_col, budget, club_cap)
 
-
-def _best_xi_ilp(df: pd.DataFrame, pts_col: str, budget: float | None, club_cap: int | None):
-    """Exact best XI by points (captain not included) under formation, budget and club limits.
-    The greedy version could paint itself into a corner and return fewer than 11 players."""
+def free_hit_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
+                club_cap: int | None = 3) -> pd.DataFrame:
+    """The Free Hit XI: exact best XI by points (captain not included) from the whole player pool
+    under formation, budget and club limits (PuLP). Your own squad's XI is transfer_maths.lineup;
+    this solver exists only because the Free Hit picks from ~700 players under a budget. Empty if
+    PuLP is missing or no XI fits."""
     try:
         import pulp
     except ImportError:
-        return None
+        return df.head(0)
     d = df.reset_index(drop=True)
     pts = pd.to_numeric(d[pts_col], errors="coerce").fillna(0.0).values
     price = pd.to_numeric(d.get("price", _MIN_PRICE), errors="coerce").fillna(_MIN_PRICE).values
@@ -151,44 +146,10 @@ def _best_xi_ilp(df: pd.DataFrame, pts_col: str, budget: float | None, club_cap:
             prob += pulp.lpSum(x[i] for i in g) <= club_cap
     prob.solve(pulp.PULP_CBC_CMD(msg=0))
     if pulp.LpStatus[prob.status] != "Optimal":
-        return None
+        return df.head(0)
     chosen = [i for i in range(len(d)) if (x[i].value() or 0) > 0.5]
     return df.iloc[chosen].sort_values(pts_col, ascending=False)
 
-
-def _best_xi_greedy(df: pd.DataFrame, pts_col: str, budget: float | None = None,
-                    club_cap: int | None = None) -> pd.DataFrame:
-    """Greedy best valid XI by points, optionally under a budget and club cap."""
-    picked: list = []
-    pos_count = {p: 0 for p in _POS_LIMITS}
-    club_count: dict = {}
-    spent = 0.0
-    ranked = df.sort_values(pts_col, ascending=False)
-    # Pick by position, not index label, so duplicate labels can't add extra rows.
-    for idx, (_, row) in enumerate(ranked.iterrows()):
-        pos = row.get("position")
-        if pos not in _POS_LIMITS or pos_count[pos] >= _POS_LIMITS[pos][1]:
-            continue
-        club = row.get("team_name")
-        if club_cap is not None and club_count.get(club, 0) >= club_cap:
-            continue
-        price = _num(row.get("price"), _MIN_PRICE)
-        slots_after = 11 - len(picked) - 1
-        if budget is not None and spent + price + slots_after * _MIN_PRICE > budget:
-            continue
-        mins_after = sum(
-            max(0, lo - (pos_count[p] + (1 if p == pos else 0)))
-            for p, (lo, _) in _POS_LIMITS.items()
-        )
-        if mins_after > slots_after:
-            continue
-        picked.append(idx)
-        pos_count[pos] += 1
-        club_count[club] = club_count.get(club, 0) + 1
-        spent += price
-        if len(picked) == 11:
-            break
-    return ranked.iloc[picked]
 
 
 def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
@@ -204,11 +165,10 @@ def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
     for gw in gws:
         squad = my_team.copy()
         squad["_p"] = project_gw_points(squad, gw, next_gw)
-        xi = _best_xi(squad, "_p")
-        bench = squad.drop(index=xi.index)
-        cap = xi.loc[xi["_p"].idxmax()] if not xi.empty else None
+        xi, own_total = tm.lineup(squad, "_p")          # captain counted twice
+        bench = squad[~squad["player_id"].isin(xi["player_id"])]
+        cap = xi[xi["captain"]].iloc[0] if not xi.empty else None
         cap_pts = float(cap["_p"]) if cap is not None else 0.0
-        own_total = float(xi["_p"].sum()) + cap_pts
 
         values["Bench Boost"][gw] = {
             "gain": round(float(bench["_p"].sum()), 1),
@@ -221,7 +181,7 @@ def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
         values["Triple Captain"][gw] = {"gain": round(cap_pts, 1), "detail": cap_detail}
 
         pool["_p"] = project_gw_points(pool, gw, next_gw)
-        fh_xi = _best_xi(pool[pool["_p"] > 0.5], "_p", budget=fh_budget, club_cap=3)
+        fh_xi = free_hit_xi(pool[pool["_p"] > 0.5], "_p", budget=fh_budget, club_cap=3)
         fh_total = float(fh_xi["_p"].sum()) + (float(fh_xi["_p"].max()) if not fh_xi.empty else 0.0)
         n_blank = int((xi["_p"] <= 0).sum())
         values["Free Hit"][gw] = {

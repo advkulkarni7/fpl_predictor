@@ -60,17 +60,13 @@ try:
 except ImportError:
     NEWSAPI_OK = False
 
+# The AI clients take ~0.7 s to import, and every page loads this module: check that they are
+# installed here, import them only when the analyst calls one.
+import importlib.util as _ilu
+GROQ_OK = _ilu.find_spec("groq") is not None
 try:
-    from groq import Groq
-    GROQ_OK = True
-except ImportError:
-    GROQ_OK = False
-
-try:
-    from google import genai
-    GEMINI_OK = True
-except ImportError:
-    genai = None
+    GEMINI_OK = _ilu.find_spec("google.genai") is not None
+except ModuleNotFoundError:   # no "google" package at all
     GEMINI_OK = False
 
 try:
@@ -1423,7 +1419,7 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
                 cap_ev_txt = ""
         lines.append(
             f"XI: {xi_result.get('formation','?')} | "
-            f"Pred: {xi_result.get('total_predicted_pts',0)} pts | "
+            f"XI xPts (top scorer doubled): {xi_result.get('total_xpts',0)} | "
             f"Cap: {cap.get('player_name','?')} ({cap_pts:.2f} xPts){cap_ev_txt} | "
             f"VC: {vc.get('player_name','?')} ({vc_pts:.2f} xPts)"
         )
@@ -1809,6 +1805,7 @@ def call_groq(question: str, context: str,
     if not GROQ_API_KEY:
         return "GROQ_API_KEY not set"
     try:
+        from groq import Groq
         client   = Groq(api_key=GROQ_API_KEY)
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         if chat_history:
@@ -1842,6 +1839,7 @@ def call_gemini(question: str, context: str,
     if not GEMINI_API_KEY:
         return "GEMINI_API_KEY not set"
     try:
+        from google import genai
         client = genai.Client(api_key=GEMINI_API_KEY)
         history_lines = []
         if chat_history:

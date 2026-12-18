@@ -3,7 +3,7 @@
 Picking the top projected XI from ~700 players favours the most over-projected ones, so the predicted
 Free Hit gain overstates the real one. For each XI-GW of the season replay (app strategy, every
 start, no chips; both seasons): the Free Hit XI is the exact best XI by the production prediction
-within the squad's value + bank minus the bench reserve and 3 per club (chip_planner._best_xi); the
+within the squad's value + bank minus the bench reserve and 3 per club (chip_planner.free_hit_xi); the
 own XI is the squad's best XI; captains (top predicted) count twice on both sides. Ratio = actual
 gain / predicted gain, summed over XI-GWs: the shrink the planner should use.
 
@@ -57,7 +57,7 @@ def main():
                 own_xi, _ = tm.lineup(squad, "expected_pts")
                 own_pred, own_act = xi_value(own_xi, "expected_pts", "act")
                 budget = float(squad.price.sum()) + float(r.bank) - cp._FH_BENCH_RESERVE
-                fh = cp._best_xi(P[P.pred > 0.5], "pred", budget=budget, club_cap=3)
+                fh = cp.free_hit_xi(P[P.pred > 0.5], "pred", budget=budget, club_cap=3)
                 if len(fh) < 11:
                     continue
                 fh_pred, fh_act = xi_value(fh, "pred", "act")
