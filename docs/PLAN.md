@@ -268,7 +268,7 @@ After that (not started):
 - [x] 14 Staging: `staging` branch created locally from main (push and Streamlit Cloud steps in the wrap-up report).
 
 ### Monthly re-tune
-- [ ] Once a month (next: mid-January, after GW21): `.venv\Scripts\python analysis\retune.py --refresh`. It refits the rescale and mix weights on 2025/26 and this season pooled and writes `analysis/out/retune_report.md`. Apply a proposal only if it passes the ranking test (no position worse) and the paired replay.
+- [ ] Once a month (next: mid-January, after GW21): `.venv\Scripts\python analysis\retune.py --refresh`. It refits the rescale, the mix weights and the scale per week ahead (`HORIZON_SCALE`, from a re-run of the multi-week backtest) on 2025/26 and this season pooled and writes `analysis/out/retune_report.md`. Also re-check the Free Hit ratio (`analysis/exp_fh_shrink.py`). Apply a proposal only if it passes the ranking test (no position worse) and the paired replay.
 
 ## Phase 2 item 8: congestion and rotation (branch `phase2`, not committed)
 

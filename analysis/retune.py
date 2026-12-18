@@ -9,10 +9,14 @@ Steps (wrap-up item 9; see docs/PLAN.md "Monthly re-tune"):
                 top-end kink at its 80th percentile, its slope chosen so the forwards in each GW's
                 overall top 50 score what they're predicted
        mix      each position's two-source share on a 0-1 grid, by within-position ranking
+       weeks    one scale per week ahead (weeks 2-8, HORIZON_SCALE) so predicted / actual is 1.00,
+                from the multi-week backtest (analysis/exp_horizon.py: data cut at each deadline)
+                re-run on both seasons
   4. a report (analysis/out/retune_report.md, retune_proposal.json) comparing current and proposed
      values, ranking per season and position, and top-50 calibration
 
-Nothing in production changes: a proposal goes into fpl_model_v2.TO_ACTUAL / NEXT_GW_MIX only after
+Nothing in production changes: a proposal goes into fpl_model_v2.TO_ACTUAL / NEXT_GW_MIX /
+HORIZON_SCALE only after
 the usual ranking test and paired replay (analysis/exp_fwd.py shows the pattern).
 
   .venv\\Scripts\\python analysis\\retune.py [--refresh] [--skip-backtest]
@@ -150,6 +154,29 @@ def fit_mix(T, ta):
     return prop, grid
 
 
+def fit_week_scales(skip_backtest=False):
+    """Refit HORIZON_SCALE: rerun the multi-week backtest (this season's starts up to the last GW with
+    8 finished weeks after it), put each projection on production's scale, and choose each week's
+    scale on both seasons pooled so predicted / actual is 1.00 for active players."""
+    import exp_horizon as eh
+    import exp_horizon_scale as ehs
+    rows_path = OUT / "exp_horizon_rows.csv"
+    if not (skip_backtest and rows_path.exists()):
+        cur = SEASONS[-1]
+        last = last_finished_gw(bt.data_for(cur))
+        eh.STARTS[cur] = list(range(4, max(5, last - 6)))
+        R = pd.concat([eh.run_season(s) for s in SEASONS], ignore_index=True)
+        R.to_csv(rows_path, index=False)
+    R = pd.read_csv(rows_path)
+    R["active"] = R["active"].astype(bool)
+    R["pred"] = ehs.production_scale(R)
+    A = R[R.active]
+    by = A.groupby("h")
+    ratio = (by["pred"].sum() / by["actual"].sum()).round(3)
+    prop = {int(h): round(float(by["actual"].sum()[h] / by["pred"].sum()[h]), 3) for h in range(2, 9) if h in ratio.index}
+    return prop, ratio.to_dict()
+
+
 def main(argv):
     if "--refresh" in argv:
         subprocess.run([sys.executable, str(HERE / "pull_data.py")], check=True)
@@ -158,6 +185,7 @@ def main(argv):
     cur_ta, cur_mix = copy.deepcopy(mv.TO_ACTUAL), copy.deepcopy(mv.NEXT_GW_MIX)
     new_ta = fit_rescale(T)
     new_mix, grid = fit_mix(T, new_ta)
+    new_weeks, raw_ratio = fit_week_scales(skip_backtest="--skip-backtest" in argv)
     r_cur, r_new = ranking(T, cur_ta, cur_mix), ranking(T, new_ta, new_mix)
     t_cur, t_new = top50_ratio(T, cur_ta, cur_mix), top50_ratio(T, new_ta, new_mix)
     lines = ["# Re-tune report", "", "Fitted on 2025/26 and this season pooled. Apply only after the ranking test and "
@@ -169,8 +197,12 @@ def main(argv):
     lines += [f"| {s} | {pos} | {r_cur[(s, pos)]} | {r_new[(s, pos)]} |" for s in SEASONS for pos in list(LONG.values()) + ["All"]]
     lines += ["", "## Top-50 actual / predicted by position", "", "| Position | Current | Proposed |", "|---|---|---|"]
     lines += [f"| {pos} | {t_cur.get(pos)} | {t_new.get(pos)} |" for pos in LONG.values()]
+    lines += ["", "## Scale per week ahead (HORIZON_SCALE)", "", "Predicted / actual before any week scale, both seasons pooled.",
+              "", "| Week ahead | Predicted / actual (unscaled) | Current scale | Proposed |", "|---|---|---|---|"]
+    lines += [f"| {h} | {raw_ratio.get(h)} | {mv.HORIZON_SCALE.get(h, 1.0)} | {new_weeks.get(h, 1.0)} |" for h in range(2, 9)]
     (OUT / "retune_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (OUT / "retune_proposal.json").write_text(json.dumps({"TO_ACTUAL": new_ta, "NEXT_GW_MIX": new_mix, "mix_grid": grid},
+    (OUT / "retune_proposal.json").write_text(json.dumps({"TO_ACTUAL": new_ta, "NEXT_GW_MIX": new_mix, "mix_grid": grid,
+                                                          "HORIZON_SCALE": new_weeks},
                                                          indent=1), encoding="utf-8")
     print("\n".join(lines))
 
