@@ -1,76 +1,76 @@
 {
-  "generated_at": "2026-12-18T05:40:40.690064+00:00",
+  "generated_at": "2026-12-18T06:03:37.690068+00:00",
   "positions": {
     "Goalkeeper": {
-      "rmse": 1.8616957726703462,
-      "r2": 0.38037073612213135,
-      "cv_rmse": 1.5089944440137428,
-      "cv_r2": 0.5032839377721151,
+      "rmse": 1.8999761931283101,
+      "r2": 0.35462695360183716,
+      "cv_rmse": 1.5225729953966498,
+      "cv_r2": 0.4996246298154195,
       "naive_baseline_rmse": 1.8030757751914508,
       "beats_baseline": false,
       "cv_degraded": false,
       "train_size": null,
       "test_size": null,
       "shap_top_features": {
-        "ewm3_mins": 1.0261,
-        "roll3_saves": 0.1091,
-        "roll5_pts": 0.102,
-        "roll3_mins": 0.0957,
-        "ewm3_pts": 0.0942
+        "ewm3_mins": 0.9191,
+        "roll3_mins": 0.1504,
+        "roll5_pts": 0.1334,
+        "roll3_saves": 0.0917,
+        "ewm3_pts": 0.0642
       }
     },
     "Defender": {
-      "rmse": 2.063162032716332,
-      "r2": 0.2519354224205017,
-      "cv_rmse": 2.1882626290465055,
-      "cv_r2": 0.2529967824618022,
+      "rmse": 2.0208959930248818,
+      "r2": 0.2822713851928711,
+      "cv_rmse": 2.1628343552870826,
+      "cv_r2": 0.2615601619084676,
       "naive_baseline_rmse": 2.1883188552077595,
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
       "test_size": null,
       "shap_top_features": {
-        "ewm3_mins": 0.5822,
-        "ewm3_pts": 0.2343,
-        "roll3_mins": 0.1251,
-        "ewm5_pts": 0.0745,
-        "roll5_pts": 0.0734
+        "ewm3_mins": 0.6223,
+        "ewm3_pts": 0.2686,
+        "roll5_pts": 0.0919,
+        "price": 0.0547,
+        "ewm5_pts": 0.0545
       }
     },
     "Midfielder": {
-      "rmse": 2.149793495196915,
-      "r2": 0.3207893967628479,
-      "cv_rmse": 2.0577961501846747,
-      "cv_r2": 0.25952090819676715,
+      "rmse": 2.180250088406843,
+      "r2": 0.301408052444458,
+      "cv_rmse": 2.045048939110391,
+      "cv_r2": 0.26885370413462323,
       "naive_baseline_rmse": 2.4811722273075194,
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
       "test_size": null,
       "shap_top_features": {
-        "ewm3_mins": 0.8714,
-        "ewm3_creativity": 0.2252,
-        "ewm3_pts": 0.2135,
-        "ewm5_pts": 0.1861,
-        "ewm3_threat": 0.1756
+        "ewm3_mins": 0.7964,
+        "ewm3_creativity": 0.2173,
+        "ewm3_threat": 0.2016,
+        "ewm3_pts": 0.1323,
+        "ewm5_pts": 0.1312
       }
     },
     "Forward": {
-      "rmse": 3.0827923549297447,
-      "r2": 0.1717875599861145,
-      "cv_rmse": 2.237288806882212,
-      "cv_r2": 0.2979377508163452,
-      "naive_baseline_rmse": 3.2649230040266217,
+      "rmse": 3.0954255469994107,
+      "r2": 0.16498571634292603,
+      "cv_rmse": 2.2920467344847926,
+      "cv_r2": 0.2974335551261902,
+      "naive_baseline_rmse": 3.264923004026622,
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
       "test_size": null,
       "shap_top_features": {
-        "ewm3_mins": 0.4965,
-        "ewm3_pts": 0.2728,
-        "ewm3_threat": 0.1551,
-        "roll3_threat": 0.1214,
-        "roll5_pts": 0.0931
+        "ewm3_mins": 0.5401,
+        "ewm3_pts": 0.218,
+        "roll5_pts": 0.1235,
+        "roll3_threat": 0.1045,
+        "ewm3_threat": 0.0962
       }
     }
   }
