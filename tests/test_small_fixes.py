@@ -24,7 +24,7 @@ def test_free_hit_points_at_the_blank_not_the_double():
                    (17, 1, 2), (17, 3, 4), (17, 1, 3),        # GW17: 1 and 3 have doubles
                    (18, 1, 2),                                # GW18: 3 and 4 blank
                    (19, 1, 2), (19, 3, 4), (20, 1, 2), (20, 3, 4)])
-    s = p2.build_chip_status(5558831, BOOT, fx, current_gw=15, chips_played=[])
+    s = p2.build_chip_status(BOOT, fx, current_gw=15, chips_played=[])
     assert s["free_hit_recommendation"] == 18
     assert s["bgw_gws"] == [{"gw": 18, "bgw_teams": 2}]
     assert [d["gw"] for d in s["dgw_gws"]] == [17]
@@ -32,7 +32,7 @@ def test_free_hit_points_at_the_blank_not_the_double():
 
 def test_no_blank_no_free_hit_recommendation():
     fx = fixtures([(g, h, a) for g in range(16, 21) for h, a in [(1, 2), (3, 4)]] + [(17, 1, 3)])
-    s = p2.build_chip_status(5558831, BOOT, fx, current_gw=15, chips_played=[])
+    s = p2.build_chip_status(BOOT, fx, current_gw=15, chips_played=[])
     assert s["free_hit_recommendation"] is None and s["dgw_gws"]
 
 

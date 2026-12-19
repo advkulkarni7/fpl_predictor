@@ -74,8 +74,6 @@ class Week:
     xi: list[int]                         # empty in a Free Hit week (that week plays the Free Hit XI)
     captain: int | None
     squad: list[int]                      # the permanent squad that week
-    captain_pts: float = 0.0              # the captain's points (what a Triple Captain adds)
-    bench_pts: float = 0.0                # the permanent squad's bench points (what a Bench Boost adds)
 
 
 @dataclass
@@ -316,8 +314,7 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         total += p - hit
         weeks.append(Week(gw=gws[t], chip=used, moves=moves, free_transfers=int(round(val(ft[t]))), hit=hit,
                           points=round(p, 2), xi=[ids[i] for i in xi], captain=ids[c] if c is not None else None,
-                          squad=[ids[i] for i in played], captain_pts=round(pts[t][c], 2) if c is not None else 0.0,
-                          bench_pts=round(sum(pts[t][i] for i in played if i not in xi), 2) if xi else 0.0))
+                          squad=[ids[i] for i in played]))
     used_chips = {wk_.chip for wk_ in weeks if wk_.chip}
     objective = float(pulp.value(m.objective))
     try:    # the solver's proof: no plan scores more than its dual bound (the gap left when it stopped)
@@ -502,32 +499,85 @@ def best_plan(result: dict | None) -> Plan | None:
     return (result or {}).get((result or {}).get("call"))
 
 
-def chip_plan_after(chip_plan: dict | None, result: dict | None) -> dict | None:
+def plan_squad_at(plan: Plan | None, gw: int, squad: pd.DataFrame, pool: pd.DataFrame,
+                  bank: float) -> tuple[pd.DataFrame, float]:
+    """(the plan's squad in GW gw, after that week's transfers, and the bank then): today's squad and
+    bank without a plan. A player the plan buys sells at his price (tm.apply_moves)."""
+    bank = float(bank)
+    if plan is None:
+        return squad, bank
+    pool_all = pd.concat([squad, pool], ignore_index=True).drop_duplicates("player_id")
+    price = pool_all.set_index("player_id")["price"].astype(float)
+    for w in plan.weeks:
+        if w.gw > int(gw):
+            break
+        if not w.moves:
+            continue
+        sell = squad.set_index("player_id")["sell_price" if "sell_price" in squad.columns else "price"].astype(float)
+        bank += sum(sell[o] for o, _ in w.moves) - sum(price[i] for _, i in w.moves)
+        squad = tm.apply_moves(squad, pool_all, [{"out_id": o, "in_id": i} for o, i in w.moves])
+    return squad, round(bank, 1)
+
+
+def chip_basis_text(chip_plan: dict | None) -> str:
+    """The squad the chip figures are worked out with, in words."""
+    return "with the plan's squad" if (chip_plan or {}).get("basis") == "plan" else "with today's squad"
+
+
+def _values_on_plan(chip_plan: dict, plan: Plan, squad: pd.DataFrame, pool: pd.DataFrame,
+                    bank: float, next_gw: int) -> dict:
+    """chip_plan's values with each GW the plan covers worked out on the plan's squad that GW
+    (chip_planner.gw_chip_values, the formula the schedule uses) and the plan's captain (next GW's
+    by Cap EV, as on Home); later GWs as they were."""
+    values = {c: dict(v) for c, v in (chip_plan.get("values") or {}).items()}
+    week_of = {w.gw: w for w in plan.weeks}
+    for gw in sorted({g for v in values.values() for g in v} & set(week_of)):
+        best = values.get("Free Hit", {}).get(gw, {}).get("best")
+        if best is None:
+            continue
+        sq, _ = plan_squad_at(plan, gw, squad, pool, bank)
+        week = chip_planner.gw_chip_values(sq, gw, next_gw, best, week_of[gw].captain)
+        for c in values:
+            if gw in values[c]:
+                values[c][gw] = week[c]
+    return values
+
+
+def chip_plan_after(chip_plan: dict | None, result: dict | None, squad: pd.DataFrame | None = None,
+                    pool: pd.DataFrame | None = None, bank: float = 0.0) -> dict | None:
     """chip_planner's schedule as roll_or_use's called plan plays it: chips it holds inside its weeks
     become held (weeks after the plan's horizon stay as scheduled), a Wildcard it plays is added (its
-    gain: the plan's total over the best plan without it), and this_gw is the plan's chip next GW."""
+    gain: the plan's total over the best plan without it), and this_gw is the plan's chip next GW.
+    Given today's squad, pool and bank, every chip figure in the plan's weeks is restated with the
+    plan's squad ("basis": "plan"); the chip weeks don't change."""
     plan = best_plan(result)
     if not chip_plan or plan is None:
         return chip_plan
     wc = wildcard_week(plan)
     last = plan.weeks[-1].gw
+    extra = {}
+    if squad is not None and pool is not None:
+        extra = {"values": _values_on_plan(chip_plan, plan, squad, pool, bank, plan.first.gw), "basis": "plan"}
+
+    def restate(r: dict) -> dict:
+        week = extra.get("values", {}).get(r["chip"], {}).get(r.get("gw"))
+        return {**r, "gain": week["gain"], "detail": week["detail"]} if week else r
+
     rows = [{**r, "gw": None, "hold_value": plan.chips_held[r["chip"]]}
-            if r.get("gw") and r["gw"] <= last and r["chip"] in plan.chips_held else r
+            if r.get("gw") and r["gw"] <= last and r["chip"] in plan.chips_held else restate(r)
             for r in chip_plan.get("plan", [])]
     if wc:
         rows.append({"chip": "Wildcard", "gw": wc, "gain": wildcard_gain(result),
                      "detail": "rebuild the squad", "hold_value": 0.0})
     rows.sort(key=lambda r: (r["gw"] is None, r["gw"] or 0))
     this_gw = next((r for r in rows if r["gw"] == plan.first.gw), None)
-    return {**chip_plan, "plan": rows, "this_gw": this_gw}
+    return {**chip_plan, **extra, "plan": rows, "this_gw": this_gw}
 
 
 def chip_calls(result: dict | None, chip_plan: dict | None, have: dict[str, int]) -> list[dict]:
-    """One row per chip you have: {"chip", "call" ("Play GWx" or "Hold"), "reason"}, from the plan
-    (its captain and bench points that week) and chip_planner's schedule as the plan plays it."""
-    plan = best_plan(result)
+    """One row per chip you have: {"chip", "call" ("Play GWx" or "Hold"), "reason"}, from
+    chip_planner's schedule as the plan plays it (chip_plan_after: its figures on the plan's squad)."""
     by_chip = {r["chip"]: r for r in (chip_plan or {}).get("plan", [])}
-    week_of = {w.gw: w for w in (plan.weeks if plan else [])}
     rows = []
     for c in CHIPS:
         if c not in have:
@@ -536,10 +586,8 @@ def chip_calls(result: dict | None, chip_plan: dict | None, have: dict[str, int]
             call, reason = wildcard_call(result, have[c])
         else:
             r = by_chip.get(c, {})
-            w = week_of.get(r.get("gw"))
             if r.get("gw"):
-                gain = {"Triple Captain": w.captain_pts if w else None, "Bench Boost": w.bench_pts if w else None}.get(c)
-                gain = r.get("gain", 0.0) if gain is None else gain
+                gain = float(r.get("gain", 0.0))
                 call = f"Play GW{r['gw']}"
                 reason = f"+{gain:.1f} pts" + (f" ({r['detail']})" if r.get("detail") and c == "Free Hit" else "")
             elif r.get("hold_value"):

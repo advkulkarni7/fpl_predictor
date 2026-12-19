@@ -49,7 +49,6 @@ Changes over v3 (preserved from v4):
 """
 
 import logging
-import requests
 import pandas as pd
 import numpy as np
 
@@ -83,7 +82,6 @@ DGW_POSITION_MULTIPLIER = {
     "Midfielder": 0.70,
     "Forward":    0.70,
 }
-REQUEST_TIMEOUT_SECONDS = 15
 
 log = logging.getLogger(__name__)
 
@@ -392,33 +390,23 @@ def compute_chip_availability(chips_played: list, bootstrap_chips: list | None,
             "chips_used": chips_used, "chip_target_gw": target_gw}
 
 
-def build_chip_status(team_id: int,
-                       bootstrap: dict,
+def build_chip_status(bootstrap: dict,
                        fixtures_df: pd.DataFrame,
                        current_gw: int,
-                       chips_played: list | None = None) -> dict:
+                       chips_played: list) -> dict:
     """
     Detect available chips and upcoming DGW opportunities.
 
     Since 2025/26 every chip (Wildcard, Free Hit, Bench Boost, Triple Captain)
-    is issued twice: once for GW1-19 and once for GW20-38. Chips played are
-    read from entry/{id}/history/ ("chips": [{"name", "event"}]); the chip
-    windows come from bootstrap["chips"] when present, else the 1-19 / 20-38
-    split. Availability is judged for the next deadline (current_gw + 1),
-    because that is the gameweek any decision made now applies to. chips_played: the history's
-    "chips" when the caller already has it (else fetched here).
+    is issued twice: once for GW1-19 and once for GW20-38. chips_played is the
+    "chips" list of entry/{id}/history/ ([{"name", "event"}]), fetched by the
+    caller: there is no fallback here, because "no chips" after a failed fetch
+    looked real (I-DL-1). The chip windows come from bootstrap["chips"] when
+    present, else the 1-19 / 20-38 split. Availability is judged for the next
+    deadline (current_gw + 1), because that is the gameweek any decision made
+    now applies to.
     """
-    BASE_URL = "https://fantasy.premierleague.com/api"
-    try:
-        if chips_played is None:
-            r = requests.get(f"{BASE_URL}/entry/{team_id}/history/", timeout=REQUEST_TIMEOUT_SECONDS)
-            r.raise_for_status()
-            chips_played = r.json().get("chips", []) or []
-        chip_state = compute_chip_availability(chips_played, (bootstrap or {}).get("chips"), current_gw)
-    except Exception as e:
-        log.warning(f"Could not fetch chip status: {e}")
-        chip_state = {"available_chips": [], "chip_expiry": {}, "chips_used": {},
-                      "chip_target_gw": min(int(current_gw) + 1, 38)}
+    chip_state = compute_chip_availability(chips_played, (bootstrap or {}).get("chips"), current_gw)
     available_chips = chip_state["available_chips"]
     chip_expiry = chip_state["chip_expiry"]
     chips_used = chip_state["chips_used"]
@@ -505,6 +493,31 @@ def compute_fixture_trend(gw_difficulties: list,
     if den < 1e-9:
         return 0.0
     return round(num / den, 3)
+
+
+def fixture_swing(gw_difficulties: list) -> float:
+    """Are fixtures getting easier or harder over the window: the average difficulty of its last 2 GWs
+    minus its first 2 (below 0: easier later). Blank GWs should come in as the hardest value."""
+    if not gw_difficulties:
+        return 0.0
+    d = [float(x) for x in gw_difficulties]
+    return round(float(np.mean(d[-2:]) - np.mean(d[:2])), 2)
+
+
+# Fixture Planner presets, by FPL's club code (bootstrap-static teams[].code: the same every season,
+# unlike teams[].id, which follows each season's alphabetical order).
+TOP6_CLUB_CODES = (3, 8, 14, 43, 1, 6)     # Arsenal, Chelsea, Liverpool, Man City, Man Utd, Spurs
+# The clubs promoted into this season (2026/27: Coventry City, Hull City, Ipswich Town). UPDATE EACH
+# SEASON: FPL has no "promoted" flag and last season's club list isn't in the app's data (only in the
+# local analysis cache, which tests/test_fixture_presets.py checks this against).
+PROMOTED_CLUB_CODES = (9, 88, 40)
+
+
+def team_presets(teams: list[dict]) -> dict[str, list[int]]:
+    """{"Top 6", "Promoted"}: the FPL team ids (this season's) of the preset clubs, from teams[].code."""
+    by_code = {int(t["code"]): int(t["id"]) for t in teams or []}
+    return {"Top 6": [by_code[c] for c in TOP6_CLUB_CODES if c in by_code],
+            "Promoted": [by_code[c] for c in PROMOTED_CLUB_CODES if c in by_code]}
 
 
 # ─────────────────────────────────────────

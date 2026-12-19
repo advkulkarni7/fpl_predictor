@@ -2,6 +2,8 @@
 
 Needs network access to the FPL API. Projections come from the committed data/ files.
 """
+import re
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -33,6 +35,12 @@ def test_page_renders_without_exceptions(page):
     # The page got past the entry gate and rendered the top bar for this team.
     page_text = " ".join(str(m.value) for m in at.markdown)
     assert f"Team {TEAM_ID}" in page_text, f"{page}: top bar for team {TEAM_ID} not rendered"
+
+    # No HTML that Markdown would show as raw text: a blank line followed by an indented line (I-DL-2).
+    raw = [str(m.value)[:120] for m in at.markdown
+           if "<" in str(m.value) and re.search(r"\n[ \t]*\n(?: {4}|\t)", str(m.value))
+           and "<style" not in str(m.value)]
+    assert not raw, f"{page}: HTML that would show as text: {raw}"
 
 
 @pytest.mark.smoke

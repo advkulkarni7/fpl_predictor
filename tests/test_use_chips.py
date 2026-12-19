@@ -55,8 +55,8 @@ def test_wildcard_squad_is_legal():
 
 def test_chip_calls_rows():
     have = {"Wildcard": 38, "Bench Boost": 19, "Triple Captain": 19, "Free Hit": 19}
-    wk = lambda gw, chip=None, cap=6.0, bench=9.0: planner.Week(gw, chip, [], 1, 0, 50.0, [], 1, [], cap, bench)
-    use = planner.Plan([wk(NEXT, "Triple Captain", cap=7.5), wk(NEXT + 1, "Bench Boost", bench=11.0)], 100.0, 101.0, 1)
+    wk = lambda gw, chip=None: planner.Week(gw, chip, [], 1, 0, 50.0, [], 1, [])
+    use = planner.Plan([wk(NEXT, "Triple Captain"), wk(NEXT + 1, "Bench Boost")], 100.0, 101.0, 1)
     roll = planner.Plan([wk(NEXT), wk(NEXT + 1)], 98.0, 99.0, 1)
     wc = planner.Plan([wk(NEXT, "Wildcard"), wk(NEXT + 1)], 97.0, 98.0, 1)
     result = {"use": use, "roll": roll, "wildcard": wc, "no_wc": use, "call": "use", "close": False}
@@ -64,8 +64,9 @@ def test_chip_calls_rows():
                           {"chip": "Bench Boost", "gw": NEXT + 1, "gain": 10.0},
                           {"chip": "Free Hit", "gw": None, "hold_value": 8.7, "expires_gw": 19}]}
     rows = {r["chip"]: r for r in planner.chip_calls(result, chip_plan, have)}
-    assert rows["Triple Captain"]["call"] == f"Play GW{NEXT}" and rows["Triple Captain"]["reason"] == "+7.5 pts"
-    assert rows["Bench Boost"]["reason"] == "+11.0 pts"                     # the plan's bench, not the old one
+    # the schedule's figure, which chip_plan_after restates with the plan's squad (test_chip_figures.py)
+    assert rows["Triple Captain"]["call"] == f"Play GW{NEXT}" and rows["Triple Captain"]["reason"] == "+7.0 pts"
+    assert rows["Bench Boost"]["reason"] == "+10.0 pts"
     assert rows["Free Hit"]["call"] == "Hold" and "+8.7" in rows["Free Hit"]["reason"]
     assert rows["Wildcard"]["call"] == "Hold" and "97.0" in rows["Wildcard"]["reason"] and "100.0" in rows["Wildcard"]["reason"]
     assert [r["chip"] for r in planner.chip_calls(result, chip_plan, {"Bench Boost": 19})] == ["Bench Boost"]
