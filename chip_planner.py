@@ -178,39 +178,50 @@ def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: floa
 def free_hit_gain(my_team: pd.DataFrame, all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> float:
     """What a Free Hit adds in one GW: the best XI the money buys minus the squad's own best XI
     (captain twice on both sides), never below 0."""
-    own = tm.lineup(my_team.assign(_p=project_gw_points(my_team, gw, next_gw)), "_p")[1]
-    return round(max(0.0, free_hit_pick(all_players, gw, next_gw, budget)[1] - own) * _FH_SHRINK, 1)
+    best = free_hit_pick(all_players, gw, next_gw, budget)[1]
+    return gw_chip_values(my_team, gw, next_gw, best)["Free Hit"]["gain"]
+
+
+def gw_chip_values(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float,
+                   captain: int | None = None) -> dict:
+    """{chip: {"gain", "detail"}} in one GW for this squad: Bench Boost its bench, Triple Captain its
+    captain (the given player, else the best XI's top scorer), Free Hit fh_best (the best XI the
+    money buys, captain twice) less its own best XI."""
+    sq = squad.copy()
+    sq["_p"] = project_gw_points(sq, gw, next_gw)
+    xi, own = tm.lineup(sq, "_p")
+    bench = sq[~sq["player_id"].isin(xi["player_id"])]
+    chosen = sq[sq["player_id"] == captain]
+    cap = chosen.iloc[0] if not chosen.empty else xi[xi["captain"]].iloc[0] if not xi.empty else None
+    cap_detail = ""
+    if cap is not None:
+        opp = str(cap.get(f"gw{gw}_opponent", "") or "")
+        cap_detail = f"{cap['player_name']}" + (" (double)" if "&" in opp else f" vs {opp}" if opp else "")
+    n_blank = int((xi["_p"] <= 0).sum())
+    return {
+        "Bench Boost": {
+            "gain": round(float(bench["_p"].sum()), 1),
+            "detail": ", ".join(str(n) for n in bench.sort_values("_p", ascending=False)["player_name"].head(4)),
+        },
+        "Triple Captain": {"gain": round(float(cap["_p"]) if cap is not None else 0.0, 1), "detail": cap_detail},
+        "Free Hit": {
+            "gain": round(max(0.0, float(fh_best) - own) * _FH_SHRINK, 1),
+            "detail": f"{n_blank} of your XI blank" if n_blank else "vs your best XI",
+            "best": float(fh_best),
+        },
+    }
 
 
 def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
                       gws: list, next_gw: int, bank: float) -> dict:
-    """{chip: {gw: {"gain": float, "detail": str}}} for the plannable chips."""
+    """{chip: {gw: {"gain": float, "detail": str}}} for the plannable chips, with today's squad (the
+    Free Hit's also keep "best", the best XI's points, for planner.chip_plan_after)."""
     values: dict = {c: {} for c in PLANNABLE_CHIPS}
     fh_budget = free_hit_budget(my_team, bank)
-
     for gw in gws:
-        squad = my_team.copy()
-        squad["_p"] = project_gw_points(squad, gw, next_gw)
-        xi, _ = tm.lineup(squad, "_p")
-        bench = squad[~squad["player_id"].isin(xi["player_id"])]
-        cap = xi[xi["captain"]].iloc[0] if not xi.empty else None
-        cap_pts = float(cap["_p"]) if cap is not None else 0.0
-
-        values["Bench Boost"][gw] = {
-            "gain": round(float(bench["_p"].sum()), 1),
-            "detail": ", ".join(str(n) for n in bench.sort_values("_p", ascending=False)["player_name"].head(4)),
-        }
-        cap_detail = ""
-        if cap is not None:
-            opp = str(cap.get(f"gw{gw}_opponent", "") or "")
-            cap_detail = f"{cap['player_name']}" + (" (double)" if "&" in opp else f" vs {opp}" if opp else "")
-        values["Triple Captain"][gw] = {"gain": round(cap_pts, 1), "detail": cap_detail}
-
-        n_blank = int((xi["_p"] <= 0).sum())
-        values["Free Hit"][gw] = {
-            "gain": free_hit_gain(my_team, all_players, gw, next_gw, fh_budget),
-            "detail": f"{n_blank} of your XI blank" if n_blank else "vs your best XI",
-        }
+        week = gw_chip_values(my_team, gw, next_gw, free_hit_pick(all_players, gw, next_gw, fh_budget)[1])
+        for c in PLANNABLE_CHIPS:
+            values[c][gw] = week[c]
     return values
 
 
