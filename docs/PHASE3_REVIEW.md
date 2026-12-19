@@ -1,6 +1,6 @@
 # Phase 3 completion review (branch `overnight-1218`, 2026-12-18)
 
-Phase 3 made the engine behind the four weekly decisions (transfers, captain, chip timing, value picks) correct, consistent across pages, fast enough and safe. Steps 1 and 2 are on `main`; everything else is on `overnight-1218` (not merged, not pushed), 36 commits on top of `main` (`6641cac`).
+Phase 3 made the engine behind the four weekly decisions (transfers, captain, chip timing, value picks) correct, consistent across pages, fast enough and safe. All of it is on `main` and live: steps 1 and 2 earlier, the rest merged from `overnight-1218` on 2026-12-19 (`c4d4dd3`; see "Merge and live check" at the end).
 
 **Done.** All 15 audit items in Phase 3 (9–16, 19–25; the page-only parts of #19 and #23 belong to Phase 4), plan item B (the multi-week planner) and the to-dos added during Phase 3. This round:
 - **Wildcard in later weeks** (`effe262`): next GW or the later GW where the squad falls furthest behind, else kept; shown on Home's chip card and Use Chips.
@@ -26,7 +26,6 @@ Phase 3 made the engine behind the four weekly decisions (transfers, captain, ch
 | Price watch | No history of FPL's fields yet | Backtest after GW25 on `data/price_changes.csv`; show only at 70%+ precision |
 | Price changes in the planner | Not modelled | Price watch passing |
 | Free chip weeks / any Wildcard week | Too slow | A faster model |
-| Planner time on Streamlit Cloud | Not measured live | After the merge |
 | Page-only parts of audit #19 and #23 | Page work | Phase 4 items 4.13 and 4.14 |
 | Tracking scores | Need games played | After GW16 and GW19 |
 | Re-test of Phase 2 items 4 and 5 | Need more weeks | After GW25 |
@@ -55,7 +54,7 @@ Phase 3 made the engine behind the four weekly decisions (transfers, captain, ch
 2. **Groq key**: add `GROQ_API_KEY` to the Streamlit app's secrets to turn the AI Analyst on.
 3. **Outside scheduler**: start the precompute workflow every hour from cron-job.org with a fine-grained token, since GitHub starts few scheduled runs (none from 18:12 to 20:36 UTC today). Steps are in PLAN.md "Left for Advait".
 4. **Staging app**: a second Streamlit app on branch `staging` (PLAN.md).
-5. **Review and merge `overnight-1218`**, then push. On the live site the Tests workflow then runs on 3.10–3.13 for the first time, and the planner's time can be checked there.
+5. ~~Review and merge `overnight-1218`~~: done 2026-12-19 (pull request #3, merged as `c4d4dd3`).
 
 ## Every Phase 3 item
 
@@ -174,3 +173,12 @@ The Transfer Planner and Use Chips are not slower (the planner for team 5558831:
 
 Tests: full suite 358 passed, 33 of them smoke (pytest exit 0); a clean venv from `requirements.txt` + pytest (highspy 1.16.1, PuLP 3.3.0) passes the same 358. Python: every file compiles on 3.10–3.13; 3.11 and 3.12 install the requirements and pass the fast tests (319); 3.10 can't install them.
 
+
+## Merge and live check (2026-12-19)
+
+- **Before the merge**: pull request #3 (`overnight-1218` at `84a2ccd`), Tests run `50439625961`: all 7 jobs passed (compile on 3.10, 3.11, 3.12, 3.13; fast tests on 3.11, 3.12, 3.13).
+- **Merge**: origin/main had nothing new since `6641cac`, no conflicts; merged as `c4d4dd3`; full suite 359 passed (pytest exit 0); pushed. Tests run `50441506895` on `c4d4dd3`: all 7 jobs passed.
+- **Live site** (after Streamlit Cloud reinstalled with highspy; no reboot needed), Team 5558831: all 8 pages, Use Chips included, without import, missing-function or other errors and without formatting slips. Home showed USE NOW once the plan existed, the Transfer Planner's call.
+- **Planner on Streamlit Cloud** (in an open session): the Transfer Planner made the plan for the new data in 4.9 s and reran in 0.9 s; Use Chips made it in 4.2 s and reran in 0.7 s; pages reading the stored plan load in 0.7–0.9 s. That's faster than the ~10–11 s first load measured locally in a fresh process (which includes starting the app); "Planner time on Streamlit Cloud" is ticked in PLAN.md.
+- **Precompute** (manual run `50445080638` on `c4d4dd3`, 47 s, data commit `4beec22`): status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players); `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23` filled in both data files (683 rows, no gaps); `data/price_changes.csv` written and committed for the first time (683 rows, 20.7 KB).
+- **Off**: nothing in the app. One process note: no precompute run came in the 30 minutes after the push (GitHub's schedule started none either), so the data check waited for the next manual run; the outside hourly scheduler (Left for Advait) is still the fix.
