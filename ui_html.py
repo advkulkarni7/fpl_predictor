@@ -95,6 +95,15 @@ def header_html(page: str, team: str, team_id: int, gw: int, deadline_text: str,
             + "".join(f"<span class='hdr-item'>{p}</span>" for p in parts if p) + "</div>")
 
 
+def safety_left_out_text(missing: int) -> str:
+    """Scout's Safety mode ranks by projected points x start chance: one plain line on the players it
+    leaves out for having no start chance yet ('' when it leaves none out)."""
+    if missing <= 0:
+        return ""
+    return (f"{missing} player{'s have' if missing != 1 else ' has'} no start chance yet, "
+            f"so Safety leaves {'them' if missing != 1 else 'him'} out.")
+
+
 def start_text(chance: float | None) -> str:
     """'Starts 85%' from a 0-1 start chance; 'Starts —' when it's missing (never shown as 100%)."""
     try:

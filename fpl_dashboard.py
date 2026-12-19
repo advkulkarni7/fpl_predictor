@@ -87,7 +87,7 @@ for _import_attempt in range(2):
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, deadline_status, header_html, team_label,
-                             captain_gap_text)
+                             captain_gap_text, safety_left_out_text)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -5251,6 +5251,8 @@ elif page == "Scout":
                 else plot_df["xpts_val"] if mode == "Ceiling"
                 else plot_df["xpts_val"] * plot_df["start_next"]
             )
+            if mode == "Safety" and (_left_out := safety_left_out_text(int(plot_df["start_next"].isna().sum()))):
+                st.caption(_left_out)
 
             # Compute medians only on players with meaningful xPts (>0.5)
             # to avoid the reference lines being dragged to zero by
