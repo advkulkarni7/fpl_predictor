@@ -2496,7 +2496,7 @@ def render_insight_table(
         table_df,
         width="stretch",
         hide_index=True,
-        height=360 if row_density == "compact" else None,
+        height=360 if row_density == "compact" else "content",   # "normal": sized to its rows
         column_config=column_config or {},
     )
 
@@ -6283,11 +6283,11 @@ elif page == "Season Tracker":
                 return "\u2013" if c is None else f"Climbed {c:,}" if c > 0 else f"Dropped {-c:,}" if c < 0 else "No change"
 
             render_insight_table(pd.DataFrame([
-                {"Period": f"GW{p['gws'][0]}\u2013{p['gws'][1]}", "Avg points": p["avg_points"],
-                 "Hits": f"\u2212{p['hits']}" if p["hits"] else "0", "Avg on bench": p["avg_bench"],
+                {"Period": f"GW{p['gws'][0]}\u2013{p['gws'][1]}", "Avg points": f"{p['avg_points']:.1f}",
+                 "Hits": f"\u2212{p['hits']}" if p["hits"] else "0", "Avg on bench": f"{p['avg_bench']:.1f}",
                  "Overall rank": f"{p['rank_end']:,}" if p["rank_end"] else "\u2013",
                  "Rank change": _rank_move(p["rank_change"])}
-                for p in (_periods["last"], _periods["prior"])]), row_density="compact")
+                for p in (_periods["last"], _periods["prior"])]))     # sized to its 2 rows
             st.caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
                        "Hits are the points paid for extra transfers in those GWs; Rank change is from the GW "
                        "before the period to its last GW.")
