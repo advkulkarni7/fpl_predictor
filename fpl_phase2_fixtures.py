@@ -49,7 +49,6 @@ Changes over v3 (preserved from v4):
 """
 
 import logging
-import requests
 import pandas as pd
 import numpy as np
 
@@ -83,7 +82,6 @@ DGW_POSITION_MULTIPLIER = {
     "Midfielder": 0.70,
     "Forward":    0.70,
 }
-REQUEST_TIMEOUT_SECONDS = 15
 
 log = logging.getLogger(__name__)
 
@@ -392,33 +390,23 @@ def compute_chip_availability(chips_played: list, bootstrap_chips: list | None,
             "chips_used": chips_used, "chip_target_gw": target_gw}
 
 
-def build_chip_status(team_id: int,
-                       bootstrap: dict,
+def build_chip_status(bootstrap: dict,
                        fixtures_df: pd.DataFrame,
                        current_gw: int,
-                       chips_played: list | None = None) -> dict:
+                       chips_played: list) -> dict:
     """
     Detect available chips and upcoming DGW opportunities.
 
     Since 2025/26 every chip (Wildcard, Free Hit, Bench Boost, Triple Captain)
-    is issued twice: once for GW1-19 and once for GW20-38. Chips played are
-    read from entry/{id}/history/ ("chips": [{"name", "event"}]); the chip
-    windows come from bootstrap["chips"] when present, else the 1-19 / 20-38
-    split. Availability is judged for the next deadline (current_gw + 1),
-    because that is the gameweek any decision made now applies to. chips_played: the history's
-    "chips" when the caller already has it (else fetched here).
+    is issued twice: once for GW1-19 and once for GW20-38. chips_played is the
+    "chips" list of entry/{id}/history/ ([{"name", "event"}]), fetched by the
+    caller: there is no fallback here, because "no chips" after a failed fetch
+    looked real (I-DL-1). The chip windows come from bootstrap["chips"] when
+    present, else the 1-19 / 20-38 split. Availability is judged for the next
+    deadline (current_gw + 1), because that is the gameweek any decision made
+    now applies to.
     """
-    BASE_URL = "https://fantasy.premierleague.com/api"
-    try:
-        if chips_played is None:
-            r = requests.get(f"{BASE_URL}/entry/{team_id}/history/", timeout=REQUEST_TIMEOUT_SECONDS)
-            r.raise_for_status()
-            chips_played = r.json().get("chips", []) or []
-        chip_state = compute_chip_availability(chips_played, (bootstrap or {}).get("chips"), current_gw)
-    except Exception as e:
-        log.warning(f"Could not fetch chip status: {e}")
-        chip_state = {"available_chips": [], "chip_expiry": {}, "chips_used": {},
-                      "chip_target_gw": min(int(current_gw) + 1, 38)}
+    chip_state = compute_chip_availability(chips_played, (bootstrap or {}).get("chips"), current_gw)
     available_chips = chip_state["available_chips"]
     chip_expiry = chip_state["chip_expiry"]
     chips_used = chip_state["chips_used"]

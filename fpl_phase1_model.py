@@ -297,53 +297,47 @@ def fetch_entry_history(team_id: int) -> dict:
     return _request_json(f"{BASE_URL}/entry/{team_id}/history/", label=f"entry/{team_id}/history")
 
 
+class FPLIncompleteAnswer(requests.exceptions.RequestException):
+    """FPL answered, but without a part the advice needs (e.g. a history with no chips list): handled
+    like a failed call, never filled with a default."""
+
+
 def fetch_transfer_info(team_id: int, current_gw: int, history: dict | None = None) -> dict:
     """Bank balance and transfer status from entry/{id}/history/ (fetched unless `history` is given).
-    Bank is a deadline snapshot."""
-    try:
-        payload_json = history if history is not None else fetch_entry_history(team_id)
-        last           = payload_json["current"][-1]
-        bank_balance   = last["bank"] / 10
-        transfers_made = last["event_transfers"]
-        transfer_cost  = last["event_transfers_cost"]
+    Bank is a deadline snapshot. Raises if the history can't be fetched or read: a default bank of 0
+    and no chips would look real (I-DL-1, 19 Dec 2026), so the caller shows "FPL isn't answering"."""
+    payload_json = history if history is not None else fetch_entry_history(team_id)
+    if not (payload_json or {}).get("current") or not isinstance((payload_json or {}).get("chips"), list):
+        raise FPLIncompleteAnswer(f"entry/{team_id}/history/ has no GW rows or no chips list")
+    last           = payload_json["current"][-1]
+    bank_balance   = last["bank"] / 10
+    transfers_made = last["event_transfers"]
+    transfer_cost  = last["event_transfers_cost"]
 
-        if transfers_made == 0:
-            status = "1 free transfer available"
-        elif transfer_cost == 0:
-            status = "Free transfer already used this GW"
-        else:
-            status = f"{transfers_made} transfers made — {transfer_cost} pt hit taken"
+    if transfers_made == 0:
+        status = "1 free transfer available"
+    elif transfer_cost == 0:
+        status = "Free transfer already used this GW"
+    else:
+        status = f"{transfers_made} transfers made — {transfer_cost} pt hit taken"
 
-        payload = {
-            "bank_balance":       bank_balance,
-            "transfers_made":     transfers_made,
-            "transfer_status":    status,
-            "free_transfers_est": estimate_free_transfers(payload_json),
-            # Per-GW team value (squad + bank) and bank, in £M, from GW1 or the
-            # GW the team joined. Drives the Season Tracker value trend.
-            "value_history": [
-                {"gw": int(r["event"]), "value": r["value"] / 10, "bank": r["bank"] / 10}
-                for r in payload_json.get("current", []) or []
-                if r.get("event") is not None and r.get("value") is not None
-            ],
-            "chips_played": payload_json.get("chips", []) or [],
-            "first_event": int((payload_json.get("current") or [{"event": 1}])[0]["event"]),
-            "hit_costs": {int(r["event"]): int(r.get("event_transfers_cost") or 0)
-                          for r in payload_json.get("current", []) or [] if r.get("event") is not None},
-        }
-        return payload
-    except Exception as e:
-        log.warning(f"Could not fetch transfer info: {e}")
-        return {
-            "bank_balance":    0.0,
-            "transfers_made":  0,
-            "transfer_status": "Unknown (defaulting to 1 free transfer)",
-            "free_transfers_est": 1,
-            "value_history":   [],
-            "chips_played":    [],
-            "first_event":     1,
-            "hit_costs":       {},
-        }
+    return {
+        "bank_balance":       bank_balance,
+        "transfers_made":     transfers_made,
+        "transfer_status":    status,
+        "free_transfers_est": estimate_free_transfers(payload_json),
+        # Per-GW team value (squad + bank) and bank, in £M, from GW1 or the
+        # GW the team joined. Drives the Season Tracker value trend.
+        "value_history": [
+            {"gw": int(r["event"]), "value": r["value"] / 10, "bank": r["bank"] / 10}
+            for r in payload_json.get("current", []) or []
+            if r.get("event") is not None and r.get("value") is not None
+        ],
+        "chips_played": payload_json["chips"],
+        "first_event": int(payload_json["current"][0]["event"]),
+        "hit_costs": {int(r["event"]): int(r.get("event_transfers_cost") or 0)
+                      for r in payload_json.get("current", []) or [] if r.get("event") is not None},
+    }
 
 def selling_price(purchase: int, now: int) -> int:
     """FPL's selling price in tenths of £m: the purchase price plus half of any rise, rounded down;

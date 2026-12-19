@@ -514,6 +514,8 @@ Follow-up before the merge (2026-12-18):
 ### Step 1.2a: wrong data (branch `ui-1-2a`)
 
 - [x] Item 0 records: audit files committed, screenshots/logs gitignored; I-DL-3's cause corrected (staging's data, not the scheduler); "Keep" section and the new track 1 order in the audit; Phase 4 objectives, track 1 order and the decisions waiting on Advait in this file; scheduler and staging ticked in "Left for Advait".
+- [x] Two smoke tests made independent of the live chip plan (since GW16 the team's plan plays the Free Hit in GW17, so Home showed FREE HIT WEEK): the Home card regex reads the whole card; the near-tie test schedules no chips.
+- [x] Item 1, no advice on default data (I-DL-1): every FPL call the advice depends on (bootstrap, fixtures, picks, history, transfers) now raises instead of falling back; the page shows one plain line ("FPL is updating after the deadline, back shortly." on a 503, "FPL isn't answering right now…" on a timeout, connection error or incomplete answer) plus the team-free top projections, and no transfer, captain or chip call. Removed defaults: `fetch_transfer_info` (bank 0, no chips, 1 FT, empty history), `build_chip_status`'s own history fetch and its "no chips" fallback (chips now always come from the one history call), the dashboard's chip fallback and `_history_ok`, `_pending_summary` (no pending transfers on a failed call), the selling-price fallback to current prices, the free-transfer estimate's guessed 1 FT and 0 transfers made. A history without its chips list is `FPLIncompleteAnswer`. Tests: `tests/test_no_default_advice.py` (history 503, transfers timeout, chips missing; each fails on the old code).
 
 ## Waiting on real games
 

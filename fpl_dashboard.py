@@ -1955,9 +1955,9 @@ def _build_runtime_from_precomputed_files(
     bootstrap: dict,
     fixtures_df: pd.DataFrame,
     current_gw: int,
-    team_id: int,
     team_data: dict,
     transfer_info: dict,
+    chip_info: dict,
     snapshot_meta: dict | None,
 ) -> dict | None:
     data_path = PRECOMPUTE_FIXTURE_SCORES_PATH if PRECOMPUTE_FIXTURE_SCORES_PATH.exists() else PRECOMPUTE_PREDICTIONS_PATH
@@ -2000,14 +2000,6 @@ def _build_runtime_from_precomputed_files(
     others = enriched_df[~enriched_df["player_id"].isin(my_player_ids)].copy()
     if my_team.empty:
         return None
-
-
-    try:
-        chip_info = build_chip_status(
-            team_id, bootstrap, fixtures_df, current_gw,
-            chips_played=transfer_info.get("chips_played") if transfer_info.get("_history_ok") else None)
-    except Exception:
-        chip_info = {"available_chips": []}
 
     xi_result = tm.pick_xi(my_team)
 
@@ -2077,22 +2069,14 @@ def cached_transfers(team_id: int, refresh: int = 0) -> list:
     return fetch_transfers(int(team_id))
 
 
-def _pending_summary(team_id: int, squad_ids: list, bank: float, free_transfers: int, next_gw: int,
-                     refresh: int = 0) -> dict:
-    """apply_pending_transfers with the cached transfers; no change if they can't be fetched."""
-    try:
-        transfers = cached_transfers(int(team_id), refresh)
-    except (requests.RequestException, ValueError) as e:
-        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
-        transfers = []
-    return apply_pending_transfers(squad_ids, bank, free_transfers, transfers, next_gw)
-
-
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int, refresh: int = 0):
     """Team data live from the FPL API, projections from the data/ files.
     Cached for 5 mins per team; Refresh Data bumps `refresh` for this user. When the data/ files are missing or
-    unreadable it returns the team data only (projections_missing)."""
+    unreadable it returns the team data only (projections_missing).
+    Every FPL call the advice depends on (bootstrap, fixtures, picks, history, transfers) raises on failure:
+    the page then says FPL isn't answering and gives no advice, instead of planning on a default bank of 0,
+    no chips or no pending transfers (I-DL-1, 19 Dec 2026)."""
     data_warnings: list[str] = []
     bootstrap   = cached_bootstrap()
     fixtures_df = cached_fixtures()
@@ -2101,24 +2085,22 @@ def load_all_data(team_id: int, refresh: int = 0):
     team_data     = fetch_my_team(team_id, current_gw)
     my_player_ids = [p["element"] for p in team_data["picks"]]
 
-    try:
-        entry_history = cached_entry_history(team_id, refresh)
-    except (requests.RequestException, ValueError) as e:
-        logging.getLogger(__name__).warning(f"Entry history failed for {team_id}: {e}")
-        entry_history = None
+    entry_history = cached_entry_history(team_id, refresh)   # bank, FT estimate, value history, chips
+    transfers = cached_transfers(team_id, refresh)           # pending transfers and selling prices
     transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
-    transfer_info["_history_ok"] = entry_history is not None
+    transfer_info["transfers"] = transfers
 
     # Free Hit squads revert after the GW: plan from the squad before the Free Hit.
-    chips_played = transfer_info.get("chips_played", []) or []
+    chips_played = transfer_info["chips_played"]
     if free_hit_played_in(chips_played, current_gw) and current_gw > 1:
         team_data = fetch_my_team(team_id, current_gw - 1)
         my_player_ids = [p["element"] for p in team_data["picks"]]
         data_warnings.append(f"GW{current_gw} was a Free Hit: planning from your GW{current_gw - 1} squad.")
+    chip_info = build_chip_status(bootstrap, fixtures_df, current_gw, chips_played)
 
     # Transfers already made for the next GW: plan from the squad, bank and FTs after them.
-    pend = _pending_summary(team_id, my_player_ids, transfer_info.get("bank_balance", 0.0),
-                            int(transfer_info.get("free_transfers_est", 1)), int(current_gw) + 1, refresh)
+    pend = apply_pending_transfers(my_player_ids, transfer_info["bank_balance"],
+                                   int(transfer_info["free_transfers_est"]), transfers, int(current_gw) + 1)
     if pend["pending"]:
         _by_id = {p["element"]: p for p in team_data["picks"]}
         team_data = {**team_data, "picks": [
@@ -2129,18 +2111,10 @@ def load_all_data(team_id: int, refresh: int = 0):
     transfer_info["pending"] = pend
 
     # Selling prices (purchase price + half the rise) for every budget: transfers, chips, Free Hit.
-    try:
-        transfers = cached_transfers(team_id, refresh)
-        transfer_info["transfers"] = transfers
-        selling = compute_selling_prices(
-            transfers, chips_played, my_player_ids,
-            {e["id"]: e for e in bootstrap["elements"]}, transfer_info.get("first_event", 1),
-        )
-    except Exception as e:
-        transfer_info.setdefault("transfers", [])
-        selling = {}
-        logging.getLogger(__name__).warning(f"Selling prices failed: {e}")
-        data_warnings.append("Selling prices unavailable; current prices used for budgets.")
+    selling = compute_selling_prices(
+        transfers, chips_played, my_player_ids,
+        {e["id"]: e for e in bootstrap["elements"]}, transfer_info["first_event"],
+    )
     transfer_info["selling_prices"] = {pid: v["sell"] for pid, v in selling.items()}
     transfer_info["selling_detail"] = selling
     transfer_info["selling_exact"] = bool(selling) and all(v["exact"] for v in selling.values())
@@ -2158,9 +2132,9 @@ def load_all_data(team_id: int, refresh: int = 0):
                 bootstrap=bootstrap,
                 fixtures_df=fixtures_df,
                 current_gw=current_gw,
-                team_id=team_id,
                 team_data=team_data,
                 transfer_info=transfer_info,
+                chip_info=chip_info,
                 snapshot_meta=file_snapshot_meta,
             )
             if precomputed_runtime is not None:
@@ -2857,21 +2831,18 @@ def _cached_free_transfer_estimate(team_id: int, refresh: int = 0) -> tuple[int,
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
     ft = int(np.clip(estimate_free_transfers(hist), 0, 5))
     # less the transfers already made for the next GW (load_all_data applies them to the squad too)
-    try:
-        made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id), refresh))
-    except (requests.RequestException, ValueError) as e:
-        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
-        made = 0
+    made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id), refresh))
     return max(0, ft - made), last_gw + 1
 
 
-def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
-    """(free transfers for the next deadline, that GW) from entry/{id}/history/; (1, None) on failure."""
+def _estimate_free_transfers_for_team(team_id: int) -> tuple[int | None, int | None, Exception | None]:
+    """(free transfers for the next deadline, that GW, None), or (None, None, the error) when FPL's
+    history or transfers can't be fetched: no guessed count is put in the box (I-DL-1)."""
     try:
-        return _cached_free_transfer_estimate(int(team_id), team_refresh_n())
-    except Exception as e:
+        return (*_cached_free_transfer_estimate(int(team_id), team_refresh_n()), None)
+    except (requests.RequestException, ValueError, KeyError) as e:
         logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
-        return 1, None
+        return None, None, e
 
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -3165,10 +3136,12 @@ if "cfg_bank_override" not in st.session_state:
 if "ui_theme" not in st.session_state:
     st.session_state["ui_theme"] = "dark"
 _ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
+_ft_error = None          # FPL's history/transfers failed: no advice this run (raised where the team loads)
 if _ft_team > 0:
     # Fill the Free transfers box from the estimate only for a new team or a new gameweek;
     # a number you typed is kept otherwise (Refresh Data included).
-    _ft_est, _ft_gw = _estimate_free_transfers_for_team(_ft_team)
+    _ft_est, _ft_gw, _ft_error = _estimate_free_transfers_for_team(_ft_team)
+if _ft_team > 0 and _ft_error is None:
     _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
     _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
     # a value still equal to the last estimate wasn't typed: follow the estimate (e.g. a transfer
@@ -3288,6 +3261,20 @@ def _is_fpl_updating(err: Exception) -> bool:
             or "being updated" in str(getattr(resp, "text", "") or "").lower())
 
 
+FPL_UPDATING_LINE = "FPL is updating after the deadline, back shortly."
+FPL_DOWN_LINE = "FPL isn't answering right now, so there's no advice until it does. Try again in a few minutes."
+
+
+def fpl_unavailable_line(err: Exception) -> str | None:
+    """The one plain line for a failed FPL call the advice depends on (503 / updating, timeout, connection
+    error, unreadable answer), or None for anything else. A missing team (404) is not "unavailable"."""
+    if _is_missing_team(err):
+        return None
+    if _is_fpl_updating(err):
+        return FPL_UPDATING_LINE
+    return FPL_DOWN_LINE if isinstance(err, requests.RequestException) else None
+
+
 def _render_projections_without_team():
     """What needs no team and no FPL call: the latest precomputed projections, top 10 per position."""
     path = PRECOMPUTE_DIR / "player_fixture_scores.csv"
@@ -3356,11 +3343,14 @@ def _use_typed_team_id():
 
 
 try:
+    if _ft_error is not None:     # the free-transfer estimate's FPL calls failed: same as a failed load
+        raise _ft_error
     data = load_all_data(int(team_id_input), team_refresh_n())
 except Exception as e:
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
-    if _is_fpl_updating(e):
-        st.info("FPL is updating after the deadline, back shortly.")
+    if (_line := fpl_unavailable_line(e)) is not None:
+        # No advice on missing data: one plain line and the team-free projections (I-DL-1).
+        st.info(_line)
         _render_projections_without_team()
         st.stop()
     if _is_missing_team(e):
