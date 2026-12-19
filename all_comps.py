@@ -48,8 +48,8 @@ def _fetch(lg: str, ym: str, cache_dir: Path, now: datetime) -> list[dict]:
         if month_over or age_h < CACHE_HOURS:
             try:
                 return json.loads(path.read_text(encoding="utf-8"))
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                print(f"Fixture cache {path.name} unreadable, fetching again: {exc}")
     import requests
     for attempt in range(3):
         try:
@@ -64,14 +64,14 @@ def _fetch(lg: str, ym: str, cache_dir: Path, now: datetime) -> list[dict]:
                                    "status": (e.get("status") or {}).get("type", {}).get("name", "")})
                 path.write_text(json.dumps(events), encoding="utf-8")
                 return events
-        except Exception:
-            pass
+        except (requests.RequestException, OSError, ValueError, KeyError, AttributeError) as exc:
+            print(f"ESPN fixtures {lg} {ym} (try {attempt + 1}): {exc}")
         time.sleep(1.5 * (attempt + 1))
     if path.exists():   # stale copy beats nothing
         try:
             return json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        except (OSError, ValueError) as exc:
+            print(f"Fixture cache {path.name} unreadable: {exc}")
     return []
 
 

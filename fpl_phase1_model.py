@@ -182,8 +182,8 @@ def _fit_regressor(model, X_train, y_train, X_test=None, y_test=None):
         else:
             try:
                 model.set_params(early_stopping_rounds=None)
-            except Exception:
-                pass
+            except (TypeError, ValueError) as exc:
+                log.debug("early_stopping_rounds not settable: %s", exc)
             model.fit(X_train, y_train)
     else:
         model.fit(X_train, y_train)
@@ -670,8 +670,8 @@ def _last_full_fetch():
     try:
         with open(_meta_path(), encoding="utf-8") as f:
             return pd.Timestamp(json.load(f)["full_fetch_at"])
-    except Exception:
-        return None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None   # no cache yet, or an unreadable one: the next run fetches everything
 
 
 def _mark_full_fetch(now=None):
