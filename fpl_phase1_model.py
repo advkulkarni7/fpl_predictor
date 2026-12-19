@@ -248,11 +248,14 @@ def fetch_current_gw(bootstrap: dict) -> int:
 
 
 def fetch_my_team(team_id: int, current_gw: int) -> dict:
-    """Picks for your FPL team in the given gameweek."""
-    return _request_json(
+    """Picks for your FPL team in the given gameweek. Raises FPLIncompleteAnswer without a picks list."""
+    answer = _request_json(
         f"{BASE_URL}/entry/{team_id}/event/{current_gw}/picks/",
         label=f"entry/{team_id}/event/{current_gw}/picks",
     )
+    if not isinstance(answer, dict) or not isinstance(answer.get("picks"), list):
+        raise FPLIncompleteAnswer(f"entry/{team_id}/event/{current_gw}/picks/ has no picks list")
+    return answer
 
 
 MAX_FREE_TRANSFERS = 5
@@ -297,53 +300,61 @@ def fetch_entry_history(team_id: int) -> dict:
     return _request_json(f"{BASE_URL}/entry/{team_id}/history/", label=f"entry/{team_id}/history")
 
 
+class FPLIncompleteAnswer(requests.exceptions.RequestException):
+    """FPL answered, but without a part the advice needs (a missing or malformed list): handled like a
+    failed call, never filled with a default. An empty list is a real answer, not this."""
+
+
+class TeamNotStarted(Exception):
+    """FPL answered and the team exists, but it hasn't played a GW yet (an empty "current" history: it
+    joined after the last deadline). Its squad is only public after its first deadline. Not a failure."""
+
+    def __init__(self, team_id: int, first_gw: int):
+        super().__init__(f"Team {team_id} plays its first gameweek in GW{first_gw}")
+        self.team_id, self.first_gw = int(team_id), int(first_gw)
+
+
 def fetch_transfer_info(team_id: int, current_gw: int, history: dict | None = None) -> dict:
     """Bank balance and transfer status from entry/{id}/history/ (fetched unless `history` is given).
-    Bank is a deadline snapshot."""
-    try:
-        payload_json = history if history is not None else fetch_entry_history(team_id)
-        last           = payload_json["current"][-1]
-        bank_balance   = last["bank"] / 10
-        transfers_made = last["event_transfers"]
-        transfer_cost  = last["event_transfers_cost"]
+    Bank is a deadline snapshot. Raises if the history can't be fetched or lacks its GW or chips list: a
+    default bank of 0 and no chips would look real (I-DL-1, 19 Dec 2026), so the caller shows "FPL isn't
+    answering". Empty lists are real answers (no chips played yet); no GW rows raises TeamNotStarted."""
+    payload_json = history if history is not None else fetch_entry_history(team_id)
+    if not isinstance(payload_json, dict) or not isinstance(payload_json.get("current"), list) \
+            or not isinstance(payload_json.get("chips"), list):
+        raise FPLIncompleteAnswer(f"entry/{team_id}/history/ has no GW list or no chips list")
+    if not payload_json["current"]:
+        raise TeamNotStarted(team_id, int(current_gw) + 1)
+    last           = payload_json["current"][-1]
+    bank_balance   = last["bank"] / 10
+    transfers_made = last["event_transfers"]
+    transfer_cost  = last["event_transfers_cost"]
 
-        if transfers_made == 0:
-            status = "1 free transfer available"
-        elif transfer_cost == 0:
-            status = "Free transfer already used this GW"
-        else:
-            status = f"{transfers_made} transfers made — {transfer_cost} pt hit taken"
+    if transfers_made == 0:
+        status = "1 free transfer available"
+    elif transfer_cost == 0:
+        status = "Free transfer already used this GW"
+    else:
+        status = f"{transfers_made} transfers made — {transfer_cost} pt hit taken"
 
-        payload = {
-            "bank_balance":       bank_balance,
-            "transfers_made":     transfers_made,
-            "transfer_status":    status,
-            "free_transfers_est": estimate_free_transfers(payload_json),
-            # Per-GW team value (squad + bank) and bank, in £M, from GW1 or the
-            # GW the team joined. Drives the Season Tracker value trend.
-            "value_history": [
-                {"gw": int(r["event"]), "value": r["value"] / 10, "bank": r["bank"] / 10}
-                for r in payload_json.get("current", []) or []
-                if r.get("event") is not None and r.get("value") is not None
-            ],
-            "chips_played": payload_json.get("chips", []) or [],
-            "first_event": int((payload_json.get("current") or [{"event": 1}])[0]["event"]),
-            "hit_costs": {int(r["event"]): int(r.get("event_transfers_cost") or 0)
-                          for r in payload_json.get("current", []) or [] if r.get("event") is not None},
-        }
-        return payload
-    except Exception as e:
-        log.warning(f"Could not fetch transfer info: {e}")
-        return {
-            "bank_balance":    0.0,
-            "transfers_made":  0,
-            "transfer_status": "Unknown (defaulting to 1 free transfer)",
-            "free_transfers_est": 1,
-            "value_history":   [],
-            "chips_played":    [],
-            "first_event":     1,
-            "hit_costs":       {},
-        }
+    return {
+        "bank_balance":       bank_balance,
+        "transfers_made":     transfers_made,
+        "transfer_status":    status,
+        "free_transfers_est": estimate_free_transfers(payload_json),
+        # Per-GW team value (squad + bank) and bank, in £M, from GW1 or the
+        # GW the team joined. Drives the Season Tracker value trend.
+        "value_history": [
+            {"gw": int(r["event"]), "value": r["value"] / 10, "bank": r["bank"] / 10}
+            for r in payload_json.get("current", []) or []
+            if r.get("event") is not None and r.get("value") is not None
+        ],
+        "chips_played": payload_json["chips"],
+        "first_event": int(payload_json["current"][0]["event"]),
+        "hit_costs": {int(r["event"]): int(r.get("event_transfers_cost") or 0)
+                      for r in payload_json.get("current", []) or [] if r.get("event") is not None},
+        "gw_rows": payload_json["current"],   # FPL's own per-GW rows (points, bench, rank): Season Tracker
+    }
 
 def selling_price(purchase: int, now: int) -> int:
     """FPL's selling price in tenths of £m: the purchase price plus half of any rise, rounded down;
@@ -391,8 +402,12 @@ def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
 
 
 def fetch_transfers(team_id: int) -> list:
-    """All of the team's transfers this season (entry/{id}/transfers/)."""
-    return _request_json(f"{BASE_URL}/entry/{team_id}/transfers/", label=f"entry/{team_id}/transfers")
+    """All of the team's transfers this season (entry/{id}/transfers/; [] when it has made none).
+    Raises FPLIncompleteAnswer when the answer isn't a list."""
+    answer = _request_json(f"{BASE_URL}/entry/{team_id}/transfers/", label=f"entry/{team_id}/transfers")
+    if not isinstance(answer, list):
+        raise FPLIncompleteAnswer(f"entry/{team_id}/transfers/ isn't a list")
+    return answer
 
 
 def apply_pending_transfers(squad_ids: list, bank: float, free_transfers: int, transfers: list,

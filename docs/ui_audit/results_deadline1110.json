@@ -1,0 +1,2261 @@
+{
+ "base": "https://fplanalytics.streamlit.app",
+ "team": 5558831,
+ "started": "2026-12-19 06:10:01",
+ "fpl_api": {
+  "error": "'str' object has no attribute 'get'"
+ },
+ "other_teams": [
+  "54837",
+  "863740"
+ ],
+ "wake": {
+  "was_asleep": false,
+  "seconds": 9.7
+ },
+ "configs": {
+  "phone390": {
+   "config": "phone390",
+   "pages": {
+    "Home": {
+     "nav": {
+      "ok": true,
+      "taps": 0,
+      "seconds": 17.63
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 5,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 914,
+      "text_under16_share": 0.93,
+      "min_font_px": 9.92,
+      "font_hist": {
+       "10": 113,
+       "11": 67,
+       "12": 330,
+       "13": 87,
+       "14": 211,
+       "15": 31,
+       "16": 51,
+       "18": 24
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "main_height": 1298,
+      "first_screen": {
+       "transfer": {
+        "top": 443,
+        "bottom": 459,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 561,
+        "bottom": 577,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 680,
+        "bottom": 696,
+        "in_first_screen": true
+       }
+      }
+     },
+     "text": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a30.0M\nData Fresh (384m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 0\nBank \u00a30.0M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER \u00b7 QUICK CHECK, THIS WEEK ONLY\nQUICK CHECK\nBest move: Calafiori \u2192 Muharemovi\u0107 (+0.9 pts next GW)\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\nQuick check, this week only: the best move for next GW alone. The 6-GW plan (rolls, hits and chips together) is made on the Transfer Planner.\n\nWHAT NEEDS ATTENTION\nSquad looks clean for this gameweek.\n\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 Closed remaining \u00b7 Data Fresh (384m)\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [],
+     "failed": []
+    },
+    "My Squad": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 10.19
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 13,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\nMoney available \u00a396",
+        "w": 348,
+        "h": 38
+       },
+       {
+        "t": "\u26bd Starting XI",
+        "w": 78,
+        "h": 40
+       },
+       {
+        "t": "\u2605 Captain & Chips",
+        "w": 105,
+        "h": 40
+       },
+       {
+        "t": "Select a player...",
+        "w": 352,
+        "h": 40
+       },
+       {
+        "t": "Selected Select a player.... \ud83d\udd0d Tap a pl",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "keyboard_arrow_right\nFormation alternati",
+        "w": 348,
+        "h": 38
+       },
+       {
+        "t": "keyboard_arrow_down\nBench details",
+        "w": 348,
+        "h": 38
+       },
+       {
+        "t": "keyboard_arrow_right\nFull squad stats",
+        "w": 348,
+        "h": 38
+       }
+      ],
+      "text_chars": 1774,
+      "text_under16_share": 0.87,
+      "min_font_px": 9.28,
+      "font_hist": {
+       "9": 180,
+       "10": 469,
+       "11": 155,
+       "12": 426,
+       "13": 124,
+       "14": 128,
+       "15": 31,
+       "16": 174,
+       "18": 8,
+       "20": 79
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 3431
+     },
+     "text": "FPL AI ASSISTANT\nMy Squad (Captain & Chips)\nTeam 5558831\nBank \u00a30.0M\nData Fresh (384m)\nMy Squad\nOptimize your XI, review bench cover, and identify availability risks before locking in your team.\nGW16 prep\nBank \u00a30.0M\nOptimized XI\nBench + injury review\nGW15 COMPLETED \u2192 OPTIMIZED FOR GW16\n3-4-3\n60.1 xPts incl. autosubs \u24d8\nLikely 39\u201381\n0 risk flags\nBench 10.1 xPts\n\u00a30.0M bank \u00b7 1 FT\n\u00a396.6M money available \u24d8\nkeyboard_arrow_right\nMoney available \u00a396.6M, player by player\n\n\u26bd Starting XI\n\n\u2605 Captain & Chips\n\n7.2 pts\nHaaland\n\nMan City \u00b7 \u00a315.8\nRun: \ud83d\udd34 Tough\nC\nStarts 93% \u24d8\n\n4.3 pts\nEvanilson\n\nBournemouth \u00b7 \u00a36.8\nRun: \ud83d\udfe1 Moderate\nStarts 84% \u24d8\n\n3.3 pts\nKostoulas\n\nBrighton \u00b7 \u00a35.4\nRun: \ud83d\udfe2 Easy\nStarts 70% \u24d8\nATTACK \u00b7 3\n\n5.0 pts\nGro\u00df\n\nBrighton \u00b7 \u00a36.4\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n\n4.8 pts\nTavernier\n\nBournemouth \u00b7 \u00a36.9\nRun: \ud83d\udfe1 Moderate\nStarts 82% \u24d8\n\n4.2 pts\nWirtz\n\nLiverpool \u00b7 \u00a38.1\nRun: \ud83d\udfe1 Moderate\nStarts 92% \u24d8\n\n3.5 pts\nBarnes\n\nNewcastle \u00b7 \u00a36.5\nRun: \ud83d\udfe1 Moderate\nStarts 85% \u24d8\nMIDFIELD \u00b7 4\n\n5.8 pts\nDe Cuyper\n\nBrighton \u00b7 \u00a35.7\nRun: \ud83d\udfe2 Easy\nVC\nStarts 91% \u24d8\n\n4.9 pts\nHill\n\nBournemouth \u00b7 \u00a35.9\nRun: \ud83d\udd34 Tough\nStarts 92% \u24d8\n\n3.5 pts\nCalafiori\n\nArsenal \u00b7 \u00a35.6\nRun: \ud83d\udfe2 Easy\nStarts 77% \u24d8\nDEFENCE \u00b7 3\n\n4.2 pts\nTzolakis\n\nHull City \u00b7 \u00a34.7\nRun: \ud83d\udfe1 Moderate\nStarts 92% \u24d8\nGOALKEEPER \u00b7 1\n8+ pts elite\n\n5-7 pts strong\n\n3-4 pts playable\n\n<3 pts risky \u00b7 C captain \u00b7 VC vice\n\n\ud83d\udd0d Tap a player to inspect\nSelect a player...\n\nkeyboard_arrow_right\nFormation alternatives\nkeyboard_arrow_down\nBench details\n#1 First Sub\n\nBelloumi\n\nHull City\nMidfielder \u00b7 \u00a35.1M \u00b7 2.24 xPts \u00b7 Green 100% \u00b7 Full 58%\nStarts 45% \u24d8\n#2\n\nKonsa\n\nArsenal\nDefender \u00b7 \u00a34.6M \u00b7 2.03 xPts \u00b7 Green 100% \u00b7 Full 46%\nStarts 41% \u24d8\n#3\n\nVan Hecke\n\nSpurs\nDefender \u00b7 \u00a35.2M \u00b7 1.91 xPts \u00b7 Green 100% \u00b7 Full 62%\nStarts 53% \u24d8\n#4 Emergency GK\n\nRaya\n\nArsenal\nGoalkeeper \u00b7 \u00a36.2M \u00b7 3.90 xPts \u00b7 Green 100% \u00b7 Full 100%\nStarts 95% \u24d8\nkeyboard_arrow_right\nFull squad stats\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      }
+     ],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p647850.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p540324.png",
+       "status": 403
+      }
+     ]
+    },
+    "Fixture Planner": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 8.94
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 28,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "Midfielder\nForward",
+        "w": 352,
+        "h": 40
+       },
+       {
+        "t": "Selected Midfielder, Forward. Filter by ",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "My Squad Teams",
+        "w": 352,
+        "h": 40
+       },
+       {
+        "t": "Selected My Squad Teams. Team preset",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Arsenal, Bournemouth, Brighton,",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "16",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "20",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "Easiest overall",
+        "w": 352,
+        "h": 40
+       },
+       {
+        "t": "Selected Easiest overall. Sort mode",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Brighton\nArsenal",
+        "w": 352,
+        "h": 40
+       },
+       {
+        "t": "Selected Brighton, Arsenal. Pick two tea",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Search",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Fullscreen",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Goalkeeper",
+        "w": 64,
+        "h": 40
+       },
+       {
+        "t": "Defender",
+        "w": 51,
+        "h": 40
+       },
+       {
+        "t": "Midfielder",
+        "w": 56,
+        "h": 40
+       },
+       {
+        "t": "Forward",
+        "w": 46,
+        "h": 40
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 30
+       }
+      ],
+      "text_chars": 1947,
+      "text_under16_share": 0.84,
+      "min_font_px": 9.92,
+      "font_hist": {
+       "10": 542,
+       "11": 146,
+       "12": 103,
+       "13": 203,
+       "14": 635,
+       "16": 232,
+       "18": 60,
+       "20": 3,
+       "23": 23
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 4138
+     },
+     "text": "FPL AI ASSISTANT\nFixture Planner\nTeam 5558831\nBank \u00a30.0M\nData Fresh (384m)\nFixture Planner\nScan fixture turns, blank risk, and near-term opportunities before transfer decisions.\nLive GW window from GW16\nHeatmap + Compare\nFixture-driven shortlist\nFIXTURE DIFFICULTY HEATMAP\nFILTERS\nFilter by position\nMidfielder\nForward\n\nTeam preset\nMy Squad Teams\n\nCustom teams\nArsenal\nBournemouth\nBrighton\nHull City\nLiverpool\nMan City\nNewcastle\nSpurs\n\nShow all 20 teams\nGW range\n16\n20\n16\n38\nSort mode\nEasiest overall\n\nRate fixtures for\n\nAttackers (opponent's defence)\n\nGoalkeepers & defenders (opponent's attack)\nGW WINDOW\n5\nGW16 to GW20\nALL TEAMS\nFiltered\nDisplay mode\nSORT\nEasiest overall\nRanking rule\nBest Run\nBrighton\n2.29 avg diff\nWorst Run\nMan City\n3.37 avg diff\nTotal Blanks\n0\n5 GW window\nTeams Tracked\n8\nranked easiest \u2192 hardest\nFIXTURE DECISION\nTarget now: Arsenal, Brighton\nRisk: Low\nCONFIDENCE \u24d8\n65%\nAvoid now: Liverpool, Newcastle\nBest 2-GW swing: Arsenal (+0.48)\nSort mode: Easiest overall\nIPS (H)2.1\nFUL (A)2.2\nTOT (A)3.6\nMUN (H)1.8\nBOU (H)1.8\nMUN (H)1.8\nCRY (A)2.0\nFUL (A)2.2\nIPS (H)2.1\nBRE (H)3.8\nTOT (H)3.2\nHUL (A)3.9\nAVL (A)2.9\nCOV (H)1.5\nSUN (A)2.8\nCOV (H)1.5\nTOT (A)3.6\nCRY (A)2.0\nAVL (H)3.6\nBHA (A)3.9\nBRE (A)3.6\nMCI (H)3.1\nNFO (H)2.1\nCHE (A)4.0\nMUN (A)2.2\nMCI (A)3.8\nLIV (H)2.8\nLEE (H)3.5\nSUN (A)2.8\nNFO (A)3.7\nLIV (A)4.6\nBOU (H)1.8\nBHA (H)4.3\nMCI (A)3.8\nFUL (A)2.2\nHUL (H)3.6\nNEW (A)3.0\nEVE (A)2.7\nTOT (H)3.2\nLEE (A)4.4\nGW16\nGW17\nGW18\nGW19\nGW20\nMan City\nSpurs\nHull City\nNewcastle\nBournemouth\nLiverpool\nArsenal\nBrighton\nEasy\n2\n3\n4\nHard\nDifficulty\nFixture Radar \u00b7 GW16 to GW20\nEach cell shows opponent + venue (H/A) and fixture difficulty. Blanks are white. Zoom/pan is disabled for readability.\n\nTWO-TEAM COMPARE\nPick two teams\nBrighton\nArsenal\n\n\n\n\n\nTOP TRANSFER TARGETS BY FIXTURE RUN\nMost projected points over the next 5 GWs, players likely to start. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\n\nGoalkeeper\n\nDefender\n\nMidfielder\n\nForward\n\n\n\n\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      }
+     ],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p470551.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p204936.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png",
+       "status": 403
+      }
+     ]
+    },
+    "Transfer Planner": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 23.31
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 12,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Search",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Fullscreen",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "1 Transfer",
+        "w": 54,
+        "h": 40
+       },
+       {
+        "t": "2 Transfers (\u22124)",
+        "w": 83,
+        "h": 40
+       },
+       {
+        "t": "Take a Hit",
+        "w": 54,
+        "h": 40
+       }
+      ],
+      "text_chars": 2367,
+      "text_under16_share": 0.87,
+      "min_font_px": 9.28,
+      "font_hist": {
+       "9": 24,
+       "10": 201,
+       "11": 371,
+       "12": 468,
+       "13": 125,
+       "14": 793,
+       "15": 51,
+       "16": 263,
+       "18": 43,
+       "19": 5,
+       "23": 23
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 3425
+     },
+     "text": "FPL AI ASSISTANT\nTransfer Planner\nTeam 5558831\nBank \u00a30.0M\nData Fresh (384m)\nTransfer Planner\nMoves scored by how much they add to your best XI, with before/after XI impact.\nBank \u00a30.0M\n1 FT\nChips 0\nBANK: \u00a30.0M | 1 FREE TRANSFER | HIT ANALYSIS AVAILABLE\nTRANSFER DECISION\nCLOSE CALL \u2013 either is fine\n    </div>\n\n</div>\n<ul style='margin:0.55rem 0 0 1.0rem; padding:0;'><li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>Use now: 325.3 pts over 6 GWs \u00b7 Roll and make 2 next GW: 325.2 pts over 6 GWs</li><li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>GW16: Evanilson \u2192 Mateta.</li><li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>+0.1 pts for using now over 6 GWs: closer than the projections can tell apart, so either is fine. The plan shown is the planner&#39;s pick.</li></ul>\n\nRECOMMENDED\nPlan: GW16: Evanilson \u2192 Mateta.\nALT \u00a0Best over 5 GWs: Konsa \u2192 Elvedi (Next GW +0.7 pts \u00b7 5 GW +3.6 pts) \u00a0\u00b7\u00a0 2 moves: Van Hecke \u2192 Jacquet + Evanilson \u2192 Mateta (Next GW -3.5 pts \u00b7 5 GW +3.6 pts, \u22124 hit included)\nDIFFERENTIAL\nThiago (7.9% owned)\nRun: \ud83d\udfe2 Easy\nHaaland \u2192 Thiago \u00b7 Next GW -4.2 pts \u00b7 5 GW -10.8 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\nWeek-by-week plan\n\nUse now: 325.3 pts over 6 GWs \u00b7 Roll and make 2 next GW: 325.2 pts over 6 GWs \u24d8\n\n\nUse now\n\nRoll\n\n\n\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain.\n\n\n1 Transfer\n\n2 Transfers (\u22124)\n\nTake a Hit\nTRANSFER OUT\n\nCalafiori\n\nArsenal\nDefender | sells \u00a35.5M (now \u00a35.6M)\nStarts 77% \u24d8\n+0.93\nPTS NEXT GW\n+2.2 over 5 GWs\nCost: -\u00a30.1M\nTRANSFER IN\n\nMuharemovi\u0107\n\nLeeds\nDefender | \u00a35.4M | \ud83d\udd34 Tough\nStarts 90% \u24d8\nBest over 5 GWs (a different move): Konsa \u2192 Elvedi \u2014 Next GW +0.7 pts \u00b7 5 GW +3.6 pts, cost -\u00a30.1M.\n\nNEXT GW GAIN\n+0.93 pts\nBest XI, re-picked\n5 GW GAIN\n+2.2 pts\nSum of weekly best-XI changes\nNET COST\n-\u00a30.1M\nBudget delta\nBEFORE VS AFTER XI\nBefore XI \u00b7 57.8 pts\n\nGK\n\nTzolakis\n4.2\nDEF\n\nDe Cuyper\n5.8\n\nHill\n4.9\n\nCalafiori\n3.5\nMID\n\nGro\u00df\n5.0\n\nTavernier\n4.8\n\nWirtz\n4.2\n\nBarnes\n3.5\nFWD\n\nHaaland (C)\n7.2\n\nEvanilson\n4.3\n\nKostoulas\n3.3\nXI POINTS NEXT GW\n+0.93\n57.8 \u2192 58.7 (captain counted twice)\nOver 5 GWs: +2.2 pts\nAfter XI \u00b7 58.7 pts\n\nGK\n\nTzolakis\n4.2\nDEF\n\nDe Cuyper\n5.8\n\nHill\n4.9\n\nMuharemovi\u0107\n4.4\nMID\n\nGro\u00df\n5.0\n\nTavernier\n4.8\n\nWirtz\n4.2\n\nBarnes\n3.5\nFWD\n\nHaaland (C)\n7.2\n\nEvanilson\n4.3\n\nKostoulas\n3.3\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      }
+     ],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p522047.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p647850.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p522047.png",
+       "status": 403
+      }
+     ]
+    },
+    "Use Chips": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 7.66
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 5,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 289,
+      "text_under16_share": 0.8,
+      "min_font_px": 9.92,
+      "font_hist": {
+       "10": 60,
+       "11": 16,
+       "13": 75,
+       "14": 70,
+       "16": 59,
+       "18": 9
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "You have no chips left in this half of the season."
+      ],
+      "main_height": 844
+     },
+     "text": "FPL AI ASSISTANT\nUse Chips\nTeam 5558831\nBank \u00a30.0M\nData Fresh (385m)\nUse Chips\nWhen to play each chip, from the week-by-week plan, and what it would pick.\nChips 0\nBank \u00a30.0M\n1 FT\nYou have no chips left in this half of the season.\n\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [],
+     "failed": []
+    },
+    "Scout": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 8.74
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 17,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "Reset filters",
+        "w": 352,
+        "h": 40
+       },
+       {
+        "t": "Choose options",
+        "w": 352,
+        "h": 40
+       },
+       {
+        "t": "Position",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "\u00a33.8M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "\u00a315.8M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "0.00",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "Search player name",
+        "w": 350,
+        "h": 38
+       },
+       {
+        "t": "Pts vs Price",
+        "w": 62,
+        "h": 40
+       },
+       {
+        "t": "Top Differentials",
+        "w": 91,
+        "h": 40
+       },
+       {
+        "t": "Player Comparison",
+        "w": 106,
+        "h": 40
+       },
+       {
+        "t": "Full Table",
+        "w": 63,
+        "h": 40
+       },
+       {
+        "t": "keyboard_arrow_right\nView shortlist tabl",
+        "w": 348,
+        "h": 38
+       }
+      ],
+      "text_chars": 1674,
+      "text_under16_share": 0.94,
+      "min_font_px": 9,
+      "font_hist": {
+       "9": 160,
+       "10": 158,
+       "11": 219,
+       "12": 292,
+       "13": 88,
+       "14": 613,
+       "15": 34,
+       "16": 70,
+       "18": 5,
+       "20": 20,
+       "23": 15
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 3199
+     },
+     "text": "FPL AI ASSISTANT\nScout\nTeam 5558831\nBank \u00a30.0M\nData Fresh (385m)\nScout\nSearch the full player pool by value, ceiling, and safety with side-by-side comparisons.\nPool 683\nOwned 15\nScatter + Differentials + Compare\nSCOUT\nEXPLORER CONTROLS\nObjective mode\n\nValue\n\nCeiling\n\nSafety\n\nReset filters\nPosition\n\nChoose options\nPrice Range (\u00a3M)\n\u00a33.8M\n\u00a315.8M\n\u00a33.8M\n\u00a315.8M\nMin xPts\n0.00\n0.00\n10.00\nSearch player name\n\n683 players shown\n\nSHOWN\n683\nFiltered players\nAVG XPTS\n1.27\nCurrent filtered pool\nMEDIAN PRICE\n\u00a34.9\nCurrent filtered pool\nTOP XPTS\n7.21\nHighest in filter\n\nPts vs Price\n\nTop Differentials\n\nPlayer Comparison\n\nFull Table\nO'Nien\nElvedi\nTrafford\nHume\nVerbruggen\nRaya\nCalafiori\nKonsa\nHill\nTavernier\nEvanilson\nDe Cuyper\nGro\u00df\nKostoulas\nBelloumi\nTzolakis\nWirtz\nHaaland\nBarnes\nVan Hecke\n5\n10\n15\n0\n1\n2\n3\n4\n5\n6\n7\nGoalkeeper\nDefender\nMidfielder\nForward\nTop Picks\nYour Squad\nPrice (\u00a3M)\nxPts\nMedian xPts (2.4)\nMedian Price (\u00a35.2M)\nTop-right = expensive & high xPts \u00b7 Top-left = great value \u00b7 Bottom-right = expensive underperformers \u00b7 Reference lines use active-player medians only (xPts > 0.5). \u2b26 = top 5 by value \u00b7 \u2605 = your squad \u00b7 Objective: Value. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nTOP PICKS BY VALUE\n#1\n4.18 pts/\u00a3M\n\nO'Nien\n\nSunderland\nDefender | \u00a33.9M | 16.3 pts in 5 GWs\nRun: \ud83d\udfe1 Moderate\n#4\n3.92 pts/\u00a3M\n\nHume\n\nSunderland\nDefender | \u00a34.1M | 16.1 pts in 5 GWs\nRun: \ud83d\udfe1 Moderate\n#2\n4.04 pts/\u00a3M\n\nElvedi\n\nLeeds\nDefender | \u00a34.5M | 18.2 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#5\n3.82 pts/\u00a3M\n\nVerbruggen\n\nBrighton\nGoalkeeper | \u00a34.9M | 18.7 pts in 5 GWs\nRun: \ud83d\udfe2 Easy\n#3\n4.01 pts/\u00a3M\n\nTrafford\n\nLeeds\nGoalkeeper | \u00a35.2M | 20.9 pts in 5 GWs\nRun: \ud83d\udd34 Tough\nkeyboard_arrow_right\nView shortlist table\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      },
+      {
+       "type": "error",
+       "text": "Failed to load resource: the server responded with a status of 403 ()"
+      }
+     ],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p167512.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p487676.png",
+       "status": 403
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p173774.png",
+       "status": 403
+      }
+     ]
+    },
+    "Season Tracker": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 8.34
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 9,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "\ud83d\udcc8 Season",
+        "w": 63,
+        "h": 40
+       },
+       {
+        "t": "\ud83d\udcb0 Market",
+        "w": 60,
+        "h": 40
+       },
+       {
+        "t": "\ud83e\uddea Model",
+        "w": 57,
+        "h": 40
+       },
+       {
+        "t": "keyboard_arrow_right\nYour transfers, sco",
+        "w": 348,
+        "h": 38
+       }
+      ],
+      "text_chars": 813,
+      "text_under16_share": 0.78,
+      "min_font_px": 9.92,
+      "font_hist": {
+       "10": 179,
+       "11": 208,
+       "13": 75,
+       "14": 155,
+       "16": 100,
+       "18": 29,
+       "20": 20,
+       "23": 47
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "The value trend appears once your team has played two gameweeks."
+      ],
+      "main_height": 1838
+     },
+     "text": "FPL AI ASSISTANT\nSeason Tracker\nTeam 5558831\nBank \u00a30.0M\nData Fresh (385m)\nSeason Tracker\nTrack squad value, market signals, and model performance across the season.\nCurrent GW 15\nValue \u00b7 Market \u00b7 Model\n\n\ud83d\udcc8 Season\n\n\ud83d\udcb0 Market\n\n\ud83e\uddea Model\nTeam Value\n\u00a30.0M\nincl. \u00a30.0M bank\nStarting Value\n\u00a30.0M\nGW15\nTotal Change\n+0.0M\nVALUE GROWTH/GW\n\u00a30.00M\nTrend per gameweek\nMONEY AVAILABLE \u24be\n\u00a396.6M\nsquad sells for \u00a396.6M + bank \u00a30.0M\nMANAGER SCORECARD \u24be\n65% good\n20 transfers over 3 GWs \u00b7 net +119 pts after hits\nNEXT GW\n68% good\n22 transfers \u00b7 +75 pts\nOVER 3 GWS\n65% good\n20 transfers \u00b7 +119 pts\nHITS TAKEN\nNo hits\nthis season\nkeyboard_arrow_right\nYour transfers, scored\nSTARTING XI XPTS INCL. AUTOSUBS \u24be\n60.1\nlikely 39\u201381 \u00b7 best XI, captain x2\nThe value trend appears once your team has played two gameweeks.\n\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [],
+     "failed": []
+    },
+    "AI Analyst": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 7.81
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 5,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 143,
+      "text_under16_share": 0.45,
+      "min_font_px": 9.92,
+      "font_hist": {
+       "10": 39,
+       "11": 16,
+       "16": 88
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "The AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets."
+      ],
+      "main_height": 844
+     },
+     "text": "FPL AI ASSISTANT\nAI Analyst\nTeam 5558831\nBank \u00a30.0M\nData Fresh (385m)\nThe AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets.\n\n",
+     "console": [],
+     "failed": []
+    },
+    "Home (after-plan)": {
+     "nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 8.07
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 5,
+      "small_taps": [
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "SUMMARY",
+        "w": 24,
+        "h": 203
+       },
+       {
+        "t": "A",
+        "w": 15,
+        "h": 272
+       },
+       {
+        "t": "keyboard_double_arrow_right",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 951,
+      "text_under16_share": 0.94,
+      "min_font_px": 9.92,
+      "font_hist": {
+       "10": 83,
+       "11": 67,
+       "12": 381,
+       "13": 87,
+       "14": 211,
+       "15": 47,
+       "16": 51,
+       "18": 24
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "main_height": 1305,
+      "first_screen": {
+       "transfer": {
+        "top": 443,
+        "bottom": 459,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 568,
+        "bottom": 584,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 687,
+        "bottom": 703,
+        "in_first_screen": true
+       }
+      }
+     },
+     "text": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a30.0M\nData Fresh (386m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 0\nBank \u00a30.0M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nCLOSE CALL \u2013 either is fine\nGW16: Evanilson \u2192 Mateta.\nUse now: 325.3 pts over 6 GWs \u00b7 Roll and make 2 next GW: 325.2 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\nQuick check, this week only: the best move for next GW alone. The 6-GW plan (rolls, hits and chips together) is made on the Transfer Planner.\n\nWHAT NEEDS ATTENTION\nSquad looks clean for this gameweek.\n\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 Closed remaining \u00b7 Data Fresh (386m)\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "console": [],
+     "failed": []
+    }
+   },
+   "first_load_seconds": 17.63,
+   "first_load_wall": 19.3,
+   "sidebar_open_on_arrival": {
+    "width": 300,
+    "right": 300
+   },
+   "final_url": "https://fplanalytics.streamlit.app/~/+/?team_id=5558831"
+  },
+  "laptop1366": {
+   "config": "laptop1366",
+   "pages": {
+    "Home": {
+     "nav": {
+      "ok": true,
+      "taps": 0,
+      "seconds": 6.18
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 10,
+      "small_taps": [
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 951,
+      "text_under16_share": 0.87,
+      "min_font_px": 10.24,
+      "font_hist": {
+       "10": 44,
+       "11": 90,
+       "12": 16,
+       "13": 468,
+       "14": 211,
+       "16": 36,
+       "17": 47,
+       "18": 24,
+       "20": 15
+      },
+      "truncated": [
+       "2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8"
+      ],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "main_height": 968,
+      "first_screen": {
+       "transfer": {
+        "top": 407,
+        "bottom": 423,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 407,
+        "bottom": 423,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 407,
+        "bottom": 423,
+        "in_first_screen": true
+       }
+      }
+     },
+     "text": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a30.0M\nData Fresh (386m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 0\nBank \u00a30.0M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nCLOSE CALL \u2013 either is fine\nGW16: Evanilson \u2192 Mateta.\nUse now: 325.3 pts over 6 GWs \u00b7 Roll and make 2 next GW: 325.2 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\n\nQuick check, this week only: the best move for next GW alone. The 6-GW plan (rolls, hits and chips together) is made on the Transfer Planner.\n\nWHAT NEEDS ATTENTION\n\nSquad looks clean for this gameweek.\n\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 Closed remaining \u00b7 Data Fresh (386m)\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": []
+    },
+    "My Squad": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 7.62
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 35,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nMoney available \u00a39",
+        "w": 902,
+        "h": 38
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Search",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Fullscreen",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "\u26bd Starting XI",
+        "w": 82,
+        "h": 40
+       },
+       {
+        "t": "\u2605 Captain & Chips",
+        "w": 106,
+        "h": 40
+       },
+       {
+        "t": "Select a player...",
+        "w": 354,
+        "h": 40
+       },
+       {
+        "t": "Selected Select a player.... \ud83d\udd0d Tap a pl",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "keyboard_arrow_right\n\nFormation alternat",
+        "w": 902,
+        "h": 38
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 30
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 30
+       },
+       {
+        "t": "Search",
+        "w": 22,
+        "h": 30
+       },
+       {
+        "t": "Fullscreen",
+        "w": 22,
+        "h": 30
+       }
+      ],
+      "text_chars": 2033,
+      "text_under16_share": 0.87,
+      "min_font_px": 9.28,
+      "font_hist": {
+       "9": 180,
+       "10": 99,
+       "11": 545,
+       "12": 363,
+       "13": 203,
+       "14": 351,
+       "15": 31,
+       "16": 148,
+       "18": 8,
+       "20": 105
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 2269
+     },
+     "text": "FPL AI ASSISTANT\nMy Squad (Captain & Chips)\nTeam 5558831\nBank \u00a30.0M\nData Fresh (386m)\nMy Squad\nOptimize your XI, review bench cover, and identify availability risks before locking in your team.\nGW16 prep\nBank \u00a30.0M\nOptimized XI\nBench + injury review\nGW15 COMPLETED \u2192 OPTIMIZED FOR GW16\n3-4-3\n60.1 xPts incl. autosubs \u24d8\nLikely 39\u201381\n0 risk flags\nBench 10.1 xPts\n\u00a30.0M bank \u00b7 1 FT\n\u00a396.6M money available \u24d8\nkeyboard_arrow_right\n\nMoney available \u00a396.6M, player by player\n\n\u26bd Starting XI\n\n\u2605 Captain & Chips\n\n7.2 pts\nHaaland\nMan City \u00b7 \u00a315.8\nRun: \ud83d\udd34 Tough\nC\nStarts 93% \u24d8\n4.3 pts\nEvanilson\nBournemouth \u00b7 \u00a36.8\nRun: \ud83d\udfe1 Moderate\nStarts 84% \u24d8\n3.3 pts\nKostoulas\nBrighton \u00b7 \u00a35.4\nRun: \ud83d\udfe2 Easy\nStarts 70% \u24d8\nATTACK \u00b7 3\n5.0 pts\nGro\u00df\nBrighton \u00b7 \u00a36.4\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n4.8 pts\nTavernier\nBournemouth \u00b7 \u00a36.9\nRun: \ud83d\udfe1 Moderate\nStarts 82% \u24d8\n4.2 pts\nWirtz\nLiverpool \u00b7 \u00a38.1\nRun: \ud83d\udfe1 Moderate\nStarts 92% \u24d8\n3.5 pts\nBarnes\nNewcastle \u00b7 \u00a36.5\nRun: \ud83d\udfe1 Moderate\nStarts 85% \u24d8\nMIDFIELD \u00b7 4\n5.8 pts\nDe Cuyper\nBrighton \u00b7 \u00a35.7\nRun: \ud83d\udfe2 Easy\nVC\nStarts 91% \u24d8\n4.9 pts\nHill\nBournemouth \u00b7 \u00a35.9\nRun: \ud83d\udd34 Tough\nStarts 92% \u24d8\n3.5 pts\nCalafiori\nArsenal \u00b7 \u00a35.6\nRun: \ud83d\udfe2 Easy\nStarts 77% \u24d8\nDEFENCE \u00b7 3\n4.2 pts\nTzolakis\nHull City \u00b7 \u00a34.7\nRun: \ud83d\udfe1 Moderate\nStarts 92% \u24d8\nGOALKEEPER \u00b7 1\n\n8+ pts elite\n\n5-7 pts strong\n\n3-4 pts playable\n\n<3 pts risky \u00b7 C captain \u00b7 VC vice\n\n\ud83d\udd0d Tap a player to inspect\n\nSelect a player...\nkeyboard_arrow_right\n\nFormation alternatives\n\nkeyboard_arrow_down\n\nBench details\n\n#1 First Sub\nBelloumi\nHull City\nMidfielder \u00b7 \u00a35.1M \u00b7 2.24 xPts \u00b7 Green 100% \u00b7 Full 58%\nStarts 45% \u24d8\n#2\nKonsa\nArsenal\nDefender \u00b7 \u00a34.6M \u00b7 2.03 xPts \u00b7 Green 100% \u00b7 Full 46%\nStarts 41% \u24d8\n#3\nVan Hecke\nSpurs\nDefender \u00b7 \u00a35.2M \u00b7 1.91 xPts \u00b7 Green 100% \u00b7 Full 62%\nStarts 53% \u24d8\n#4 Emergency GK\nRaya\nArsenal\nGoalkeeper \u00b7 \u00a36.2M \u00b7 3.90 xPts \u00b7 Green 100% \u00b7 Full 100%\nStarts 95% \u24d8\nkeyboard_arrow_right\n\nFull squad stats\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p647850.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p540324.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Fixture Planner": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 6.78
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 34,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "Midfielder\nForward",
+        "w": 312,
+        "h": 40
+       },
+       {
+        "t": "Selected Midfielder, Forward. Filter by ",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "My Squad Teams",
+        "w": 215,
+        "h": 40
+       },
+       {
+        "t": "Selected My Squad Teams. Team preset",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Arsenal, Bournemouth, Brighton,",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "16",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "20",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "Easiest overall",
+        "w": 182,
+        "h": 40
+       },
+       {
+        "t": "Selected Easiest overall. Sort mode",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Brighton\nArsenal",
+        "w": 906,
+        "h": 40
+       },
+       {
+        "t": "Selected Brighton, Arsenal. Pick two tea",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Search",
+        "w": 22,
+        "h": 22
+       }
+      ],
+      "text_chars": 1947,
+      "text_under16_share": 0.84,
+      "min_font_px": 10,
+      "font_hist": {
+       "10": 503,
+       "11": 169,
+       "12": 119,
+       "13": 203,
+       "14": 635,
+       "16": 217,
+       "18": 44,
+       "20": 18,
+       "23": 23,
+       "24": 16
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 3130
+     },
+     "text": "FPL AI ASSISTANT\nFixture Planner\nTeam 5558831\nBank \u00a30.0M\nData Fresh (386m)\nFixture Planner\nScan fixture turns, blank risk, and near-term opportunities before transfer decisions.\nLive GW window from GW16\nHeatmap + Compare\nFixture-driven shortlist\nFIXTURE DIFFICULTY HEATMAP\nFILTERS\n\nFilter by position\n\nMidfielder\nForward\n\nTeam preset\n\nMy Squad Teams\n\nCustom teams\n\nArsenal\nBournemouth\nBrighton\nHull City\nLiverpool\nMan City\nNewcastle\nSpurs\n\nShow all 20 teams\n\nGW range\n\n16\n\n20\n\n16\n\n38\n\nSort mode\n\nEasiest overall\n\nRate fixtures for\n\nAttackers (opponent's defence)\n\nGoalkeepers & defenders (opponent's attack)\n\nGW WINDOW\n5\nGW16 to GW20\nALL TEAMS\nFiltered\nDisplay mode\nSORT\nEasiest overall\nRanking rule\n\nBest Run\n\nBrighton\n\n2.29 avg diff\n\nWorst Run\n\nMan City\n\n3.37 avg diff\n\nTotal Blanks\n\n0\n\n5 GW window\n\nTeams Tracked\n\n8\n\nranked easiest \u2192 hardest\n\nFIXTURE DECISION\nTarget now: Arsenal, Brighton\nRisk: Low\nCONFIDENCE \u24d8\n65%\nAvoid now: Liverpool, Newcastle\nBest 2-GW swing: Arsenal (+0.48)\nSort mode: Easiest overall\nIPS (H)2.1\nFUL (A)2.2\nTOT (A)3.6\nMUN (H)1.8\nBOU (H)1.8\nMUN (H)1.8\nCRY (A)2.0\nFUL (A)2.2\nIPS (H)2.1\nBRE (H)3.8\nTOT (H)3.2\nHUL (A)3.9\nAVL (A)2.9\nCOV (H)1.5\nSUN (A)2.8\nCOV (H)1.5\nTOT (A)3.6\nCRY (A)2.0\nAVL (H)3.6\nBHA (A)3.9\nBRE (A)3.6\nMCI (H)3.1\nNFO (H)2.1\nCHE (A)4.0\nMUN (A)2.2\nMCI (A)3.8\nLIV (H)2.8\nLEE (H)3.5\nSUN (A)2.8\nNFO (A)3.7\nLIV (A)4.6\nBOU (H)1.8\nBHA (H)4.3\nMCI (A)3.8\nFUL (A)2.2\nHUL (H)3.6\nNEW (A)3.0\nEVE (A)2.7\nTOT (H)3.2\nLEE (A)4.4\nGW16\nGW17\nGW18\nGW19\nGW20\nMan City\nSpurs\nHull City\nNewcastle\nBournemouth\nLiverpool\nArsenal\nBrighton\nEasy\n2\n3\n4\nHard\nDifficulty\nFixture Radar \u00b7 GW16 to GW20\n\nEach cell shows opponent + venue (H/A) and fixture difficulty. Blanks are white. Zoom/pan is disabled for readability.\n\nTWO-TEAM COMPARE\n\nPick two teams\n\nBrighton\nArsenal\nTOP TRANSFER TARGETS BY FIXTURE RUN\n\nMost projected points over the next 5 GWs, players likely to start. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nGoalkeeper\n\nDefender\n\nMidfielder\n\nForward\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p470551.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p204936.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Transfer Planner": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 7.0
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 18,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Search",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "Fullscreen",
+        "w": 22,
+        "h": 22
+       },
+       {
+        "t": "1 Transfer",
+        "w": 57,
+        "h": 40
+       },
+       {
+        "t": "2 Transfers (\u22124)",
+        "w": 88,
+        "h": 40
+       },
+       {
+        "t": "Take a Hit",
+        "w": 57,
+        "h": 40
+       }
+      ],
+      "text_chars": 2367,
+      "text_under16_share": 0.86,
+      "min_font_px": 9.28,
+      "font_hist": {
+       "9": 24,
+       "10": 162,
+       "11": 394,
+       "12": 484,
+       "13": 125,
+       "14": 793,
+       "15": 51,
+       "16": 247,
+       "18": 43,
+       "19": 5,
+       "20": 16,
+       "23": 23
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 2254
+     },
+     "text": "FPL AI ASSISTANT\nTransfer Planner\nTeam 5558831\nBank \u00a30.0M\nData Fresh (386m)\nTransfer Planner\nMoves scored by how much they add to your best XI, with before/after XI impact.\nBank \u00a30.0M\n1 FT\nChips 0\nBANK: \u00a30.0M | 1 FREE TRANSFER | HIT ANALYSIS AVAILABLE\nTRANSFER DECISION\nCLOSE CALL \u2013 either is fine\n    </div>\n\n</div>\n<ul style='margin:0.55rem 0 0 1.0rem; padding:0;'><li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>Use now: 325.3 pts over 6 GWs \u00b7 Roll and make 2 next GW: 325.2 pts over 6 GWs</li><li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>GW16: Evanilson \u2192 Mateta.</li><li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>+0.1 pts for using now over 6 GWs: closer than the projections can tell apart, so either is fine. The plan shown is the planner&#39;s pick.</li></ul>\nRECOMMENDED\nPlan: GW16: Evanilson \u2192 Mateta.\nALT \u00a0Best over 5 GWs: Konsa \u2192 Elvedi (Next GW +0.7 pts \u00b7 5 GW +3.6 pts) \u00a0\u00b7\u00a0 2 moves: Van Hecke \u2192 Jacquet + Evanilson \u2192 Mateta (Next GW -3.5 pts \u00b7 5 GW +3.6 pts, \u22124 hit included)\nDIFFERENTIAL\nThiago (7.9% owned)\nRun: \ud83d\udfe2 Easy\nHaaland \u2192 Thiago \u00b7 Next GW -4.2 pts \u00b7 5 GW -10.8 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\n\nWeek-by-week plan\n\nUse now: 325.3 pts over 6 GWs \u00b7 Roll and make 2 next GW: 325.2 pts over 6 GWs \u24d8\n\nUse now\n\nRoll\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain.\n\n1 Transfer\n\n2 Transfers (\u22124)\n\nTake a Hit\n\nTRANSFER OUT\nCalafiori\nArsenal\nDefender | sells \u00a35.5M (now \u00a35.6M)\nStarts 77% \u24d8\n+0.93\nPTS NEXT GW\n+2.2 over 5 GWs\nCost: -\u00a30.1M\nTRANSFER IN\nMuharemovi\u0107\nLeeds\nDefender | \u00a35.4M | \ud83d\udd34 Tough\nStarts 90% \u24d8\n\nBest over 5 GWs (a different move): Konsa \u2192 Elvedi \u2014 Next GW +0.7 pts \u00b7 5 GW +3.6 pts, cost -\u00a30.1M.\n\nNEXT GW GAIN\n+0.93 pts\nBest XI, re-picked\n5 GW GAIN\n+2.2 pts\nSum of weekly best-XI changes\nNET COST\n-\u00a30.1M\nBudget delta\nBEFORE VS AFTER XI\n\nBefore XI \u00b7 57.8 pts\n\nGK\nTzolakis\n4.2\nDEF\nDe Cuyper\n5.8\nHill\n4.9\nCalafiori\n3.5\nMID\nGro\u00df\n5.0\nTavernier\n4.8\nWirtz\n4.2\nBarnes\n3.5\nFWD\nHaaland (C)\n7.2\nEvanilson\n4.3\nKostoulas\n3.3\nXI POINTS NEXT GW\n+0.93\n57.8 \u2192 58.7 (captain counted twice)\nOver 5 GWs: +2.2 pts\n\nAfter XI \u00b7 58.7 pts\n\nGK\nTzolakis\n4.2\nDEF\nDe Cuyper\n5.8\nHill\n4.9\nMuharemovi\u0107\n4.4\nMID\nGro\u00df\n5.0\nTavernier\n4.8\nWirtz\n4.2\nBarnes\n3.5\nFWD\nHaaland (C)\n7.2\nEvanilson\n4.3\nKostoulas\n3.3\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p522047.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p647850.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p522047.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Use Chips": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 6.32
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 11,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 289,
+      "text_under16_share": 0.76,
+      "min_font_px": 10.24,
+      "font_hist": {
+       "10": 21,
+       "11": 39,
+       "12": 16,
+       "13": 75,
+       "14": 70,
+       "16": 50,
+       "18": 9,
+       "20": 9
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "You have no chips left in this half of the season."
+      ],
+      "main_height": 768
+     },
+     "text": "FPL AI ASSISTANT\nUse Chips\nTeam 5558831\nBank \u00a30.0M\nData Fresh (387m)\nUse Chips\nWhen to play each chip, from the week-by-week plan, and what it would pick.\nChips 0\nBank \u00a30.0M\n1 FT\n\nYou have no chips left in this half of the season.\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": []
+    },
+    "Scout": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 6.9
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 27,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "Reset filters",
+        "w": 445,
+        "h": 40
+       },
+       {
+        "t": "Choose options",
+        "w": 215,
+        "h": 40
+       },
+       {
+        "t": "Position",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "\u00a33.8M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "\u00a315.8M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "0.00",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "Search player name",
+        "w": 213,
+        "h": 38
+       },
+       {
+        "t": "Pts vs Price",
+        "w": 66,
+        "h": 40
+       },
+       {
+        "t": "Top Differentials",
+        "w": 96,
+        "h": 40
+       },
+       {
+        "t": "Player Comparison",
+        "w": 111,
+        "h": 40
+       },
+       {
+        "t": "Full Table",
+        "w": 56,
+        "h": 40
+       },
+       {
+        "t": "keyboard_arrow_right\n\nView shortlist tab",
+        "w": 902,
+        "h": 38
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 30
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 30
+       }
+      ],
+      "text_chars": 1674,
+      "text_under16_share": 0.93,
+      "min_font_px": 9,
+      "font_hist": {
+       "9": 160,
+       "10": 119,
+       "11": 242,
+       "12": 308,
+       "13": 88,
+       "14": 613,
+       "15": 34,
+       "16": 65,
+       "18": 5,
+       "20": 25,
+       "23": 15
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "main_height": 2101
+     },
+     "text": "FPL AI ASSISTANT\nScout\nTeam 5558831\nBank \u00a30.0M\nData Fresh (387m)\nScout\nSearch the full player pool by value, ceiling, and safety with side-by-side comparisons.\nPool 683\nOwned 15\nScatter + Differentials + Compare\nSCOUT\nEXPLORER CONTROLS\n\nObjective mode\n\nValue\n\nCeiling\n\nSafety\n\nReset filters\n\nPosition\n\nChoose options\n\nPrice Range (\u00a3M)\n\n\u00a33.8M\n\n\u00a315.8M\n\n\u00a33.8M\n\n\u00a315.8M\n\nMin xPts\n\n0.00\n\n0.00\n\n10.00\n\nSearch player name\n\n683 players shown\n\nSHOWN\n683\nFiltered players\nAVG XPTS\n1.27\nCurrent filtered pool\nMEDIAN PRICE\n\u00a34.9\nCurrent filtered pool\nTOP XPTS\n7.21\nHighest in filter\n\nPts vs Price\n\nTop Differentials\n\nPlayer Comparison\n\nFull Table\n\nO'Nien\nElvedi\nTrafford\nHume\nVerbruggen\nRaya\nCalafiori\nKonsa\nHill\nTavernier\nEvanilson\nDe Cuyper\nGro\u00df\nKostoulas\nBelloumi\nTzolakis\nWirtz\nHaaland\nBarnes\nVan Hecke\n4\n6\n8\n10\n12\n14\n16\n0\n1\n2\n3\n4\n5\n6\n7\nGoalkeeper\nDefender\nMidfielder\nForward\nTop Picks\nYour Squad\nPrice (\u00a3M)\nxPts\nMedian xPts (2.4)\nMedian Price (\u00a35.2M)\n\nTop-right = expensive & high xPts \u00b7 Top-left = great value \u00b7 Bottom-right = expensive underperformers \u00b7 Reference lines use active-player medians only (xPts > 0.5). \u2b26 = top 5 by value \u00b7 \u2605 = your squad \u00b7 Objective: Value. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nTOP PICKS BY VALUE\n#1\n4.18 pts/\u00a3M\nO'Nien\nSunderland\nDefender | \u00a33.9M | 16.3 pts in 5 GWs\nRun: \ud83d\udfe1 Moderate\n#4\n3.92 pts/\u00a3M\nHume\nSunderland\nDefender | \u00a34.1M | 16.1 pts in 5 GWs\nRun: \ud83d\udfe1 Moderate\n#2\n4.04 pts/\u00a3M\nElvedi\nLeeds\nDefender | \u00a34.5M | 18.2 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#5\n3.82 pts/\u00a3M\nVerbruggen\nBrighton\nGoalkeeper | \u00a34.9M | 18.7 pts in 5 GWs\nRun: \ud83d\udfe2 Easy\n#3\n4.01 pts/\u00a3M\nTrafford\nLeeds\nGoalkeeper | \u00a35.2M | 20.9 pts in 5 GWs\nRun: \ud83d\udd34 Tough\nkeyboard_arrow_right\n\nView shortlist table\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p487676.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p173774.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p167512.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Season Tracker": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 6.73
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 19,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "\ud83d\udcc8 Season",
+        "w": 64,
+        "h": 40
+       },
+       {
+        "t": "\ud83d\udcb0 Market",
+        "w": 62,
+        "h": 40
+       },
+       {
+        "t": "\ud83e\uddea Model",
+        "w": 58,
+        "h": 40
+       },
+       {
+        "t": "keyboard_arrow_right\n\nYour transfers, sc",
+        "w": 902,
+        "h": 38
+       },
+       {
+        "t": "Show/hide columns",
+        "w": 22,
+        "h": 30
+       },
+       {
+        "t": "Download as CSV",
+        "w": 22,
+        "h": 30
+       },
+       {
+        "t": "Search",
+        "w": 22,
+        "h": 30
+       },
+       {
+        "t": "Fullscreen",
+        "w": 22,
+        "h": 30
+       }
+      ],
+      "text_chars": 813,
+      "text_under16_share": 0.76,
+      "min_font_px": 10.24,
+      "font_hist": {
+       "10": 140,
+       "11": 231,
+       "12": 16,
+       "13": 75,
+       "14": 155,
+       "16": 86,
+       "18": 14,
+       "20": 34,
+       "23": 47,
+       "24": 15
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "The value trend appears once your team has played two gameweeks."
+      ],
+      "main_height": 1183
+     },
+     "text": "FPL AI ASSISTANT\nSeason Tracker\nTeam 5558831\nBank \u00a30.0M\nData Fresh (387m)\nSeason Tracker\nTrack squad value, market signals, and model performance across the season.\nCurrent GW 15\nValue \u00b7 Market \u00b7 Model\n\n\ud83d\udcc8 Season\n\n\ud83d\udcb0 Market\n\n\ud83e\uddea Model\n\nTeam Value\n\n\u00a30.0M\n\nincl. \u00a30.0M bank\n\nStarting Value\n\n\u00a30.0M\n\nGW15\n\nTotal Change\n\n+0.0M\n\nVALUE GROWTH/GW\n\u00a30.00M\nTrend per gameweek\nMONEY AVAILABLE \u24be\n\u00a396.6M\nsquad sells for \u00a396.6M + bank \u00a30.0M\nMANAGER SCORECARD \u24be\n65% good\n20 transfers over 3 GWs \u00b7 net +119 pts after hits\nNEXT GW\n68% good\n22 transfers \u00b7 +75 pts\nOVER 3 GWS\n65% good\n20 transfers \u00b7 +119 pts\nHITS TAKEN\nNo hits\nthis season\nkeyboard_arrow_right\n\nYour transfers, scored\n\nSTARTING XI XPTS INCL. AUTOSUBS \u24be\n60.1\nlikely 39\u201381 \u00b7 best XI, captain x2\n\nThe value trend appears once your team has played two gameweeks.\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": []
+    },
+    "AI Analyst": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 6.32
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 11,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 143,
+      "text_under16_share": 0.38,
+      "min_font_px": 10.88,
+      "font_hist": {
+       "11": 39,
+       "12": 16,
+       "16": 78,
+       "20": 10
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "The AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets."
+      ],
+      "main_height": 768
+     },
+     "text": "FPL AI ASSISTANT\nAI Analyst\nTeam 5558831\nBank \u00a30.0M\nData Fresh (387m)\n\nThe AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets.",
+     "console": [],
+     "failed": []
+    },
+    "Home (after-plan)": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 6.71
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 11,
+      "small_taps": [
+       {
+        "t": "keyboard_double_arrow_left",
+        "w": 28,
+        "h": 28
+       },
+       {
+        "t": "keyboard_arrow_right\n\nSettings",
+        "w": 233,
+        "h": 38
+       },
+       {
+        "t": "Team ID",
+        "w": 158,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 59,
+        "h": 34
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 35
+       },
+       {
+        "t": "Bank override (leave at 0 to use your FP",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Free transfers",
+        "w": 217,
+        "h": 31
+       },
+       {
+        "t": "Help for Theme",
+        "w": 16,
+        "h": 16
+       },
+       {
+        "t": "BUTTON",
+        "w": 219,
+        "h": 40
+       },
+       {
+        "t": "Report a problem",
+        "w": 126,
+        "h": 22
+       },
+       {
+        "t": "BUTTON",
+        "w": 28,
+        "h": 28
+       }
+      ],
+      "text_chars": 951,
+      "text_under16_share": 0.87,
+      "min_font_px": 10.24,
+      "font_hist": {
+       "10": 44,
+       "11": 90,
+       "12": 16,
+       "13": 468,
+       "14": 211,
+       "16": 36,
+       "17": 47,
+       "18": 24,
+       "20": 15
+      },
+      "truncated": [
+       "2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8"
+      ],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "main_height": 968,
+      "first_screen": {
+       "transfer": {
+        "top": 407,
+        "bottom": 423,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 407,
+        "bottom": 423,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 407,
+        "bottom": 423,
+        "in_first_screen": true
+       }
+      }
+     },
+     "text": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a30.0M\nData Fresh (387m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 0\nBank \u00a30.0M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nCLOSE CALL \u2013 either is fine\nGW16: Evanilson \u2192 Mateta.\nUse now: 325.3 pts over 6 GWs \u00b7 Roll and make 2 next GW: 325.2 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\n\nQuick check, this week only: the best move for next GW alone. The 6-GW plan (rolls, hits and chips together) is made on the Transfer Planner.\n\nWHAT NEEDS ATTENTION\n\nSquad looks clean for this gameweek.\n\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 Closed remaining \u00b7 Data Fresh (387m)\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "console": [],
+     "failed": []
+    }
+   },
+   "first_load_seconds": 6.18,
+   "first_load_wall": 7.8,
+   "sidebar_open_on_arrival": {
+    "width": 300,
+    "right": 300
+   },
+   "final_url": "https://fplanalytics.streamlit.app/~/+/?team_id=5558831"
+  }
+ },
+ "finished": "2026-12-19 06:14:00"
+}
