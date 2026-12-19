@@ -81,7 +81,7 @@ for _import_attempt in range(2):
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
-            get_squad_value_breakdown, track_squad_value, last_vs_prior, PERIOD_GWS,
+            track_squad_value, last_vs_prior, PERIOD_GWS,
         )
         import transfer_maths as tm
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
@@ -104,15 +104,6 @@ except ImportError:
     plan_chips = None
 import chip_planner
 import planner
-
-try:
-    from fpl_phase3_constraints import (
-        run_monte_carlo_captain,
-        get_captaincy_differential_analysis,
-    )
-except ImportError:
-    run_monte_carlo_captain = None
-    get_captaincy_differential_analysis = None
 
 try:
     from fpl_phase7_analyst import (
@@ -3538,12 +3529,6 @@ for df in (my_team, others, enriched_df):
     if "team_id" in df.columns:
         df["team_badge"] = df["team_id"].map(team_badge_map).fillna("")
 
-try:
-    value_breakdown = get_squad_value_breakdown(my_team, bootstrap, team_data)
-except Exception:
-    value_breakdown = pd.DataFrame()
-
-
 
 if page == "Home":
     render_page_hero(
@@ -4281,42 +4266,6 @@ elif page == "My Squad":
                         unsafe_allow_html=True,
                     )
 
-            # Advanced analysis expanders
-            if run_monte_carlo_captain:
-                with st.expander("Monte Carlo Captain Analysis (1,000 simulations)", expanded=False):
-                    try:
-                        _mc = run_monte_carlo_captain(my_team)
-                        if _mc:
-                            render_insight_table(pd.DataFrame([{
-                                "Player": r.get("player_name", "?"),
-                                "Win %": f"{_pct(float(r.get('win_prob', 0))*100)}",
-                                "Cap EV": round(float(r.get("captain_ev", 0.0)), 2),
-                                "Gain vs Others": round(float(r.get("expected_captain_gain", 0.0)), 2),
-                                "Run": r.get("fixture_run", "?"),
-                                "DGW": "Yes" if dgw_next(r) else "No",
-                            } for r in _mc[:5]]), row_density="compact")
-                    except Exception as _e_mc:
-                        logging.getLogger(__name__).warning(f"Monte Carlo failed: {_e_mc}")
-                        st.caption("Monte Carlo isn't available right now.")
-
-            if get_captaincy_differential_analysis:
-                with st.expander("Captaincy Differential (vs Average Manager)", expanded=False):
-                    try:
-                        _cdiff = get_captaincy_differential_analysis(my_team, bootstrap)
-                        if _cdiff:
-                            st.caption(f"Average manager captain EV: {float(_cdiff[0].get('field_captain_ev', 0.0)):.1f}")
-                            render_insight_table(pd.DataFrame([{
-                                "Player": r.get("player_name", "?"),
-                                "Ownership %": round(float(r.get("ownership_pct", 0.0)), 1),
-                                "Cap EV": round(float(r.get("captain_ev", 0.0)), 2),
-                                "vs Field": round(float(r.get("differential_gain", 0.0)), 2),
-                                "Verdict": "Differential" if bool(r.get("is_differential", False)) else "Template",
-                                "Run": r.get("fixture_run", "?"),
-                            } for r in _cdiff]), row_density="compact")
-                    except Exception as _e_diff:
-                        logging.getLogger(__name__).warning(f"Captaincy differential failed: {_e_diff}")
-                        st.caption("Captaincy differential isn't available right now.")
-
             # xPts bar chart
             st.divider()
             render_section_header("Full Squad xPts Ranking")
@@ -4448,19 +4397,6 @@ elif page == "My Squad":
                          "Avg Diff": st.column_config.NumberColumn(format="%.1f"),
                          "£": st.column_config.NumberColumn(format="£%.1f"),
                      })
-
-        if not value_breakdown.empty:
-            st.divider()
-            render_section_header("Sell Price Breakdown")
-            vb_cols = [c for c in ["player_name", "buy_price", "current_price", "sell_price"] if c in value_breakdown.columns]
-            if vb_cols:
-                vb = value_breakdown[vb_cols].copy().rename(columns={
-                    "player_name": "Player",
-                    "buy_price": "Buy £",
-                    "current_price": "Current £",
-                    "sell_price": "Sell £",
-                })
-                render_insight_table(vb, row_density="compact")
 
 
     render_ask_ai_bar(page)
@@ -5933,16 +5869,6 @@ elif page == "Season Tracker":
     _hits_pts = int(sum((transfer_info.get("hit_costs") or {}).values()))
     value_eff = float((current_value_num - baseline_value_num) / max(1.0, float(current_gw) - float(baseline_gw_num) + 1.0))
     transfer_hit_rate = float((_tr3["gain_3gw"] > 0).mean() * 100.0) if len(_tr3) else np.nan
-    if len(_tr3):
-        _net3 = float(_tr3["gain_3gw"].sum()) - _hits_pts
-        manager_tone  = "positive" if transfer_hit_rate >= 55 else "warning" if transfer_hit_rate >= 40 else "danger"
-        manager_value = f"{transfer_hit_rate:.0f}% good"
-        manager_delta = f"{len(_tr3)} transfers over 3 GWs \u00b7 net {_signed(_net3, 0)} pts after hits"
-    else:
-        manager_tone  = "neutral"
-        manager_value = "N/A"
-        manager_delta = ("Transfer history unavailable" if _tr_error
-                         else "No transfers with 3 finished GWs yet")
 
     # ── Three tabs ─────────────────────────────────────────────────────────────
     tab_season, tab_market, tab_model = st.tabs([
@@ -5972,9 +5898,6 @@ elif page == "Season Tracker":
                      "(purchase price plus half of any rise, rounded down to \u00a30.1M) plus the bank. "
                      "Team Value counts every player at today's price, so it is higher."
                      + ("" if transfer_info.get("selling_exact") else " Selling prices are approximate.")},
-            {"label": "Manager Scorecard",   "value": manager_value,                             "delta": manager_delta,            "tone": manager_tone,
-             "help": "Your real transfers this season: for each, the player in's points minus the player out's over "
-                     "that GW and the next two (Free Hit transfers excluded). 'Good' = the player in outscored the player out."},
         ])
         if len(_tr_df):
             _tr1 = _tr_df
@@ -5983,7 +5906,9 @@ elif page == "Season Tracker":
                  "delta": f"{len(_tr1)} transfers \u00b7 {_signed(_tr1['gain_1gw'].sum(), 0)} pts", "tone": "neutral"},
                 {"label": "Over 3 GWs", "value": f"{transfer_hit_rate:.0f}% good" if len(_tr3) else "N/A",
                  "delta": f"{len(_tr3)} transfers \u00b7 {_signed(_tr3['gain_3gw'].sum(), 0)} pts" if len(_tr3) else "waiting for 3 finished GWs",
-                 "tone": "neutral"},
+                 "tone": "neutral",
+                 "help": "Your real transfers this season: for each, the player in's points minus the player out's over "
+                         "that GW and the next two (Free Hit transfers excluded). 'Good' = the player in outscored the player out."},
                 {"label": "Hits taken", "value": f"-{_hits_pts} pts" if _hits_pts else "No hits", "delta": "points spent on extra transfers this season" if _hits_pts else "this season",
                  "tone": "warning" if _hits_pts else "neutral"},
             ])
