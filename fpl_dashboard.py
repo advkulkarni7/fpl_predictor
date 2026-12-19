@@ -81,7 +81,7 @@ for _import_attempt in range(2):
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
-            get_squad_value_breakdown, track_squad_value,
+            get_squad_value_breakdown, track_squad_value, last_vs_prior, PERIOD_GWS,
         )
         import transfer_maths as tm
         from ui_html import safe_text as _safe_text, html_one_line, decision_banner_html
@@ -6145,23 +6145,6 @@ elif page == "Season Tracker":
 
     change_sign = "+" if total_change_num >= 0 else ""
 
-    # Fixture window averages for period comparison
-    gw_cols = sorted(
-        [_c for _c in my_team.columns if _c.startswith("gw") and _c.endswith("_difficulty")],
-        key=lambda _c: int(_c[2:].split("_")[0]),
-    )
-    window_vals = []
-    for _c in gw_cols:
-        _col = pd.to_numeric(my_team[_c], errors="coerce").fillna(6.0)
-        window_vals.append(float(_col.mean()))
-    if window_vals:
-        last5    = window_vals[:5]
-        prior5   = window_vals[5:10] if len(window_vals) >= 10 else window_vals[2:7]
-        last5_avg  = float(np.mean(last5))  if last5  else np.nan
-        prior5_avg = float(np.mean(prior5)) if prior5 else np.nan
-    else:
-        last5_avg, prior5_avg = np.nan, np.nan
-
     # Manager scorecard from your real transfers (entry/{id}/transfers/): for each transfer, the
     # player in's points minus the player out's, in that GW and over that GW plus the next two.
     _last_done = max([e["id"] for e in bootstrap.get("events", []) if e.get("finished")] or [0])
@@ -6302,39 +6285,24 @@ elif page == "Season Tracker":
         else:
             st.info("The value trend appears once your team has played two gameweeks.")
 
-        # Period comparison
-        if len(history) >= 10 and not np.isnan(last5_avg) and not np.isnan(prior5_avg):
+        # Last 5 vs prior 5, from your finished GWs (entry/{id}/history/)
+        _periods = last_vs_prior(transfer_info.get("gw_rows", []), _last_done)
+        if _periods:
             st.divider()
-            render_section_header("Period Comparison: Last 5 vs Prior 5")
-            _cmp_df = pd.DataFrame([
-                {"Period": "Last 5 GWs",  "Avg Fixture Difficulty": round(last5_avg, 2)},
-                {"Period": "Prior 5 GWs", "Avg Fixture Difficulty": round(prior5_avg, 2)},
-                {"Period": "Delta",        "Avg Fixture Difficulty": round(last5_avg - prior5_avg, 2)},
-            ])
-            render_insight_table(_cmp_df, row_density="compact")
+            render_section_header(f"Last {PERIOD_GWS} GWs vs the {PERIOD_GWS} before")
 
-            _worked, _hurt = [], []
-            if last5_avg <= prior5_avg:
-                _worked.append("Fixture run improved versus prior period.")
-            else:
-                _hurt.append("Fixture run hardened in the latest 5 GW window.")
-            if not np.isnan(transfer_hit_rate):
-                (_worked if transfer_hit_rate >= 50 else _hurt).append(f"Transfer hit rate at {_pct(transfer_hit_rate)}.")
-            if value_eff >= 0:
-                _worked.append(f"Squad value trend positive at {_money_delta(value_eff, 2)}/GW.")
-            else:
-                _hurt.append(f"Value trend negative at {_money_delta(value_eff, 2)}/GW.")
+            def _rank_move(c: int | None) -> str:
+                return "\u2013" if c is None else f"Climbed {c:,}" if c > 0 else f"Dropped {-c:,}" if c < 0 else "No change"
 
-            render_section_header("What worked / what hurt")
-            _wc, _hc = st.columns(2)
-            with _wc:
-                st.markdown("**Worked**")
-                for _w in _worked or ["No clear positive pattern yet."]:
-                    st.markdown(f"- {_w}")
-            with _hc:
-                st.markdown("**Hurt**")
-                for _h in _hurt or ["No major drag detected yet."]:
-                    st.markdown(f"- {_h}")
+            render_insight_table(pd.DataFrame([
+                {"Period": f"GW{p['gws'][0]}\u2013{p['gws'][1]}", "Avg points": p["avg_points"],
+                 "Hits": f"\u2212{p['hits']}" if p["hits"] else "0", "Avg on bench": p["avg_bench"],
+                 "Overall rank": f"{p['rank_end']:,}" if p["rank_end"] else "\u2013",
+                 "Rank change": _rank_move(p["rank_change"])}
+                for p in (_periods["last"], _periods["prior"])]), row_density="compact")
+            st.caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
+                       "Hits are the points paid for extra transfers in those GWs; Rank change is from the GW "
+                       "before the period to its last GW.")
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 2 — MARKET

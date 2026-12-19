@@ -404,6 +404,33 @@ def track_squad_value(value_history: list) -> dict:
     }
 
 
+PERIOD_GWS = 5   # "last 5 vs prior 5": FPL managers' usual form window
+
+
+def last_vs_prior(history_rows: list, last_finished: int, n: int = PERIOD_GWS) -> dict | None:
+    """Your last n finished GWs against the n before them, from entry/{id}/history/ "current" rows:
+    {"last", "prior"}, each {"gws": (first, last), "avg_points", "hits", "avg_bench", "rank_start",
+    "rank_end", "rank_change"} (rank_change > 0: climbed; None without the GW before the period).
+    Points are FPL's GW points before hits; hits are the points paid. None under 2n finished GWs."""
+    rows = sorted((r for r in history_rows or [] if r.get("event") is not None
+                   and int(r["event"]) <= int(last_finished)), key=lambda r: int(r["event"]))
+    if len(rows) < 2 * n:
+        return None
+
+    def period(start: int) -> dict:
+        part = rows[start:start + n]
+        before = rows[start - 1]["overall_rank"] if start > 0 else None
+        end = part[-1]["overall_rank"]
+        return {"gws": (int(part[0]["event"]), int(part[-1]["event"])),
+                "avg_points": round(float(np.mean([r["points"] for r in part])), 1),
+                "hits": int(sum(int(r.get("event_transfers_cost") or 0) for r in part)),
+                "avg_bench": round(float(np.mean([r.get("points_on_bench") or 0 for r in part])), 1),
+                "rank_start": before, "rank_end": end,
+                "rank_change": int(before) - int(end) if before and end else None}
+
+    return {"last": period(len(rows) - n), "prior": period(len(rows) - 2 * n)}
+
+
 
 # ─────────────────────────────────────────
 # 14. TRANSFER HISTORY TRACKER
