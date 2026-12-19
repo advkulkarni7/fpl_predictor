@@ -258,6 +258,11 @@ def fetch_my_team(team_id: int, current_gw: int) -> dict:
     return answer
 
 
+def fetch_entry(team_id: int) -> dict:
+    """entry/{id}/: the team's name ("name"), manager and overall details. Raises on failure."""
+    return _request_json(f"{BASE_URL}/entry/{team_id}/", label=f"entry/{team_id}")
+
+
 MAX_FREE_TRANSFERS = 5
 
 

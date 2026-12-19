@@ -603,14 +603,32 @@ same transfer/captain/chip text on Home, Transfers, Team and Chips.
 
 ### Track 1 — fix the live Streamlit app (do first; each step is worth it even if track 2 follows)
 
-**Order agreed 19 Dec 2026** (replaces the numeric order below): **1.2a** wrong data (I-DL-1,
-I-DL-2, I-CH-1/2, I-ST-1, I-FP-1/2, the I-DL-3 label) → **1.2b** remove misleading displays
-(Monte Carlo, "vs Average Manager", every confidence %, the BB risk label, Sell Price Breakdown,
-the mixed-unit compare chart; after Advait's OK on the cuts) → **1.1** theme and chrome → **1.3**
-plan on Home → **1.4** page URLs and phone navigation → **1.5** type, spacing and tap targets →
-**1.6** phone cards. Then decide on track 2 by judging the phone against Phase 4 objectives 4, 5
-and 8 (`docs/PLAN.md`). Step 1.2 in the table is split accordingly: the first five items are 1.2a,
-the rest 1.2b.
+**Order agreed 19 Dec 2026** (replaces the numeric order in the table below, and the earlier order
+1.2b → 1.1 → 1.3 → 1.4 → 1.5 → 1.6; the table stays as the detail of each change):
+
+1. **Wrong data** (1.2a: I-DL-1, I-DL-2, I-CH-1/2, I-ST-1, I-FP-1/2, the I-DL-3 label): done, live.
+2. **Honest numbers and the new look**: every confidence % and risk label removed, the Monte Carlo
+   and "vs Average Manager" sections, Sell Price Breakdown and the mixed-unit compare chart; one
+   availability figure per player; the theme, one header line (team name, GW, deadline countdown,
+   bank, FT, data status) and the entry screen (table rows 1.1 and the rest of 1.2).
+3. **Navigation and type**: the structure Advait picks (5 tabs or 4 pages) with a link per page; a
+   bottom bar on phones; Settings as a page and the AI Analyst hidden without a key; one font, the
+   type scale and 44 px tap targets (rows 1.4 and 1.5).
+4. **Home**: the plan on arrival; the three calls, each with one line of why; "needs attention" from
+   start chances, return dates and the AI alerts (row 1.3).
+5. **Team**: a pitch with one data line per player and the bench in autosub order; the captain shown
+   once and the money card; tap a player for details; player ranges only after a calibration check
+   against the tracked GWs.
+6. **Transfers**: the call shown once; plan cards (use, roll, with a hit, Wildcard later); one horizon
+   throughout (the plan's 6 GWs); GW cards on phones.
+7. **Chips**: one card per chip with its per-GW strip, the Free Hit XI and bench upgrades.
+8. **Players** (may take two sessions): first search, filter chips, value per position, compare from
+   a player and fixtures in FPL's colours; then a player page with season stats, the 8-week grid and
+   "why this number" (the data job saves v2's per-fixture parts).
+9. **Season**: points and rank first, then the transfers and captain record, then accuracy.
+
+After track 1, consider moving to Railway with a rebuilt front end (track 2 below). Hosting stays on
+Streamlit Community Cloud until then.
 
 | Step | What changes | How to check |
 |---|---|---|
@@ -621,7 +639,8 @@ the rest 1.2b.
 | 1.5 Type, spacing and tap targets | One font (Inter or system-ui), the type scale and spacing in 5.4, ≥ 44 px targets, delete the duplicate CSS blocks (static block, light/dark split, `inject_dropdown_overrides` twice) — PLAN 4.1/4.2 (I-SH-8/9) | Pass/fail items 2 and 3; CSS lines down from ~1,400 |
 | 1.6 Phone cards instead of tables | Replace dataframes with HTML card lists below 640 px on Transfers (week plan as GW cards, I-TP-3), Chips (I-CH-3/4), Players (I-SC-1/3/4), Fixtures (team rows with FDR pills, I-FP-3/4/5); pitch with one data line per shirt and tap-to-open player sheet via `st.dialog` (I-MS-1/2/7/8) | Pass/fail items 1 and 5 on every page |
 
-After track 1, decide on track 2 with the pass/fail results and how the phone feels.
+After track 1, consider Railway and a rebuilt front end (track 2) with the pass/fail results and how
+the phone feels.
 
 ### Track 2 — static front end + small Python API (the recommendation)
 
