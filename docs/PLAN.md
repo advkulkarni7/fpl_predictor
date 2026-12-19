@@ -489,6 +489,11 @@ Audit fixes (Step 2):
 
 Results: full suite 358 passed (33 smoke; pytest exit 0); a clean venv from `requirements.txt` + pytest (highspy 1.16.1) passes the same 358; every page with Team 5558831, before and after the plan, no exceptions or slips. Completion audit, one row per Phase 3 item with its evidence: `docs/PHASE3_REVIEW.md`.
 
+Follow-up before the merge (2026-12-18):
+
+- **Near-ties shown as a close call** (display only; the plan is unchanged, so no replay): when the use and roll totals are within 0.5 pts over the horizon (`planner.NEAR_TIE_PTS`), Home and the Transfer Planner say "CLOSE CALL – either is fine" with the difference to one decimal ("+0.1 pts for using now"; "Level on points" when it rounds to 0.0) instead of a firm USE NOW / ROLL, and show no confidence % or risk level; the plan shown stays the planner's pick. On stand-in data it had shown "Use now: 357.6 pts · Roll and make 2 next GW: 357.6 pts" with USE NOW and 76%. Team 5558831 today: 1.7 pts apart, still USE NOW. Tests: `test_plans_0_1_pts_apart_are_a_close_call_either_is_fine`, `test_a_near_tie_shows_a_close_call_without_confidence_or_risk` (both fail without the change).
+- **Syntax test counts only tracked files**: it compiled every `.py` on disk, including the git-ignored local `config.py` (settings and keys, never committed), so it counted one more test locally than on a clean checkout. It now lists files with `git ls-files`. Full suite 359 passed (pytest exit 0).
+
 ## Waiting on real games
 
 - [ ] **First tracking score, after GW16 is played and scored**: Season Tracker's Model tab and `data/model_tracking.csv` (P1.1) get their first row; check the ranking and error by position against the two-season averages.

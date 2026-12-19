@@ -447,6 +447,28 @@ def test_next_gws_captain_is_the_cap_ev_pick_as_on_home(monkeypatch):
     assert tc.first.points == pytest.approx(roll.first.points + 5.9, abs=0.01)   # 5.9 counted three times
 
 
+def test_plans_0_1_pts_apart_are_a_close_call_either_is_fine():
+    # Phase 3 follow-up: "Use now: 357.6 pts · Roll and make 2 next GW: 357.6 pts" showed USE NOW, 76%
+    wk = lambda gw, moves: planner.Week(gw, None, list(moves), 1, 0, 50.0, [], 1, [])
+    use = planner.Plan([wk(NEXT, [(4, 100)]), wk(NEXT + 1, [])], 357.65, 364.70, 1)
+    roll = planner.Plan([wk(NEXT, []), wk(NEXT + 1, [(4, 100), (9, 101)])], 357.55, 364.50, 1)
+    r = {"use": use, "roll": roll, "wildcard": None, "call": "use", "close": False}
+    assert planner.near_tie(r) == pytest.approx(0.1)
+    label, reasons = planner.transfer_call(r, 1, {4: "Konsa", 100: "Gabriel"})
+    assert label == "CLOSE CALL \u2013 either is fine"
+    assert reasons[0].startswith("Use now: 357.6 pts")                   # the planner's pick stays the plan shown
+    assert any(x.startswith("+0.1 pts for using now over 2 GWs") for x in reasons)
+    assert planner.best_plan(r) is use
+    # the roll the other way round, and a tie that rounds to 0.0 (never "-0.0")
+    r2 = {**r, "call": "roll"}
+    assert any(x.startswith("\u22120.1 pts for rolling") for x in planner.transfer_call(r2, 1, {})[1])
+    tie = {**r, "roll": planner.Plan(roll.weeks, 357.64, 364.5, 1)}
+    assert any(x.startswith("Level on points") for x in planner.transfer_call(tie, 1, {})[1])
+    # 0.5 apart or more: a firm call as before
+    far = {**r, "roll": planner.Plan(roll.weeks, 357.15, 364.0, 1)}
+    assert planner.near_tie(far) is None and planner.transfer_call(far, 1, {})[0] == "USE NOW"
+
+
 def test_plans_carry_the_solver_bound_within_the_gap(monkeypatch):
     monkeypatch.setattr(planner, "GAP_ABS", 0.2)
     sq = squad(3, {4: [1, 1, 1], 9: [1, 1, 1]})

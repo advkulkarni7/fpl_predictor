@@ -204,3 +204,40 @@ def test_fixture_planner_rates_fixtures_by_position(tmp_path, monkeypatch, fresh
     defence_view = heat(at)
     assert attack_view and defence_view
     assert min(attack_view) > max(defence_view), "facing hard defences / weak attacks"
+
+
+@pytest.mark.smoke
+def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch):
+    """Use and roll within 0.5 pts over the horizon: "CLOSE CALL – either is fine", the difference to
+    one decimal, no confidence % and no risk level, on the Transfer Planner and Home."""
+    import dataclasses
+    import html
+
+    import streamlit as st
+
+    import planner
+    orig = planner.plan_team
+
+    def near_tie(*a, **k):
+        r = orig(*a, **k)
+        if r and r.get("use") is not None and r.get("roll") is not None:
+            r = {**r, "call": "use", "close": False, "hit_close": False,
+                 "roll": dataclasses.replace(r["roll"], total=round(r["use"].total - 0.1, 2))}
+        return r
+    monkeypatch.setattr(planner, "plan_team", near_tie)
+    st.cache_resource.clear()
+    at = app()
+    at.session_state["nav_page_radio"] = "Transfer Planner"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    banner = re.search(r"kpi-label'>Transfer Decision</div>.*?</ul>", tp, re.S).group(0)
+    assert "CLOSE CALL \u2013 either is fine" in banner and "+0.1 pts for using now" in banner
+    assert "CONFIDENCE" not in banner and "Risk:" not in banner
+    at.session_state["nav_page_radio"] = "Home"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    home = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    assert "CLOSE CALL \u2013 either is fine" in home
+    assert not any("Confidence" in str(c.value) for c in at.caption)
+    st.cache_resource.clear()
