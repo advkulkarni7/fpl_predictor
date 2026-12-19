@@ -59,8 +59,16 @@ HOLD_VALUE = {
 }
 
 
+# Keeping the Wildcard while weeks are left to play it: the season replay's Wildcard threshold (play
+# it when it gains 8+ points), set in advance. No hold study exists for the Wildcard (its gain lasts
+# beyond one week), so it is flat rather than by weeks left.
+WILDCARD_HOLD_VALUE = 8.0
+
+
 def hold_value(chip: str, weeks_left: int) -> float:
     """What holding the chip is worth with weeks_left unseen weeks left in its half."""
+    if chip == "Wildcard":
+        return WILDCARD_HOLD_VALUE if int(weeks_left) > 0 else 0.0
     vals = HOLD_VALUE.get(chip, [0.0])
     return float(vals[max(0, min(int(weeks_left), len(vals) - 1))])
 
@@ -152,20 +160,38 @@ def free_hit_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
 
 
 
+def free_hit_budget(my_team: pd.DataFrame, bank: float) -> float:
+    """Money for a Free Hit XI: what the squad sells for (selling prices when known) + bank, less the
+    reserve for a cheap bench."""
+    price_col = "sell_price" if "sell_price" in my_team.columns else "price"
+    return float(pd.to_numeric(my_team[price_col], errors="coerce").fillna(0).sum()) + float(bank) - _FH_BENCH_RESERVE
+
+
+def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> tuple[pd.DataFrame, float]:
+    """(the best Free Hit XI for one GW with its points in _p, its total with the captain twice):
+    exact, 3 per club, within budget."""
+    pool = all_players.assign(_p=project_gw_points(all_players, gw, next_gw))
+    fh_xi = free_hit_xi(pool[pool["_p"] > 0.5], "_p", budget=budget, club_cap=3)
+    return fh_xi, float(fh_xi["_p"].sum()) + (float(fh_xi["_p"].max()) if not fh_xi.empty else 0.0)
+
+
+def free_hit_gain(my_team: pd.DataFrame, all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> float:
+    """What a Free Hit adds in one GW: the best XI the money buys minus the squad's own best XI
+    (captain twice on both sides), never below 0."""
+    own = tm.lineup(my_team.assign(_p=project_gw_points(my_team, gw, next_gw)), "_p")[1]
+    return round(max(0.0, free_hit_pick(all_players, gw, next_gw, budget)[1] - own) * _FH_SHRINK, 1)
+
+
 def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
                       gws: list, next_gw: int, bank: float) -> dict:
     """{chip: {gw: {"gain": float, "detail": str}}} for the plannable chips."""
     values: dict = {c: {} for c in PLANNABLE_CHIPS}
-    # Free Hit money = what the squad sells for (FPL selling prices when known) + bank
-    price_col = "sell_price" if "sell_price" in my_team.columns else "price"
-    squad_budget = float(pd.to_numeric(my_team[price_col], errors="coerce").fillna(0).sum()) + float(bank)
-    fh_budget = squad_budget - _FH_BENCH_RESERVE
-    pool = all_players.copy()
+    fh_budget = free_hit_budget(my_team, bank)
 
     for gw in gws:
         squad = my_team.copy()
         squad["_p"] = project_gw_points(squad, gw, next_gw)
-        xi, own_total = tm.lineup(squad, "_p")          # captain counted twice
+        xi, _ = tm.lineup(squad, "_p")
         bench = squad[~squad["player_id"].isin(xi["player_id"])]
         cap = xi[xi["captain"]].iloc[0] if not xi.empty else None
         cap_pts = float(cap["_p"]) if cap is not None else 0.0
@@ -180,12 +206,9 @@ def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
             cap_detail = f"{cap['player_name']}" + (" (double)" if "&" in opp else f" vs {opp}" if opp else "")
         values["Triple Captain"][gw] = {"gain": round(cap_pts, 1), "detail": cap_detail}
 
-        pool["_p"] = project_gw_points(pool, gw, next_gw)
-        fh_xi = free_hit_xi(pool[pool["_p"] > 0.5], "_p", budget=fh_budget, club_cap=3)
-        fh_total = float(fh_xi["_p"].sum()) + (float(fh_xi["_p"].max()) if not fh_xi.empty else 0.0)
         n_blank = int((xi["_p"] <= 0).sum())
         values["Free Hit"][gw] = {
-            "gain": round(max(0.0, fh_total - own_total) * _FH_SHRINK, 1),
+            "gain": free_hit_gain(my_team, all_players, gw, next_gw, fh_budget),
             "detail": f"{n_blank} of your XI blank" if n_blank else "vs your best XI",
         }
     return values

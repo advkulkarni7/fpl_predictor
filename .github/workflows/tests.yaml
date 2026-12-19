@@ -8,15 +8,40 @@ on:
   pull_request:
 
 jobs:
+  # Every project file compiles on each Python the live app could run on, so syntax only newer
+  # versions accept (a backslash inside an f-string expression: 3.12+) can't reach it. Needs only
+  # pytest: 3.10 can't install the pinned requirements (numpy 2.4.1, scipy 1.17.0, scikit-learn
+  # 1.8.0 and google-genai 3.11.1 need Python 3.11+).
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Every file compiles
+        run: |
+          python -m pip install pytest==8.4.2
+          python -m pytest -q tests/test_syntax.py
+
   fast-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
           cache-dependency-path: requirements.txt
 

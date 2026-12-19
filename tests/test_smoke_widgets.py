@@ -47,24 +47,51 @@ def test_typed_free_transfers_are_used_and_survive_refresh():
 
 
 @pytest.mark.smoke
-def test_home_and_transfer_planner_name_the_same_move():
-    """QA A3: Home's transfer card, the Transfer Planner's top card and its 1 Transfer tab agree."""
+def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
+    """Dec 18 item 2: only the Transfer Planner and Use Chips make the week-by-week plan (5-10 s).
+    Home and My Squad show the one-week call with a pointer until then; afterwards Home names the same
+    plan as the Transfer Planner's top card (the same moves and use-vs-roll totals), without re-planning."""
     import html
+
+    import streamlit as st
+
+    import planner
+    st.cache_resource.clear()                                    # no stored plans
+    calls = []
+    orig = planner.plan_team
+    monkeypatch.setattr(planner, "plan_team", lambda *a, **k: calls.append(1) or orig(*a, **k))
+    captions = lambda at: " ".join(str(c.value) for c in at.caption)
     at = app()   # Home
-    home = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    sub = re.search(r"<div class='kpi-label'>Transfer</div>.*?home-decision-sub'>(.*?)</div>", home, re.S).group(1)
+    assert not calls and "Quick check, this week only: the best move for next GW alone. The 6-GW plan" in captions(at)
+    home = " ".join(str(m.value) for m in at.markdown)
+    assert "Transfer \u00b7 Quick check, this week only" in home
+    # no roll-or-use verdict and no chip played before the plan decides (Phase 3 audit)
+    card = re.search(r"kpi-label'>Transfer.*?</div>\s*</div>", home, re.S).group(0)
+    assert "QUICK CHECK" in card and not re.search(r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS", card)
+    assert "PLAY " not in home and "(Triple Captain)" not in home
+    at.session_state["nav_page_radio"] = "My Squad"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    if "Chip plan GW" in " ".join(str(m.value) for m in at.markdown):
+        assert not calls and "Chip weeks on their own. The 6-GW plan" in captions(at)
     at.session_state["nav_page_radio"] = "Transfer Planner"
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    if "\u2192" in sub:
-        move = sub.rsplit(" (", 1)[0]
-        out_name, in_name = [x.strip() for x in move.split("\u2192")]
-        assert f"Best now: {move}" in re.sub(r"<[^>]+>", "", tp)         # top card
-        tab1 = tp[tp.index("TRANSFER OUT"):]
-        assert out_name in tab1 and in_name in tab1                   # 1 Transfer tab
-    else:
-        assert sub in tp                                              # same roll/hold reason
+    assert calls == [1]
+    tp = re.sub(r"<[^>]+>", "", html.unescape(" ".join(str(m.value) for m in at.markdown)))
+    at.session_state["nav_page_radio"] = "Home"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert calls == [1] and "Quick check" not in captions(at)    # the stored plan, not a new one
+    assert "Quick check" not in " ".join(str(m.value) for m in at.markdown)
+    home = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    subs = re.search(r"<div class='kpi-label'>Transfer</div>(.*?)</div>\s*</div>", home, re.S).group(1)
+    subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", subs, re.S)
+    move = subs[0]
+    if "\u2192" in move:
+        assert f"Plan: {move}" in tp                                  # top card: the plan's moves
+    if len(subs) > 1:
+        assert subs[1] in tp                                          # the same totals, side by side
 
 
 @pytest.mark.smoke
@@ -111,7 +138,7 @@ def test_fpl_updating_shows_one_line_and_projections(monkeypatch, fresh_streamli
 
 def _ask_ai_buttons(page, monkeypatch, llm_ready):
     import fpl_phase7_analyst as p7
-    monkeypatch.setitem(p7.ANALYST_STATUS, "llm_ready", llm_ready)
+    monkeypatch.setattr(p7, "analyst_status", lambda: {"llm_ready": llm_ready})
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
@@ -177,3 +204,40 @@ def test_fixture_planner_rates_fixtures_by_position(tmp_path, monkeypatch, fresh
     defence_view = heat(at)
     assert attack_view and defence_view
     assert min(attack_view) > max(defence_view), "facing hard defences / weak attacks"
+
+
+@pytest.mark.smoke
+def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch):
+    """Use and roll within 0.5 pts over the horizon: "CLOSE CALL – either is fine", the difference to
+    one decimal, no confidence % and no risk level, on the Transfer Planner and Home."""
+    import dataclasses
+    import html
+
+    import streamlit as st
+
+    import planner
+    orig = planner.plan_team
+
+    def near_tie(*a, **k):
+        r = orig(*a, **k)
+        if r and r.get("use") is not None and r.get("roll") is not None:
+            r = {**r, "call": "use", "close": False, "hit_close": False,
+                 "roll": dataclasses.replace(r["roll"], total=round(r["use"].total - 0.1, 2))}
+        return r
+    monkeypatch.setattr(planner, "plan_team", near_tie)
+    st.cache_resource.clear()
+    at = app()
+    at.session_state["nav_page_radio"] = "Transfer Planner"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    banner = re.search(r"kpi-label'>Transfer Decision</div>.*?</ul>", tp, re.S).group(0)
+    assert "CLOSE CALL \u2013 either is fine" in banner and "+0.1 pts for using now" in banner
+    assert "CONFIDENCE" not in banner and "Risk:" not in banner
+    at.session_state["nav_page_radio"] = "Home"
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    home = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    assert "CLOSE CALL \u2013 either is fine" in home
+    assert not any("Confidence" in str(c.value) for c in at.caption)
+    st.cache_resource.clear()

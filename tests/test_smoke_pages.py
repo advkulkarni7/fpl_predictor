@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from conftest import ROOT, TEAM_ID
 
 PAGES = [
-    "Home", "My Squad", "Fixture Planner", "Transfer Planner",
+    "Home", "My Squad", "Fixture Planner", "Transfer Planner", "Use Chips",
     "Scout", "Season Tracker", "AI Analyst",
 ]
 
@@ -45,11 +45,16 @@ def test_my_squad_and_season_tracker_show_the_same_xi_total_and_range():
         at.session_state["entry_gate_done"] = True
         at.session_state["nav_page_radio"] = page
         at.run()
-        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", " ".join(str(m.value) for m in at.markdown)))
+        raw = " ".join(str(m.value) for m in at.markdown)
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw))
         if page == "My Squad":
-            m = re.search(r"([\d.]+) xPts .*?Likely (\d+)–(\d+)", text)
+            m = re.search(r"([\d.]+) xPts incl\. autosubs .*?Likely (\d+)–(\d+)", text)
         else:
-            m = re.search(r"Starting XI xPts .*?([\d.]+) likely (\d+)–(\d+)", text)
+            m = re.search(r"Starting XI xPts incl\. autosubs .*?([\d.]+) likely (\d+)–(\d+)", text)
         assert m, (page, text[:400])
         out[page] = m.groups()
+        # the ⓘ splits the total: the XI's own points plus what autosubs add (Dec 18 item 5)
+        h = re.search(r"([\d.]+) from your best XI plus ([\d.]+) expected from autosubs", raw)
+        assert h, (page, "no autosub help")
+        assert f"{float(h.group(1)) + float(h.group(2)):.1f}" == m.group(1), (page, h.groups(), m.group(1))  # add up as shown
     assert out["My Squad"] == out["Season Tracker"], out

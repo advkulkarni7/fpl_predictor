@@ -47,4 +47,4 @@ def test_analyst_keys_read_from_streamlit_secrets(monkeypatch):
 
 def test_no_price_or_unconditional_dgw_quick_question():
     assert not any("price" in q.lower() for q in analyst.QUICK_QUESTIONS)
-    assert "llm_ready" in analyst.ANALYST_STATUS
+    assert "llm_ready" in analyst.analyst_status()

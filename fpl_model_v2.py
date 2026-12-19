@@ -1038,8 +1038,8 @@ def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, odds_ap
                 inv = np.array([1 / x.AvgH, 1 / x.AvgD, 1 / x.AvgA]); inv /= inv.sum()
                 ou = np.array([1 / x["Avg>2.5"], 1 / x["Avg<2.5"]]); ou /= ou.sum()
                 rows.append((h, a, *lambdas(inv[0], inv[2], ou[0]), "football-data"))
-    except Exception:
-        pass
+    except (requests.RequestException, ValueError, KeyError, AttributeError) as exc:
+        print(f"Match odds from football-data.co.uk unavailable: {exc}")
     if not rows and odds_api_key:
         try:  # The Odds API: one call, h2h + totals (2 credits)
             r = requests.get("https://api.the-odds-api.com/v4/sports/soccer_epl/odds",
@@ -1060,8 +1060,8 @@ def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, odds_ap
                     inv = 1 / np.array([np.mean(hp), np.mean(dp), np.mean(ap)]); inv /= inv.sum()
                     ou = 1 / np.array([np.mean(ov), np.mean(un)]); ou /= ou.sum()
                     rows.append((h, a, *lambdas(inv[0], inv[2], ou[0]), "the-odds-api"))
-        except Exception:
-            pass
+        except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+            print(f"Match odds from The Odds API unavailable: {type(exc).__name__}")   # no URL: it has the key
     if not rows:
         return None, "none"
     mk = pd.DataFrame(rows, columns=["team_h", "team_a", "lam_h_mkt", "lam_a_mkt", "source"])

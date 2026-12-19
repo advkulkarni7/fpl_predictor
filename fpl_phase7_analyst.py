@@ -43,6 +43,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeout
 
 import requests
 import pandas as pd
@@ -105,22 +106,41 @@ def _cfg_or_env(name: str, default: str = "") -> str:
         sec_val = _st.secrets.get(name)
         if _is_set(sec_val):
             return str(sec_val).strip()
-    except Exception:
+    except (ImportError, OSError, AttributeError, KeyError):   # no secrets file: OSError
         pass
     if _cfg_mod is not None:
         try:
             cfg_val = getattr(_cfg_mod, name, None)
             if _is_set(cfg_val):
                 return str(cfg_val).strip()
-        except Exception:
-            pass
+        except (AttributeError, TypeError) as exc:
+            log.debug("config.py %s unreadable: %s", name, exc)
     return default
 
 
-GROQ_API_KEY      = _cfg_or_env("GROQ_API_KEY", "")
-NEWSAPI_KEY       = _cfg_or_env("NEWSAPI_KEY", "")
-API_FOOTBALL_KEY  = _cfg_or_env("API_FOOTBALL_KEY", "")
-ODDS_API_KEY      = _cfg_or_env("ODDS_API_KEY", "")
+KEY_NAMES = ("GROQ_API_KEY", "GEMINI_API_KEY", "NEWSAPI_KEY", "API_FOOTBALL_KEY", "ODDS_API_KEY")
+
+
+def _key(name: str) -> str:
+    """An API key, read when it's used: a key added in the app's secrets works without a restart."""
+    return _cfg_or_env(name, "")
+
+
+def _provider() -> str:
+    """The AI provider ('groq' or 'gemini'), read when it's used."""
+    return (_cfg_or_env("ANALYST_PROVIDER", "groq") or "groq").lower().strip()
+
+
+def _redact(text) -> str:
+    """Text safe for logs: any API key in it (e.g. in a failed request's URL) replaced by ***."""
+    out = re.sub(r"(apiKey|api_key|key)=[^&\s'\"]+", r"\1=***", str(text))
+    for name in KEY_NAMES:
+        val = _key(name)
+        if val:
+            out = out.replace(val, "***")
+    return out
+
+
 TRANSFER_LOG_FILE = _cfg_or_env("TRANSFER_LOG_FILE", "transfer_history.json")
 
 log = logging.getLogger(__name__)
@@ -130,9 +150,6 @@ log = logging.getLogger(__name__)
 # ─────────────────────────────────────────
 
 GROQ_MODEL             = "llama-3.3-70b-versatile"
-GEMINI_MODEL           = _cfg_or_env("GEMINI_MODEL", "gemini-2.5-flash")
-ANALYST_PROVIDER       = _cfg_or_env("ANALYST_PROVIDER", "groq").lower()
-GEMINI_API_KEY         = _cfg_or_env("GEMINI_API_KEY", "")
 MAX_TOKENS             = 1024
 FETCH_TIMEOUT          = 6
 MAX_ARTICLES           = 3
@@ -250,7 +267,15 @@ Rules:
 
 Tone: Confident, direct, like a trusted FPL pundit — not generic AI advice."""
 
-_response_cache: dict[str, tuple[str, float]] = {}
+_response_cache: dict[str, tuple[tuple, float]] = {}   # key -> ((answer, confidence), time)
+
+# FPL's rules this season, for the prompt (so the answer doesn't contradict the app's chip plan)
+RULES_2026_27 = (
+    "FPL 2026/27 rules: two sets of chips, one per half of the season (GW1-19 and GW20-38); the "
+    "first set expires at the GW19 deadline and can't be carried over. One chip per GW. Free "
+    "transfers bank up to 5; a Wildcard or Free Hit week keeps them but doesn't add one. Each extra "
+    "transfer costs -4. Selling price = purchase price + half of any rise (rounded down)."
+)
 
 
 # ─────────────────────────────────────────
@@ -267,18 +292,35 @@ def _current_season(bootstrap: dict = None) -> str:
                     year  = int(first[:4])
                     month = int(first[5:7])
                     return str(year if month >= 7 else year - 1)
-        except Exception:
-            pass
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+            log.debug("Season from FPL's events unreadable: %s", exc)
     now = datetime.now()
     return str(now.year if now.month >= 7 else now.year - 1)
+
+
+def _chance(chance_map: dict, player_id) -> int:
+    """FPL's chance of playing (100 when FPL gives none); 0% stays 0."""
+    v = (chance_map or {}).get(int(player_id))
+    return 100 if v is None else int(v)
+
+
+def _xpts(row) -> float:
+    """Next-GW expected points (the app's number), else the old model's prediction."""
+    for col in ("expected_pts", "predicted_pts"):
+        v = row.get(col) if hasattr(row, "get") else None
+        if v is not None and not pd.isna(v):
+            return float(v)
+    return 0.0
 
 
 def _safe_content(text: str, max_chars: int = 200) -> str:
     return str(text or "")[:max_chars]
 
 
-def _context_hash(question: str, squad_ids: tuple) -> str:
-    key = f"{question.lower().strip()}|{'_'.join(str(i) for i in sorted(squad_ids))}"
+def _context_hash(question: str, squad_ids: tuple, free_transfers: int, bank: float, gw: int) -> str:
+    """Cache key: the question, the squad, free transfers, bank and GW (a new FT count is a new answer)."""
+    key = (f"{question.lower().strip()}|{'_'.join(str(i) for i in sorted(squad_ids))}"
+           f"|ft{int(free_transfers)}|bank{float(bank):.1f}|gw{int(gw)}")
     return hashlib.md5(key.encode()).hexdigest()
 
 
@@ -297,7 +339,7 @@ def _article_age_hours(published_str: str) -> float | None:
             if pub_dt.tzinfo is None:
                 pub_dt = pub_dt.replace(tzinfo=timezone.utc)
             return (datetime.now(timezone.utc) - pub_dt).total_seconds() / 3600
-        except Exception:
+        except (ValueError, TypeError):
             continue
     return None
 
@@ -519,7 +561,8 @@ def load_transfer_memory(current_gw: int) -> str:
     try:
         with open(path, encoding="utf-8") as f:
             history = json.load(f)
-    except Exception:
+    except (OSError, ValueError) as exc:
+        log.debug("Transfer log unreadable: %s", exc)
         return ""
 
     if not history:
@@ -574,7 +617,7 @@ def generate_proactive_alerts(my_team: pd.DataFrame,
 
     # 1. Injury alerts — players with low chance of playing
     for _, row in my_team.iterrows():
-        chance = chance_map.get(int(row["player_id"]), 100) or 100
+        chance = _chance(chance_map, row["player_id"])
         news   = news_map.get(int(row["player_id"]), "") or ""
         if chance is not None and chance < 75:
             alerts.append({
@@ -657,6 +700,14 @@ def generate_proactive_alerts(my_team: pd.DataFrame,
 # IMPROVEMENT #9: COMMUNITY SENTIMENT
 # ─────────────────────────────────────────
 
+def _parse_feed(url: str):
+    """An RSS feed, fetched with a timeout (feedparser alone has none, so one slow site could hang the
+    answer)."""
+    resp = requests.get(url, timeout=FETCH_TIMEOUT, headers={"User-Agent": "Mozilla/5.0 (FPL assistant)"})
+    resp.raise_for_status()
+    return feedparser.parse(resp.content)
+
+
 def fetch_reddit_sentiment(player_name: str) -> dict:
     """
     Fetch Reddit r/FantasyPL posts mentioning the player.
@@ -667,7 +718,7 @@ def fetch_reddit_sentiment(player_name: str) -> dict:
         return {"source": "Reddit FPL", "trust": "LOW",
                 "content": "feedparser not installed.", "available": False}
     try:
-        feed      = feedparser.parse(RSS_SOURCES["Reddit FPL"])
+        feed      = _parse_feed(RSS_SOURCES["Reddit FPL"])
         last_name = player_name.split()[-1].lower()
         pos_words = {"captain", "buy", "essential", "start", "brilliant",
                      "amazing", "haul", "good", "great", "pick", "target"}
@@ -736,11 +787,11 @@ def fetch_fpl_news(player_name: str,
 
 def fetch_api_football_lineup(player_name: str, team_name: str,
                                current_gw: int, season: str) -> dict:
-    if not API_FOOTBALL_KEY:
+    if not _key("API_FOOTBALL_KEY"):
         return {"source": "API-Football", "trust": "HIGH",
                 "content": "API key not configured.", "available": False}
     try:
-        headers = {"X-RapidAPI-Key": API_FOOTBALL_KEY,
+        headers = {"X-RapidAPI-Key": _key("API_FOOTBALL_KEY"),
                    "X-RapidAPI-Host": RAPIDAPI_HOST}
         params  = {"league": EPL_LEAGUE_ID, "season": season,
                    "round": f"Regular Season - {current_gw + 1}"}
@@ -787,11 +838,11 @@ def fetch_api_football_lineup(player_name: str, team_name: str,
 
 def fetch_api_football_injuries(team_name: str, current_gw: int,
                                  season: str) -> dict:
-    if not API_FOOTBALL_KEY:
+    if not _key("API_FOOTBALL_KEY"):
         return {"source": "API-Football Injuries", "trust": "HIGH",
                 "content": "API key not configured.", "available": False}
     try:
-        headers = {"X-RapidAPI-Key": API_FOOTBALL_KEY,
+        headers = {"X-RapidAPI-Key": _key("API_FOOTBALL_KEY"),
                    "X-RapidAPI-Host": RAPIDAPI_HOST}
         params  = {"league": EPL_LEAGUE_ID, "season": season,
                    "round": f"Regular Season - {current_gw + 1}"}
@@ -829,11 +880,11 @@ def fetch_api_football_injuries(team_name: str, current_gw: int,
 
 def fetch_newsapi_articles(player_name: str,
                             max_articles: int = MAX_ARTICLES) -> dict:
-    if not NEWSAPI_OK or not NEWSAPI_KEY:
+    if not NEWSAPI_OK or not _key("NEWSAPI_KEY"):
         return {"source": "NewsAPI", "trust": "MEDIUM",
                 "content": "NewsAPI not configured.", "available": False}
     try:
-        client   = NewsApiClient(api_key=NEWSAPI_KEY)
+        client   = NewsApiClient(api_key=_key("NEWSAPI_KEY"))
         response = client.get_everything(
             q=f"{player_name} football",
             language="en", sort_by="publishedAt", page_size=max_articles,
@@ -868,7 +919,7 @@ def fetch_rss_news(player_name: str, source_name: str,
         return {"source": source_name, "trust": "MEDIUM",
                 "content": "feedparser not installed.", "available": False}
     try:
-        feed      = feedparser.parse(feed_url)
+        feed      = _parse_feed(feed_url)
         last_name = player_name.split()[-1].lower()
         matches   = []
         for entry in feed.entries:
@@ -897,7 +948,7 @@ def fetch_google_news(player_name: str,
     try:
         query = requests.utils.quote(f"{player_name} FPL Premier League")
         url   = GOOGLE_NEWS_RSS.format(query=query)
-        feed  = feedparser.parse(url)
+        feed  = _parse_feed(url)
         items = []
         for entry in feed.entries[:max_items]:
             title     = entry.get("title", "")
@@ -923,7 +974,7 @@ def _odds_quota_ok() -> bool:
     Resets counter automatically on the 1st of each month.
     Returns True if quota is available.
     """
-    if not ODDS_API_KEY:
+    if not _key("ODDS_API_KEY"):
         return False
     path      = Path(ODDS_USAGE_FILE)
     now_month = datetime.now().strftime("%Y-%m")
@@ -961,8 +1012,8 @@ def _increment_odds_usage():
         usage["requests_used"] = usage.get("requests_used", 0) + 1
         with open(path, "w", encoding="utf-8") as f:
             json.dump(usage, f)
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError) as exc:
+        log.debug("Odds API usage counter not saved: %s", exc)
 
 
 def _load_odds_cache() -> dict:
@@ -986,8 +1037,8 @@ def _load_odds_cache() -> dict:
             )
             if age_hours < cache_ttl:
                 return cache.get("data", {})
-    except Exception:
-        pass
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        log.debug("Odds cache unreadable: %s", exc)
     return {}
 
 
@@ -1000,8 +1051,8 @@ def _save_odds_cache(data: dict, is_matchday: bool = False):
                 "is_matchday": is_matchday,
                 "data": data,
             }, f, indent=2)
-    except Exception:
-        pass
+    except (OSError, TypeError, ValueError) as exc:
+        log.debug("Odds cache not saved: %s", exc)
 
 
 def fetch_odds_batch(squad_player_names: list[str],
@@ -1014,7 +1065,7 @@ def fetch_odds_batch(squad_player_names: list[str],
     Strategy: fetch all EPL match odds, then match player names
     to bookmaker scorer/assist markets. One call covers all 20 teams.
     """
-    if not ODDS_API_KEY:
+    if not _key("ODDS_API_KEY"):
         return {}
 
     # Check cache first — most calls will hit cache
@@ -1037,7 +1088,7 @@ def fetch_odds_batch(squad_player_names: list[str],
         # Fetch player props (anytime scorer) for EPL
         url    = f"{ODDS_API_BASE_URL}/{ODDS_API_SPORT}/odds"
         params = {
-            "apiKey":  ODDS_API_KEY,
+            "apiKey":  _key("ODDS_API_KEY"),
             "regions": "uk",
             "markets": "h2h,totals",
             "oddsFormat": "decimal",
@@ -1084,7 +1135,7 @@ def fetch_odds_batch(squad_player_names: list[str],
         return result
 
     except Exception as e:
-        log.warning(f"Odds API batch fetch error: {e}")
+        log.warning("Odds API batch fetch error: %s", _redact(e))
         return {}
 
 
@@ -1145,8 +1196,8 @@ def _load_understat_cache() -> dict:
                    datetime.fromisoformat(fetched_at)).total_seconds() / 3600
             if age < UNDERSTAT_CACHE_HOURS:
                 return cache.get("data", {})
-    except Exception:
-        pass
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        log.debug("Understat cache unreadable: %s", exc)
     return {}
 
 
@@ -1157,8 +1208,8 @@ def _save_understat_cache(data: dict):
                 "fetched_at": datetime.now(timezone.utc).isoformat(),
                 "data": data,
             }, f, indent=2)
-    except Exception:
-        pass
+    except (OSError, TypeError, ValueError) as exc:
+        log.debug("Understat cache not saved: %s", exc)
 
 
 def fetch_understat_xg(player_name: str,
@@ -1279,7 +1330,7 @@ def fetch_all_sources(player_name: str, player_id: int, team_name: str,
     """
     results = [fetch_fpl_news(player_name, player_id, news_map, chance_map)]
 
-    chance      = chance_map.get(player_id, 100) or 100
+    chance      = _chance(chance_map, player_id)
     news        = news_map.get(player_id, "") or ""
     has_concern = force_full or chance < CONCERN_CHANCE_THRESHOLD or len(news) > 0
 
@@ -1302,14 +1353,24 @@ def fetch_all_sources(player_name: str, player_id: int, team_name: str,
     for sn, su in list(RSS_SOURCES.items())[:3]:  # BBC, Sky, FFS
         tasks[f"rss_{sn}"] = lambda s=sn, u=su: fetch_rss_news(player_name, s, u)
 
-    with ThreadPoolExecutor(max_workers=10) as executor:
-        futures = {executor.submit(fn): key for key, fn in tasks.items()}
+    executor = ThreadPoolExecutor(max_workers=10)
+    futures = {executor.submit(fn): key for key, fn in tasks.items()}
+    try:
         for future in as_completed(futures, timeout=FETCH_TIMEOUT + 2):
             try:
-                results.append(future.result(timeout=FETCH_TIMEOUT))
-            except Exception as e:
+                results.append(future.result())
+            except Exception as e:   # one source failing mustn't stop the answer
+                log.warning("News source %s failed: %s", futures[future], _redact(e))
                 results.append({"source": futures[future], "trust": "LOW",
-                                 "content": "Fetch timed out.", "available": False})
+                                 "content": "Fetch failed.", "available": False})
+    except FuturesTimeout:
+        # the sources still running are dropped; the answer goes ahead without them
+        for future, key in futures.items():
+            if not future.done():
+                log.warning("News source %s timed out", key)
+                results.append({"source": key, "trust": "LOW", "content": "Fetch timed out.", "available": False})
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
 
     if odds_data:
         results.append(get_player_odds_context(player_name, odds_data))
@@ -1388,18 +1449,6 @@ def format_sources_display(sources: list[dict],
 def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
                          bank_balance: float, free_transfers: int,
                          available_chips: list, current_gw: int) -> str:
-    def _xpts_local(row) -> float:
-        try:
-            v = row.get("expected_pts")
-            if v is not None and not pd.isna(v):
-                return float(v)
-        except Exception:
-            pass
-        try:
-            return float(row.get("predicted_pts", 0.0))
-        except Exception:
-            return 0.0
-
     lines = [f"=== MY SQUAD — GW{current_gw + 1} ==="]
     lines.append(
         f"Bank: £{bank_balance:.1f}M | "
@@ -1409,10 +1458,11 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
     if xi_result:
         cap = xi_result.get("captain", {})
         vc  = xi_result.get("vice_captain", {})
-        cap_pts = _xpts_local(cap) if hasattr(cap, "get") else float(cap.get("predicted_pts", 0)) if isinstance(cap, dict) else 0.0
-        vc_pts = _xpts_local(vc) if hasattr(vc, "get") else float(vc.get("predicted_pts", 0)) if isinstance(vc, dict) else 0.0
+        cap = cap if cap is not None else {}
+        vc = vc if vc is not None else {}
+        cap_pts, vc_pts = _xpts(cap), _xpts(vc)
         cap_ev_txt = ""
-        if isinstance(cap, dict) and "captain_ev" in cap:
+        if hasattr(cap, "get") and cap.get("captain_ev") is not None:
             try:
                 cap_ev_txt = f" | Cap EV: {float(cap.get('captain_ev', 0.0)):.1f}"
             except Exception:
@@ -1426,7 +1476,7 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
         xi = xi_result.get("starting_xi", pd.DataFrame())
         if not xi.empty:
             lines.append("\nStarting XI:")
-            for _, row in xi.sort_values("predicted_pts", ascending=False).iterrows():
+            for _, row in xi.assign(_x=xi.apply(_xpts, axis=1)).sort_values("_x", ascending=False).iterrows():
                 blank = " [BLANK]" if row.get("is_blank_next_gw") else ""
                 dgw   = " [DGW]"   if row.get("double_gws", 0) > 0 else ""
                 rel_txt = ""
@@ -1437,13 +1487,13 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
                         rel_txt = ""
                 lines.append(
                     f"  {row['player_name']:24s} {row['position']:3s} "
-                    f"£{row['price']:.1f}  xPts:{_xpts_local(row):.2f}  "
+                    f"£{row['price']:.1f}  xPts:{_xpts(row):.2f}  "
                     f"Run:{row.get('fixture_run_label','?')}{blank}{dgw}{rel_txt}"
                 )
         bench = xi_result.get("bench", pd.DataFrame())
         if bench is not None and not bench.empty:
             lines.append("Bench: " + " | ".join(
-                f"{r['player_name']} ({r['position']}, {_xpts_local(r):.1f}xPts)"
+                f"{r['player_name']} ({r['position']}, {_xpts(r):.1f}xPts)"
                 for _, r in bench.iterrows()
             ))
     return "\n".join(lines)
@@ -1503,12 +1553,13 @@ def build_player_context(player_name: str, enriched_df: pd.DataFrame,
     lines = [f"=== PLAYER: {row['player_name']} ==="]
     lines.append(
         f"Team: {row.get('team_name','?')} | {row['position']} | "
-        f"£{row['price']:.1f}M | Owned: {row.get('ownership_pct','?')}%"
+        f"£{row['price']:.1f}M | Owned: {row.get('selected_pct','?')}%"
     )
+    pts5 = row.get("pts_5gw")
     lines.append(
-        f"GW{current_gw+1} pred: {row['predicted_pts']} pts | "
-        f"xPts: {round(row['predicted_pts']*(1+float(row.get('roll3_threat',0) or 0)/100),2)} | "
-        f"5GW score: {row.get('combined_score',0)}"
+        f"GW{current_gw+1} xPts: {_xpts(row):.2f} | "
+        f"Next 5 GWs: {float(pts5):.1f} pts" if pts5 is not None and not pd.isna(pts5)
+        else f"GW{current_gw+1} xPts: {_xpts(row):.2f}"
     )
 
     # Improvement #10: Link injury news directly to next fixture
@@ -1592,15 +1643,14 @@ def build_comparison_context(player_names: list[str],
             player_rows[name] = matches.iloc[0]
 
     metrics = [
-        ("Pred Pts",      lambda r: f"{r['predicted_pts']:.2f}"),
-        ("5GW Score",     lambda r: f"{r.get('combined_score',0):.2f}"),
+        ("xPts next GW",  lambda r: f"{_xpts(r):.2f}"),
+        ("Pts 5 GWs",     lambda r: f"{float(r.get('pts_5gw', 0) or 0):.1f}"),
         ("Price",         lambda r: f"£{r['price']:.1f}M"),
-        ("Avg Diff",      lambda r: f"{r.get('avg_difficulty',3):.2f}"),
+        ("Pts/£M 5 GWs",  lambda r: f"{float(r.get('value_5gw', 0) or 0):.2f}"),
         ("Run",           lambda r: str(r.get('fixture_run_label','?'))),
         ("Blank GWs",     lambda r: str(r.get('blank_gws',0))),
         ("DGWs",          lambda r: str(r.get('double_gws',0))),
-        ("Momentum",      lambda r: f"{r.get('momentum_score',3):.2f}"),
-        ("Value/£M",      lambda r: f"{r.get('value_score',0):.3f}"),
+        ("Owned",         lambda r: f"{r.get('selected_pct','?')}%"),
     ]
 
     for metric_name, getter in metrics:
@@ -1617,10 +1667,9 @@ def build_comparison_context(player_names: list[str],
 
     # Verdict
     if len(player_rows) >= 2:
-        best = max(player_rows.items(),
-                   key=lambda x: float(x[1].get("combined_score", 0)))
-        lines.append(f"\nModel verdict: {best[0]} leads on 5GW combined score "
-                     f"({float(best[1].get('combined_score',0)):.2f})")
+        best = max(player_rows.items(), key=lambda x: float(x[1].get("pts_5gw", 0) or 0))
+        lines.append(f"\nModel verdict: {best[0]} leads on points over the next 5 GWs "
+                     f"({float(best[1].get('pts_5gw', 0) or 0):.1f})")
 
     return "\n".join(lines)
 
@@ -1691,9 +1740,10 @@ def assemble_context(question: str, my_team, others, enriched_df,
                       xi_result, bank_balance, free_transfers,
                       available_chips, current_gw, news_map, chance_map,
                       season, deadline_status, bootstrap=None,
-                      transfers=None) -> tuple[str, list[dict], list[str], list[str]]:
+                      transfers=None, chip_plan: str = "") -> tuple[str, list[dict], list[str], list[str]]:
     """
-    Returns (context_str, all_sources, contradictions, staleness_warnings).
+    Returns (context_str, all_sources, contradictions, staleness_warnings). chip_plan: the app's chip
+    plan in one line (the same one Home shows), sent with this season's rules.
     """
     intent        = detect_question_intent(question)
     all_sources   = []
@@ -1708,6 +1758,10 @@ def assemble_context(question: str, my_team, others, enriched_df,
         available_chips, current_gw
     ))
     context_parts[0] = f"[DEADLINE: {dl_text}]\n\n" + context_parts[0]
+
+    # The app's chip plan and this season's rules
+    context_parts.append("=== CHIPS AND RULES ===\n"
+                         + (f"App's chip plan: {chip_plan}\n" if chip_plan else "") + RULES_2026_27)
 
     # Transfer memory
     memory = load_transfer_memory(current_gw)
@@ -1724,44 +1778,46 @@ def assemble_context(question: str, my_team, others, enriched_df,
             intent["player_names"], enriched_df, current_gw
         ))
 
-    # Player context
-    players_to_fetch: set[tuple] = set()
+    # Player context: an ordered list, so the same question fetches the same players
+    players_to_fetch: list[tuple] = []
+
+    def _want(row) -> None:
+        item = (row["player_name"], int(row["player_id"]), row.get("team_name", ""))
+        if item not in players_to_fetch:
+            players_to_fetch.append(item)
 
     for name in intent["player_names"]:
         matches = enriched_df[
             enriched_df["player_name"].str.contains(name, case=False, na=False)
         ]
         if not matches.empty:
-            r = matches.iloc[0]
-            players_to_fetch.add((r["player_name"], int(r["player_id"]),
-                                   r.get("team_name", "")))
+            _want(matches.iloc[0])
 
     if intent["about_captain"] and xi_result:
         xi = xi_result.get("starting_xi", pd.DataFrame())
         if not xi.empty:
-            for _, row in xi.nlargest(3, "predicted_pts").iterrows():
-                players_to_fetch.add((row["player_name"], int(row["player_id"]),
-                                       row.get("team_name", "")))
+            # captain news for the top 3 by expected points
+            for _, row in xi.assign(_x=xi.apply(_xpts, axis=1)).nlargest(3, "_x").iterrows():
+                _want(row)
 
     if intent["about_injury"]:
         for _, row in my_team.iterrows():
-            chance = chance_map.get(int(row["player_id"]), 100) or 100
+            chance = _chance(chance_map, row["player_id"])
             news   = news_map.get(int(row["player_id"]), "") or ""
             if chance < 100 or news:
-                players_to_fetch.add((row["player_name"], int(row["player_id"]),
-                                       row.get("team_name", "")))
+                _want(row)
 
     if intent["about_differential"] and not others.empty:
-        for _, row in others.nlargest(3, "combined_score").iterrows():
-            players_to_fetch.add((row["player_name"], int(row["player_id"]),
-                                   row.get("team_name", "")))
+        rank = "pts_5gw" if "pts_5gw" in others.columns else "expected_pts"
+        for _, row in others.nlargest(3, rank).iterrows():
+            _want(row)
 
     # Pre-fetch odds batch ONCE for all squad players (quota-efficient)
     squad_names = my_team["player_name"].tolist() if hasattr(my_team, "player_name") else []
     odds_data   = fetch_odds_batch(squad_names, deadline_status)
 
     # Fetch sources & build player contexts
-    for pname, pid, tname in list(players_to_fetch)[:MAX_PLAYERS_IN_CONTEXT]:
+    for pname, pid, tname in players_to_fetch[:MAX_PLAYERS_IN_CONTEXT]:
         sources = fetch_all_sources(pname, pid, tname, current_gw,
                                     news_map, chance_map, season,
                                     force_full=intent["about_injury"],
@@ -1802,11 +1858,11 @@ def call_groq(question: str, context: str,
               stream: bool = False):
     if not GROQ_OK:
         return LLM_FAILED
-    if not GROQ_API_KEY:
+    if not _key("GROQ_API_KEY"):
         return "GROQ_API_KEY not set"
     try:
         from groq import Groq
-        client   = Groq(api_key=GROQ_API_KEY)
+        client   = Groq(api_key=_key("GROQ_API_KEY"))
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
         if chat_history:
             for msg in chat_history[-(MAX_CHAT_HISTORY * 2):]:
@@ -1827,7 +1883,7 @@ def call_groq(question: str, context: str,
             )
             return resp.choices[0].message.content.strip()
     except Exception as e:
-        log.error(f"Groq error: {e}")
+        log.error("Groq error: %s", _redact(e))
         return LLM_FAILED
 
 
@@ -1836,11 +1892,11 @@ def call_gemini(question: str, context: str,
                 stream: bool = False):
     if not GEMINI_OK:
         return LLM_FAILED
-    if not GEMINI_API_KEY:
+    if not _key("GEMINI_API_KEY"):
         return "GEMINI_API_KEY not set"
     try:
         from google import genai
-        client = genai.Client(api_key=GEMINI_API_KEY)
+        client = genai.Client(api_key=_key("GEMINI_API_KEY"))
         history_lines = []
         if chat_history:
             for msg in chat_history[-(MAX_CHAT_HISTORY * 2):]:
@@ -1857,7 +1913,7 @@ def call_gemini(question: str, context: str,
         )
         # Keep non-stream response path for current dashboard integration.
         resp = client.models.generate_content(
-            model=GEMINI_MODEL,
+            model=_cfg_or_env("GEMINI_MODEL", "gemini-2.5-flash"),
             contents=prompt,
         )
         txt = getattr(resp, "text", None)
@@ -1866,7 +1922,7 @@ def call_gemini(question: str, context: str,
         # Fallback if SDK returns parts structure without .text
         return str(resp)
     except Exception as e:
-        log.error(f"Gemini error: {e}")
+        log.error("Gemini error: %s", _redact(e))
         return LLM_FAILED
 
 
@@ -1874,7 +1930,7 @@ def call_gemini(question: str, context: str,
 # CACHE
 # ─────────────────────────────────────────
 
-def _get_cached(key: str) -> str | None:
+def _get_cached(key: str) -> tuple | None:
     if key in _response_cache:
         resp, ts = _response_cache[key]
         if (datetime.now(timezone.utc).timestamp() - ts) < CACHE_TTL_SECONDS:
@@ -1883,7 +1939,7 @@ def _get_cached(key: str) -> str | None:
     return None
 
 
-def _set_cached(key: str, resp: str):
+def _set_cached(key: str, resp: tuple):
     _response_cache[key] = (resp, datetime.now(timezone.utc).timestamp())
 
 
@@ -1895,7 +1951,7 @@ def run_analyst(question: str, my_team, others, enriched_df,
                 xi_result, bank_balance, free_transfers,
                 available_chips, current_gw, news_map, chance_map,
                 bootstrap=None, chat_history=None, transfers=None,
-                use_stream=False) -> dict:
+                use_stream=False, chip_plan: str = "") -> dict:
     """
     Main entry point. Returns full result dict.
     """
@@ -1903,14 +1959,15 @@ def run_analyst(question: str, my_team, others, enriched_df,
     deadline_status = get_deadline_status(bootstrap or {}, current_gw)
 
     squad_ids  = tuple(my_team["player_id"].tolist()) if hasattr(my_team, "player_id") else ()
-    cache_key  = _context_hash(question, squad_ids)
-    cached_ans = _get_cached(cache_key)
+    cache_key  = _context_hash(question, squad_ids, free_transfers, bank_balance, current_gw)
+    cached = _get_cached(cache_key)
 
-    if cached_ans and not use_stream:
+    if cached and not use_stream:
+        cached_ans, cached_conf = cached
         return {
             "answer":           cached_ans,
             "sources":          [],
-            "confidence":       ("HIGH", 85.0),
+            "confidence":       cached_conf,         # the confidence the answer had
             "source_display":   "*(Served from cache — same question within 5 mins)*",
             "context_used":     "",
             "contradictions":   [],
@@ -1926,19 +1983,19 @@ def run_analyst(question: str, my_team, others, enriched_df,
         available_chips=available_chips, current_gw=current_gw,
         news_map=news_map, chance_map=chance_map, season=season,
         deadline_status=deadline_status, bootstrap=bootstrap,
-        transfers=transfers,
+        transfers=transfers, chip_plan=chip_plan,
     )
 
-    provider = str(ANALYST_PROVIDER or "groq").lower().strip()
+    provider = _provider()
     if provider == "gemini":
         answer = call_gemini(question, context, chat_history, stream=use_stream)
     else:
         answer = call_groq(question, context, chat_history, stream=use_stream)
 
-    if not use_stream and isinstance(answer, str) and answer != LLM_FAILED:
-        _set_cached(cache_key, answer)
-
     conf_label, conf_score = build_source_confidence(sources)
+    if not use_stream and isinstance(answer, str) and answer != LLM_FAILED:
+        _set_cached(cache_key, (answer, (conf_label, conf_score)))
+
     source_display = format_sources_display(sources, contradictions, staleness)
 
     return {
@@ -1959,17 +2016,19 @@ def run_analyst(question: str, my_team, others, enriched_df,
 # STATUS FLAGS (for dashboard status bar)
 # ─────────────────────────────────────────
 
-ANALYST_STATUS = {
-    # an LLM the analyst can actually call: SDK installed and its key set
-    "llm_ready":  (GEMINI_OK and bool(GEMINI_API_KEY)) if str(ANALYST_PROVIDER).strip() == "gemini"
-                  else (GROQ_OK and bool(GROQ_API_KEY)),
-    "groq":       GROQ_OK,
-    "gemini":     GEMINI_OK,
-    "newsapi":    NEWSAPI_OK,
-    "feedparser": FEEDPARSER_OK,
-    "understat":  UNDERSTAT_OK,
-    "odds_api":   bool(ODDS_API_KEY),
-}
+def analyst_status() -> dict:
+    """What the analyst can use right now (keys read now, so a newly added key counts)."""
+    return {
+        # an LLM the analyst can actually call: SDK installed and its key set
+        "llm_ready":  (GEMINI_OK and bool(_key("GEMINI_API_KEY"))) if _provider() == "gemini"
+                      else (GROQ_OK and bool(_key("GROQ_API_KEY"))),
+        "groq":       GROQ_OK,
+        "gemini":     GEMINI_OK,
+        "newsapi":    NEWSAPI_OK,
+        "feedparser": FEEDPARSER_OK,
+        "understat":  UNDERSTAT_OK,
+        "odds_api":   bool(_key("ODDS_API_KEY")),
+    }
 
 
 # ─────────────────────────────────────────
