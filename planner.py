@@ -116,11 +116,8 @@ def _gw_set(weeks: int | list[int] | None) -> set[int]:
 
 def _hold_value(chip: str, expiry: int, last_gw: int, next_gw: int) -> float:
     """What keeping a chip is worth (chip_planner.hold_value): 0 if it expires inside the horizon (it's
-    lost). The Wildcard is tried only next GW and in one later week (wildcard_week), so keeping it
-    counts while it can still be played after next GW (else a Wildcard expiring inside the horizon
-    would be played at any gain)."""
-    if chip == "Wildcard":
-        return chip_planner.hold_value(chip, 1 if expiry > next_gw else 0)
+    lost), for the Wildcard too: it is tried next GW and in a later week before it expires
+    (wildcard_later_week), so the plan plays it in the better of the two rather than losing it."""
     if expiry <= last_gw:
         return 0.0
     return chip_planner.hold_value(chip, expiry - last_gw)

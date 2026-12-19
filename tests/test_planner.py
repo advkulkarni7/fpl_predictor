@@ -474,11 +474,17 @@ def test_free_hit_scheduled_next_gw_means_no_use_plan():
     assert planner.first_week_line(r, {}) == "Play the Free Hit (your squad comes back the GW after)"
 
 
-def test_a_wildcard_expiring_inside_the_horizon_still_counts_while_it_can_be_played_later():
-    # Review finding: held value 0 made a Wildcard expiring inside the horizon win at any gain.
-    assert planner._hold_value("Wildcard", NEXT + 2, NEXT + 5, NEXT) == chip_planner.WILDCARD_HOLD_VALUE
-    assert planner._hold_value("Wildcard", NEXT, NEXT + 5, NEXT) == 0.0
+def test_a_wildcard_expiring_inside_the_horizon_is_played_not_lost(monkeypatch):
+    # Phase 3 chip-timing replay: a Wildcard expiring inside the horizon counted +8 for keeping, so
+    # the plan kept it until its week went to another chip and it was lost unplayed.
+    assert planner._hold_value("Wildcard", NEXT + 2, NEXT + 5, NEXT) == 0.0
+    assert planner._hold_value("Wildcard", NEXT + 6, NEXT + 5, NEXT) == chip_planner.WILDCARD_HOLD_VALUE
     assert planner._hold_value("Bench Boost", NEXT + 2, NEXT + 5, NEXT) == 0.0
+    monkeypatch.setattr(planner, "HORIZON", 4)
+    sq, pool, info = _wildcard_case(0.3)                             # a small gain, under the +8 kept
+    info["chip_expiry"]["Wildcard"] = NEXT + 3                       # but it expires inside the 4 GWs
+    r = planner.plan_team(sq, pool, 0.0, 1, info, None, NEXT)
+    assert planner.wildcard_week(planner.best_plan(r)) is not None   # played before it expires
 
 
 def test_chips_scheduled_after_the_plans_weeks_stay_scheduled():
