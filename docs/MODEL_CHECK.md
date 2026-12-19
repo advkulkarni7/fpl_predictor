@@ -1178,6 +1178,39 @@ counts GWs without one: a solver out of memory gives none, which stopped an earl
   transfer). 4 and 6 cost a little more.
 - Run time: four replays side by side, 2025/26 35–45 min each, 2026/27 5–6 min.
 
+# Chip timing: the app's chip logic vs fixed rules (`analysis/exp_chip_timing.py`, Phase 3 item 2)
+
+Both strategies make their transfers with the planner (hit margin 2, 1 pt per free transfer left)
+on the same honest projections; they differ only in chips:
+
+- **fixed**: the season replay's thresholds (Wildcard / Free Hit when the one-week squad gain is
+  8 / 10+, Bench Boost / Triple Captain when predicted bench / captain points are 9 / 7+, each forced
+  near the half's end).
+- **app**: what the app does: `chip_planner.plan_chips` schedules the Free Hit, Bench Boost and
+  Triple Captain, `planner.plan_team` plays or holds each in its week (the Wildcard next GW or in its
+  later week) together with the transfers; the replay plays the chip the called plan plays next GW.
+
+Chips on, the 10 standard starts. The replay's last GW is every strategy's chip deadline (2026/27
+stops at GW15 before the half ends at GW19; otherwise a strategy that keeps chips for later loses
+them uncounted, which first made the app look 2.7 pts/GW worse there). The Free Hit plays the
+replay's own best one-week squad in both. Every GW had a plan.
+
+| | app − fixed, per GW | 2025/26 (6 starts) | 2026/27 (4 starts) |
+|---|---|---|---|
+| first run | −0.05 (−2.01 to +1.76), 5/10 better | +1.74 | −2.72 |
+| **after the Wildcard fix** | **+0.71 (−0.80 to +2.42)**, 5/10 better | +0.59 | +0.88 |
+
+- The first run found a bug: a Wildcard expiring inside the planned weeks counted +8 for keeping,
+  so the plan kept it until its week went to another chip and it expired unplayed (2026/27 start GW8
+  lost its Wildcard: −6.6 pts/GW). Fixed (`3c990f6`): it now counts 0, like every other chip.
+  Fixed vs old logic: +0.75 (−1.38 to +3.10), 5 of 10 starts identical.
+- **The app's chip logic doesn't do worse than the fixed rules** (+0.71, interval includes 0), so
+  no fallback. It isn't clearly better either.
+- Planner time in the replay: 8.6 s a GW (2025/26, chips included; max 40 s), 7.1 s (2026/27).
+- Both strategies play the Bench Boost in the first week of most starts: the replay starts each one
+  from a fresh £100m squad whose bench is strong. That favours neither.
+- Cells: `analysis/out/exp_chip_timing_{app,fixed}_{season}.csv` (with the chips each start played).
+
 # Overnight: price watch (`analysis/exp_price_watch.py`, 2026-12-18) — not shown
 
 - **FPL's own field:** bootstrap now has `price_change_percent` (progress towards a change),
