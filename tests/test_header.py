@@ -54,12 +54,15 @@ def test_the_team_name_falls_back_to_the_id():
     assert team_label(None, 5558831) == "Team 5558831" and team_label("  ", 5558831) == "Team 5558831"
 
 
-def test_config_toml_has_dark_and_light_themes_with_the_apps_teal():
-    cfg = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
-    dark, light = cfg["theme"]["dark"], cfg["theme"]["light"]
-    assert dark["base"] == "dark" and dark["primaryColor"].lower() == "#27e8a7"
-    assert light["base"] == "light" and light["backgroundColor"].lower() != "#ffffff"
-    assert "ff4b4b" not in (ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8").lower()   # no red
+def test_config_toml_is_dark_for_everyone_with_the_apps_teal():
+    """Until step 3 brings light mode back: one dark [theme], no light/dark pair (so a phone in light mode
+    still gets the dark theme, with no white header and no red accents), matching the app's own CSS."""
+    text = (ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
+    theme = tomllib.loads(text)["theme"]
+    assert theme["base"] == "dark" and "light" not in theme and "dark" not in theme
+    assert theme["primaryColor"].lower() == "#27e8a7" and "ff4b4b" not in text.lower()       # no red
+    src = (ROOT / "fpl_dashboard.py").read_text(encoding="utf-8")
+    assert re.search(r'^APP_THEME = "dark"', src, re.M) and "get_theme_tokens(APP_THEME)" in src
 
 
 # ── Pages ────────────────────────────────────────────────────────────────────────────────────────────
