@@ -87,7 +87,7 @@ Commits `626965f`, `024eb27` and `d91ca8b`, pushed 2026-12-17 with your OK:
   - 1.4: `app.py` deleted; `/squad_value_history.json` gitignored.
 - Also done, outside this plan: free-transfer sidebar input (0–5, pre-filled from history) driving the hit analysis; 2026/27 season label; `.gitignore` rewritten as UTF-8. To-dos in `TODO.md`: `use_container_width` migration and the Transfer Planner speed-up (~70 s).
 
-### Done in this session (not committed, waiting for review)
+### Done in this session (committed `22d4db2`, pushed 2026-12-17)
 
 - 1.1: removed the DB-first loading and the page-level snapshot lookup from `fpl_dashboard.py` (`_build_runtime_from_snapshot_bundle`, `_attach_snapshot_fixture_wide_cols`, the stale-snapshot check and the "DB Snapshot" source label). Deleted `db/`, `jobs/build_snapshot.py` and `jobs/__init__.py` (it only existed for `python -m jobs.build_snapshot`). Removed the team-cache hooks from `fpl_phase1_model.py` (they were no-op stubs) and `psycopg[binary]` from `requirements.txt`.
 - 1.2: the app always serves the `data/` files. Older than 30 h, it shows a visible warning ("Projections are N h old ... Click Refresh Data") and every badge turns Stale. Every badge (top bar, snapshot banner, Home deadline strip, sidebar) now uses the data's own timestamp. Before, the sidebar used the page-load time, so it always said Fresh. The sidebar caption reads "Data as of <time> UTC · Fresh/Stale".
@@ -125,11 +125,11 @@ Tasks and per-task log: `docs/OVERNIGHT_PLAN.md`. Morning summary: `docs/OVERNIG
 - Model fix on the branch: `82393bc` (off-by-one in next-GW features, opponent-strength lookup). Not verified by a full precompute run.
 - Not done overnight: 8-GW projections, Transfer Planner speed, selling prices, Step 4 audit. Found: the app overstates the budget by using current prices instead of selling prices (~£1.5–2m for team 5558831).
 
-## Model v2 (branch `model-v2`, started 2026-12-17)
+## Model v2 (branch `model-v2`, started 2026-12-17) — merged to main (`97e9abf`, 2026-12-17), live
 
 - Items 1–4 and the first walk-forward are done in `analysis/model_v2.py` and `analysis/walk_forward_v2.py`. Results and design are in `docs/MODEL_CHECK.md` ("Model v2").
 - Result: best overall, but only narrowly and not statistically clear. Clean-sheet chances have no skill.
-- Not wired into the app. Boosts not started; waiting for review.
+- Not wired into the app at this point; wired in and merged later (`97e9abf`). Boosts: v2.2–v2.4 below.
 
 ### Next model steps
 
@@ -140,32 +140,31 @@ Now, before any other boosts:
 - [x] v2.3 Calibration: shrink team ratings and player goal chances where they're overconfident (clean sheets, the 20–40% goal range).
 - [x] v2.4 Blend: a per-position mix of v2 and points per 90, weights chosen on 2025/26 and checked on this season. Report which model wins per position on both seasons.
 
-After that (not started):
+After that:
 
 - [x] A. Season replay: simulate following the app every GW of 2025/26 and this season (transfers, captain, chips, hits), and compare total points with simple strategies and with the actual 2026/27 season of team 5558831 so far.
-- [ ] B. Multi-week planner: one optimiser for transfers, hits, banked free transfers and chips over the next 6–8 GWs, using v2's per-fixture projections. Open-source FPL solvers (e.g. sertalpbilal/FPL-Optimization-Tools) show the approach.
-- [ ] C. Live inputs: player goalscorer/assist odds and team news for minutes, as optional live adjustments, if a reliable source is available.
+- [x] B. Multi-week planner (done in Phase 3: `planner.py`, `7e2d8fc` and the follow-ups below): one optimiser for transfers, hits, banked free transfers and chips over the next 6–8 GWs, using v2's per-fixture projections. Open-source FPL solvers (e.g. sertalpbilal/FPL-Optimization-Tools) show the approach.
+- [x] C. Live inputs: player goalscorer/assist odds and team news for minutes, as optional live adjustments, if a reliable source is available. **Checked and closed, nothing built** (Phase 3 finish, item 3): The Odds API's player markets can't be validated on the free plan (no history) and come from US bookmakers only; no team-news source beats FPL's own. Revisit only with historical player odds (Later).
 
 - v2.1–v2.4 done (results in `docs/MODEL_CHECK.md`, "Two-season test"):
   - The v2/per-90 blend is best overall on both seasons.
   - Midfield: the fixed old model wins. Goalkeepers: v2 wins on 2025/26, points per 90 this season.
   - Odds help team probabilities only. Calibration dropped (no out-of-sample gain).
-- Not committed yet; waiting for review. A–C not started.
+- Committed and merged (`97e9abf`). A, B and C: see the list above.
 
 - Midfield mix (70% old + 30% v2) wins on both seasons.
 - The per-position predictor and 8-week projections are wired into `precompute.py` on `model-v2` (`fpl_model_v2.py`). The local run is sane and all 7 pages render on the new files; `data/` restored.
-- Waiting for OK to commit and merge.
+- Merged to main (`97e9abf`).
 - Open: week-1 vs weeks-2–8 scale mismatch for midfielders in `proj_total`; old/v2 mix for forwards found but not adopted.
 - Scale fixed: per-position a + b × prediction rescale to actual points (fitted on 2025/26, checked on 2026/27) before mixing and for weeks 2–8. Totals are within ±3% per position on both seasons; ranking unchanged; GW16 vs GW17 levels now match. See `docs/MODEL_CHECK.md` "Scale".
-- Waiting for OK to commit and merge.
+- Merged to main (`97e9abf`).
 
 ## Phase 1 (branch `phase1`)
 
-- [ ] Later: add ODDS_API_KEY as a GitHub secret, then confirm pipeline_meta.json shows odds_source as The Odds API with fixtures_with_odds above 0.
 - [x] P1.1 Weekly accuracy tracking: keep each GW's final pre-deadline projections in data/; after each GW, score them against actual points (ranking, average error, predicted vs actual totals, by position) into data/model_tracking.csv; flag a position whose ranking stays below its two-season average for 3 weeks running; show the trend in Season Tracker.
 - [x] P1.2 Selling prices from entry/{id}/transfers/ and the GW history (Free Hit transfers reverted); selling value + bank for every budget (transfers, chip planner, Free Hit squad); "Money available" in the sidebar.
 
-### Phase 1 progress (not committed, waiting for review)
+### Phase 1 progress (merged to main `518e2d9`, 2026-12-17)
 
 - P1.1 tracking:
   - `tracking.py`. Each precompute run writes the next GW's projections to `data/projections/gw{N}.csv` until that GW's deadline; once FPL marks the GW current, the file is frozen.
@@ -251,7 +250,6 @@ After that (not started):
   - BPS weights fitted per season from FPL's match BPS (they follow the published 2026/27 change); player BPS per 90 for the rest; each fixture simulated, 3/2/1 to the top three.
   - Bonus itself better predicted (lower error, better rank correlation in almost every position and season), totals 0.94 of actual.
   - Ranking test worse this season for GK/DEF/FWD (not significant), replay −0.93 (−1.74 to −0.08). Removed again; details in MODEL_CHECK.md item 5.
-- [ ] Re-test items 4 and 5 (commits 0153255 and 0887595) after GW25, when this season's replay covers more weeks.
 - [x] 2.6 Penalties, set pieces, top forwards ~12% low
   - Penalties and set pieces: skipped for now. FPL's xG already includes penalties and no source has per-match penalties or free kicks for 2025/26 or 2026/27 (FPL has none, Understat's site changed, vaastav's Understat files stop at 2024/25); FPL's set-piece order exists only as snapshots (end of 2025/26, today). A penalty bump would double-count for regular takers. Revisit when a source with non-penalty xG per match exists: take penalty xG out of each player's share and give the team's expected penalty xG to the current taker.
   - Top forwards: the shortfall comes from the rescale (slope below 1) and the 20% per-90 share in the forwards' mix; raw v2 is about right (analysis/exp_forwards.py).
@@ -278,7 +276,6 @@ After that (not started):
 - [x] 14 Staging: `staging` branch created locally from main (push and Streamlit Cloud steps in the wrap-up report).
 
 ### Monthly re-tune
-- [ ] Once a month (next: mid-January, after GW21): `.venv\Scripts\python analysis\retune.py --refresh`. It refits the rescale, the mix weights and the scale per week ahead (`HORIZON_SCALE`, from a re-run of the multi-week backtest) on 2025/26 and this season pooled and writes `analysis/out/retune_report.md`. Also re-check the Free Hit ratio (`analysis/exp_fh_shrink.py`). Apply a proposal only if it passes the ranking test (no position worse) and the paired replay.
 
 ## Phase 2 item 8: congestion and rotation — complete (merged to main 2026-12-18)
 
@@ -304,7 +301,7 @@ After that (not started):
 - Live site, Team ID 5558831: all 7 pages without errors (Season Tracker fixed by the reboot: "Starting XI xPts 57.3, likely 36–79"); "Starts" labels on My Squad (e.g. "Bench in GW17: Raya 95%, Konsa 41%, Kostoulas 70%, Van Hecke 53%") and the Transfer Planner (Konsa 41% → Gabriel 93%); chip plan on Home and My Squad TC GW16 (+6.7) · BB GW17 · FH GW19, the same as the local run.
 - Tests workflow passes on main.
 
-## Step 4: code audit (2026-12-17, read-only) — done, not committed
+## Step 4: code audit (2026-12-17, read-only) — done, committed (`7248e76`)
 
 - `docs/AUDIT.md`: every module and both workflows (what it does, pages, dead/duplicate code, bugs and 2026/27 rules, speed), page first-load times, a ranked fix list (25 items; Phase 3/4 items marked, not ranked), and keep/merge/cut per page for the Phase 4 layout.
 - Most urgent: the chip planner spends every chip within 5 weeks once the second half starts (fix before the GW20 deadline); the app keeps advising on last week's projections after a deadline until precompute runs, and the 6-hourly cron actually runs about once a day.
@@ -324,10 +321,8 @@ After that (not started):
 - Manual workflow run `50236751060` (06:02 UTC, `6e356ae`): due check passed as a manual run, precompute 15 s, data commit `7e67258`. `data/pipeline_meta.json`: status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players). Both data files: `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23`, none empty.
 - Still to do (Left for Advait): the outside hourly scheduler (cron-job.org + fine-grained token).
 
-## Phase 3 (next — not started)
+## Phase 3: the engine behind transfers, captain, chips and value picks — steps 1 and 2 merged to main; finished on `overnight-1218` (not merged)
 
-- [ ] Price watch (replaces the paused price model; until then price predictions stay hidden). Overnight task 5: backtested, below the 70% bar, not shown. Since Dec 18 precompute saves FPL's own fields each run (`data/price_changes.csv`, see below).
-- [ ] After GW25: backtest Price watch on `data/price_changes.csv` (FPL's progress towards a change, in whole percent, and its likelihood for each of the next 3 nights; cost shows when a change happened; read with `groupby("player_id").ffill()`). Show it only if it reaches the 70% bar. Check the file's size after a week of runs: estimated 3–5 MB for the season.
 - [x] Bench order and autosub-aware advice (overnight task 3).
 - [x] Captain advice that accounts for ownership (safe vs differential picks) (overnight task 4).
 - [x] Chip planner on v2's weekly projections (`proj_gw`, difficulty scaling only as fallback); exact Free Hit XI; Free Hit halving removed (actual / predicted gain 1.03, 0.71 to 1.32); Bench Boost start labels for the planned week. Re-check the Free Hit ratio with the monthly re-tune (this season's 36 XI-GWs gave 0.25).
@@ -335,9 +330,9 @@ After that (not started):
 From the Step 4 audit (`docs/AUDIT.md` ranked list; numbers are the audit's):
 
 - [x] Speed (audit #9): build the asset maps without `st.cache_data` hashing the 2 MB bootstrap (~0.7 s every rerun) and key `cached_differential_picks` on `others` only; fetch `entry/{id}/history/` once per load (now 3×); cache bootstrap and fixtures for all teams; import shap/sklearn/xgboost/matplotlib (phase1) and groq/google-genai (phase7) lazily (~4 s per cold start).
-- [ ] Wildcard planning (audit #10): plan the second-half Wildcard with FH/BB/TC, one chip per GW, and show it on Home's chip card. Partly done (overnight task 1): the planner weighs a Wildcard next GW against using or rolling, with the other chips in their weeks, and shows it on Home's chip card and Use Chips; a Wildcard in a later week isn't planned yet (it made each solve 3–10 s).
-- [ ] Later: plan the Wildcard in later weeks, not only next GW (the rest of audit #10). A free Wildcard week made each solve 3–10 s at the old 0.5% gap; at 0.2 pts it needs a faster model first (or one solve per candidate week, run only on Use Chips).
-- [ ] Later: test the planner's chip timing in the paired replay. Today the replay gives the planner no chips (`chips {}`) and its own chip rules play them for both strategies, so only the transfer calls are tested.
+- [x] Wildcard planning (audit #10, done: `effe262`): plan the second-half Wildcard with FH/BB/TC, one chip per GW, and show it on Home's chip card. Partly done (overnight task 1): the planner weighs a Wildcard next GW against using or rolling, with the other chips in their weeks, and shows it on Home's chip card and Use Chips; a Wildcard in a later week isn't planned yet (it made each solve 3–10 s).
+- [x] Plan the Wildcard in later weeks, not only next GW (the rest of audit #10; done: `effe262`). A free Wildcard week made each solve 3–10 s at the old 0.5% gap; at 0.2 pts it needs a faster model first (or one solve per candidate week, run only on Use Chips).
+- [x] Test the planner's chip timing in the paired replay (done: `c69e567`, MODEL_CHECK.md "Chip timing"). Today the replay gives the planner no chips (`chips {}`) and its own chip rules play them for both strategies, so only the transfer calls are tested.
 - [x] Blank and double weeks in the next-GW mix (audit #11): scale the 10% per-90 share by next GW's fixture count (a blanking GK/DEF/FWD now gets ~0.4, a DGW player runs ~0.3 low). Before the GW30 blank.
 - [x] 3+ free transfers (audit #12, overnight task 1): 3-move plans when 3–5 FTs are banked; the multi-GW plan takes the FT count (−4 with 0 FT); fix "two moves cost no hit" text.
 - [x] Delete dead code, one XI picker (audit #13): ~5,000 lines (phase3 ~1,900, phase4 ~830, phase2 ~550, phase1 ~600, phase7 ~500, dashboard ~400; CLIs, superseded transfer engine, component/price/quantile models, dev QA panel, config/team fallbacks); replace `optimize_xi_ilp` and `chip_planner._best_xi` with `transfer_maths.lineup` + vice/bench helpers (fixes the two vice-captains); move `test_rules.py`'s budget tests to `transfer_maths`.
@@ -352,9 +347,9 @@ From the Step 4 audit (`docs/AUDIT.md` ranked list; numbers are the audit's):
 - [x] Reload safeguard (audit #24): reload the modules that import from a changed one; stamp `chip_planner`/phase7 in the same rerun; drop `fpl_model_v2`/`tracking` from the list.
 - [x] Workflow hygiene (audit #25): drop the four secrets precompute never reads; slim requirements for precompute (~20–30 s); shallow clone (119 MB of bot history); prior season from one place; tests run once per PR; an end-to-end precompute test.
 
-### Phase 3, step 1: cleanup and speed (branch `phase3`, 2026-12-18) — done, waiting for OK
+### Phase 3, step 1: cleanup and speed (branch `phase3`, 2026-12-18) — done, merged to main (`58b8b8c`, 2026-12-18)
 
-Not merged or pushed. One commit per item (item 2 in four parts, item 4 plus a test follow-up).
+One commit per item (item 2 in four parts, item 4 plus a test follow-up).
 
 1. **Missing projections** (audit #22, `89617f1`): when `data/` is missing or unreadable the app no longer runs the old pipeline; it says "Projections are missing right now; the next update will rebuild them." and shows the squad (prices, selling prices), bank, money available, chips left and the next deadline. Smoke test with an empty and an unreadable data folder.
 2. **Dead code, one XI picker** (audit #13):
@@ -489,6 +484,24 @@ Audit fixes (Step 2):
 - **No silent broad excepts** (27 places in the app, model, precompute, analyst and two scripts): each now catches the errors that can happen (e.g. `OSError`/`ValueError` reading the data files, `requests.RequestException` fetching match odds, `TypeError`/`ValueError` parsing numbers) and logs them; where users see something, one plain line (e.g. "The latest projections can't be read right now."). The match-odds fetch, which hid every failure, now says which source failed (without the key). `tests/test_no_silent_except.py` scans the code and fails on any broad except that only passes, continues or returns (27 before the fix).
 - **A Wildcard expiring inside the planned weeks is played, not lost** (`planner._hold_value`): keeping it counted +8 whenever it could still be played after next GW, even when it expired inside the horizon, so the plan kept it until its week went to another chip and it expired unplayed (found by the chip-timing replay, item 2: 2026/27 start GW8 lost its Wildcard). It now counts 0, like every other chip: the plan plays it next GW or in its later week, whichever is better. Paired replay vs the old logic, same starts: +0.75 pts/GW (−1.38 to +3.10), 5 of 10 starts identical; not worse, kept. The test fails without the fix.
 - **End-to-end scenarios** (`tests/test_smoke_scenarios.py`, smoke): one session per scenario goes Home → My Squad (before the plan) → Transfer Planner (makes it) → Use Chips → Home → My Squad and checks no exception or slip on any page, no verdict or chip played before the plan, then Home's call = the Transfer Planner's, a chip Home plays = Use Chips' call, Home's captain named on My Squad. Scenarios: 0, 1 and 5 free transfers; a transfer already made; files from before the last deadline (the app shifts to the live week and says so); backup-model data; a synthetic blank (Man City) and double (Arsenal) next GW (Haaland never captain). FPL updating stays `test_fpl_updating_shows_one_line_and_projections`. All pass.
+
+## Waiting on real games
+
+- [ ] **First tracking score, after GW16 is played and scored**: Season Tracker's Model tab and `data/model_tracking.csv` (P1.1) get their first row; check the ranking and error by position against the two-season averages.
+- [ ] **4-weeks-ahead tracking, after GW19**: the first GW whose projection was saved 4 weeks before (`proj_plus4`) is scored.
+- [ ] Re-test items 4 and 5 (commits 0153255 and 0887595) after GW25, when this season's replay covers more weeks. (moved from Phase 2)
+- [ ] Once a month (next: mid-January, after GW21): `.venv\Scripts\python analysis\retune.py --refresh`. It refits the rescale, the mix weights and the scale per week ahead (`HORIZON_SCALE`, from a re-run of the multi-week backtest) on 2025/26 and this season pooled and writes `analysis/out/retune_report.md`. Also re-check the Free Hit ratio (`analysis/exp_fh_shrink.py`). Apply a proposal only if it passes the ranking test (no position worse) and the paired replay. (moved from the wrap-up; first after GW21)
+
+## Later (deferred, each with what triggers it)
+
+- [ ] Price watch (replaces the paused price model; until then price predictions stay hidden). Overnight task 5: backtested, below the 70% bar, not shown. Since Dec 18 precompute saves FPL's own fields each run (`data/price_changes.csv`, see below). Trigger: after GW25 (next line).
+- [ ] After GW25: backtest Price watch on `data/price_changes.csv` (FPL's progress towards a change, in whole percent, and its likelihood for each of the next 3 nights; cost shows when a change happened; read with `groupby("player_id").ffill()`). Show it only if it reaches the 70% bar. Check the file's size after a week of runs: estimated 3–5 MB for the season.
+- [ ] **Price changes in the planner**: prices stay at today's for every planned GW (a Free Hit week's money can be ~£1M less after 3 weeks, about half a point; Phase 3 finish item 4). Trigger: Price watch passing its backtest, then feed its predictions in.
+- [ ] **Live player odds (plan item C)**: revisit only with a source that has historical player odds to test first (a paid The Odds API plan, or another). Trigger: such a source.
+- [ ] Later: add ODDS_API_KEY as a GitHub secret, then confirm pipeline_meta.json shows odds_source as The Odds API with fixtures_with_odds above 0. Trigger: Advait adds the key (also under Left for Advait).
+- [ ] **Wildcard weeks**: the planner tries the Wildcard next GW and in one later GW (the week the squad falls furthest behind); letting it pick any week made each solve 2–4× slower. Trigger: a faster model (e.g. a better formulation of the budget, which is what makes the solves slow).
+- [ ] **Planner time on Streamlit Cloud**: the Transfer Planner's first load is ~10 s locally (the plan ~4–5 s); measure on the live site after the merge. Trigger: the merge of `overnight-1218`.
+- [ ] **Page-only audit leftovers**: Fixture Planner fixes (rest of audit #19) and small page fixes (rest of audit #23, incl. Home's old-threshold chip fallbacks) are Phase 4 items 4.13 and 4.14. Trigger: Phase 4.
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
