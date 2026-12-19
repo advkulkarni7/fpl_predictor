@@ -407,7 +407,7 @@ def captain_margin(xi: pd.DataFrame, col: str = "expected_pts") -> tuple[str, fl
 
 # Scout's two-player compare: (label, column, format, which is better). Each figure in its own units.
 COMPARE_ROWS = [
-    ("xPts next GW", "expected_pts", "{:.2f}", "higher"),
+    ("Projected points next GW", "expected_pts", "{:.2f}", "higher"),
     ("Points over 5 GWs", "pts_5gw", "{:.1f}", "higher"),
     ("Price", "price", "£{:.1f}M", "lower"),
     ("Points per £m, 5 GWs", "value_5gw", "{:.2f}", "higher"),

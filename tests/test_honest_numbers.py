@@ -112,6 +112,26 @@ def test_no_page_shows_a_confidence_or_risk_figure(team):
 
 
 @pytest.mark.smoke
+def test_my_squads_captain_lead_is_in_plain_words_with_an_info_mark():
+    import html
+
+    from streamlit.testing.v1 import AppTest
+
+    from conftest import ROOT, TEAM_ID
+    from ui_html import CAPTAIN_SCORE_HELP
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    at.session_state["nav_page_radio"] = "My Squad"
+    at.run()
+    assert not at.exception
+    text = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    lead = re.search(r"(\d+\.\d) ahead of ([^,<]+), the next best\. <span title='([^']+)'", text)
+    assert lead and lead.group(3) == CAPTAIN_SCORE_HELP, text[:200]
+    assert "Cap EV ahead" not in text and "Captain Matrix" not in text
+
+
+@pytest.mark.smoke
 def test_my_squads_bench_boost_box_matches_use_chips():
     from streamlit.testing.v1 import AppTest
 
