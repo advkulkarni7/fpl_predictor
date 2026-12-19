@@ -84,7 +84,8 @@ for _import_attempt in range(2):
             get_squad_value_breakdown, track_squad_value, last_vs_prior, PERIOD_GWS,
         )
         import transfer_maths as tm
-        from ui_html import safe_text as _safe_text, html_one_line, decision_banner_html
+        from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
+                             freshness_label as data_age_label, last_passed_deadline)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -1846,7 +1847,7 @@ def render_top_status_bar(
                     <span class="fpl-shell-chip">Team {int(team_id)}</span>
                     <span class="fpl-shell-chip">{_safe_text(bank_chip)}</span>
                     <span class="fpl-shell-chip" style="border-color:{_safe_text(freshness_color)}; color:{_safe_text(freshness_color)};">
-                        Data {_safe_text(freshness_label)}
+                        {_safe_text(freshness_label)}
                     </span>
                 </div>
             </div>
@@ -2609,7 +2610,6 @@ def render_home_deadline_strip(
     gw: int,
     deadline_text: str,
     hours_text: str,
-    freshness_age_min: float,
     freshness_label: str,
     fixture_label: str = "",
 ):
@@ -2622,7 +2622,7 @@ def render_home_deadline_strip(
                 GW{int(gw)}{fixture_html}
                 · Deadline {_safe_text(deadline_text)}
                 · {_safe_text(hours_text)} remaining
-                · Data {_safe_text(freshness_label)} ({float(freshness_age_min):.0f}m)
+                · {_safe_text(freshness_label)}
             </div>
         </div>
         """),
@@ -3055,21 +3055,17 @@ def _coerce_snapshot_datetime(value) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
-def _freshness_label_tone(age_min: float) -> tuple[str, str]:
-    """Single freshness rule for every badge: fresh up to DATA_FRESH_MAX_HOURS."""
-    if age_min <= DATA_FRESH_MAX_HOURS * 60:
-        return "Fresh", "fresh"
-    return "Stale", "stale"
-
-
-def get_snapshot_freshness_status(snapshot_meta: dict | None) -> dict | None:
+def get_snapshot_freshness_status(snapshot_meta: dict | None, events: list | None = None) -> dict | None:
+    """The data's age and label (ui_html.freshness_label: fresh, waiting for the new GW's projections
+    after a deadline, or stale past DATA_FRESH_MAX_HOURS), from the snapshot's own timestamp."""
     if not isinstance(snapshot_meta, dict):
         return None
     dt = _coerce_snapshot_datetime(snapshot_meta.get("created_at"))
     if dt is None:
         return None
-    age_min = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 60.0)
-    label, tone = _freshness_label_tone(age_min)
+    now = datetime.now(timezone.utc)
+    age_min = max(0.0, (now - dt).total_seconds() / 60.0)
+    label, tone = data_age_label(dt, now, last_passed_deadline(events, now), DATA_FRESH_MAX_HOURS)
     return {
         "label": label,
         "tone": tone,
@@ -3330,20 +3326,20 @@ if data.get("projections_missing"):
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
 data_warnings = list(data.get("data_warnings", []) or [])
-# Every freshness badge uses the data's own timestamp and the 30 h rule.
-runtime_freshness = get_snapshot_freshness_status(snapshot_meta)
+# Every freshness badge uses the data's own timestamp, the last deadline and the 30 h rule.
+runtime_freshness = get_snapshot_freshness_status(snapshot_meta, (data.get("bootstrap") or {}).get("events"))
 if runtime_freshness:
     ui_freshness_label = str(runtime_freshness["label"])
     is_stale = runtime_freshness.get("tone") == "stale"
-    data_freshness_label = f"{ui_freshness_label} ({runtime_freshness['age_min']:.0f}m)"
     sidebar_data_age_slot.caption(
         f"Data as of {runtime_freshness['created_at'].strftime('%Y-%m-%d %H:%M')} UTC · {ui_freshness_label}"
     )
 else:
-    ui_freshness_label = "Unknown"
+    ui_freshness_label = "Data age unknown"
     is_stale = False
-    data_freshness_label = ui_freshness_label
-data_freshness_color = PLOTLY_DANGER if is_stale else PLOTLY_PRIMARY
+data_freshness_label = ui_freshness_label
+data_freshness_color = (PLOTLY_DANGER if is_stale else PLOTLY_PRIMARY
+                        if (runtime_freshness or {}).get("tone") == "fresh" else PLOTLY_WARNING)
 
 bank_balance_top = float(
     bank_override if bank_override > 0 else float(data.get("transfer_info", {}).get("bank_balance", 0.0))
@@ -3824,8 +3820,6 @@ if page == "Home":
         deadline_text = "Unknown"
         hours_text = "N/A"
 
-    home_freshness = runtime_freshness or {"label": ui_freshness_label, "age_min": 0.0}
-
     fixture_label = ""
     try:
         next_fix = fixtures_df[fixtures_df["event"] == int(current_gw + 1)].head(1)
@@ -3839,8 +3833,7 @@ if page == "Home":
         gw=int(current_gw + 1),
         deadline_text=deadline_text,
         hours_text=hours_text,
-        freshness_age_min=float(home_freshness.get("age_min", 0.0)),
-        freshness_label=str(home_freshness.get("label", ui_freshness_label)),
+        freshness_label=ui_freshness_label,
         fixture_label=fixture_label,
     )
 
