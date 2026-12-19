@@ -104,7 +104,7 @@ Sources: every Phase 3 line in `docs/PLAN.md` (incl. the to-dos added during Pha
 | R4 | Replay tests transfer calls only, not chip timing | done | = P6 | |
 | R5 | Planner captains by xPts, Home by Cap EV | done | `9c0c710`; `test_next_gws_captain_is_the_cap_ev_pick_as_on_home` | |
 | R6 | Planner points exclude autosubs | done: kept by design | The plan compares plans; autosub points are on the XI totals (My Squad, Season Tracker) | A plan's points would rise ~2 for every plan alike, so no call changes |
-| R7 | Confidence % from the single best move | deferred | The % shows only once the plan exists (`41ad066`) | It isn't the plan's own confidence; Phase 4 (Home layout, 4.10) decides whether to keep it |
+| R7 | Confidence % from the single best move | closed: removed (19 Dec 2026) | Track 1 step 2 removes every confidence % | A hand-made formula, not the plan's own: the transfer box now gives the call's margin over the alternative from the plan itself (`docs/PLAN.md`, track 1 step 2) |
 | R8 | Precision: 0.5% gap (~2 pts) vs small margins | done | `f73e753` (0.2 pts), `169e60e` (re-solve only when the bounds can't settle); 20 replay cases: call = optimal in 20/20 | |
 | R9 | A hit on +1.7 pts over 6 GWs | done | `ff834dc`, `957c216`: a hit must gain 2 pts over the best plan without one; replay 0/2/4/6 → 2 kept | |
 | R10 | Two answers: quick check vs plan | done | `476cb00`, `41ad066`: no verdict and no chip played before the plan; `test_home_shows_the_plan_once_the_transfer_planner_made_it`, `test_smoke_scenarios.py` | |

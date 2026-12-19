@@ -294,9 +294,9 @@ After that:
   - Its token is fine-grained: this repository only, Actions read and write, no expiry (the token itself is kept outside the repo). Its runs show on GitHub as "Manually run by advkulkarni7"; the workflow's own "Is a run due?" check skips runs that aren't due.
 - [x] **Staging app** (done by Advait): https://fplanalytics.streamlit.app, branch `staging`, Python 3.12, no secrets. It gets new data only when main is merged into it. It sleeps when unused and wakes in about a minute.
 - [ ] **Decisions waiting on Advait:**
-  - the track 2 rebuild (static front end + small Python API), after track 1 (`docs/UI_AUDIT.md` 5.1);
+  - Railway and a rebuilt front end: consider after track 1 (`docs/UI_AUDIT.md` 5.1);
   - navigation: 5 tabs (audit 5.2) or 4 pages (the Phase 4 sketch, 4.10);
-  - removing every confidence % (step 1.2b).
+  - [x] removing every confidence %: decided yes (19 Dec 2026), done in track 1 step 2.
 
 ## Post-deploy check (2026-12-18, after the reboot and the precompute run e46fdd9)
 
@@ -526,6 +526,10 @@ Follow-up before the merge (2026-12-18):
 - [x] Staging (19 Dec 2026): origin/main then `ui-1-2a` merged into `staging` and pushed (`9b9e7de`, 19:34 UTC). The first load after the push failed with a TypeError in `planner.chip_plan_after` (the running app kept the old `planner`: its in-memory reload list didn't have it yet); Advait rebooted the app. Then `capture.py --url https://fplanalytics.streamlit.app --configs phone390,laptop1366 --only pages --no-controls`: every page on both sizes loads, no exceptions, no raw HTML, no console errors except the known player-photo 403s; first load 2.0 s phone, 1.4 s laptop. Waiting for Advait's check on phone and laptop before main.
 - [x] **Main (19 Dec 2026)**: Advait checked staging on phone and laptop; the pull request's Tests check passed. `ui-1-2a` merged into main (`bf33e33`, no conflicts, no `data/` changes; full suite 439 passed, pytest exit 0), pushed 20:19 UTC. Advait rebooted the live app (fplanalyticsai: the old in-memory reload list lacked `planner`); it then loaded with no error. Precompute run by hand (force true): data commit `0e69fb9` at 20:25 UTC, status ready, warnings [], model_v2 ok, odds_source football-data (fixtures_with_odds 0, as before), 683 players. Live capture `--tag live-1-2a` (phone390, laptop1366; `docs/ui_audit/results_live-1-2a.json`): every page loads, no exceptions, no raw HTML, no console errors except the known player-photo 403s; first load 2.5 s phone, 2.1 s laptop. Every page with Team 5558831 on main: no exceptions, errors or slips; first load / rerun Home 5.6/0.9 s, My Squad 1.3/1.1, Fixture Planner 1.0/0.9, Transfer Planner 3.4/1.2, Use Chips 1.3/1.1, Scout 1.0/1.0, Season Tracker 7.1/1.0, AI Analyst 0.9/0.9. Every capture run from now on uses `--tag`, so it never overwrites earlier screenshots or results (the untagged staging run overwrote the audit's local screenshots; its `results.json` was deleted). Staging then matched to main; branch `ui-1-2a` deleted. **Step 1.2a is done; next is 1.2b.**
 
+### Track 1 step 2: honest numbers and the new look (branch `ui-2`)
+
+- [x] Item 0, the plan: the new track 1 order (steps 1–9 under "Track 1 order" below and in `docs/UI_AUDIT.md` section 6); "removing every confidence %" decided yes; the deferred "confidence % from the single best move" (`docs/PHASE3_REVIEW.md` R7, there was no such item in this file's Later list) closed, because the % is removed and the transfer box gives the call's margin from the plan instead; "the track 2 rebuild" is now "Railway and a rebuilt front end: consider after track 1"; hosting stays on Streamlit Community Cloud until then.
+
 ## Season-start updates (each summer, before the GW1 deadline)
 
 Values that are right for one season only; check each against FPL's 2027/28 game before GW1.
@@ -590,7 +594,36 @@ Guardrails:
 
 ### Track 1 order (`docs/UI_AUDIT.md` section 6)
 
-1.2a wrong data → 1.2b remove misleading displays (after Advait's OK on the cuts) → 1.1 theme and chrome → 1.3 plan on Home → 1.4 page URLs and phone navigation → 1.5 type, spacing and tap targets → 1.6 phone cards. Then decide on track 2 by judging the phone against objectives 4, 5 and 8.
+Agreed 19 Dec 2026 (replaces 1.2b → 1.1 → 1.3 → 1.4 → 1.5 → 1.6):
+
+1. **Wrong data** (1.2a): done, live.
+2. **Honest numbers and the new look** (branch `ui-2`): no made-up confidence or risk figures, one availability figure per player, wrong and duplicate sections removed, the theme and one header line.
+3. **Navigation and type**:
+   - the structure Advait picks (5 tabs or 4 pages), with a link per page
+   - a bottom bar on phones
+   - Settings as a page, and the AI Analyst hidden without a key
+   - one font, the type scale, and 44 px tap targets
+4. **Home**:
+   - the plan on arrival
+   - the three calls, each with one line of why
+   - "needs attention" built from start chances, return dates and the AI alerts
+5. **Team**:
+   - a pitch with one data line per player, and the bench in autosub order
+   - the captain shown once, and the money card
+   - tap a player for details
+   - player ranges shown only after a calibration check against the tracked GWs
+6. **Transfers**:
+   - the call shown once
+   - plan cards: use, roll, with a hit, Wildcard later
+   - one horizon throughout (the plan's 6 GWs)
+   - GW cards on phones
+7. **Chips**: one card per chip with its per-GW strip, the Free Hit XI, and bench upgrades.
+8. **Players** (may take two sessions):
+   - first: search, filter chips, value per position, compare from a player, and fixtures in FPL's colours
+   - then: a player page with season stats, the 8-week grid and "why this number" (the data job saves v2's per-fixture parts)
+9. **Season**: points and rank first, then the transfers and captain record, then accuracy.
+
+After track 1, consider moving to Railway with a rebuilt front end. Hosting stays on Streamlit Community Cloud until then.
 
 - [ ] 4.1 Add `.streamlit/config.toml` with a dark base theme and the app's teal as primaryColor, so the header, tables, chat bar, expanders, buttons, sliders and the entry screen match the app. Fix the faint Team ID label on the entry screen.
 - [ ] 4.2 Replace the three header cards on each page with one compact line: page, GW, bank, FT, data age. Show data freshness once.
