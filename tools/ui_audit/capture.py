@@ -74,8 +74,14 @@ def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
+def is_cloud(base: str) -> bool:
+    """Streamlit Cloud runs the app inside an iframe at /~/+/; a local run serves it at /."""
+    return ".streamlit.app" in base
+
+
 def app_url(base: str, query: str = "") -> str:
-    return f"{base}/~/+/" + (f"?{query}" if query else "")
+    root = f"{base}/~/+/" if is_cloud(base) else f"{base.rstrip('/')}/"
+    return root + (f"?{query}" if query else "")
 
 
 # ── Streamlit helpers ────────────────────────────────────────────────────────────────────────────
@@ -109,6 +115,9 @@ def wake(page, base: str) -> dict:
     """Open the outer app URL and press the wake-up button if the app is asleep."""
     t0 = time.time()
     page.goto(base, wait_until="domcontentloaded", timeout=120000)
+    if not is_cloud(base):      # a local run never sleeps
+        page.wait_for_selector(".stApp", timeout=120000)
+        return {"was_asleep": False, "seconds": round(time.time() - t0, 1)}
     woke = False
     for _ in range(90):
         btn = page.query_selector("button:has-text('get this app back up')")
@@ -243,6 +252,13 @@ MEASURE_JS = r"""(vw) => {
   // errors on the page
   out.exceptions=[...document.querySelectorAll('[data-testid="stException"]')].map(e=>e.innerText.slice(0,200));
   out.alerts=[...document.querySelectorAll('[data-testid="stAlert"]')].filter(vis).map(e=>e.innerText.trim().slice(0,220));
+  // HTML shown as text (Markdown turned part of a card into a code block, audit I-DL-2)
+  const txt = main.innerText || ''; const raw = [];
+  for (const tag of ['<div', '</div', '<ul', '<span']) {
+    let i = txt.indexOf(tag);
+    while (i >= 0 && raw.length < 10) { raw.push(txt.slice(Math.max(0, i - 40), i + 80).replace(/\s+/g, ' ')); i = txt.indexOf(tag, i + 1); }
+  }
+  out.raw_html = raw;
   out.main_height=main.scrollHeight;
   return out;
 }"""
@@ -505,6 +521,9 @@ def run_config(pw, name: str, args, axe_src) -> dict:
         res["pages"][key] = entry
         print(f"[{name}] {key}: nav {nav} overflow={m['main_overflow']}/{m['doc_overflow']} "
               f"small_taps={m['small_taps_n']} under16={m['text_under16_share']} trunc={len(m['truncated'])}", flush=True)
+        if m.get("raw_html"):
+            res.setdefault("raw_html_pages", []).append(key)
+            print(f"[{name}] {key}: RAW HTML SHOWN AS TEXT: {m['raw_html'][:3]}", flush=True)
     if name in CONTROL_CONFIGS and not args.no_controls:
         try:
             nav_to(page, "Home", mobile)
@@ -744,7 +763,8 @@ def other_team_ids(n: int = 2) -> list:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default=BASE)
+    ap.add_argument("--base", "--url", dest="base", default=BASE,
+                    help="app address: the staging site, or e.g. http://localhost:8501 for a local run")
     ap.add_argument("--team", type=int, default=TEAM)
     ap.add_argument("--configs", default=",".join(CONFIGS))
     ap.add_argument("--only", choices=["pages", "edge", "flows", "all"], default="all")

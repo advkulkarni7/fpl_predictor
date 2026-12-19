@@ -234,6 +234,8 @@ def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch, f
     at.session_state["nav_page_radio"] = "Transfer Planner"
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
+    banner_src = next(str(m.value) for m in at.markdown if "Transfer Decision" in str(m.value))
+    assert "\n" not in banner_src, "a blank line in the banner turns the rest into raw HTML text (I-DL-2)"
     tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
     banner = re.search(r"kpi-label'>Transfer Decision</div>.*?</ul>", tp, re.S).group(0)
     assert "CLOSE CALL \u2013 either is fine" in banner and "+0.1 pts for using now" in banner
