@@ -39,8 +39,8 @@ def _load_last_team_id() -> int | None:
         digits_only = "".join(ch for ch in str(raw).strip() if ch.isdigit())
         if digits_only and int(digits_only) > 0:
             return int(digits_only)
-    except Exception:
-        pass
+    except (TypeError, ValueError) as exc:
+        logging.getLogger(__name__).debug("team_id in the URL unreadable: %s", exc)
     return None
 
 
@@ -56,8 +56,8 @@ def _save_last_team_id(team_id: int | str):
         digits_only = "".join(ch for ch in str(team_id).strip() if ch.isdigit())
         if digits_only and int(digits_only) > 0:
             st.query_params["team_id"] = digits_only
-    except Exception:
-        pass
+    except (TypeError, ValueError) as exc:
+        logging.getLogger(__name__).debug("team_id not put in the URL: %s", exc)
 
 # ── Reload safeguard (backend_reload.py) ─────────────────────────────────────
 # After a push Streamlit Cloud reruns the new dashboard with the old phase modules still in memory;
@@ -1966,7 +1966,8 @@ def _build_runtime_from_precomputed_files(
 
     try:
         enriched_df = pd.read_csv(data_path)
-    except Exception:
+    except (OSError, ValueError) as exc:     # ValueError covers pandas' empty-file and parser errors
+        logging.getLogger(__name__).warning("Precomputed data unreadable (%s): %s", data_path.name, exc)
         return None
     if enriched_df.empty or "player_id" not in enriched_df.columns:
         return None
@@ -2239,13 +2240,13 @@ def _xpts(row) -> float:
     """Use expected_pts when present, else predicted_pts."""
     try:
         v = row.get("expected_pts")
-    except Exception:
+    except AttributeError:
         v = None
     if v is not None and not pd.isna(v):
         try:
             return float(v)
-        except Exception:
-            pass
+        except (TypeError, ValueError):
+            logging.getLogger(__name__).debug("expected_pts not a number: %r", v)
     try:
         return float(row.get("predicted_pts", 0.0))
     except Exception:
@@ -2300,7 +2301,7 @@ def start_chance(row, gw=None):
         return None
     try:
         v = row.get(f"start_gw{int(gw)}")
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
         return None
     try:
         v = float(v)
@@ -3113,7 +3114,7 @@ def _coerce_snapshot_datetime(value) -> datetime | None:
     else:
         try:
             dt = datetime.fromisoformat(str(value))
-        except Exception:
+        except (TypeError, ValueError):
             return None
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
@@ -3291,7 +3292,9 @@ def _render_projections_without_team():
         return
     try:
         p = pd.read_csv(path)
-    except Exception:
+    except (OSError, ValueError) as exc:
+        logging.getLogger(__name__).warning("Projections unreadable: %s", exc)
+        st.caption("The latest projections can't be read right now.")
         return
     if "expected_pts" not in p.columns:
         return
@@ -6741,10 +6744,7 @@ elif page == "AI Analyst":
 
 
 # Re-inject at end of page too for cascade victory (early call covers st.stop() pages)
-try:
-    inject_dropdown_overrides(ui_tokens)
-except Exception:
-    pass
+inject_dropdown_overrides(ui_tokens)
 
 if page != "AI Analyst":
     st.caption("Always verify bank balance in the FPL app before confirming transfers.")

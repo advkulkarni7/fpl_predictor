@@ -53,7 +53,7 @@ def _safe_float(val):
         if val is None or pd.isna(val):
             return None
         return float(val)
-    except Exception:
+    except (TypeError, ValueError):
         return None
 
 

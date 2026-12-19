@@ -47,8 +47,8 @@ def wait_http_ready(url: str, timeout_s: float = 90.0) -> None:
             r = requests.get(url, timeout=2)
             if r.status_code < 500:
                 return
-        except Exception:
-            pass
+        except requests.RequestException:
+            pass   # not up yet: try again
         time.sleep(1.0)
     raise TimeoutError(f"Streamlit not reachable at {url} within {timeout_s}s")
 

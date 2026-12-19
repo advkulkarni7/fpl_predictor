@@ -106,15 +106,15 @@ def _cfg_or_env(name: str, default: str = "") -> str:
         sec_val = _st.secrets.get(name)
         if _is_set(sec_val):
             return str(sec_val).strip()
-    except Exception:
+    except (ImportError, OSError, AttributeError, KeyError):   # no secrets file: OSError
         pass
     if _cfg_mod is not None:
         try:
             cfg_val = getattr(_cfg_mod, name, None)
             if _is_set(cfg_val):
                 return str(cfg_val).strip()
-        except Exception:
-            pass
+        except (AttributeError, TypeError) as exc:
+            log.debug("config.py %s unreadable: %s", name, exc)
     return default
 
 
@@ -292,8 +292,8 @@ def _current_season(bootstrap: dict = None) -> str:
                     year  = int(first[:4])
                     month = int(first[5:7])
                     return str(year if month >= 7 else year - 1)
-        except Exception:
-            pass
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+            log.debug("Season from FPL's events unreadable: %s", exc)
     now = datetime.now()
     return str(now.year if now.month >= 7 else now.year - 1)
 
@@ -339,7 +339,7 @@ def _article_age_hours(published_str: str) -> float | None:
             if pub_dt.tzinfo is None:
                 pub_dt = pub_dt.replace(tzinfo=timezone.utc)
             return (datetime.now(timezone.utc) - pub_dt).total_seconds() / 3600
-        except Exception:
+        except (ValueError, TypeError):
             continue
     return None
 
@@ -561,7 +561,8 @@ def load_transfer_memory(current_gw: int) -> str:
     try:
         with open(path, encoding="utf-8") as f:
             history = json.load(f)
-    except Exception:
+    except (OSError, ValueError) as exc:
+        log.debug("Transfer log unreadable: %s", exc)
         return ""
 
     if not history:
@@ -1011,8 +1012,8 @@ def _increment_odds_usage():
         usage["requests_used"] = usage.get("requests_used", 0) + 1
         with open(path, "w", encoding="utf-8") as f:
             json.dump(usage, f)
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError) as exc:
+        log.debug("Odds API usage counter not saved: %s", exc)
 
 
 def _load_odds_cache() -> dict:
@@ -1036,8 +1037,8 @@ def _load_odds_cache() -> dict:
             )
             if age_hours < cache_ttl:
                 return cache.get("data", {})
-    except Exception:
-        pass
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        log.debug("Odds cache unreadable: %s", exc)
     return {}
 
 
@@ -1050,8 +1051,8 @@ def _save_odds_cache(data: dict, is_matchday: bool = False):
                 "is_matchday": is_matchday,
                 "data": data,
             }, f, indent=2)
-    except Exception:
-        pass
+    except (OSError, TypeError, ValueError) as exc:
+        log.debug("Odds cache not saved: %s", exc)
 
 
 def fetch_odds_batch(squad_player_names: list[str],
@@ -1195,8 +1196,8 @@ def _load_understat_cache() -> dict:
                    datetime.fromisoformat(fetched_at)).total_seconds() / 3600
             if age < UNDERSTAT_CACHE_HOURS:
                 return cache.get("data", {})
-    except Exception:
-        pass
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        log.debug("Understat cache unreadable: %s", exc)
     return {}
 
 
@@ -1207,8 +1208,8 @@ def _save_understat_cache(data: dict):
                 "fetched_at": datetime.now(timezone.utc).isoformat(),
                 "data": data,
             }, f, indent=2)
-    except Exception:
-        pass
+    except (OSError, TypeError, ValueError) as exc:
+        log.debug("Understat cache not saved: %s", exc)
 
 
 def fetch_understat_xg(player_name: str,
