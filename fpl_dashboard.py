@@ -512,14 +512,9 @@ html, body {
 """, unsafe_allow_html=True)
 
 
-def active_theme() -> str:
-    """'light' or 'dark': the theme Streamlit shows (the device's mode, or the one picked in Streamlit's
-    menu); dark when Streamlit doesn't say."""
-    try:
-        kind = st.context.theme.type
-    except (AttributeError, KeyError):
-        kind = None
-    return kind if kind in ("light", "dark") else "dark"
+# Dark for everyone until track 1 step 3 (.streamlit/config.toml has one dark theme); the light tokens
+# below come back then, once every label reads at 4.5:1 in both themes (docs/PLAN.md, step 3).
+APP_THEME = "dark"
 
 
 def get_theme_tokens(theme_name: str) -> dict:
@@ -534,7 +529,7 @@ def get_theme_tokens(theme_name: str) -> dict:
             "panel": "#BFB48F",
             "sidebar": "#564E58",
             "sidebar_2": "#4E4750",
-            "primary": "#0A7354",       # the app's teal, darkened: 5.1:1 on bg (.streamlit/config.toml)
+            "primary": "#0A7354",       # the app's teal, darkened: 5.1:1 on bg (light mode returns in step 3)
             "accent": "#6A7480",
             "warning": "#C38B4F",
             "danger": "#B74D54",
@@ -2872,9 +2867,9 @@ if "entry_gate_done" not in st.session_state:
     # False on a brand-new visit (no param) — entry gate always fires for new users.
     st.session_state["entry_gate_done"] = bool(saved_team_id)
 
-# The app's styles follow the theme Streamlit shows (.streamlit/config.toml has a light and a dark one),
-# injected before the entry gate so its first screen is themed too.
-ui_tokens = get_theme_tokens(active_theme())
+# The app's styles match .streamlit/config.toml's dark theme (APP_THEME), injected before the entry gate
+# so its first screen is themed too.
+ui_tokens = get_theme_tokens(APP_THEME)
 PLOTLY_THEME = build_plotly_theme(ui_tokens)
 inject_global_styles(ui_tokens)
 inject_dropdown_overrides(ui_tokens)
