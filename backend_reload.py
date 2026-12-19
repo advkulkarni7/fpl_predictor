@@ -21,10 +21,11 @@ import time
 
 log = logging.getLogger(__name__)
 
-# The modules the dashboard imports, in dependency order: later ones import from earlier ones
-# (fpl_model_v2 and tracking are precompute-only).
+# Every local module the dashboard imports, directly or through another, in dependency order: later
+# ones import from earlier ones (fpl_model_v2 and tracking are precompute-only; config.py is git-ignored,
+# never deployed; this module can't reload itself). tests/test_backend_reload.py checks the list.
 BACKEND_MODULES = ["fpl_phase1_model", "fpl_phase2_fixtures", "fpl_phase3_constraints",
-                   "transfer_maths", "chip_planner", "fpl_phase7_analyst", "ui_html"]
+                   "transfer_maths", "chip_planner", "planner", "fpl_phase7_analyst", "ui_html"]
 STAMP = "_dashboard_loaded_at"
 HASH = "_dashboard_src_hash"   # the source a module was loaded from; file times alone missed a deploy
 
