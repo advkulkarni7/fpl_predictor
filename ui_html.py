@@ -6,7 +6,8 @@ Every multi-line HTML string goes through html_one_line() before it reaches st.m
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 def age_text(minutes: float) -> str:
@@ -49,6 +50,49 @@ def safe_text(text) -> str:
 def html_one_line(html: str) -> str:
     """Join an HTML string onto one line: strip each line, drop blank ones, join with spaces."""
     return " ".join(line.strip() for line in str(html).splitlines() if line.strip())
+
+
+DEADLINE_AMBER_HOURS = 24   # the header's countdown turns amber in the last day before the deadline
+DEADLINE_RED_HOURS = 3      # and red in the last 3 hours (UI audit, track 1 step 1.1)
+
+
+def countdown_text(minutes: float) -> str:
+    """Time left in words: '42m', '5h 12m', or '6d 17h' from a day up."""
+    m = max(0, int(float(minutes)))
+    return f"{m // 1440}d {m % 1440 // 60}h" if m >= 1440 else age_text(m)
+
+
+def deadline_status(deadline: datetime, now: datetime, tz_name: str | None) -> tuple[str, str]:
+    """('Deadline Fri 26 Dec 11:00 · 6d 17h left', tone) in the viewer's time zone (UTC, and said so,
+    when it's unknown); tone 'ok', 'amber' under DEADLINE_AMBER_HOURS, 'red' under DEADLINE_RED_HOURS,
+    or 'passed'."""
+    left = (deadline - now).total_seconds() / 60.0
+    if left < 0:
+        return "Deadline passed", "passed"
+    try:
+        local, zone = deadline.astimezone(ZoneInfo(str(tz_name))), ""
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        local, zone = deadline.astimezone(timezone.utc), " UTC"
+    tone = "red" if left < DEADLINE_RED_HOURS * 60 else "amber" if left < DEADLINE_AMBER_HOURS * 60 else "ok"
+    return f"Deadline {local:%a %d %b %H:%M}{zone} \u00b7 {countdown_text(left)} left", tone
+
+
+def team_label(name: str | None, team_id: int) -> str:
+    """The team's name from FPL, or 'Team 5558831' when FPL didn't give one."""
+    return str(name).strip() if name and str(name).strip() else f"Team {int(team_id)}"
+
+
+def header_html(page: str, team: str, team_id: int, gw: int, deadline_text: str, deadline_tone: str,
+                bank: float, free_transfers: int, data_label: str, data_tone: str) -> str:
+    """The one header line: page, team (its ID on hover), GW, the deadline countdown, bank and free
+    transfers, the data status; tones as classes (hdr-amber, hdr-red, hdr-fresh, ...) next to the words."""
+    ft = int(free_transfers)
+    parts = [f"<span class='hdr-team' title='Team {int(team_id)}'>{safe_text(team)}</span>", f"GW{int(gw)}",
+             f"<span class='hdr-{safe_text(deadline_tone)}'>{safe_text(deadline_text)}</span>" if deadline_text else "",
+             f"Bank \u00a3{float(bank):.1f}M", f"{ft} FT{'s' if ft != 1 else ''}",
+             f"<span class='hdr-{safe_text(data_tone)}'>{safe_text(data_label)}</span>" if data_label else ""]
+    return (f"<div class='fpl-header'><span class='hdr-page'>{safe_text(page)}</span>"
+            + "".join(f"<span class='hdr-item'>{p}</span>" for p in parts if p) + "</div>")
 
 
 def start_text(chance: float | None) -> str:

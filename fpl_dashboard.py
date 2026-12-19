@@ -70,7 +70,7 @@ for _import_attempt in range(2):
     try:
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
-            fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted,
+            fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted, fetch_entry,
             compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
             configure_logging,
             fetch_gw_points, score_transfers,
@@ -86,7 +86,7 @@ for _import_attempt in range(2):
         import transfer_maths as tm
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
-                             start_text, fpl_flag_text)
+                             start_text, fpl_flag_text, deadline_status, header_html, team_label)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -126,7 +126,7 @@ st.set_page_config(
     page_title="FPL AI Assistant",
     page_icon="⚽",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",    # phones open on the content, laptops keep the menu
 )
 
 
@@ -511,6 +511,16 @@ html, body {
 """, unsafe_allow_html=True)
 
 
+def active_theme() -> str:
+    """'light' or 'dark': the theme Streamlit shows (the device's mode, or the one picked in Streamlit's
+    menu); dark when Streamlit doesn't say."""
+    try:
+        kind = st.context.theme.type
+    except (AttributeError, KeyError):
+        kind = None
+    return kind if kind in ("light", "dark") else "dark"
+
+
 def get_theme_tokens(theme_name: str) -> dict:
     """Return UI theme tokens for light/dark modes."""
     themes = {
@@ -523,7 +533,7 @@ def get_theme_tokens(theme_name: str) -> dict:
             "panel": "#BFB48F",
             "sidebar": "#564E58",
             "sidebar_2": "#4E4750",
-            "primary": "#904E55",
+            "primary": "#0A7354",       # the app's teal, darkened: 5.1:1 on bg (.streamlit/config.toml)
             "accent": "#6A7480",
             "warning": "#C38B4F",
             "danger": "#B74D54",
@@ -534,7 +544,7 @@ def get_theme_tokens(theme_name: str) -> dict:
             "shadow": "0 8px 20px rgba(37, 38, 39, 0.08)",
             "input_bg": "#F8F4EC",
             "input_text": "#252627",
-            "chip_bg": "rgba(144,78,85,0.08)",
+            "chip_bg": "rgba(10,115,84,0.08)",
             "topbar_bg": "rgba(251, 249, 244, 0.92)",
         },
         "dark": {
@@ -607,15 +617,15 @@ def inject_global_styles(tokens: dict):
     sidebar_hover = "rgba(242,239,233,0.08)" if is_light else "rgba(255,255,255,0.05)"
     active_bg = "rgba(191,180,143,0.16)" if is_light else "rgba(191,180,143,0.12)"
     active_border = tokens["panel"] if is_light else tokens["primary"]
-    card_hover = "rgba(144,78,85,0.22)" if is_light else "rgba(191,180,143,0.22)"
+    card_hover = "rgba(10,115,84,0.22)" if is_light else "rgba(191,180,143,0.22)"
     rec_warning_bg = "rgba(195,139,79,0.10)" if is_light else "rgba(213,164,106,0.10)"
     rec_danger_bg = "rgba(183,77,84,0.10)" if is_light else "rgba(211,108,115,0.11)"
     table_header_bg = "rgba(86,78,88,0.06)" if is_light else "rgba(255,255,255,0.03)"
-    table_row_hover = "rgba(144,78,85,0.05)" if is_light else "rgba(191,180,143,0.05)"
+    table_row_hover = "rgba(10,115,84,0.05)" if is_light else "rgba(191,180,143,0.05)"
     dropdown_bg     = "#F4F1EB" if is_light else tokens["surface"]
     dropdown_text   = "#2F3038" if is_light else tokens["text"]
-    dropdown_hover  = "rgba(144,78,85,0.14)" if is_light else "#1a2d4f"  # dark: visible navy highlight
-    dropdown_hover2 = "rgba(144,78,85,0.22)" if is_light else "#1e3560"  # stronger for selected
+    dropdown_hover  = "rgba(10,115,84,0.14)" if is_light else "#1a2d4f"  # dark: visible navy highlight
+    dropdown_hover2 = "rgba(10,115,84,0.22)" if is_light else "#1e3560"  # stronger for selected
     nav_radio_key = "Navigation"
 
     st.markdown(
@@ -883,48 +893,23 @@ def inject_global_styles(tokens: dict):
             font-size: 1rem !important;
         }}
 
-        .fpl-shell-topbar {{
-            position: sticky;
-            top: 0.3rem;
-            z-index: 50;
+        /* The one header line (ui_html.header_html): page, team, GW, deadline, bank, FT, data status */
+        .fpl-header {{
+            display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.9rem;
             background: {tokens["topbar_bg"]};
             border: 1px solid {tokens["line"]};
-            border-radius: 14px;
-            padding: 0.7rem 0.9rem;
-            margin-bottom: 0.95rem;
-            box-shadow: {tokens["shadow"]};
-            backdrop-filter: blur(8px);
-        }}
-        .fpl-shell-title {{
-            font-size: 0.75rem;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
+            border-radius: 12px;
+            padding: 0.6rem 0.9rem;
+            margin-bottom: 0.9rem;
             color: {tokens["muted"]};
-            font-family: 'IBM Plex Mono', 'Space Mono', monospace;
-            margin-bottom: 0.1rem;
+            font-size: 0.9rem;
         }}
-        .fpl-shell-page {{
-            font-size: 1.25rem;
-            font-weight: 800;
-            color: {tokens["text"]};
-            line-height: 1.1;
-        }}
-        .fpl-shell-chips {{
-            display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center; justify-content:flex-end;
-        }}
-        .fpl-shell-chip {{
-            border: 1px solid {tokens["line_strong"]};
-            background: {tokens["chip_bg"]};
-            color: {tokens["text"]};
-            border-radius: 999px;
-            padding: 0.22rem 0.55rem;
-            font-size: 0.68rem;
-            font-weight: 700;
-            font-family: 'IBM Plex Mono', 'Space Mono', monospace;
-        }}
-        .fpl-card .fpl-shell-chip {{
-            border-color: {tokens["line"]};
-        }}
+        .fpl-header .hdr-page {{ font-size: 1.1rem; font-weight: 800; color: {tokens["text"]}; }}
+        .fpl-header .hdr-team {{ font-weight: 700; color: {tokens["text"]}; }}
+        .fpl-header .hdr-item + .hdr-item::before {{ content: "\\00b7"; margin-right: 0.9rem; color: {tokens["line_strong"]}; }}
+        .fpl-header .hdr-amber, .fpl-header .hdr-waiting, .fpl-header .hdr-unknown {{ color: {tokens["warning"]}; font-weight: 700; }}
+        .fpl-header .hdr-red, .fpl-header .hdr-stale, .fpl-header .hdr-passed {{ color: {tokens["danger"]}; font-weight: 700; }}
+        .fpl-header .hdr-fresh {{ color: {tokens["primary"]}; }}
 
         .fpl-card, .transfer-card, .rec-box, [data-testid="stMetric"] {{
             background: linear-gradient(180deg, {tokens["surface"]} 0%, {tokens["surface_soft"]} 100%) !important;
@@ -963,11 +948,6 @@ def inject_global_styles(tokens: dict):
             font-size: 0.8rem;
             color: {tokens["text"]};
             background: linear-gradient(180deg, {tokens["surface"]} 0%, {tokens["surface_soft"]} 100%);
-        }}
-        .home-deadline-strip {{
-            font-size: clamp(0.72rem, 2vw, 0.8rem);
-            line-height: 1.35;
-            color: {tokens["muted"]};
         }}
         .fpl-card:hover, .transfer-card:hover, [data-testid="stMetric"]:hover {{
             border-color: {card_hover} !important;
@@ -1245,74 +1225,6 @@ def inject_global_styles(tokens: dict):
         .stToggle [data-baseweb="switch"] input:checked + div {{
             background: {tokens["primary"]} !important;
         }}
-        .theme-side-label {{
-            font-size: 0.84rem;
-            font-weight: 800;
-            padding-top: 0.06rem;
-            color: {tokens["muted"]};
-            opacity: 0.65;
-            user-select: none;
-            line-height: 1.05;
-            white-space: nowrap;
-        }}
-        .theme-side-label.left {{
-            text-align: right;
-            padding-right: 0.02rem;
-        }}
-        .theme-side-label.right {{
-            text-align: left;
-            padding-left: 0 !important;
-            margin-left: -0.32rem;
-        }}
-        .theme-side-label.active {{
-            color: {tokens["text"]};
-            opacity: 1.0;
-        }}
-        .st-key-theme_capsule_wrap {{
-            background: rgba(20, 32, 63, 0.13) !important;
-            border: 1px solid {tokens["line"]} !important;
-            border-radius: 999px !important;
-            padding: 0.24rem 0.34rem 0.16rem 0.34rem !important;
-            width: 196px !important;
-            max-width: 196px !important;
-            margin-left: auto !important;
-        }}
-        .st-key-theme_capsule_wrap > div {{
-            gap: 0.02rem !important;
-            align-items: center !important;
-        }}
-        .st-key-theme_capsule_wrap [data-testid="stHorizontalBlock"] {{
-            flex-wrap: nowrap !important;
-        }}
-        .st-key-theme_capsule_wrap [data-testid="stColumn"] {{
-            display: flex !important;
-            align-items: center !important;
-        }}
-        .st-key-ui_theme_top_toggle {{
-            margin-top: -0.04rem !important;
-        }}
-        .st-key-ui_theme_top_toggle [data-baseweb="switch"] {{
-            display: flex !important;
-            justify-content: center !important;
-        }}
-        .st-key-ui_theme_top_toggle [data-baseweb="switch"] > div {{
-            min-width: 68px !important;
-            width: 68px !important;
-            height: 34px !important;
-            border-radius: 999px !important;
-            border: 1px solid rgba(255, 255, 255, 0.18) !important;
-            background: #8ea6e3 !important;
-        }}
-        .st-key-ui_theme_top_toggle [data-baseweb="switch"] input:checked + div {{
-            background: #111a34 !important;
-        }}
-        .st-key-ui_theme_top_toggle [data-baseweb="switch"] > div > div {{
-            width: 28px !important;
-            height: 28px !important;
-            margin-top: 2px !important;
-            background: #f2f6ff !important;
-            box-shadow: 0 3px 10px rgba(8, 16, 44, 0.28) !important;
-        }}
         .stButton > button {{
             border-radius: 10px !important;
             border: 1px solid {tokens["line"]} !important;
@@ -1322,14 +1234,15 @@ def inject_global_styles(tokens: dict):
         }}
         .stButton > button[kind="primary"] {{
             background: {tokens["primary"]} !important;
-            color: {"#F2EFE9" if is_light else "#252627"} !important;
+            color: {tokens["bg"]} !important;   /* 5.1:1 light, 12:1 dark on the primary */
             border-color: {tokens["primary"]} !important;
         }}
+        .stButton > button[kind="primary"] p {{ color: inherit !important; }}
         .stButton > button:hover {{
             border-color: {tokens["primary"]} !important;
         }}
         .stButton > button:focus-visible {{
-            box-shadow: 0 0 0 3px rgba(144,78,85,0.15) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, {tokens["primary"]} 25%, transparent) !important;
         }}
 
         [data-testid="stDivider"] {{
@@ -1461,27 +1374,13 @@ def inject_global_styles(tokens: dict):
             .main .block-container {{
                 padding: 0.75rem 0.75rem 1.1rem;
             }}
-            .fpl-shell-page {{ font-size: 1.05rem; }}
-            .fpl-shell-topbar {{ padding: 0.6rem 0.7rem; }}
-            .fpl-shell-chips {{ justify-content:flex-start; }}
             [data-testid="stSidebar"] [data-testid="stExpander"] {{
                 margin-bottom: 0.45rem;
             }}
         }}
         @media (max-width: 640px) {{
-            .fpl-shell-topbar {{
-                position: static;
-                margin-bottom: 0.65rem;
-            }}
-            .fpl-shell-page {{ font-size: 0.98rem; }}
-            .fpl-shell-title {{
-                font-size: 0.68rem;
-                letter-spacing: 0.10em;
-            }}
-            .fpl-shell-chip {{
-                font-size: 0.62rem;
-                padding: 0.16rem 0.42rem;
-            }}
+            .fpl-header {{ padding: 0.5rem 0.7rem; margin-bottom: 0.65rem; gap: 0.2rem 0.7rem; }}
+            .fpl-header .hdr-item + .hdr-item::before {{ margin-right: 0.7rem; }}
             [data-testid="stMetricValue"] {{
                 font-size: 1.15rem !important;
             }}
@@ -1507,19 +1406,6 @@ def inject_global_styles(tokens: dict):
         """,
         unsafe_allow_html=True,
     )
-
-
-def get_current_page_title(page: str) -> str:
-    titles = {
-        "Home": "Decision Center",
-        "Fixture Planner": "Fixture Planner",
-        "Transfer Planner": "Transfer Planner",
-        "Scout": "Scout",
-        "My Squad": "My Squad (Captain & Chips)",
-        "Season Tracker": "Season Tracker",
-        "AI Analyst": "AI Analyst",
-    }
-    return titles.get(page, page or "Dashboard")
 
 
 def render_sidebar_settings():
@@ -1572,17 +1458,7 @@ def render_sidebar_settings():
                 "lower it if you have already made transfers for the upcoming gameweek."
             ),
         )
-        dark_now = str(st.session_state.get("ui_theme", "dark")).lower() == "dark"
-        dark_mode = st.toggle(
-            "Theme",
-            value=dark_now,
-            key="ui_theme_dark_mode",
-            help="Toggle dark mode on/off.",
-        )
-        desired_theme = "dark" if dark_mode else "light"
-        if desired_theme != str(st.session_state.get("ui_theme", "dark")).lower():
-            st.session_state["ui_theme"] = desired_theme
-            st.rerun()
+        st.caption("Always check your bank in the FPL app before confirming transfers.")
         if st.button(
             "Refresh Data", width="stretch", type="primary", key="sidebar_refresh_data",
             help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
@@ -1714,7 +1590,7 @@ def render_entry_gate():
         .entry-step:last-child { margin-bottom: 0; }
         .entry-step-num {
             background: var(--primary);
-            color: #111;
+            color: var(--bg);
             font-weight: 800;
             font-size: 0.68rem;
             border-radius: 999px;
@@ -1815,66 +1691,6 @@ def render_entry_gate():
     if st.session_state.get("show_team_id_help", False):
         st.session_state["show_team_id_help"] = False
         render_team_id_help_dialog()
-
-
-def render_top_status_bar(
-    *,
-    page: str,
-    app_name: str,
-    team_id: int,
-    bank_chip: str,
-    freshness_label: str,
-    freshness_color: str,
-):
-    page_title = get_current_page_title(page)
-    st.markdown(html_one_line(
-        f"""
-        <div class="fpl-shell-topbar">
-            <div style="display:flex; justify-content:space-between; gap:0.8rem; align-items:center; flex-wrap:wrap;">
-                <div>
-                    <div class="fpl-shell-title">{_safe_text(app_name)}</div>
-                    <div class="fpl-shell-page">{_safe_text(page_title)}</div>
-                </div>
-                <div class="fpl-shell-chips">
-                    <span class="fpl-shell-chip">Team {int(team_id)}</span>
-                    <span class="fpl-shell-chip">{_safe_text(bank_chip)}</span>
-                    <span class="fpl-shell-chip" style="border-color:{_safe_text(freshness_color)}; color:{_safe_text(freshness_color)};">
-                        {_safe_text(freshness_label)}
-                    </span>
-                </div>
-            </div>
-        </div>
-        """),
-        unsafe_allow_html=True,
-    )
-
-
-def render_page_hero(
-    title: str,
-    subtitle: str = "",
-    meta_chips: list[str] | None = None,
-    kicker: str | None = None,
-):
-    chips_html = ""
-    if meta_chips:
-        chips_html = "".join(
-            f"<span class='fpl-shell-chip' style='font-size:0.64rem; padding:0.18rem 0.45rem;'>{_safe_text(c)}</span>"
-            for c in meta_chips
-        )
-    kicker_html = (
-        f"<div class='kpi-label' style='margin-bottom:0.25rem;'>{_safe_text(kicker)}</div>"
-        if kicker else ""
-    )
-    hero_html = (
-        "<div class='fpl-card' style='margin-top:0.1rem; margin-bottom:0.85rem;'>"
-        f"{kicker_html}"
-        f"<div style='font-size:1.15rem; font-weight:800; color:var(--text);'>{_safe_text(title)}</div>"
-        f"<div style='font-size:0.82rem; color:var(--muted); margin-top:0.2rem;'>{_safe_text(subtitle)}</div>"
-        f"<div style='display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.55rem;'>{chips_html}</div>"
-        "</div>"
-    )
-    st.markdown(hero_html, unsafe_allow_html=True)
-
 
 
 # Precompute job runs every 6 hours (cron "23 */6 * * *") and commits data/.
@@ -2054,6 +1870,24 @@ def cached_entry_history(team_id: int, refresh: int = 0) -> dict:
     """entry/{id}/history/, fetched once per team per 5 min: the FT estimate, bank, value history and
     chips all read it. Raises on failure (not cached)."""
     return fetch_entry_history(int(team_id))
+
+
+TEAM_NAME_TTL_SECONDS = 3600   # a team's name rarely changes: entry/{id}/ once an hour per team
+
+
+@st.cache_data(ttl=TEAM_NAME_TTL_SECONDS, show_spinner=False)
+def _cached_entry(team_id: int) -> dict:
+    """entry/{id}/ once an hour per team (raises on failure, which isn't cached)."""
+    return fetch_entry(int(team_id))
+
+
+def team_name(team_id: int) -> str | None:
+    """The team's name for the header, or None when FPL doesn't answer (the header then says 'Team N')."""
+    try:
+        return str(_cached_entry(int(team_id)).get("name") or "") or None
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        logging.getLogger(__name__).warning("Team name for %s unavailable: %s", team_id, exc)
+        return None
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -2592,31 +2426,6 @@ def render_home_decision_cards(
         )
 
 
-def render_home_deadline_strip(
-    *,
-    gw: int,
-    deadline_text: str,
-    hours_text: str,
-    freshness_label: str,
-    fixture_label: str = "",
-):
-    fix_txt = str(fixture_label or "").strip()
-    fixture_html = f" · {_safe_text(fix_txt)}" if fix_txt else ""
-    st.markdown(html_one_line(
-        f"""
-        <div class='fpl-card' style='padding:0.65rem 0.85rem; margin-top:0.35rem;'>
-            <div class='home-deadline-strip'>
-                GW{int(gw)}{fixture_html}
-                · Deadline {_safe_text(deadline_text)}
-                · {_safe_text(hours_text)} remaining
-                · {_safe_text(freshness_label)}
-            </div>
-        </div>
-        """),
-        unsafe_allow_html=True,
-    )
-
-
 def verify_runtime_schema(my_team_df: pd.DataFrame, others_df: pd.DataFrame, fixtures: pd.DataFrame) -> list[str]:
     issues = []
     core_cols = {"player_id", "player_name", "team_id", "team_name", "position", "price", "predicted_pts"}
@@ -3029,8 +2838,6 @@ if "entry_gate_team_id" not in st.session_state:
     st.session_state["entry_gate_team_id"] = str(saved_team_id) if saved_team_id else ""
 if "cfg_bank_override" not in st.session_state:
     st.session_state["cfg_bank_override"] = 0.0
-if "ui_theme" not in st.session_state:
-    st.session_state["ui_theme"] = "dark"
 _ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
 _ft_error = None          # FPL's history/transfers failed: no advice this run (raised where the team loads)
 if _ft_team > 0:
@@ -3060,15 +2867,17 @@ if "entry_gate_done" not in st.session_state:
     # False on a brand-new visit (no param) — entry gate always fires for new users.
     st.session_state["entry_gate_done"] = bool(saved_team_id)
 
+# The app's styles follow the theme Streamlit shows (.streamlit/config.toml has a light and a dark one),
+# injected before the entry gate so its first screen is themed too.
+ui_tokens = get_theme_tokens(active_theme())
+PLOTLY_THEME = build_plotly_theme(ui_tokens)
+inject_global_styles(ui_tokens)
+inject_dropdown_overrides(ui_tokens)
+
 if not bool(st.session_state.get("entry_gate_done", False)):
     render_entry_gate()
     st.stop()
 
-ui_tokens = get_theme_tokens(st.session_state["ui_theme"])
-PLOTLY_THEME = build_plotly_theme(ui_tokens)
-
-inject_global_styles(ui_tokens)
-inject_dropdown_overrides(ui_tokens)
 POSITION_COLOR_MAP = {
     "Goalkeeper": ui_tokens["primary"],
     "Defender": ui_tokens["accent"],
@@ -3284,30 +3093,30 @@ data_warnings = list(data.get("data_warnings", []) or [])
 runtime_freshness = get_snapshot_freshness_status(snapshot_meta, (data.get("bootstrap") or {}).get("events"))
 if runtime_freshness:
     ui_freshness_label = str(runtime_freshness["label"])
-    is_stale = runtime_freshness.get("tone") == "stale"
     sidebar_data_age_slot.caption(
         f"Data as of {runtime_freshness['created_at'].strftime('%Y-%m-%d %H:%M')} UTC · {ui_freshness_label}"
     )
 else:
     ui_freshness_label = "Data age unknown"
-    is_stale = False
-data_freshness_label = ui_freshness_label
-data_freshness_color = (PLOTLY_DANGER if is_stale else PLOTLY_PRIMARY
-                        if (runtime_freshness or {}).get("tone") == "fresh" else PLOTLY_WARNING)
 
 bank_balance_top = float(
     bank_override if bank_override > 0 else float(data.get("transfer_info", {}).get("bank_balance", 0.0))
 )
-bank_chip = f"Bank £{bank_balance_top:.1f}M"
 
-render_top_status_bar(
-    page=page,
-    app_name="FPL AI Assistant",
-    team_id=int(st.session_state["cfg_team_id"]),
-    bank_chip=bank_chip,
-    freshness_label=data_freshness_label,
-    freshness_color=data_freshness_color,
-)
+# One header line on every page: team, GW, the deadline countdown in the viewer's time, bank, free
+# transfers and the data status (replaces the page hero cards and the top bar's chips).
+_team_id_hdr = int(st.session_state["cfg_team_id"])
+_next_event = next((e for e in (data.get("bootstrap") or {}).get("events", [])
+                    if e.get("id") == int(data["current_gw"]) + 1), None)
+_deadline_at = (_coerce_snapshot_datetime(str(_next_event["deadline_time"]).replace("Z", "+00:00"))
+                if _next_event and _next_event.get("deadline_time") else None)
+_deadline_txt, _deadline_tone = (deadline_status(_deadline_at, datetime.now(timezone.utc), st.context.timezone)
+                                 if _deadline_at else ("", "ok"))
+st.markdown(header_html(page, team_label(team_name(_team_id_hdr), _team_id_hdr), _team_id_hdr,
+                        int(data["current_gw"]) + 1,
+                        _deadline_txt, _deadline_tone, bank_balance_top,
+                        int(st.session_state.get("cfg_free_transfers", 1)), ui_freshness_label,
+                        (runtime_freshness or {}).get("tone") or "unknown"), unsafe_allow_html=True)
 if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
 if data.get("gw_notice"):
@@ -3531,17 +3340,6 @@ for df in (my_team, others, enriched_df):
 
 
 if page == "Home":
-    render_page_hero(
-        "Weekly Decision Snapshot",
-        "Your next-GW recommendation layer with transfer, captaincy, risk, and deadline context.",
-        [
-            f"GW{current_gw+1}",
-            ft_short,
-            f"Chips {len(available_chips)}",
-            f"Bank £{bank_balance:.1f}M",
-        ],
-    )
-
     render_section_header("This Week's 3 Decisions", compact=True)
 
     projected_xi = (
@@ -3736,52 +3534,8 @@ if page == "Home":
     else:
         st.success("Squad looks clean for this gameweek.")
 
-    render_section_header("Deadline", compact=True)
-    next_event = next(
-        (e for e in bootstrap.get("events", []) if int(e.get("id", 0)) == int(current_gw + 1)),
-        None,
-    )
-    deadline_raw = next_event.get("deadline_time", "") if next_event else ""
-    deadline_ts = pd.to_datetime(deadline_raw, utc=True, errors="coerce") if deadline_raw else pd.NaT
-    now_utc = pd.Timestamp.now(tz="UTC")
-    if pd.notna(deadline_ts):
-        hours_left = float((deadline_ts - now_utc).total_seconds() / 3600.0)
-        deadline_text = deadline_ts.strftime("%Y-%m-%d %H:%M UTC")
-        hours_text = "Closed" if hours_left < 0 else f"{hours_left:.1f}h"
-    else:
-        deadline_text = "Unknown"
-        hours_text = "N/A"
-
-    fixture_label = ""
-    try:
-        next_fix = fixtures_df[fixtures_df["event"] == int(current_gw + 1)].head(1)
-        if not next_fix.empty:
-            row = next_fix.iloc[0]
-            fixture_label = f"{team_name_map.get(int(row['team_h']), '?')} vs {team_name_map.get(int(row['team_a']), '?')}"
-    except Exception:
-        fixture_label = ""
-
-    render_home_deadline_strip(
-        gw=int(current_gw + 1),
-        deadline_text=deadline_text,
-        hours_text=hours_text,
-        freshness_label=ui_freshness_label,
-        fixture_label=fixture_label,
-    )
-
 
 elif page == "My Squad":
-    render_page_hero(
-        "My Squad",
-        "Optimize your XI, review bench cover, and identify availability risks before locking in your team.",
-        [
-            f"GW{current_gw+1} prep",
-            f"Bank £{bank_balance:.1f}M",
-            "Optimized XI",
-            "Bench + injury review",
-        ],
-    )
-
     # Check if current GW is actually finished before labelling it "Completed"
     _cur_event = next(
         (e for e in bootstrap.get("events", []) if int(e.get("id", 0)) == int(current_gw)),
@@ -4403,16 +4157,6 @@ elif page == "My Squad":
 
 
 elif page == "Fixture Planner":
-    render_page_hero(
-        "Fixture Planner",
-        "Scan fixture turns, blank risk, and near-term opportunities before transfer decisions.",
-        [
-            f"Live GW window from GW{current_gw+1}",
-            "Heatmap + Compare",
-            "Fixture-driven shortlist",
-        ],
-    )
-
     render_section_header("Fixture Difficulty Heatmap")
 
     teams_df2 = pd.DataFrame(bootstrap["teams"])
@@ -4758,16 +4502,6 @@ elif page == "Fixture Planner":
 
 
 elif page == "Transfer Planner":
-    render_page_hero(
-        "Transfer Planner",
-        "Moves scored by how much they add to your best XI, with before/after XI impact.",
-        [
-            f"Bank £{bank_balance:.1f}M",
-            ft_short,
-            f"Chips {len(available_chips)}",
-        ],
-    )
-
     with st.spinner("Computing optimal transfers..."):
         topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
     _tsingles = topts.get("singles")
@@ -5308,11 +5042,6 @@ elif page == "Transfer Planner":
 
 
 elif page == "Use Chips":
-    render_page_hero(
-        "Use Chips",
-        "When to play each chip, from the week-by-week plan, and what it would pick.",
-        [f"Chips {len(available_chips)}", f"Bank £{bank_balance:.1f}M", ft_short],
-    )
     _have = planner.team_chips(chip_info)
     if not _have:
         st.info("You have no chips left in this half of the season.")
@@ -5414,16 +5143,6 @@ elif page == "Use Chips":
             st.caption(f"Bench points each GW, {_basis}: what a Bench Boost adds that week.")
 
 elif page == "Scout":
-    render_page_hero(
-        "Scout",
-        "Search the full player pool by value, ceiling, and safety with side-by-side comparisons.",
-        [
-            f"Pool {len(enriched_df)}",
-            f"Owned {len(data['my_player_ids'])}",
-            "Scatter + Differentials + Compare",
-        ],
-    )
-
     render_section_header("Scout")
 
     # Price slider spans the pool's real prices (a stored range outside them is reset)
@@ -5820,15 +5539,6 @@ elif page == "Scout":
 
 
 elif page == "Season Tracker":
-    render_page_hero(
-        "Season Tracker",
-        "Track squad value, market signals, and model performance across the season.",
-        [
-            f"Current GW {current_gw}",
-            "Value · Market · Model",
-        ],
-    )
-
     # ── Shared data computation (used across all three tabs) ──────────────────
     # Team value (squad + bank) per GW, straight from entry/{id}/history/.
     value_data = track_squad_value(transfer_info.get("value_history", [])) or {}
@@ -6388,6 +6098,3 @@ elif page == "AI Analyst":
 
 # Re-inject at end of page too for cascade victory (early call covers st.stop() pages)
 inject_dropdown_overrides(ui_tokens)
-
-if page != "AI Analyst":
-    st.caption("Always verify bank balance in the FPL app before confirming transfers.")

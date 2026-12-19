@@ -1,0 +1,26 @@
+# Theme (track 1 step 2, 19 Dec 2026). Streamlit follows the device's light or dark mode and offers both
+# in its menu; the app's own CSS follows the same choice (st.context.theme). Colours are the app's own
+# design tokens (fpl_dashboard.get_theme_tokens); the light primary is the app's teal darkened to
+# #0A7354 so it reads at 5.1:1 on the light background (white text on it: 5.8:1, WCAG AA 4.5:1).
+
+[theme]
+font = "sans-serif"
+baseRadius = "0.6rem"
+
+[theme.dark]
+base = "dark"
+primaryColor = "#27e8a7"
+backgroundColor = "#090e1a"
+secondaryBackgroundColor = "#111a2e"
+textColor = "#eaf2ff"
+borderColor = "#1f3459"
+linkColor = "#37b6ff"
+
+[theme.light]
+base = "light"
+primaryColor = "#0A7354"
+backgroundColor = "#F2EFE9"
+secondaryBackgroundColor = "#FBF9F4"
+textColor = "#252627"
+borderColor = "#D6D0C4"
+linkColor = "#0A7354"
