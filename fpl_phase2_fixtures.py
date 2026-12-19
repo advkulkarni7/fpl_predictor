@@ -495,6 +495,31 @@ def compute_fixture_trend(gw_difficulties: list,
     return round(num / den, 3)
 
 
+def fixture_swing(gw_difficulties: list) -> float:
+    """Are fixtures getting easier or harder over the window: the average difficulty of its last 2 GWs
+    minus its first 2 (below 0: easier later). Blank GWs should come in as the hardest value."""
+    if not gw_difficulties:
+        return 0.0
+    d = [float(x) for x in gw_difficulties]
+    return round(float(np.mean(d[-2:]) - np.mean(d[:2])), 2)
+
+
+# Fixture Planner presets, by FPL's club code (bootstrap-static teams[].code: the same every season,
+# unlike teams[].id, which follows each season's alphabetical order).
+TOP6_CLUB_CODES = (3, 8, 14, 43, 1, 6)     # Arsenal, Chelsea, Liverpool, Man City, Man Utd, Spurs
+# The clubs promoted into this season (2026/27: Coventry City, Hull City, Ipswich Town). UPDATE EACH
+# SEASON: FPL has no "promoted" flag and last season's club list isn't in the app's data (only in the
+# local analysis cache, which tests/test_fixture_presets.py checks this against).
+PROMOTED_CLUB_CODES = (9, 88, 40)
+
+
+def team_presets(teams: list[dict]) -> dict[str, list[int]]:
+    """{"Top 6", "Promoted"}: the FPL team ids (this season's) of the preset clubs, from teams[].code."""
+    by_code = {int(t["code"]): int(t["id"]) for t in teams or []}
+    return {"Top 6": [by_code[c] for c in TOP6_CLUB_CODES if c in by_code],
+            "Promoted": [by_code[c] for c in PROMOTED_CLUB_CODES if c in by_code]}
+
+
 # ─────────────────────────────────────────
 # 8. FIXTURE RUN BUILDER  (v5: venue-aware difficulty lookup)
 # ─────────────────────────────────────────

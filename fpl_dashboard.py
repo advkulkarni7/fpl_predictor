@@ -77,7 +77,7 @@ for _import_attempt in range(2):
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
-            fixture_difficulty, DEFENSIVE_POSITIONS,
+            fixture_difficulty, fixture_swing, team_presets,
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
@@ -2639,11 +2639,7 @@ def _fixture_confidence_and_swing(diffs: list[float], blanks: int = 0) -> tuple[
     blank_penalty = min(0.35, 0.12 * max(0, int(blanks)))
     conf = (0.55 * gap + 0.45 * consistency - blank_penalty) * 100.0
     conf = float(np.clip(conf, 25.0, 92.0))
-
-    first = float(np.mean(arr[:2])) if len(arr) >= 2 else float(np.mean(arr))
-    last = float(np.mean(arr[-2:])) if len(arr) >= 2 else float(np.mean(arr))
-    swing = last - first
-    return conf, swing
+    return conf, fixture_swing(diffs)
 
 
 def compute_transfer_decision_confidence(rec: str, best: dict | None) -> float:
@@ -4644,21 +4640,17 @@ elif page == "Fixture Planner":
     default_start = future_gws[0]
     default_end = future_gws[min(len(future_gws) - 1, 4)]
 
+    _presets = team_presets(bootstrap["teams"])
+    _id_to_name = teams_df2.set_index("id")["name"].to_dict()
     preset_map = {
         "My Squad Teams": sorted(my_team["team_name"].dropna().unique().tolist()),
-        "Top 6": [t for t in ["Arsenal", "Chelsea", "Liverpool", "Man City", "Man Utd", "Tottenham"] if t in all_team_names],
-        "Promoted / Budget": [t for t in ["Burnley", "Leeds", "Sunderland"] if t in all_team_names],
+        "Top 6": [_id_to_name[i] for i in _presets["Top 6"]],
+        "Promoted": [_id_to_name[i] for i in _presets["Promoted"]],
         "Custom": [],
     }
     show_all_teams = False
     render_section_header("Filters")
-    col1, col2, col3, col4 = st.columns([2, 1.4, 1, 1.2])
-    with col1:
-        position_filter = st.multiselect(
-            "Filter by position",
-            ["Goalkeeper", "Defender", "Midfielder", "Forward"],
-            default=["Midfielder", "Forward"],
-        )
+    col2, col3, col4 = st.columns([1.4, 1, 1.2])
     with col3:
         show_all_teams = st.toggle("Show all 20 teams", value=False)
         gw_start, gw_end = st.select_slider(
@@ -4677,10 +4669,9 @@ elif page == "Fixture Planner":
     with col4:
         sort_mode = st.selectbox("Sort mode", ["Easiest overall", "Easiest next 2", "Blank risk"])
     # Attackers face the opponent's defence, goalkeepers and defenders its attack (phase 2's
-    # fixture_difficulty). Defaults from the position filter.
-    _def_default = bool(position_filter) and set(position_filter) <= set(DEFENSIVE_POSITIONS)
+    # fixture_difficulty).
     rate_for = st.radio("Rate fixtures for", ["Attackers (opponent's defence)", "Goalkeepers & defenders (opponent's attack)"],
-                        index=1 if _def_default else 0, horizontal=True, key="fp_rate_for")
+                        horizontal=True, key="fp_rate_for")
     rate_def = rate_for.startswith("Goalkeepers")
     _team_diff = load_team_difficulty()
 
@@ -4708,8 +4699,7 @@ elif page == "Fixture Planner":
             team_ids = filtered_teams["id"].tolist()
             display_teams = filtered_teams["name"].tolist()
         else:
-            filtered = my_team[my_team["position"].isin(position_filter)] if position_filter else my_team
-            team_ids = filtered["team_id"].unique().tolist()
+            team_ids = my_team["team_id"].unique().tolist()
             display_teams = [team_name_map.get(tid, str(tid)) for tid in team_ids]
 
     # Pre-index fixtures by (team_id, gw) — O(1) lookup replaces 760+ DataFrame filter ops
@@ -4826,17 +4816,22 @@ elif page == "Fixture Planner":
                 "Blanks": blank_counts,
             }
         )
-        ranked["Swing (last2-first2)"] = ranked["Avg Diff"] - ranked["Next2 Diff"]
+        # a blank GW counts as the hardest (6.0), as in Next2 Diff
+        ranked["Swing"] = [fixture_swing([d if d > 0 else 6.0 for d in row]) for row in matrix]
         target_now = ranked.nsmallest(3, ["Next2 Diff", "Avg Diff"])
         avoid_now = ranked.nlargest(3, ["Next2 Diff", "Avg Diff"])
-        swing_row = ranked.sort_values("Swing (last2-first2)", ascending=False).iloc[0]
+        swing_row = ranked.sort_values("Swing", kind="stable").iloc[0]
         render_decision_banner(
             title="Fixture Decision",
             primary_action=f"Target now: {', '.join(target_now['Team'].head(2).tolist())}",
             confidence=compute_fixture_decision_confidence(avg_diffs, next2, blank_counts),
             reasons=[
                 f"Avoid now: {', '.join(avoid_now['Team'].head(2).tolist())}",
-                f"Best 2-GW swing: {swing_row['Team']} ({_signed(swing_row['Swing (last2-first2)'], 2)})",
+                (f"Fixtures getting easiest over GW{gw_start}\u2013{gw_end}: {swing_row['Team']}"
+                 if swing_row["Swing"] < 0 else f"No team's fixtures get easier over GW{gw_start}\u2013{gw_end}; "
+                 f"least harder: {swing_row['Team']}")
+                + (f" (swing {_signed(swing_row['Swing'], 2)}: the last 2 GWs' average difficulty minus "
+                   "the first 2; below 0 = easier later)"),
                 f"Sort mode: {sort_mode}",
             ],
             risk_level="Medium" if int(sum(blank_counts)) > 0 else "Low",
