@@ -321,7 +321,7 @@ After that:
 - Manual workflow run `50236751060` (06:02 UTC, `6e356ae`): due check passed as a manual run, precompute 15 s, data commit `7e67258`. `data/pipeline_meta.json`: status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players). Both data files: `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23`, none empty.
 - Still to do (Left for Advait): the outside hourly scheduler (cron-job.org + fine-grained token).
 
-## Phase 3: the engine behind transfers, captain, chips and value picks — steps 1 and 2 merged to main; finished on `overnight-1218` (not merged)
+## Phase 3: the engine behind transfers, captain, chips and value picks — complete (merged to main `c4d4dd3`, 2026-12-19, live)
 
 - [x] Bench order and autosub-aware advice (overnight task 3).
 - [x] Captain advice that accounts for ownership (safe vs differential picks) (overnight task 4).
@@ -425,7 +425,7 @@ Plan, baseline and design notes: `docs/OVERNIGHT_PLAN_1218.md`. Report: `docs/OV
 
 Review fixes (a separate strict review of the whole overnight diff): no "use" plan when the Free Hit is scheduled next GW; a Wildcard keeps its hold value while it can still be played after next GW; chips scheduled after the plan's 6 weeks stay scheduled; Home's transfer card text for Wildcard / Free Hit / borderline calls (`planner.first_week_line`); the Wildcard's gain on Home's chip card; the solver's errors caught; Use Chips' Free Hit solve cached; text slips. Full suite 239 passed; every page clean. Report: `docs/OVERNIGHT_REPORT_1218.md`.
 
-### Overnight follow-up fixes (branch `overnight-1218`, rebased onto `main` 39d797b, 2026-12-18) — done, waiting for OK
+### Overnight follow-up fixes (branch `overnight-1218`, rebased onto `main` 39d797b, 2026-12-18) — done, merged (`c4d4dd3`)
 
 Not merged or pushed. One commit per item. Some of the report's numbers above are superseded here (planner speed and precision, Home's transfer card).
 
@@ -452,7 +452,7 @@ Not merged or pushed. One commit per item. Some of the report's numbers above ar
 
 Results: full suite 245 passed (pytest exit 0); a clean venv from `requirements.txt` (+ pytest) installs highspy 1.16.1 and PuLP 3.3.0 and passes 245. Every page with Team 5558831 in one session, before and after the plan is made: no exceptions or slips.
 
-### Overnight follow-ups, round 2 (branch `overnight-1218`, rebased onto `main` 6641cac, 2026-12-18) — done, waiting for OK
+### Overnight follow-ups, round 2 (branch `overnight-1218`, rebased onto `main` 6641cac, 2026-12-18) — done, merged (`c4d4dd3`)
 
 Not merged or pushed. One commit per item.
 
@@ -465,7 +465,7 @@ Page times, first load / rerun in s (fresh process, before = `793e372`, interlea
 
 Results: full suite 250 passed (pytest exit 0). Every page with Team 5558831 in one session, before and after the plan is made: no exceptions or slips.
 
-### Phase 3 finish (branch `overnight-1218`, 2026-12-18) — done, waiting for OK (not merged or pushed)
+### Phase 3 finish (branch `overnight-1218`, 2026-12-18) — done, merged (`c4d4dd3`)
 
 1. **Wildcard in later weeks** (rest of audit #10): besides next GW, the planner tries the Wildcard in one later GW: inside the horizon, up to its expiry, never a GW with another chip (nor next GW when a chip is scheduled then), the GW where the squad falls furthest behind the best XI its money buys (`planner.wildcard_later_week`, `chip_planner.free_hit_gain`, now shared with the chip planner). That plan gets its own solve with the Wildcard forced (an optional Wildcard week inside the other plans made each solve 2–4× slower: 17–42 s vs 7.5–9.5 s); it is classed by what it does next GW, so the hit margin and the bound checks apply. Keeping the Wildcard counts `chip_planner.WILDCARD_HOLD_VALUE` (+8, the replay's threshold; moved from the planner). Home's chip card shows the planned week and its gain (in the schedule, or the Wildcard card when it is the only chip, which replaces the old "3 injury risks → CONSIDER WC" rule); Use Chips shows the Wildcard squad for the planned or best week with the call and an ⓘ. Team 5558831 has no Wildcard; with one added it would hold (GW16 has the Triple Captain; best week GW20: 360.4 pts vs 357.9 keeping it, +8 kept); planner time +0.7 s with a Wildcard, unchanged without. Tests: later week planned when worth more, held under the hold value, never a chip week (and expiry), no hit in the Wildcard week.
 2. **Chip timing in the replay**: the app's chip logic (chip_planner's schedule, the planner playing or holding) is now a replay strategy (`season_replay.replay(chip_rule=…)`, `analysis/exp_chip_timing.py`), compared with the fixed chip rules on the same 10 starts, chips on, planner transfers in both, the replay's last GW as the chip deadline. After the Wildcard fix below: app − fixed +0.71 pts/GW (−0.80 to +2.42), 2025/26 +0.59, 2026/27 +0.88: not worse, so the app's logic stays (not clearly better). The first run (−0.05) exposed the bug fixed below. MODEL_CHECK.md "Chip timing".
@@ -494,6 +494,15 @@ Follow-up before the merge (2026-12-18):
 - **Near-ties shown as a close call** (display only; the plan is unchanged, so no replay): when the use and roll totals are within 0.5 pts over the horizon (`planner.NEAR_TIE_PTS`), Home and the Transfer Planner say "CLOSE CALL – either is fine" with the difference to one decimal ("+0.1 pts for using now"; "Level on points" when it rounds to 0.0) instead of a firm USE NOW / ROLL, and show no confidence % or risk level; the plan shown stays the planner's pick. On stand-in data it had shown "Use now: 357.6 pts · Roll and make 2 next GW: 357.6 pts" with USE NOW and 76%. Team 5558831 today: 1.7 pts apart, still USE NOW. Tests: `test_plans_0_1_pts_apart_are_a_close_call_either_is_fine`, `test_a_near_tie_shows_a_close_call_without_confidence_or_risk` (both fail without the change).
 - **Syntax test counts only tracked files**: it compiled every `.py` on disk, including the git-ignored local `config.py` (settings and keys, never committed), so it counted one more test locally than on a clean checkout. It now lists files with `git ls-files`. Full suite 359 passed (pytest exit 0).
 
+### Phase 3 merge and deploy check (2026-12-19)
+
+- Pull request #3 (`overnight-1218` → `main`, at `84a2ccd`): Tests run `50439625961` passed all 7 jobs (compile on Python 3.10, 3.11, 3.12, 3.13; fast tests on 3.11, 3.12, 3.13).
+- Pulled origin/main (no new commits since `6641cac`, no conflicts), merged `overnight-1218` (`c4d4dd3`); full suite 359 passed (pytest exit 0); pushed 04:08 UTC. Tests run `50441506895` on `c4d4dd3`: all 7 jobs passed.
+- Live site after the reinstall with highspy (no reboot needed), Team 5558831: all 8 pages (Home, My Squad, Fixture Planner, Transfer Planner, Use Chips, Scout, Season Tracker, AI Analyst) without import or other errors and without formatting slips; Use Chips in the menu; Home "USE NOW" once the plan exists, the Transfer Planner's call.
+- Planner time on Streamlit Cloud (in an open session, the page's own load): Use Chips 4.2 s when it made the plan, 0.7 s rerun (old data); Transfer Planner 4.9 s when it made the plan for the new data ("Data Fresh (1m)"), 0.9 s rerun; a page reading the stored plan 0.7–0.9 s.
+- No manual precompute run came in the 30 minutes after the push. Manual run `50445080638` (04:46 UTC, `c4d4dd3`, force on): succeeded in 47 s. Data commit `4beec22`: `pipeline_meta.json` status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players); both data files have `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23` with no gaps (683 rows); `data/price_changes.csv` written and committed for the first time (683 rows, one full row per player, 20.7 KB).
+- **Phase 3 complete.** What's left waits on games or a trigger (lists below).
+
 ## Waiting on real games
 
 - [ ] **First tracking score, after GW16 is played and scored**: Season Tracker's Model tab and `data/model_tracking.csv` (P1.1) get their first row; check the ranking and error by position against the two-season averages.
@@ -510,7 +519,7 @@ Follow-up before the merge (2026-12-18):
 - [ ] Later: add ODDS_API_KEY as a GitHub secret, then confirm pipeline_meta.json shows odds_source as The Odds API with fixtures_with_odds above 0. Trigger: Advait adds the key (also under Left for Advait).
 - [ ] **Wildcard weeks**: the planner tries the Wildcard next GW and in one later GW (the week the squad falls furthest behind); letting it pick any week made each solve 2–4× slower. Trigger: a faster model (e.g. a better formulation of the budget, which is what makes the solves slow).
 - [ ] **Free chip weeks**: letting the planner place every chip in any week scored +0.48 pts/GW over the app's chip logic in the replay (−2.01 to +2.36, not clearly better) at 44–79 s a GW. Trigger: a faster model and a re-run showing a clear gain.
-- [ ] **Planner time on Streamlit Cloud**: the Transfer Planner's first load is ~10 s locally (the plan ~4–5 s); measure on the live site after the merge. Trigger: the merge of `overnight-1218`.
+- [x] **Planner time on Streamlit Cloud** (measured 2026-12-19, see "Phase 3 merge and deploy check"): Transfer Planner 4.9 s when it makes the plan, 0.9 s rerun; Use Chips 4.2 s / 0.7 s. The Transfer Planner's first load is ~10 s locally (the plan ~4–5 s); measure on the live site after the merge. Trigger: the merge of `overnight-1218`.
 - [ ] **Page-only audit leftovers**: Fixture Planner fixes (rest of audit #19) and small page fixes (rest of audit #23, incl. Home's old-threshold chip fallbacks) are Phase 4 items 4.13 and 4.14. Trigger: Phase 4.
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
