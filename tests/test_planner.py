@@ -430,6 +430,23 @@ def test_the_free_hit_budget_is_unchanged_by_the_plans_earlier_transfers():
     assert bank + sum(sell(i) for i in fh.squad) == pytest.approx(0.3 + 15 * 4.8)
 
 
+def test_next_gws_captain_is_the_cap_ev_pick_as_on_home(monkeypatch):
+    # Phase 3 audit: the plan captained by xPts, Home and My Squad by Cap EV (tm.pick_xi): with two
+    # close players the Use Chips Triple Captain table could name a different captain than Home.
+    sq = squad(2, {13: [6.0, 6.0], 14: [5.9, 5.9]})                 # two forwards: 6.0 vs 5.9 xPts
+    sq["captain_ev"] = 2 * sq["expected_pts"]
+    sq.loc[sq.player_id == 14, "captain_ev"] = 13.0                 # the 5.9 has the higher ceiling
+    import transfer_maths as tm
+    assert tm.pick_xi(sq)["captain"]["player_id"] == 14
+    roll = plan(sq, players(100, {"Defender": [0.0]}, 2), weeks=2, week1="roll")
+    assert roll.first.captain == 14 and roll.first.captain_pts == pytest.approx(5.9)
+    assert roll.weeks[1].captain == 13                              # later weeks: xPts (no Cap EV for them)
+    tc = plan(sq, players(100, {"Defender": [0.0]}, 2), weeks=2, week1="roll", chips={"Triple Captain": NEXT},
+              chip_weeks={"Triple Captain": NEXT})
+    assert tc.first.chip == "Triple Captain" and tc.first.captain == 14
+    assert tc.first.points == pytest.approx(roll.first.points + 5.9, abs=0.01)   # 5.9 counted three times
+
+
 def test_plans_carry_the_solver_bound_within_the_gap(monkeypatch):
     monkeypatch.setattr(planner, "GAP_ABS", 0.2)
     sq = squad(3, {4: [1, 1, 1], 9: [1, 1, 1]})

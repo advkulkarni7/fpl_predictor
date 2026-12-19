@@ -174,6 +174,8 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
             for i, (sp, own) in enumerate(zip(pd.to_numeric(sell_col, errors="coerce").fillna(sl["price"]), sl["_owned"]))]
     pts = [[max(0.0, float(v)) if pd.notna(v) else 0.0 for v in pd.to_numeric(sl[wk[g]], errors="coerce")] for g in gws]
     owned = sl["_owned"].astype(bool).tolist()
+    cap_ev = (pd.to_numeric(sl["captain_ev"], errors="coerce").fillna(-1.0).tolist()
+              if "captain_ev" in sl.columns and int(next_gw) in wk and wk[int(next_gw)] == "expected_pts" else None)
     owned_per_club = sl.loc[sl["_owned"].astype(bool), "team_name"].value_counts().to_dict()
     have = {c: int(e) for c, e in chips.items() if c in CHIPS}
     can = {c: [t for t in T if gws[t] <= have[c]] for c in have}
@@ -304,9 +306,14 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         used = next((c for c in chip if t in chip[c] and on(chip[c][t])), None)
         hit = int(round(val(e[t]))) * tm.HIT
         p = float(val(week_pts[t]))
-        total += p - hit
         xi = [i for i in P if on(lin[i][t])]
         c = next((i for i in P if on(cap[i][t])), None)
+        if t == 0 and c is not None and cap_ev is not None:
+            # next GW's captain by Cap EV, the rule Home and My Squad use (tm.pick_xi); the points follow
+            best = max(xi, key=lambda i: (cap_ev[i], pts[0][i]))
+            p += (pts[0][best] - pts[0][c]) * (2 if used == "Triple Captain" else 1)
+            c = best
+        total += p - hit
         weeks.append(Week(gw=gws[t], chip=used, moves=moves, free_transfers=int(round(val(ft[t]))), hit=hit,
                           points=round(p, 2), xi=[ids[i] for i in xi], captain=ids[c] if c is not None else None,
                           squad=[ids[i] for i in played], captain_pts=round(pts[t][c], 2) if c is not None else 0.0,
