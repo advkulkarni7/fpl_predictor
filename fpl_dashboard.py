@@ -70,7 +70,7 @@ for _import_attempt in range(2):
     try:
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
-            fetch_my_team, fetch_transfer_info, fetch_entry_history,
+            fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted,
             compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
             configure_logging,
             fetch_gw_points, score_transfers,
@@ -2084,13 +2084,15 @@ def load_all_data(team_id: int, refresh: int = 0):
     fixtures_df = cached_fixtures()
     current_gw  = fetch_current_gw(bootstrap)
 
-    team_data     = fetch_my_team(team_id, current_gw)
-    my_player_ids = [p["element"] for p in team_data["picks"]]
-
+    # The history first: a team that hasn't played a GW yet has no picks this GW (FPL answers 404), and
+    # fetch_transfer_info says so (TeamNotStarted) instead of it reading as "no such team".
     entry_history = cached_entry_history(team_id, refresh)   # bank, FT estimate, value history, chips
     transfers = cached_transfers(team_id, refresh)           # pending transfers and selling prices
     transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
     transfer_info["transfers"] = transfers
+
+    team_data     = fetch_my_team(team_id, current_gw)
+    my_player_ids = [p["element"] for p in team_data["picks"]]
 
     # Free Hit squads revert after the GW: plan from the squad before the Free Hit.
     chips_played = transfer_info["chips_played"]
@@ -3231,6 +3233,15 @@ def fpl_unavailable_line(err: Exception) -> str | None:
     return FPL_DOWN_LINE if isinstance(err, requests.RequestException) else None
 
 
+def team_not_started_line(err: Exception, events: list) -> str:
+    """The one plain line for a team that hasn't played a GW yet, with its first deadline when known."""
+    ev = next((e for e in events or [] if e.get("id") == err.first_gw), None)
+    when = (f" ({str(ev['deadline_time']).replace('T', ' ').replace('Z', '')[:16]} UTC)"
+            if ev and ev.get("deadline_time") else "")
+    return (f"Team {err.team_id} plays its first gameweek in GW{err.first_gw}. FPL shows your squad after "
+            f"that deadline{when}, and your advice starts then. Meanwhile, here are the top projected players.")
+
+
 def _render_projections_without_team():
     """What needs no team and no FPL call: the latest precomputed projections, top 10 per position."""
     path = PRECOMPUTE_DIR / "player_fixture_scores.csv"
@@ -3304,6 +3315,11 @@ try:
     data = load_all_data(int(team_id_input), team_refresh_n())
 except Exception as e:
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
+    if isinstance(e, TeamNotStarted):
+        # A real answer, not a failure: the squad is public only after the team's first deadline.
+        st.info(team_not_started_line(e, cached_bootstrap().get("events", [])))
+        _render_projections_without_team()
+        st.stop()
     if (_line := fpl_unavailable_line(e)) is not None:
         # No advice on missing data: one plain line and the team-free projections (I-DL-1).
         st.info(_line)
