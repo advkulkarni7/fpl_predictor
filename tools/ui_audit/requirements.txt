@@ -1,0 +1,3 @@
+# tools/ui_audit/capture.py (browser QA, not needed by the app or precompute). Same requests pin as requirements.txt.
+playwright==1.49.1
+requests==2.32.5

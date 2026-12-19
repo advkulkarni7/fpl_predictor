@@ -1,0 +1,295 @@
+{
+ "base": "https://fplanalytics.streamlit.app",
+ "team": 5558831,
+ "started": "2026-12-19 04:36:09",
+ "fpl_api": {
+  "team_name": "Dexter",
+  "manager": "Advait Kulkarni",
+  "overall_points": 840,
+  "overall_rank": 2867401,
+  "gw_points": 55,
+  "current_gw": 15,
+  "bank": 4.4,
+  "value": 103.2,
+  "squad": [
+   "Tzolakis",
+   "De Cuyper",
+   "Calafiori",
+   "Hill",
+   "Gro\u00df",
+   "Tavernier",
+   "Barnes",
+   "Belloumi",
+   "Wirtz",
+   "Haaland",
+   "Evanilson",
+   "Raya",
+   "Konsa",
+   "Van Hecke",
+   "Kostoulas"
+  ],
+  "captain": "Barnes",
+  "chips": [
+   {
+    "name": "wildcard",
+    "time": "2026-09-20T22:19:36.611006Z",
+    "event": 6
+   }
+  ]
+ },
+ "other_teams": [
+  "54837",
+  "863740"
+ ],
+ "wake": {
+  "was_asleep": false,
+  "seconds": 5.0
+ },
+ "edge": {
+  "laptop1366": {
+   "no_team_seconds": 1.28,
+   "entry_measure": {
+    "doc_overflow": 0,
+    "main_overflow": 0,
+    "wide_elements": [],
+    "small_taps_n": 5,
+    "small_taps": [
+     {
+      "t": "BUTTON",
+      "w": 28,
+      "h": 28
+     },
+     {
+      "t": "Help for Your FPL Team ID",
+      "w": 16,
+      "h": 16
+     },
+     {
+      "t": "Your FPL Team ID",
+      "w": 461,
+      "h": 38
+     },
+     {
+      "t": "Enter Dashboard \u2192",
+      "w": 266,
+      "h": 40
+     },
+     {
+      "t": "Open FPL Website \u2197",
+      "w": 181,
+      "h": 40
+     }
+    ],
+    "text_chars": 511,
+    "text_under16_share": 0.87,
+    "min_font_px": 11.2,
+    "font_hist": {
+     "11": 24,
+     "12": 70,
+     "13": 193,
+     "14": 16,
+     "15": 140,
+     "16": 35,
+     "30": 33
+    },
+    "truncated": [],
+    "exceptions": [],
+    "alerts": [],
+    "main_height": 856
+   },
+   "entry_text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\n\nYour FPL Team ID\n\nEnter Dashboard \u2192\n\nOpen FPL Website \u2197",
+   "entry_inputs": [
+    {
+     "value": "abc",
+     "seconds": 0.01,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\n\nYour FPL Team ID\n\nEnter Dashboard \u2192\n\nPlease enter a valid numeric Team ID.\n\nOpen FPL Website \u2197",
+     "url": "https://fplanalytics.streamlit.app/~/+/"
+    },
+    {
+     "value": "",
+     "seconds": 0.01,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\n\nYour FPL Team ID\n\nEnter Dashboard \u2192\n\nPlease enter a valid numeric Team ID.\n\nOpen FPL Website \u2197",
+     "url": "https://fplanalytics.streamlit.app/~/+/"
+    },
+    {
+     "value": "0",
+     "seconds": 0.01,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\n\nYour FPL Team ID\n\nEnter Dashboard \u2192\n\nPlease enter a valid numeric Team ID.\n\nOpen FPL Website \u2197",
+     "url": "https://fplanalytics.streamlit.app/~/+/"
+    },
+    {
+     "value": "5558831",
+     "seconds": 0.02,
+     "text": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a34.4M\nData Fresh (290m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 3\nBank \u00a34.4M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Konsa \u2192 Gabriel.\nUse now: 357.6 pts over 6 GWs \u00b7 Roll and make 2 next GW: 356.1 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n3 \u00d7 7.21 xPts = 21.6 pts (Triple Captain) \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIPS (EXPIRE AFTER GW19)\nPLAY TC\n+7.2 proj \u00b7 plan TC GW16 \u00b7 BB GW17 \u00b7 FH GW",
+     "url": "https://fplanalytics.streamlit.app/~/+/?team_id=5558831"
+    }
+   ],
+   "bad_ids": {
+    "0": {
+     "seconds": 0.9,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\n\nYour FPL Team ID\n\nEnter Dashboard \u2192\n\nOpen FPL Website \u2197"
+    },
+    "99999999999": {
+     "seconds": 1.66,
+     "text": "No FPL team found with ID 99999999999. Check the number in your FPL web address (fantasy.premierleague.com/entry/<ID>/event/...).\n\nFPL Team ID\n\nLoad team"
+    },
+    "abc": {
+     "seconds": 0.86,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\n\nYour FPL Team ID\n\nEnter Dashboard \u2192\n\nOpen FPL Website \u2197"
+    }
+   },
+   "other_teams": {
+    "54837": {
+     "home_seconds": 1.67,
+     "home_text": "FPL AI ASSISTANT\nDecision Center\nTeam 54837\nBank \u00a30.0M\nData Fresh (290m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n2 FT\nChips 0\nBank \u00a30.0M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Van Hecke \u2192 De Cuyper, Gibbs-White \u2192 \u00d8degaard.\nUse now: 347.6 pts over 6 GWs \u00b7 Roll and make 3 next GW: 345.4 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\n\nConfidence 63% combines model agreement, availability, and fixture stability (not a guarantee).\n\nWHAT NEEDS ATTENTION\nCalvert-Lewin availability 75%. Knock - 75% chance of playing\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 1.4h remaining \u00b7 Data Fresh (290m)\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "tp_nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.07
+     },
+     "tp_text": "FPL AI ASSISTANT\nTransfer Planner\nTeam 54837\nBank \u00a30.0M\nData Fresh (290m)\nTransfer Planner\nMoves scored by how much they add to your best XI, with before/after XI impact.\nBank \u00a30.0M\n2 FT\nChips 0\nBANK: \u00a30.0M | 2 FREE TRANSFERS\nTRANSFER DECISION\nUSE NOW\nRisk: Low\nCONFIDENCE \u24d8\n63%\nUse now: 347.6 pts over 6 GWs \u00b7 Roll and make 3 next GW: 345.4 pts over 6 GWs\nGW16: Van Hecke \u2192 De Cuyper, Gibbs-White \u2192 \u00d8degaard.\nRECOMMENDED\nPlan: GW16: Van Hecke \u2192 De Cuyper, Gibbs-White \u2192 \u00d8degaard.\nALT \u00a0Best over 5 GWs: Szoboszlai \u2192 \u00d8degaard (Next GW +0.7 pts \u00b7 5 GW +2.1 pts) \u00a0\u00b7\u00a0 2 moves: Van Hecke \u2192 De Cuyper + B.Fernandes \u2192 Saka (Next GW +1.8 pts \u00b7 5 GW +6.4 pts)\nDIFFERENTIAL\nThiago (7.8% owned)\nRun: \ud83d\udfe2 Easy\nHaaland \u2192 Thiago \u00b7 Next GW -5.0 pts \u00b7 5 GW -9.9 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\n\nWeek-by-week plan\n\nUse now: 347.6 pts over 6 GWs \u00b7 Roll and make 3 next GW: 345.4 pts over 6 GWs \u24d8\n\nUse now\n\nRoll\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain.\n\n1 Transfer\n\n2 Transfers\n\nTake a Hit\n\nTRANSFER OUT\nB.Fernandes\nMan Utd\nMidfielder | sells \u00a311.6M (now \u00a311.7M)\nStarts 93% \u24d8\n+1.05\nPTS NEXT GW\n-1.3 over 5 GWs\nCost: -\u00a34.9M\nTRANSFER IN\n\u00d8degaard\nArsenal\nMidfielder | \u00a36.7M | \ud83d\udfe2 Easy\nStarts 91% \u24d8\n\nBest over 5 GWs (a different move): Szoboszlai \u2192 \u00d8degaard \u2014 Next GW +0.7 pts \u00b7 5 GW +2.1 pts, cost -\u00a30.1M.\n\nNEXT GW GAIN\n+1.05 pts\nBest XI, re-picked\n5 GW GAIN\n-1.3 pts\nSum of weekly best-XI changes\nNET COST\n-\u00a34.9M\nBudget delta\nBEFORE VS AFTER XI\n\nBefore XI \u00b7 59.7 pts\n\nGK\nTrafford\n4.6\nDEF\nSilva\n4.8\nVuskovic\n4.7\nMuharemovi\u0107\n4.4\nMID\nGro\u00df\n5.0\nTavernier\n4.8\nGibbs-White\n4.6\nSzoboszlai\n4.2\nB.Fernandes\n3.9\nFWD\nHaaland (C)\n7.2\nN.Jackson\n4.3\nXI POINTS NEXT GW\n+1.05\n59.7 \u2192 60.7 (captain counted twice)\nOver 5 GWs: -1.3 pts\n\nAfter XI \u00b7 60.7 pts\n\nGK\nTrafford\n4.6\nDEF\nSilva\n4.8\nVuskovic\n4.7\nMuharemovi\u0107\n4.4\nMID\n\u00d8degaard\n5.0\nGro\u00df\n5.0\nTavernier\n4.8\nGibbs-White\n4.6\nSzoboszlai\n4.2\nFWD\nHaaland (C)\n7.2\nN.Jackson\n4.3\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "errors": []
+    },
+    "863740": {
+     "home_seconds": 1.7,
+     "home_text": "FPL AI ASSISTANT\nDecision Center\nTeam 863740\nBank \u00a31.8M\nData Fresh (290m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 0\nBank \u00a31.8M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Virgil \u2192 Silva.\nUse now: 333.7 pts over 6 GWs \u00b7 Roll and make 2 next GW: 333.1 pts over 6 GWs \u00b7 With a \u22124 hit: 333.4 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\n\nConfidence 76% combines model agreement, availability, and fixture stability (not a guarantee).\n\nWHAT NEEDS ATTENTION\nVirgil availability 25%. Knee injury - 25% chance of playing\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 1.4h remaining \u00b7 Data Fresh (290m)\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "tp_nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 1.67
+     },
+     "tp_text": "FPL AI ASSISTANT\nTransfer Planner\nTeam 863740\nBank \u00a31.8M\nData Fresh (290m)\nTransfer Planner\nMoves scored by how much they add to your best XI, with before/after XI impact.\nBank \u00a31.8M\n1 FT\nChips 0\nBANK: \u00a31.8M | 1 FREE TRANSFER | HIT ANALYSIS AVAILABLE\nTRANSFER DECISION\nUSE NOW\nRisk: Low\nCONFIDENCE \u24d8\n76%\nUse now: 333.7 pts over 6 GWs \u00b7 Roll and make 2 next GW: 333.1 pts over 6 GWs \u00b7 With a \u22124 hit: 333.4 pts over 6 GWs\nGW16: Virgil \u2192 Silva.\nClose: the \u22124 hit gains 1.1 pts, under the 2 pts a hit must gain.\nRECOMMENDED\nPlan: GW16: Virgil \u2192 Silva.\nALT \u00a0Best over 5 GWs: Virgil \u2192 Hill (Next GW +2.8 pts \u00b7 5 GW +6.3 pts) \u00a0\u00b7\u00a0 2 moves: Virgil \u2192 Gabriel + Isak \u2192 Thiago (Next GW -0.8 pts \u00b7 5 GW +10.1 pts, \u22124 hit included)\nDIFFERENTIAL\nThiago (7.8% owned)\nRun: \ud83d\udfe2 Easy\nIsak \u2192 Thiago \u00b7 Next GW +0.5 pts \u00b7 5 GW +3.6 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\n\nWeek-by-week plan\n\nUse now: 333.7 pts over 6 GWs \u00b7 Roll and make 2 next GW: 333.1 pts over 6 GWs \u00b7 With a \u22124 hit: 333.4 pts over 6 GWs \u24d8\n\nUse now\n\nRoll\n\nWith the hit\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain.\n\n1 Transfer\n\n2 Transfers (\u22124)\n\nTake a Hit\n\nTRANSFER OUT\nVirgil\nLiverpool\nDefender | sells \u00a36.4M (now \u00a36.4M)\nStarts 14% \u24d8\n+2.84\nPTS NEXT GW\n+6.3 over 5 GWs\nCost: -\u00a30.5M\nTRANSFER IN\nHill\nBournemouth\nDefender | \u00a35.9M | \ud83d\udd34 Tough\nStarts 92% \u24d8\nNEXT GW GAIN\n+2.84 pts\nBest XI, re-picked\n5 GW GAIN\n+6.3 pts\nSum of weekly best-XI changes\nNET COST\n-\u00a30.5M\nBudget delta\nBEFORE VS AFTER XI\n\nBefore XI \u00b7 56.7 pts\n\nGK\nVerbruggen\n4.4\nDEF\nDe Cuyper\n5.8\nMuharemovi\u0107\n4.4\nEgan\n2.1\nMID\nGro\u00df\n5.0\nTavernier\n4.8\nRogers\n4.0\nBarnes\n3.5\nFWD\nHaaland (C)\n7.2\nMateta\n4.3\nIsak\n4.0\nXI POINTS NEXT GW\n+2.84\n56.7 \u2192 59.5 (captain counted twice)\nOver 5 GWs: +6.3 pts\n\nAfter XI \u00b7 59.5 pts\n\nGK\nVerbruggen\n4.4\nDEF\nDe Cuyper\n5.8\nHill\n4.9\nMuharemovi\u0107\n4.4\nMID\nGro\u00df\n5.0\nTavernier\n4.8\nRogers\n4.0\nBarnes\n3.5\nFWD\nHaaland (C)\n7.2\nMateta\n4.3\nIsak\n4.0\n\nAlways verify bank balance in the FPL app before confirming transfers.",
+     "errors": []
+    }
+   },
+   "url_on_scout": "https://fplanalytics.streamlit.app/~/+/?team_id=5558831",
+   "after_reload_page_title": "Decision Center",
+   "after_back_url": "https://fplanalytics.streamlit.app/~/+/?team_id=863740",
+   "after_back_title": "Decision Center",
+   "reopened_url_page_title": "Decision Center"
+  },
+  "phone390": {
+   "no_team_seconds": 1.43,
+   "entry_measure": {
+    "doc_overflow": 0,
+    "main_overflow": 0,
+    "wide_elements": [],
+    "small_taps_n": 5,
+    "small_taps": [
+     {
+      "t": "BUTTON",
+      "w": 28,
+      "h": 28
+     },
+     {
+      "t": "Help for Your FPL Team ID",
+      "w": 16,
+      "h": 16
+     },
+     {
+      "t": "Your FPL Team ID",
+      "w": 321,
+      "h": 38
+     },
+     {
+      "t": "Enter Dashboard \u2192",
+      "w": 323,
+      "h": 40
+     },
+     {
+      "t": "Open FPL Website \u2197",
+      "w": 323,
+      "h": 40
+     }
+    ],
+    "text_chars": 511,
+    "text_under16_share": 0.87,
+    "min_font_px": 11.2,
+    "font_hist": {
+     "11": 24,
+     "12": 70,
+     "13": 193,
+     "14": 16,
+     "15": 140,
+     "16": 35,
+     "22": 33
+    },
+    "truncated": [],
+    "exceptions": [],
+    "alerts": [],
+    "main_height": 947
+   },
+   "entry_text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\nYour FPL Team ID\n\n\n\nEnter Dashboard \u2192\nOpen FPL Website \u2197\n",
+   "entry_inputs": [
+    {
+     "value": "abc",
+     "seconds": 0.02,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\nYour FPL Team ID\n\n\n\nEnter Dashboard \u2192\nPlease enter a valid numeric Team ID.\n\nOpen FPL Website \u2197\n",
+     "url": "https://fplanalytics.streamlit.app/~/+/"
+    },
+    {
+     "value": "",
+     "seconds": 0.02,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\nYour FPL Team ID\n\n\n\nEnter Dashboard \u2192\nPlease enter a valid numeric Team ID.\n\nOpen FPL Website \u2197\n",
+     "url": "https://fplanalytics.streamlit.app/~/+/"
+    },
+    {
+     "value": "0",
+     "seconds": 0.02,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\nYour FPL Team ID\n\n\n\nEnter Dashboard \u2192\nPlease enter a valid numeric Team ID.\n\nOpen FPL Website \u2197\n",
+     "url": "https://fplanalytics.streamlit.app/~/+/"
+    },
+    {
+     "value": "5558831",
+     "seconds": 0.97,
+     "text": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a34.4M\nData Fresh (290m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 3\nBank \u00a34.4M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Konsa \u2192 Gabriel.\nUse now: 357.6 pts over 6 GWs \u00b7 Roll and make 2 next GW: 356.1 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n3 \u00d7 7.21 xPts = 21.6 pts (Triple Captain) \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIPS (EXPIRE AFTER GW19)\nPLAY TC\n+7.2 proj \u00b7 plan TC GW16 \u00b7 BB GW17 \u00b7 FH GW",
+     "url": "https://fplanalytics.streamlit.app/~/+/?team_id=5558831"
+    }
+   ],
+   "bad_ids": {
+    "0": {
+     "seconds": 1.29,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\nYour FPL Team ID\n\n\n\nEnter Dashboard \u2192\nOpen FPL Website \u2197\n"
+    },
+    "99999999999": {
+     "seconds": 1.44,
+     "text": "No FPL team found with ID 99999999999. Check the number in your FPL web address (fantasy.premierleague.com/entry/<ID>/event/...).\n\nFPL Team ID\n\n\nLoad team\n"
+    },
+    "abc": {
+     "seconds": 1.24,
+     "text": "FPL AI ASSISTANT\nYour personal FPL decision engine\nTransfer advice, captain picks, fixture analysis and AI-powered insights \u2014 all tailored to your squad. Enter your FPL Team ID to get started.\nHOW TO FIND YOUR TEAM ID\n1\nGo to fantasy.premierleague.com and log in (use a browser, not the mobile app)\n2\nClick Points or Pick Team, then scroll down and open Gameweek History\n3\nLook at the URL bar \u2014 your Team ID is the number between /entry/ and the next /\ne.g. \u2026/entry/123456/history\nYour FPL Team ID\n\n\n\nEnter Dashboard \u2192\nOpen FPL Website \u2197\n"
+    }
+   },
+   "other_teams": {
+    "54837": {
+     "home_seconds": 1.6,
+     "home_text": "FPL AI ASSISTANT\nDecision Center\nTeam 54837\nBank \u00a30.0M\nData Fresh (291m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n2 FT\nChips 0\nBank \u00a30.0M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Van Hecke \u2192 De Cuyper, Gibbs-White \u2192 \u00d8degaard.\nUse now: 347.6 pts over 6 GWs \u00b7 Roll and make 3 next GW: 345.4 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\nConfidence 63% combines model agreement, availability, and fixture stability (not a guarantee).\n\nWHAT NEEDS ATTENTION\nCalvert-Lewin availability 75%. Knock - 75% chance of playing\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 1.4h remaining \u00b7 Data Fresh (291m)\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "tp_nav": {
+      "ok": true,
+      "taps": 2,
+      "seconds": 4.59
+     },
+     "tp_text": "FPL AI ASSISTANT\nTransfer Planner\nTeam 54837\nBank \u00a30.0M\nData Fresh (291m)\nTransfer Planner\nMoves scored by how much they add to your best XI, with before/after XI impact.\nBank \u00a30.0M\n2 FT\nChips 0\nBANK: \u00a30.0M | 2 FREE TRANSFERS\nTRANSFER DECISION\nUSE NOW\nRisk: Low\nCONFIDENCE \u24d8\n63%\nUse now: 347.6 pts over 6 GWs \u00b7 Roll and make 3 next GW: 345.4 pts over 6 GWs\nGW16: Van Hecke \u2192 De Cuyper, Gibbs-White \u2192 \u00d8degaard.\nRECOMMENDED\nPlan: GW16: Van Hecke \u2192 De Cuyper, Gibbs-White \u2192 \u00d8degaard.\nALT \u00a0Best over 5 GWs: Szoboszlai \u2192 \u00d8degaard (Next GW +0.7 pts \u00b7 5 GW +2.1 pts) \u00a0\u00b7\u00a0 2 moves: Van Hecke \u2192 De Cuyper + B.Fernandes \u2192 Saka (Next GW +1.8 pts \u00b7 5 GW +6.4 pts)\nDIFFERENTIAL\nThiago (7.8% owned)\nRun: \ud83d\udfe2 Easy\nHaaland \u2192 Thiago \u00b7 Next GW -5.0 pts \u00b7 5 GW -9.9 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\nWeek-by-week plan\n\nUse now: 347.6 pts over 6 GWs \u00b7 Roll and make 3 next GW: 345.4 pts over 6 GWs \u24d8\n\n\nUse now\n\nRoll\n\n\n\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain.\n\n\n1 Transfer\n\n2 Transfers\n\nTake a Hit\nTRANSFER OUT\n\nB.Fernandes\n\nMan Utd\nMidfielder | sells \u00a311.6M (now \u00a311.7M)\nStarts 93% \u24d8\n+1.05\nPTS NEXT GW\n-1.3 over 5 GWs\nCost: -\u00a34.9M\nTRANSFER IN\n\n\u00d8degaard\n\nArsenal\nMidfielder | \u00a36.7M | \ud83d\udfe2 Easy\nStarts 91% \u24d8\nBest over 5 GWs (a different move): Szoboszlai \u2192 \u00d8degaard \u2014 Next GW +0.7 pts \u00b7 5 GW +2.1 pts, cost -\u00a30.1M.\n\nNEXT GW GAIN\n+1.05 pts\nBest XI, re-picked\n5 GW GAIN\n-1.3 pts\nSum of weekly best-XI changes\nNET COST\n-\u00a34.9M\nBudget delta\nBEFORE VS AFTER XI\nBefore XI \u00b7 59.7 pts\n\nGK\n\nTrafford\n4.6\nDEF\n\nSilva\n4.8\n\nVuskovic\n4.7\n\nMuharemovi\u0107\n4.4\nMID\n\nGro\u00df\n5.0\n\nTavernier\n4.8\n\nGibbs-White\n4.6\n\nSzoboszlai\n4.2\n\nB.Fernandes\n3.9\nFWD\n\nHaaland (C)\n7.2\n\nN.Jackson\n4.3\nXI POINTS NEXT GW\n+1.05\n59.7 \u2192 60.7 (captain counted twice)\nOver 5 GWs: -1.3 pts\nAfter XI \u00b7 60.7 pts\n\nGK\n\nTrafford\n4.6\nDEF\n\nSilva\n4.8\n\nVuskovic\n4.7\n\nMuharemovi\u0107\n4.4\nMID\n\n\u00d8degaard\n5.0\n\nGro\u00df\n5.0\n\nTavernier\n4.8\n\nGibbs-White\n4.6\n\nSzoboszlai\n4.2\nFWD\n\nHaaland (C)\n7.2\n\nN.Jackson\n4.3\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "errors": []
+    },
+    "863740": {
+     "home_seconds": 1.44,
+     "home_text": "FPL AI ASSISTANT\nDecision Center\nTeam 863740\nBank \u00a31.8M\nData Fresh (291m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 0\nBank \u00a31.8M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Virgil \u2192 Silva.\nUse now: 333.7 pts over 6 GWs \u00b7 Roll and make 2 next GW: 333.1 pts over 6 GWs \u00b7 With a \u22124 hit: 333.4 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n2 \u00d7 7.21 xPts = 14.4 pts \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIP\nNo chips left\nAll chips used this half\nConfidence 76% combines model agreement, availability, and fixture stability (not a guarantee).\n\nWHAT NEEDS ATTENTION\nVirgil availability 25%. Knee injury - 25% chance of playing\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 1.4h remaining \u00b7 Data Fresh (291m)\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "tp_nav": {
+      "ok": true,
+      "taps": 3,
+      "seconds": 3.69
+     },
+     "tp_text": "FPL AI ASSISTANT\nTransfer Planner\nTeam 863740\nBank \u00a31.8M\nData Fresh (291m)\nTransfer Planner\nMoves scored by how much they add to your best XI, with before/after XI impact.\nBank \u00a31.8M\n1 FT\nChips 0\nBANK: \u00a31.8M | 1 FREE TRANSFER | HIT ANALYSIS AVAILABLE\nTRANSFER DECISION\nUSE NOW\nRisk: Low\nCONFIDENCE \u24d8\n76%\nUse now: 333.7 pts over 6 GWs \u00b7 Roll and make 2 next GW: 333.1 pts over 6 GWs \u00b7 With a \u22124 hit: 333.4 pts over 6 GWs\nGW16: Virgil \u2192 Silva.\nClose: the \u22124 hit gains 1.1 pts, under the 2 pts a hit must gain.\nRECOMMENDED\nPlan: GW16: Virgil \u2192 Silva.\nALT \u00a0Best over 5 GWs: Virgil \u2192 Hill (Next GW +2.8 pts \u00b7 5 GW +6.3 pts) \u00a0\u00b7\u00a0 2 moves: Virgil \u2192 Gabriel + Isak \u2192 Thiago (Next GW -0.8 pts \u00b7 5 GW +10.1 pts, \u22124 hit included)\nDIFFERENTIAL\nThiago (7.8% owned)\nRun: \ud83d\udfe2 Easy\nIsak \u2192 Thiago \u00b7 Next GW +0.5 pts \u00b7 5 GW +3.6 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\nWeek-by-week plan\n\nUse now: 333.7 pts over 6 GWs \u00b7 Roll and make 2 next GW: 333.1 pts over 6 GWs \u00b7 With a \u22124 hit: 333.4 pts over 6 GWs \u24d8\n\n\nUse now\n\nRoll\n\nWith the hit\n\n\n\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain.\n\n\n1 Transfer\n\n2 Transfers (\u22124)\n\nTake a Hit\nTRANSFER OUT\n\nVirgil\n\nLiverpool\nDefender | sells \u00a36.4M (now \u00a36.4M)\nStarts 14% \u24d8\n+2.84\nPTS NEXT GW\n+6.3 over 5 GWs\nCost: -\u00a30.5M\nTRANSFER IN\n\nHill\n\nBournemouth\nDefender | \u00a35.9M | \ud83d\udd34 Tough\nStarts 92% \u24d8\nNEXT GW GAIN\n+2.84 pts\nBest XI, re-picked\n5 GW GAIN\n+6.3 pts\nSum of weekly best-XI changes\nNET COST\n-\u00a30.5M\nBudget delta\nBEFORE VS AFTER XI\nBefore XI \u00b7 56.7 pts\n\nGK\n\nVerbruggen\n4.4\nDEF\n\nDe Cuyper\n5.8\n\nMuharemovi\u0107\n4.4\n\nEgan\n2.1\nMID\n\nGro\u00df\n5.0\n\nTavernier\n4.8\n\nRogers\n4.0\n\nBarnes\n3.5\nFWD\n\nHaaland (C)\n7.2\n\nMateta\n4.3\n\nIsak\n4.0\nXI POINTS NEXT GW\n+2.84\n56.7 \u2192 59.5 (captain counted twice)\nOver 5 GWs: +6.3 pts\nAfter XI \u00b7 59.5 pts\n\nGK\n\nVerbruggen\n4.4\nDEF\n\nDe Cuyper\n5.8\n\nHill\n4.9\n\nMuharemovi\u0107\n4.4\nMID\n\nGro\u00df\n5.0\n\nTavernier\n4.8\n\nRogers\n4.0\n\nBarnes\n3.5\nFWD\n\nHaaland (C)\n7.2\n\nMateta\n4.3\n\nIsak\n4.0\nAlways verify bank balance in the FPL app before confirming transfers.\n\n",
+     "errors": []
+    }
+   },
+   "url_on_scout": "https://fplanalytics.streamlit.app/~/+/?team_id=5558831",
+   "after_reload_page_title": "Decision Center",
+   "after_back_url": "https://fplanalytics.streamlit.app/~/+/?team_id=863740",
+   "after_back_title": "Decision Center",
+   "reopened_url_page_title": "Decision Center"
+  }
+ },
+ "finished": "2026-12-19 04:38:12"
+}
