@@ -36,6 +36,45 @@ def test_a_card_shows_at_most_the_start_chance_and_fpls_flag():
     assert not re.search(r"Full|[Rr]eliab|Amber|Red |Green", html)
 
 
+def test_safety_says_how_many_it_leaves_out():
+    from ui_html import safety_left_out_text
+    assert safety_left_out_text(0) == ""
+    assert safety_left_out_text(1) == "1 player has no start chance yet, so Safety leaves him out."
+    assert safety_left_out_text(3) == "3 players have no start chance yet, so Safety leaves them out."
+
+
+@pytest.mark.smoke
+def test_scout_safety_says_when_it_leaves_players_out(tmp_path, monkeypatch, fresh_streamlit_cache):
+    """Three players without a start chance (e.g. a new signing before the next data run): Safety ranks the
+    rest and says so in one line; with every start chance known it says nothing."""
+    import shutil
+
+    import pandas as pd
+    from streamlit.testing.v1 import AppTest
+
+    from conftest import ROOT, TEAM_ID
+    d = tmp_path / "data"
+    shutil.copytree(ROOT / "data", d)
+    for name in ("player_fixture_scores.csv", "fpl_predictions.csv"):
+        df = pd.read_csv(d / name)
+        cols = [c for c in df.columns if c.startswith("start_gw")]
+        top = df.sort_values("expected_pts", ascending=False).head(3).index
+        df.loc[top, cols] = None
+        df.to_csv(d / name, index=False)
+    monkeypatch.setenv("FPL_DATA_DIR", str(d))
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    at.session_state["nav_page_radio"] = "Scout"
+    at.run()
+    assert not any("no start chance" in str(c.value) for c in at.caption)      # Value mode: no line
+    next(r for r in at.radio if r.label == "Objective mode").set_value("Safety")
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    lines = [str(c.value) for c in at.caption if "no start chance" in str(c.value)]
+    assert len(lines) == 1 and re.match(r"\d+ players have no start chance yet, so Safety leaves them out\.", lines[0])
+
+
 @pytest.mark.smoke
 @pytest.mark.parametrize("page", ["Home", "My Squad", "Transfer Planner", "Scout"])
 def test_no_page_shows_full_or_reliability_labels(page):
