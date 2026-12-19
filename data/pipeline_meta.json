@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T17:53:48.686103+00:00",
+  "generated_at": "2026-12-19T20:25:49.248127+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -84,6 +84,11 @@
         "player": "Endo",
         "news": "Muscular injury - Expected back 30 Jan",
         "return_gw": 23
+      },
+      {
+        "player": "Araujo",
+        "news": "Suspended until 30 Dec",
+        "return_gw": 18
       },
       {
         "player": "Baleba",
