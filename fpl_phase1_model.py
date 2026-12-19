@@ -337,6 +337,7 @@ def fetch_transfer_info(team_id: int, current_gw: int, history: dict | None = No
         "first_event": int(payload_json["current"][0]["event"]),
         "hit_costs": {int(r["event"]): int(r.get("event_transfers_cost") or 0)
                       for r in payload_json.get("current", []) or [] if r.get("event") is not None},
+        "gw_rows": payload_json["current"],   # FPL's own per-GW rows (points, bench, rank): Season Tracker
     }
 
 def selling_price(purchase: int, now: int) -> int:
