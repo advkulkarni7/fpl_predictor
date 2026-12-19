@@ -693,6 +693,26 @@ def near_tie(result: dict | None) -> float | None:
     return (use.total - roll.total) if call == "use" else (roll.total - use.total)
 
 
+def call_margin(result: dict | None) -> tuple[str, float, bool] | None:
+    """(the alternative, in words; how far the called plan is ahead of it over the horizon; whether
+    that is on points): use vs roll, a Wildcard now vs the best plan without it. On the plans' points,
+    or, when the called plan scores fewer points, on the planner's objective (points plus what a plan
+    keeps: free transfers, chips). None for a near tie (the close-call line says it) or without an
+    alternative."""
+    result = result or {}
+    call = result.get("call")
+    called = best_plan(result)
+    other, words = {"use": (result.get("roll"), "rolling"),
+                    "roll": (result.get("use"), "using a transfer now"),
+                    "wildcard": (result.get("no_wc"), "keeping the Wildcard")}.get(call, (None, ""))
+    if called is None or other is None or other is called or near_tie(result) is not None:
+        return None
+    gap = called.total - other.total
+    on_points = gap > 0
+    gap = gap if on_points else called.objective - other.objective
+    return (words, round(gap, 2), on_points) if round(gap, 1) > 0 else None   # level: no "beats" line
+
+
 def transfer_call(result: dict, free_transfers: int, names: dict) -> tuple[str, list[str]]:
     """(call, reasons) from roll_or_use: the plan's totals side by side, e.g. 'Use now: 333.7 pts over
     6 GWs · Roll and make 2 next GW: 332.3 pts'. names: {player_id: short name}."""
@@ -715,6 +735,10 @@ def transfer_call(result: dict, free_transfers: int, names: dict) -> tuple[str, 
         parts["hit"] = f"With a \u2212{hit.first.hit} hit: {hit.total:.1f} pts over {n} GWs"
     line = " \u00b7 ".join([parts[call]] + [v for k, v in parts.items() if k != call])
     reasons = [line]
+    if (m := call_margin(result)) is not None:
+        words, gap, on_points = m
+        keeps = "" if on_points else ", counting the free transfers and chips it keeps for later"
+        reasons.insert(0, f"Beats {words} by {gap:.1f} pts over {n} GWs{keeps}.")
     if plan.first.moves and call != "wildcard":
         reasons.append(f"GW{plan.first.gw}: {_moves_text(plan.first, names)}.")
     if call != "wildcard" and (gw := wildcard_week(plan)) is not None:
