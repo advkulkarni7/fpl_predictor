@@ -2465,11 +2465,21 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
 def render_decision_banner(
     title: str,
     primary_action: str,
-    confidence: float,
+    confidence: float | None,
     reasons: list[str],
-    risk_level: str = "Medium",
+    risk_level: str | None = "Medium",
 ):
+    """A decision card; confidence and risk None (a close call): neither is shown."""
     risk_cls = "danger" if risk_level == "High" else "warning" if risk_level == "Medium" else ""
+    risk_html = (f"<div style='font-size:0.78rem; color:var(--muted); margin-top:0.2rem;'>Risk: {_safe_text(risk_level)}</div>"
+                 if risk_level else "")
+    conf_html = (
+        "<div style='text-align:right;'>"
+        "<div style='font-size:0.68rem; color:var(--accent); font-family:Space Mono;'>CONFIDENCE "
+        "<span title='Confidence is signal strength from model agreement, gain margin, fixture context, and "
+        "availability. It is not a guarantee.' style='cursor:help; color:var(--muted); margin-left:0.2rem;'>ⓘ</span></div>"
+        f"<div style='font-size:1.25rem; font-weight:800; color:var(--primary);'>{float(confidence):.0f}%</div></div>"
+    ) if confidence is not None else ""
     reasons_html = "".join(
         f"<li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>{_safe_text(r)}</li>"
         for r in (reasons or [])
@@ -2481,16 +2491,9 @@ def render_decision_banner(
             <div style='display:flex; justify-content:space-between; gap:0.8rem; align-items:flex-start;'>
                 <div>
                     <div style='font-size:1.15rem; font-weight:800; color:var(--text);'>{_safe_text(primary_action)}</div>
-                    <div style='font-size:0.78rem; color:var(--muted); margin-top:0.2rem;'>Risk: {_safe_text(risk_level)}</div>
+                    {risk_html}
                 </div>
-                <div style='text-align:right;'>
-                    <div style='font-size:0.68rem; color:var(--accent); font-family:Space Mono;'>
-                        CONFIDENCE
-                        <span title='Confidence is signal strength from model agreement, gain margin, fixture context, and availability. It is not a guarantee.'
-                              style='cursor:help; color:var(--muted); margin-left:0.2rem;'>ⓘ</span>
-                    </div>
-                    <div style='font-size:1.25rem; font-weight:800; color:var(--primary);'>{float(confidence):.0f}%</div>
-                </div>
+                {conf_html}
             </div>
             <ul style='margin:0.55rem 0 0 1.0rem; padding:0;'>{reasons_html}</ul>
         </div>
@@ -3825,7 +3828,7 @@ if page == "Home":
         chip_sub=_chip_sub,
         chip_color=_chip_color,
     )
-    if week_planned:
+    if week_planned and transfer_call != planner.CLOSE_CALL_LABEL:
         st.caption(
             f"Confidence {float(np.clip(transfer_conf, 35, 90)):.0f}% combines model agreement, availability, and fixture stability (not a guarantee)."
         )
@@ -5267,6 +5270,8 @@ elif page == "Transfer Planner":
     rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
                                                    week_plan, PLAYER_NAMES)
     rec_risk = "Low" if rec in ("USE NOW", "FREE HIT WEEK", "WILDCARD WEEK") else "Medium" if rec == "BORDERLINE" else "High"
+    if rec == planner.CLOSE_CALL_LABEL:          # a near-tie: either is fine, so no confidence or risk
+        rec_conf, rec_risk = None, None
     best_next = topts.get("best_next")
     best_5 = topts.get("best_5gw")
     pairs_df = topts.get("pairs")

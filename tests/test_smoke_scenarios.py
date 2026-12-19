@@ -22,7 +22,7 @@ import fpl_phase1_model as p1
 from conftest import ROOT, TEAM_ID
 from test_backup_data import backup_files
 
-CALLS = r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS|FREE HIT WEEK|WILDCARD WEEK|CLOSE CALL"
+CALLS = r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS|FREE HIT WEEK|WILDCARD WEEK|CLOSE CALL( \u2013 either is fine)?"
 SLIPS = {"nan": r"\bnan\b|\bNaN\b", "-0.0": r"(?<![\d.])[-\u2212]0\.0+(?!\d)", "x.0%": r"\b\d+\.0%",
          "£+": r"£[+\-\u2212]\d", "html": r"<span|<div|</div>", "error": r"Traceback|Error running app"}
 

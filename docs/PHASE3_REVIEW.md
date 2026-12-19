@@ -32,6 +32,8 @@ Phase 3 made the engine behind the four weekly decisions (transfers, captain, ch
 | Re-test of Phase 2 items 4 and 5 | Need more weeks | After GW25 |
 | Monthly re-tune | Monthly | After GW21 |
 
+**Before the merge.** Near-ties (use and roll within 0.5 pts) now read "CLOSE CALL – either is fine" with the difference and no confidence or risk; the syntax test counts tracked files only. Full suite 359 passed.
+
 **Timings and tests.**
 - **Page loads:** in seconds, first load / rerun, interleaved before and after this round on the same machine:
 
@@ -111,6 +113,8 @@ Sources: every Phase 3 line in `docs/PLAN.md` (incl. the to-dos added during Pha
 | R12 | The margin replay ran on a draft | done | `957c216` (re-run on the committed planner) | |
 | R13 | A 3.12-only f-string nearly reached live | done | `7a2d4de`; `tests/test_syntax.py` on 3.10–3.13 | 3.10 can't install the requirements |
 | R14 | Free Hit money uses today's prices | done (exact in the model) / deferred (price changes) | `c17c9cc`; `test_the_free_hit_budget_is_unchanged_by_the_plans_earlier_transfers` | Prices aren't modelled. Trigger: Price watch passing. PLAN.md Later |
+| R15 | A near-tie (use and roll 0.1 pts apart) shown as a firm USE NOW, 76%, Risk: Low | done | Follow-up before the merge: "CLOSE CALL – either is fine", the difference to one decimal, no confidence or risk (display only); `test_plans_0_1_pts_apart_are_a_close_call_either_is_fine`, `test_a_near_tie_shows_a_close_call_without_confidence_or_risk` | |
+| R16 | Syntax test counted the git-ignored `config.py` (358 local vs 357 clean) | done | It lists tracked files only (`git ls-files`); `config.py` stays local and uncommitted | |
 | D1–D10 | Overnight decisions (highspy, monotone transfers, chips pinned, values, replay FT rule, Free Hit money, autosub totals, captain thresholds, Price watch data, planner pages) | done (decided; each one constant or small function) | OVERNIGHT_REPORT_1218 §4; values since: Wildcard kept +8 (`chip_planner.WILDCARD_HOLD_VALUE`), free transfer left 1 pt (replay), gap 0.2 pts, hit margin 2; planner pages = Transfer Planner and Use Chips | Free chip weeks tested offline (P6) |
 
 ### Phase 3 decisions and other Phase 3 commits

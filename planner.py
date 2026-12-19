@@ -51,6 +51,9 @@ GAP_ABS = 0.2             # stop within 0.2 pts of the best plan: the roll / use
 FAST_GAP = 0.005          # the first, fast solve: within 0.5%; solved again to GAP_ABS only when the
                           # plans' bounds can't settle the call (1% and 2% were no faster)
 SPECULATE_FREE = True     # solve the no-hit "free" plan with the others, not after them (wall ~7.4 -> 5.2 s)
+NEAR_TIE_PTS = 0.5        # use and roll totals closer than this over the horizon are shown as a close call
+                          # (Advait's threshold: well inside the projections' error); display only
+CLOSE_CALL_LABEL = "CLOSE CALL \u2013 either is fine"
 HIT_MARGIN = 2.0          # points over the horizon a plan with a hit next GW must gain over the best plan
                           # without one. Replay (MODEL_CHECK.md): 2 ties with 0 and beats 4 and 6, none clearly
                           # helps; 2 stops the closest hits without costing points
@@ -632,6 +635,16 @@ def week_rows(plan: Plan, names: dict) -> list[dict]:
     return rows
 
 
+def near_tie(result: dict | None) -> float | None:
+    """The called plan's total less the other's (use vs roll) when they are within NEAR_TIE_PTS over
+    the horizon, else None. Display only: the plan shown stays the planner's pick."""
+    result = result or {}
+    use, roll, call = result.get("use"), result.get("roll"), result.get("call")
+    if call not in ("use", "roll") or use is None or roll is None or abs(use.total - roll.total) >= NEAR_TIE_PTS:
+        return None
+    return (use.total - roll.total) if call == "use" else (roll.total - use.total)
+
+
 def transfer_call(result: dict, free_transfers: int, names: dict) -> tuple[str, list[str]]:
     """(call, reasons) from roll_or_use: the plan's totals side by side, e.g. 'Use now: 333.7 pts over
     6 GWs · Roll and make 2 next GW: 332.3 pts'. names: {player_id: short name}."""
@@ -664,7 +677,15 @@ def transfer_call(result: dict, free_transfers: int, names: dict) -> tuple[str, 
         reasons.append(f"Close: the \u2212{hit.first.hit} hit gains {gain:.1f} pts, under the {margin:g} pts a hit must gain.")
     elif call == "use" and plan.first.hit and margin > 0:
         reasons.append(f"The \u2212{plan.first.hit} hit clears the {margin:g} pts a hit must gain.")
-    if result.get("close") and call != "wildcard":
+    if (gap := near_tie(result)) is not None:
+        side = "using now" if call == "use" else "rolling"
+        minus = "\u2212"
+        diff = ("Level on points" if round(abs(gap), 1) == 0
+                else f"{'+' if gap > 0 else minus}{abs(gap):.1f} pts for {side}")
+        label = CLOSE_CALL_LABEL
+        reasons.append(f"{diff} over {n} GWs: closer than the projections can tell apart, so either is "
+                       "fine. The plan shown is the planner's pick.")
+    elif result.get("close") and call != "wildcard":
         if result.get("precise", True):
             label = "BORDERLINE"
             reasons.append("The plans are within the planner's precision: your call.")
