@@ -84,6 +84,7 @@ for _import_attempt in range(2):
             get_squad_value_breakdown, track_squad_value,
         )
         import transfer_maths as tm
+        from ui_html import safe_text as _safe_text, html_one_line, decision_banner_html
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -1766,7 +1767,7 @@ def render_entry_gate():
             )
 
             # Inline step-by-step — always visible, no extra click needed
-            st.markdown(
+            st.markdown(html_one_line(
                 """
                 <div class='entry-steps'>
                     <div style='font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase;
@@ -1788,7 +1789,7 @@ def render_entry_gate():
                         e.g. <span class='entry-url'>…/entry/<strong>123456</strong>/history</span></div>
                     </div>
                 </div>
-                """,
+                """),
                 unsafe_allow_html=True,
             )
 
@@ -1833,7 +1834,7 @@ def render_top_status_bar(
     freshness_color: str,
 ):
     page_title = get_current_page_title(page)
-    st.markdown(
+    st.markdown(html_one_line(
         f"""
         <div class="fpl-shell-topbar">
             <div style="display:flex; justify-content:space-between; gap:0.8rem; align-items:center; flex-wrap:wrap;">
@@ -1850,7 +1851,7 @@ def render_top_status_bar(
                 </div>
             </div>
         </div>
-        """,
+        """),
         unsafe_allow_html=True,
     )
 
@@ -2199,17 +2200,6 @@ def build_asset_maps(bootstrap: dict):
     return player_face_map, team_badge_map
 
 
-def _safe_text(text) -> str:
-    txt = str(text) if text is not None else ""
-    return (
-        txt.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-        .replace("'", "&#39;")
-    )
-
-
 def _xpts(row) -> float:
     """Use expected_pts when present, else predicted_pts."""
     try:
@@ -2444,36 +2434,8 @@ def render_decision_banner(
     risk_level: str | None = "Medium",
 ):
     """A decision card; confidence and risk None (a close call): neither is shown."""
-    risk_cls = "danger" if risk_level == "High" else "warning" if risk_level == "Medium" else ""
-    risk_html = (f"<div style='font-size:0.78rem; color:var(--muted); margin-top:0.2rem;'>Risk: {_safe_text(risk_level)}</div>"
-                 if risk_level else "")
-    conf_html = (
-        "<div style='text-align:right;'>"
-        "<div style='font-size:0.68rem; color:var(--accent); font-family:Space Mono;'>CONFIDENCE "
-        "<span title='Confidence is signal strength from model agreement, gain margin, fixture context, and "
-        "availability. It is not a guarantee.' style='cursor:help; color:var(--muted); margin-left:0.2rem;'>ⓘ</span></div>"
-        f"<div style='font-size:1.25rem; font-weight:800; color:var(--primary);'>{float(confidence):.0f}%</div></div>"
-    ) if confidence is not None else ""
-    reasons_html = "".join(
-        f"<li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>{_safe_text(r)}</li>"
-        for r in (reasons or [])
-    )
-    st.markdown(
-        f"""
-        <div class='rec-box {risk_cls}'>
-            <div class='kpi-label'>{_safe_text(title)}</div>
-            <div style='display:flex; justify-content:space-between; gap:0.8rem; align-items:flex-start;'>
-                <div>
-                    <div style='font-size:1.15rem; font-weight:800; color:var(--text);'>{_safe_text(primary_action)}</div>
-                    {risk_html}
-                </div>
-                {conf_html}
-            </div>
-            <ul style='margin:0.55rem 0 0 1.0rem; padding:0;'>{reasons_html}</ul>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(decision_banner_html(title, primary_action, confidence, reasons, risk_level),
+                unsafe_allow_html=True)
 
 
 def render_section_header(title: str, compact: bool = False):
@@ -2504,14 +2466,14 @@ def render_stat_cards(cards: list[dict], compact: bool | None = None):
                 "neutral": "var(--accent)",
             }.get(tone, "var(--accent)")
             with cols[idx]:
-                st.markdown(
+                st.markdown(html_one_line(
                     f"""
                     <div class='kpi-block' style='text-align:left;' title='{_safe_text(card.get("help", ""))}'>
                         <div class='kpi-label'>{_safe_text(card.get("label", ""))}{" <span style='opacity:0.6;cursor:help;'>&#9432;</span>" if card.get("help") else ""}</div>
                         <div class='kpi-value' style='font-size:1.45rem; color:{tone_color};'>{_safe_text(card.get("value", ""))}</div>
                         <div class='kpi-delta'>{_safe_text(card.get("delta", ""))}</div>
                     </div>
-                    """,
+                    """),
                     unsafe_allow_html=True,
                 )
 
@@ -2653,7 +2615,7 @@ def render_home_deadline_strip(
 ):
     fix_txt = str(fixture_label or "").strip()
     fixture_html = f" · {_safe_text(fix_txt)}" if fix_txt else ""
-    st.markdown(
+    st.markdown(html_one_line(
         f"""
         <div class='fpl-card' style='padding:0.65rem 0.85rem; margin-top:0.35rem;'>
             <div class='home-deadline-strip'>
@@ -2663,7 +2625,7 @@ def render_home_deadline_strip(
                 · Data {_safe_text(freshness_label)} ({float(freshness_age_min):.0f}m)
             </div>
         </div>
-        """,
+        """),
         unsafe_allow_html=True,
     )
 
@@ -4543,7 +4505,7 @@ elif page == "My Squad":
                         f"{row['position']} · £{row['price']:.1f}M · {_xpts(row):.2f} xPts · "
                         f"{badge} {f'{chance}%' if chance is not None else '100%'} · Full {p_full:.0%}{_price_tag(pchg)}"
                     )
-                    st.markdown(f"""
+                    st.markdown(html_one_line(f"""
                     <div class='fpl-card'>
                         <div style='font-size:0.7rem; color:var(--accent);
                                     font-family: Space Mono; margin-bottom:0.3rem;'>
@@ -4560,7 +4522,7 @@ elif page == "My Squad":
                         )}
                         <div style='margin-top:0.3rem;'>{start_badge_html(row)}</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """), unsafe_allow_html=True)
 
     st.divider()
     injury_players = [
@@ -5341,7 +5303,7 @@ elif page == "Transfer Planner":
         p1, p2, p3 = st.columns([2, 1, 2])
         p1.markdown(f"**Before XI \u00b7 {pts_b:.1f} pts**")
         p1.markdown(_xi_by_position_html(xi_b, set(xi_b["player_id"]) - set(xi_a["player_id"])), unsafe_allow_html=True)
-        p2.markdown(
+        p2.markdown(html_one_line(
             f"""
             <div class='kpi-block'>
                 <div class='kpi-label'>XI points next GW</div>
@@ -5349,7 +5311,7 @@ elif page == "Transfer Planner":
                 <div class='kpi-delta'>{pts_b:.1f} \u2192 {pts_a:.1f} (captain counted twice)</div>
                 <div class='kpi-delta'>Over 5 GWs: {_signed(gain_5gw, 1)} pts</div>
             </div>
-            """,
+            """),
             unsafe_allow_html=True,
         )
         p3.markdown(f"**After XI \u00b7 {pts_a:.1f} pts**")
@@ -5370,7 +5332,7 @@ elif page == "Transfer Planner":
         in_tag = _price_tag(float(t.get("price_change", 0) or 0))
         col_a, col_b, col_c = st.columns([2, 1, 2])
         with col_a:
-            st.markdown(f"""
+            st.markdown(html_one_line(f"""
             <div class='transfer-card'>
                 <div class='kpi-label'>{prefix}OUT</div>
                 {player_identity_html(
@@ -5380,11 +5342,11 @@ elif page == "Transfer Planner":
                 )}
                 <div style='margin-top:0.3rem;'>{_start_of(t.get('out_id'))}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """), unsafe_allow_html=True)
         with col_b:
             st.markdown(f"<div style='text-align:center; padding-top:1.1rem;'>{center_html}</div>", unsafe_allow_html=True)
         with col_c:
-            st.markdown(f"""
+            st.markdown(html_one_line(f"""
             <div class='transfer-card' style='border-color:color-mix(in srgb, var(--primary) 28%, transparent);'>
                 <div class='kpi-label'>{prefix}IN{in_tag}</div>
                 {player_identity_html(
@@ -5394,7 +5356,7 @@ elif page == "Transfer Planner":
                 )}
                 <div style='margin-top:0.3rem;'>{_start_of(t.get('in_id'))}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """), unsafe_allow_html=True)
 
     def _gain_txt(m: dict) -> str:
         return f"Next GW {_signed(float(m['gain_next']), 1)} pts \u00b7 5 GW {_signed(float(m['gain_5gw']), 1)} pts"
@@ -5910,7 +5872,7 @@ elif page == "Scout":
                     )
                     rank_tag = f"#{i}"
                     subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('pts_5gw', 0.0)):.1f} pts in 5 GWs{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
-                    st.markdown(
+                    st.markdown(html_one_line(
                         f"""
                         <div class='fpl-card'>
                             <div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;'>
@@ -5929,7 +5891,7 @@ elif page == "Scout":
                                 Run: {_safe_text(row.get('fixture_run_label', '?'))}
                             </div>
                         </div>
-                        """,
+                        """),
                         unsafe_allow_html=True,
                     )
 
