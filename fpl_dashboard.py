@@ -357,6 +357,7 @@ html, body {
 .xi-pts.mid   { color: #ffb547; border-color: rgba(255,181,71,0.45); background: rgba(255,181,71,0.08); }
 .xi-pts.low   { color: #ff5d73; border-color: rgba(255,93,115,0.45); background: rgba(255,93,115,0.08); }
 .xi-name {
+    color: #eaf2ff;            /* the pitch is dark green in both themes */
     font-size: 0.79rem;
     font-weight: 700;
     white-space: nowrap;
@@ -910,6 +911,10 @@ def inject_global_styles(tokens: dict):
         .fpl-header .hdr-amber, .fpl-header .hdr-waiting, .fpl-header .hdr-unknown {{ color: {tokens["warning"]}; font-weight: 700; }}
         .fpl-header .hdr-red, .fpl-header .hdr-stale, .fpl-header .hdr-passed {{ color: {tokens["danger"]}; font-weight: 700; }}
         .fpl-header .hdr-fresh {{ color: {tokens["primary"]}; }}
+        /* badges ("Starts 85%", roles) off the dark-green pitch take the theme's colours */
+        .xi-role:not(.cap):not(.vc):not(.blank):not(.dgw):not(.lineup-board .xi-role) {{
+            color: {tokens["muted"]}; border-color: {tokens["line_strong"]};
+        }}
 
         .fpl-card, .transfer-card, .rec-box, [data-testid="stMetric"] {{
             background: linear-gradient(180deg, {tokens["surface"]} 0%, {tokens["surface_soft"]} 100%) !important;
