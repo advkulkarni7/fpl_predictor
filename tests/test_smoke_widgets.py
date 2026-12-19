@@ -85,8 +85,9 @@ def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
     assert calls == [1] and "Quick check" not in captions(at)    # the stored plan, not a new one
     assert "Quick check" not in " ".join(str(m.value) for m in at.markdown)
     home = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    subs = re.search(r"<div class='kpi-label'>Transfer</div>(.*?)</div>\s*</div>", home, re.S).group(1)
-    subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", subs, re.S)
+    # the whole card (a card with one line under the call, e.g. FREE HIT WEEK, ends "</div></div>")
+    card = re.search(r"<div class='kpi-label'>Transfer</div>.*?</div>\s*</div>", home, re.S).group(0)
+    subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", card, re.S)
     move = subs[0]
     if "\u2192" in move:
         assert f"Plan: {move}" in tp                                  # top card: the plan's moves
@@ -207,15 +208,18 @@ def test_fixture_planner_rates_fixtures_by_position(tmp_path, monkeypatch, fresh
 
 
 @pytest.mark.smoke
-def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch):
+def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch, fresh_streamlit_cache):
     """Use and roll within 0.5 pts over the horizon: "CLOSE CALL – either is fine", the difference to
-    one decimal, no confidence % and no risk level, on the Transfer Planner and Home."""
+    one decimal, no confidence % and no risk level, on the Transfer Planner and Home. No chips are
+    scheduled: in a Free Hit week there is no "use" plan to tie with (the live team's plan from GW17)."""
     import dataclasses
     import html
 
     import streamlit as st
 
+    import chip_planner
     import planner
+    monkeypatch.setattr(chip_planner, "plan_chips", lambda *a, **k: None)
     orig = planner.plan_team
 
     def near_tie(*a, **k):
