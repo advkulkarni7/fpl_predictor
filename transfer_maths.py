@@ -384,6 +384,58 @@ def xi_total_and_range(squad: pd.DataFrame, col: str = "expected_pts") -> tuple[
     return total, max(0.0, lo + auto), hi + auto
 
 
+def _captain_score(xi: pd.DataFrame, col: str) -> tuple[pd.Series, str]:
+    """(the score the captain is picked on, its name): Cap EV when the data has it, else xPts."""
+    score = pd.to_numeric(xi["captain_ev"], errors="coerce") if "captain_ev" in xi.columns else None
+    return (_pts(xi, col), "xPts") if score is None or score.isna().all() else (score, "Cap EV")
+
+
+def captain_score(xi: pd.DataFrame, col: str = "expected_pts") -> pd.Series:
+    """The score the captain is picked on: Cap EV when the data has it, else the points column."""
+    return _captain_score(xi, col)[0]
+
+
+def captain_margin(xi: pd.DataFrame, col: str = "expected_pts") -> tuple[str, float, str] | None:
+    """(the next-best captain's name, how far behind the pick he is, the score's name: "Cap EV" or
+    "xPts"), on the score the pick is made on; None with fewer than two players."""
+    if len(xi) < 2:
+        return None
+    score, unit = _captain_score(xi, col)
+    top2 = score.fillna(-1e9).nlargest(2)
+    return str(xi.loc[top2.index[1], "player_name"]), round(float(top2.iloc[0] - top2.iloc[1]), 2), unit
+
+
+# Scout's two-player compare: (label, column, format, which is better). Each figure in its own units.
+COMPARE_ROWS = [
+    ("Projected points next GW", "expected_pts", "{:.2f}", "higher"),
+    ("Points over 5 GWs", "pts_5gw", "{:.1f}", "higher"),
+    ("Price", "price", "£{:.1f}M", "lower"),
+    ("Points per £m, 5 GWs", "value_5gw", "{:.2f}", "higher"),
+    ("Avg fixture difficulty", "avg_difficulty", "{:.2f}", "lower"),
+    ("Blank GWs", "blank_gws", "{:.0f}", "lower"),
+    ("Double GWs", "double_gws", "{:.0f}", "higher"),
+]
+
+
+def compare_players(a: pd.Series, b: pd.Series) -> tuple[list[dict], list[str]]:
+    """(rows [{"label", "a", "b", "better": "a"/"b"/None}], facts): two players side by side, each
+    figure in its own units, and plain facts on 5-GW points and points per £m (no blend, no %)."""
+    rows = []
+    for label, col, fmt, better in COMPARE_ROWS:
+        va, vb = pd.to_numeric(a.get(col), errors="coerce"), pd.to_numeric(b.get(col), errors="coerce")
+        if pd.isna(va) or pd.isna(vb):
+            continue
+        win = None if va == vb else ("a" if (va > vb) == (better == "higher") else "b")
+        rows.append({"label": label, "a": fmt.format(va), "b": fmt.format(vb), "better": win})
+    facts = []
+    for col, what, dp in (("pts_5gw", "points over 5 GWs", 1), ("value_5gw", "points per £m over 5 GWs", 2)):
+        va, vb = float(a.get(col, 0) or 0), float(b.get(col, 0) or 0)
+        if round(va - vb, dp) != 0:
+            lead, gap = (a, va - vb) if va > vb else (b, vb - va)
+            facts.append(f"{lead['player_name']}: {gap:.{dp}f} more {what}.")
+    return rows, facts
+
+
 def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
     """My Squad's XI for next GW: the exact best XI (lineup), captain by Cap EV (xPts without it),
     vice-captain, the bench in the order with the most expected autosub points (autosub_xpts).
@@ -396,10 +448,7 @@ def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
         return {"formation": "", "starting_xi": xi, "bench": squad.head(0), "captain": None,
                 "vice_captain": None, "total_xpts": 0.0, "autosub_xpts": 0.0, "blank_on_bench": 0,
                 "start_warnings": []}
-    cap_score = pd.to_numeric(xi["captain_ev"], errors="coerce") if "captain_ev" in xi.columns else None
-    if cap_score is None or cap_score.isna().all():
-        cap_score = _pts(xi, col)
-    captain = xi.loc[cap_score.fillna(-1e9).idxmax()]
+    captain = xi.loc[captain_score(xi, col).fillna(-1e9).idxmax()]
     bench, auto = best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)
     vice = vice_captain(xi, captain["player_id"], col)
     counts = xi["position"].value_counts()
