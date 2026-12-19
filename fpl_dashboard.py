@@ -86,7 +86,8 @@ for _import_attempt in range(2):
         import transfer_maths as tm
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
-                             start_text, fpl_flag_text, deadline_status, header_html, team_label)
+                             start_text, fpl_flag_text, deadline_status, header_html, team_label,
+                             captain_gap_text)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -2255,8 +2256,8 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
     return f"<div class='lineup-board'>{''.join(rows_html)}</div>"
 
 
-def render_decision_banner(title: str, primary_action: str, reasons: list[str]) -> None:
-    """A decision card: the call and its reasons (ui_html.decision_banner_html)."""
+def render_decision_banner(title: str, primary_action: str, reasons: list) -> None:
+    """A decision card: the call and its reasons, each text or (text, ⓘ help) (ui_html.decision_banner_html)."""
     st.markdown(decision_banner_html(title, primary_action, reasons), unsafe_allow_html=True)
 
 
@@ -3937,8 +3938,8 @@ elif page == "My Squad":
             _non_blank_cap = cap_df[~_blank_mask_cap]
             top3_cap = _non_blank_cap.nlargest(3, "_cap_sort")
             # the gap to the next-best captain, on the score the pick is made on
-            _cap_gap = tm.captain_margin(_non_blank_cap, pick_points_col(_non_blank_cap))
-            _cap_gap_txt = (f"{_cap_gap[1]:.1f} {_cap_gap[2]} ahead of {_cap_gap[0]}, the next best" if _cap_gap else "")
+            _cap_gap_txt, _cap_gap_help = captain_gap_text(
+                tm.captain_margin(_non_blank_cap, pick_points_col(_non_blank_cap)))
             # the one vice-captain: the XI pick's (tm.vice_captain), as on the lineup board
             _vc_row = xi_result.get("vice_captain") if xi_result else None
 
@@ -3950,8 +3951,8 @@ elif page == "My Squad":
                     primary_action=f"Captain {_cap_row['player_name']} | VC {_vc_name}",
                     reasons=[
                         f"Captain return {CAP_MULT} \u00d7 {_xpts(_cap_row):.2f} xPts = {float(_cap_row['captain_expected_return']):.1f} pts"
-                        + (f" \u00b7 Cap EV {float(_cap_row['captain_ev']):.1f} (adds a ceiling bonus)" if has_cap_ev else ""),
-                    ] + ([_cap_gap_txt + "."] if _cap_gap_txt else [])
+                        + (f" \u00b7 captain score {float(_cap_row['captain_ev']):.1f}" if has_cap_ev else ""),
+                    ] + ([(_cap_gap_txt + ".", _cap_gap_help)] if _cap_gap_txt else [])
                       + (["Double gameweek next GW."] if dgw_next(_cap_row) else [])
                       + ([captain_picks_line(xi_result) + " \u24d8 ownership is only a stand-in for effective ownership"]
                          if captain_picks_line(xi_result) else [])
@@ -3959,7 +3960,7 @@ elif page == "My Squad":
                 )
                 render_stat_cards([
                     {"label": "Captain", "value": str(_cap_row["player_name"]), "delta": _cap_gap_txt or "The only captain option",
-                     "tone": "positive", "help": CAP_EV_HELP if _cap_gap and _cap_gap[2] == "Cap EV" else ""},
+                     "tone": "positive", "help": _cap_gap_help},
                     {"label": "VC", "value": str(_vc_name), "delta": "Takes the armband if the captain doesn't play", "tone": "neutral"},
                     {"label": "Captain Return", "value": f"{float(_cap_row['captain_expected_return']):.1f} pts", "delta": f"{CAP_MULT} \u00d7 {_xpts(_cap_row):.2f} xPts", "tone": "positive", "help": CAP_EV_HELP},
                 ])
@@ -4040,14 +4041,14 @@ elif page == "My Squad":
             )
             st.plotly_chart(_fig_cap, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
 
-            render_section_header("Captain Matrix: xPts vs start chance")
+            render_section_header("Captain options: projected points vs start chance")
             _fig_matrix = px.scatter(
                 cap_df.copy(),
                 x="start_next",
                 y="xpts_val",
                 color="position",
                 hover_name="player_name",
-                labels={"start_next": "Start chance next GW", "xpts_val": "xPts next GW"},
+                labels={"start_next": "Start chance next GW", "xpts_val": "Projected points next GW"},
                 color_discrete_map=POSITION_COLOR_MAP,
             )
             _fig_matrix.update_layout(**PLOTLY_THEME, height=360, margin=dict(l=10, r=10, t=20, b=30))

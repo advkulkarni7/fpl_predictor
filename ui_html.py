@@ -122,13 +122,31 @@ def availability_html(start: float | None, chance_of_playing: float | None, star
             + (f"<span class='xi-role' style='color:var(--warning);'>{safe_text(flag)}</span>" if flag else ""))
 
 
-def decision_banner_html(title: str, primary_action: str, reasons: list[str] | None) -> str:
+# The ⓘ on the captain's lead: Cap EV in plain words (transfer_maths: 2 x xPts + 0.15 x the high-low gap).
+CAPTAIN_SCORE_HELP = ("The captain score: double his projected points, plus a little for a wider range of "
+                      "outcomes.")
+PROJECTED_POINTS_HELP = "Projected points next GW."
+
+
+def captain_gap_text(margin: tuple[str, float, str] | None) -> tuple[str, str]:
+    """('2.5 ahead of Ødegaard, the next best', what the number is, for an ⓘ) from tm.captain_margin;
+    ('', '') without a next-best captain."""
+    if not margin:
+        return "", ""
+    name, gap, unit = margin
+    return (f"{gap:.1f} ahead of {name}, the next best",
+            CAPTAIN_SCORE_HELP if unit == "Cap EV" else PROJECTED_POINTS_HELP)
+
+
+def decision_banner_html(title: str, primary_action: str, reasons: list | None) -> str:
     """One-line HTML for a decision card: the call and its reasons, in one neutral style (no made-up
-    confidence or risk figure: I-HO-6, 19 Dec 2026)."""
-    reasons_html = "".join(
-        f"<li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>{safe_text(r)}</li>"
-        for r in (reasons or [])
-    )
+    confidence or risk figure: I-HO-6, 19 Dec 2026). A reason may be (text, help): an ⓘ shows the help."""
+    def item(r) -> str:
+        text, help_txt = r if isinstance(r, tuple) else (r, "")
+        info = (f" <span title='{safe_text(help_txt)}' style='cursor:help;'>&#9432;</span>" if help_txt else "")
+        return f"<li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>{safe_text(text)}{info}</li>"
+
+    reasons_html = "".join(item(r) for r in (reasons or []))
     return html_one_line(f"""
         <div class='rec-box'>
             <div class='kpi-label'>{safe_text(title)}</div>

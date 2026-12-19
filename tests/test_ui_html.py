@@ -30,6 +30,22 @@ def test_every_banner_variant_is_one_line_with_no_confidence_or_risk(action, rea
     assert html.count("<li") == len(reasons or [])
 
 
+def test_a_reason_can_carry_an_info_mark_with_its_explanation():
+    html = decision_banner_html("Captain", "Haaland", [("2.5 ahead of Ødegaard, the next best.", "Score <help>"),
+                                                       "plain line"])
+    assert "2.5 ahead of Ødegaard, the next best. <span title='Score &lt;help&gt;'" in html and "&#9432;" in html
+    assert html.count("&#9432;") == 1 and "\n" not in html
+
+
+def test_the_captain_gap_in_plain_words():
+    from ui_html import CAPTAIN_SCORE_HELP, PROJECTED_POINTS_HELP, captain_gap_text
+    text, help_txt = captain_gap_text(("Ødegaard", 2.46, "Cap EV"))
+    assert text == "2.5 ahead of Ødegaard, the next best" and "Cap EV" not in text
+    assert help_txt == CAPTAIN_SCORE_HELP and "double his projected points" in help_txt
+    assert captain_gap_text(("Saka", 0.1, "xPts")) == ("0.1 ahead of Saka, the next best", PROJECTED_POINTS_HELP)
+    assert captain_gap_text(None) == ("", "")
+
+
 def test_banner_escapes_text():
     html = decision_banner_html("<b>T</b>", "A & B", ["x < y"])
     assert "<b>" not in html and "&lt;b&gt;T&lt;/b&gt;" in html
