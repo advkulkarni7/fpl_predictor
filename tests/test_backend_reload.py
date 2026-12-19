@@ -90,6 +90,22 @@ def test_a_reloaded_module_reloads_the_modules_that_import_from_it(tmp_path, mon
             sys.modules.pop(n, None)
 
 
+NOT_RELOADED = {"backend_reload": "can't reload itself", "config": "git-ignored settings, never deployed"}
+
+
+def test_every_local_module_the_dashboard_imports_is_on_the_reload_list():
+    """A module missing from the list keeps its old copy on Streamlit Cloud after a push, and pages fail
+    with missing-function errors (planner was missing until 19 Dec 2026)."""
+    from conftest import ROOT
+    local = {p.stem for p in ROOT.glob("*.py")} | set(NOT_RELOADED)
+    seen, todo = set(), ["fpl_dashboard"]
+    while todo:                                   # everything reachable from the dashboard
+        found = backend_reload._imports(str(ROOT / f"{todo.pop()}.py"), local) - seen
+        seen |= found
+        todo += [m for m in found if (ROOT / f"{m}.py").exists()]
+    assert seen - set(NOT_RELOADED) == set(backend_reload.BACKEND_MODULES)
+
+
 def test_backend_list_is_the_dashboards_modules_in_dependency_order():
     from conftest import ROOT
     mods = backend_reload.BACKEND_MODULES

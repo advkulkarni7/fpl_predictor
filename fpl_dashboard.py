@@ -70,20 +70,22 @@ for _import_attempt in range(2):
     try:
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
-            fetch_my_team, fetch_transfer_info, fetch_entry_history,
+            fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted,
             compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
             configure_logging,
             fetch_gw_points, score_transfers,
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
-            fixture_difficulty, DEFENSIVE_POSITIONS,
+            fixture_difficulty, fixture_swing, team_presets,
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
-            get_squad_value_breakdown, track_squad_value,
+            get_squad_value_breakdown, track_squad_value, last_vs_prior, PERIOD_GWS,
         )
         import transfer_maths as tm
+        from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
+                             freshness_label as data_age_label, last_passed_deadline)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -1766,7 +1768,7 @@ def render_entry_gate():
             )
 
             # Inline step-by-step — always visible, no extra click needed
-            st.markdown(
+            st.markdown(html_one_line(
                 """
                 <div class='entry-steps'>
                     <div style='font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase;
@@ -1788,7 +1790,7 @@ def render_entry_gate():
                         e.g. <span class='entry-url'>…/entry/<strong>123456</strong>/history</span></div>
                     </div>
                 </div>
-                """,
+                """),
                 unsafe_allow_html=True,
             )
 
@@ -1833,7 +1835,7 @@ def render_top_status_bar(
     freshness_color: str,
 ):
     page_title = get_current_page_title(page)
-    st.markdown(
+    st.markdown(html_one_line(
         f"""
         <div class="fpl-shell-topbar">
             <div style="display:flex; justify-content:space-between; gap:0.8rem; align-items:center; flex-wrap:wrap;">
@@ -1845,12 +1847,12 @@ def render_top_status_bar(
                     <span class="fpl-shell-chip">Team {int(team_id)}</span>
                     <span class="fpl-shell-chip">{_safe_text(bank_chip)}</span>
                     <span class="fpl-shell-chip" style="border-color:{_safe_text(freshness_color)}; color:{_safe_text(freshness_color)};">
-                        Data {_safe_text(freshness_label)}
+                        {_safe_text(freshness_label)}
                     </span>
                 </div>
             </div>
         </div>
-        """,
+        """),
         unsafe_allow_html=True,
     )
 
@@ -1955,9 +1957,9 @@ def _build_runtime_from_precomputed_files(
     bootstrap: dict,
     fixtures_df: pd.DataFrame,
     current_gw: int,
-    team_id: int,
     team_data: dict,
     transfer_info: dict,
+    chip_info: dict,
     snapshot_meta: dict | None,
 ) -> dict | None:
     data_path = PRECOMPUTE_FIXTURE_SCORES_PATH if PRECOMPUTE_FIXTURE_SCORES_PATH.exists() else PRECOMPUTE_PREDICTIONS_PATH
@@ -2000,14 +2002,6 @@ def _build_runtime_from_precomputed_files(
     others = enriched_df[~enriched_df["player_id"].isin(my_player_ids)].copy()
     if my_team.empty:
         return None
-
-
-    try:
-        chip_info = build_chip_status(
-            team_id, bootstrap, fixtures_df, current_gw,
-            chips_played=transfer_info.get("chips_played") if transfer_info.get("_history_ok") else None)
-    except Exception:
-        chip_info = {"available_chips": []}
 
     xi_result = tm.pick_xi(my_team)
 
@@ -2077,48 +2071,40 @@ def cached_transfers(team_id: int, refresh: int = 0) -> list:
     return fetch_transfers(int(team_id))
 
 
-def _pending_summary(team_id: int, squad_ids: list, bank: float, free_transfers: int, next_gw: int,
-                     refresh: int = 0) -> dict:
-    """apply_pending_transfers with the cached transfers; no change if they can't be fetched."""
-    try:
-        transfers = cached_transfers(int(team_id), refresh)
-    except (requests.RequestException, ValueError) as e:
-        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
-        transfers = []
-    return apply_pending_transfers(squad_ids, bank, free_transfers, transfers, next_gw)
-
-
 @st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int, refresh: int = 0):
     """Team data live from the FPL API, projections from the data/ files.
     Cached for 5 mins per team; Refresh Data bumps `refresh` for this user. When the data/ files are missing or
-    unreadable it returns the team data only (projections_missing)."""
+    unreadable it returns the team data only (projections_missing).
+    Every FPL call the advice depends on (bootstrap, fixtures, picks, history, transfers) raises on failure:
+    the page then says FPL isn't answering and gives no advice, instead of planning on a default bank of 0,
+    no chips or no pending transfers (I-DL-1, 19 Dec 2026)."""
     data_warnings: list[str] = []
     bootstrap   = cached_bootstrap()
     fixtures_df = cached_fixtures()
     current_gw  = fetch_current_gw(bootstrap)
 
+    # The history first: a team that hasn't played a GW yet has no picks this GW (FPL answers 404), and
+    # fetch_transfer_info says so (TeamNotStarted) instead of it reading as "no such team".
+    entry_history = cached_entry_history(team_id, refresh)   # bank, FT estimate, value history, chips
+    transfers = cached_transfers(team_id, refresh)           # pending transfers and selling prices
+    transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
+    transfer_info["transfers"] = transfers
+
     team_data     = fetch_my_team(team_id, current_gw)
     my_player_ids = [p["element"] for p in team_data["picks"]]
 
-    try:
-        entry_history = cached_entry_history(team_id, refresh)
-    except (requests.RequestException, ValueError) as e:
-        logging.getLogger(__name__).warning(f"Entry history failed for {team_id}: {e}")
-        entry_history = None
-    transfer_info = fetch_transfer_info(team_id, current_gw, history=entry_history)
-    transfer_info["_history_ok"] = entry_history is not None
-
     # Free Hit squads revert after the GW: plan from the squad before the Free Hit.
-    chips_played = transfer_info.get("chips_played", []) or []
+    chips_played = transfer_info["chips_played"]
     if free_hit_played_in(chips_played, current_gw) and current_gw > 1:
         team_data = fetch_my_team(team_id, current_gw - 1)
         my_player_ids = [p["element"] for p in team_data["picks"]]
         data_warnings.append(f"GW{current_gw} was a Free Hit: planning from your GW{current_gw - 1} squad.")
+    chip_info = build_chip_status(bootstrap, fixtures_df, current_gw, chips_played)
 
     # Transfers already made for the next GW: plan from the squad, bank and FTs after them.
-    pend = _pending_summary(team_id, my_player_ids, transfer_info.get("bank_balance", 0.0),
-                            int(transfer_info.get("free_transfers_est", 1)), int(current_gw) + 1, refresh)
+    pend = apply_pending_transfers(my_player_ids, transfer_info["bank_balance"],
+                                   int(transfer_info["free_transfers_est"]), transfers, int(current_gw) + 1)
     if pend["pending"]:
         _by_id = {p["element"]: p for p in team_data["picks"]}
         team_data = {**team_data, "picks": [
@@ -2129,18 +2115,10 @@ def load_all_data(team_id: int, refresh: int = 0):
     transfer_info["pending"] = pend
 
     # Selling prices (purchase price + half the rise) for every budget: transfers, chips, Free Hit.
-    try:
-        transfers = cached_transfers(team_id, refresh)
-        transfer_info["transfers"] = transfers
-        selling = compute_selling_prices(
-            transfers, chips_played, my_player_ids,
-            {e["id"]: e for e in bootstrap["elements"]}, transfer_info.get("first_event", 1),
-        )
-    except Exception as e:
-        transfer_info.setdefault("transfers", [])
-        selling = {}
-        logging.getLogger(__name__).warning(f"Selling prices failed: {e}")
-        data_warnings.append("Selling prices unavailable; current prices used for budgets.")
+    selling = compute_selling_prices(
+        transfers, chips_played, my_player_ids,
+        {e["id"]: e for e in bootstrap["elements"]}, transfer_info["first_event"],
+    )
     transfer_info["selling_prices"] = {pid: v["sell"] for pid, v in selling.items()}
     transfer_info["selling_detail"] = selling
     transfer_info["selling_exact"] = bool(selling) and all(v["exact"] for v in selling.values())
@@ -2158,9 +2136,9 @@ def load_all_data(team_id: int, refresh: int = 0):
                 bootstrap=bootstrap,
                 fixtures_df=fixtures_df,
                 current_gw=current_gw,
-                team_id=team_id,
                 team_data=team_data,
                 transfer_info=transfer_info,
+                chip_info=chip_info,
                 snapshot_meta=file_snapshot_meta,
             )
             if precomputed_runtime is not None:
@@ -2223,17 +2201,6 @@ def build_asset_maps(bootstrap: dict):
             )
 
     return player_face_map, team_badge_map
-
-
-def _safe_text(text) -> str:
-    txt = str(text) if text is not None else ""
-    return (
-        txt.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-        .replace("'", "&#39;")
-    )
 
 
 def _xpts(row) -> float:
@@ -2470,36 +2437,8 @@ def render_decision_banner(
     risk_level: str | None = "Medium",
 ):
     """A decision card; confidence and risk None (a close call): neither is shown."""
-    risk_cls = "danger" if risk_level == "High" else "warning" if risk_level == "Medium" else ""
-    risk_html = (f"<div style='font-size:0.78rem; color:var(--muted); margin-top:0.2rem;'>Risk: {_safe_text(risk_level)}</div>"
-                 if risk_level else "")
-    conf_html = (
-        "<div style='text-align:right;'>"
-        "<div style='font-size:0.68rem; color:var(--accent); font-family:Space Mono;'>CONFIDENCE "
-        "<span title='Confidence is signal strength from model agreement, gain margin, fixture context, and "
-        "availability. It is not a guarantee.' style='cursor:help; color:var(--muted); margin-left:0.2rem;'>ⓘ</span></div>"
-        f"<div style='font-size:1.25rem; font-weight:800; color:var(--primary);'>{float(confidence):.0f}%</div></div>"
-    ) if confidence is not None else ""
-    reasons_html = "".join(
-        f"<li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>{_safe_text(r)}</li>"
-        for r in (reasons or [])
-    )
-    st.markdown(
-        f"""
-        <div class='rec-box {risk_cls}'>
-            <div class='kpi-label'>{_safe_text(title)}</div>
-            <div style='display:flex; justify-content:space-between; gap:0.8rem; align-items:flex-start;'>
-                <div>
-                    <div style='font-size:1.15rem; font-weight:800; color:var(--text);'>{_safe_text(primary_action)}</div>
-                    {risk_html}
-                </div>
-                {conf_html}
-            </div>
-            <ul style='margin:0.55rem 0 0 1.0rem; padding:0;'>{reasons_html}</ul>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown(decision_banner_html(title, primary_action, confidence, reasons, risk_level),
+                unsafe_allow_html=True)
 
 
 def render_section_header(title: str, compact: bool = False):
@@ -2530,14 +2469,14 @@ def render_stat_cards(cards: list[dict], compact: bool | None = None):
                 "neutral": "var(--accent)",
             }.get(tone, "var(--accent)")
             with cols[idx]:
-                st.markdown(
+                st.markdown(html_one_line(
                     f"""
                     <div class='kpi-block' style='text-align:left;' title='{_safe_text(card.get("help", ""))}'>
                         <div class='kpi-label'>{_safe_text(card.get("label", ""))}{" <span style='opacity:0.6;cursor:help;'>&#9432;</span>" if card.get("help") else ""}</div>
                         <div class='kpi-value' style='font-size:1.45rem; color:{tone_color};'>{_safe_text(card.get("value", ""))}</div>
                         <div class='kpi-delta'>{_safe_text(card.get("delta", ""))}</div>
                     </div>
-                    """,
+                    """),
                     unsafe_allow_html=True,
                 )
 
@@ -2559,7 +2498,7 @@ def render_insight_table(
         table_df,
         width="stretch",
         hide_index=True,
-        height=360 if row_density == "compact" else None,
+        height=360 if row_density == "compact" else "content",   # "normal": sized to its rows
         column_config=column_config or {},
     )
 
@@ -2673,23 +2612,22 @@ def render_home_deadline_strip(
     gw: int,
     deadline_text: str,
     hours_text: str,
-    freshness_age_min: float,
     freshness_label: str,
     fixture_label: str = "",
 ):
     fix_txt = str(fixture_label or "").strip()
     fixture_html = f" · {_safe_text(fix_txt)}" if fix_txt else ""
-    st.markdown(
+    st.markdown(html_one_line(
         f"""
         <div class='fpl-card' style='padding:0.65rem 0.85rem; margin-top:0.35rem;'>
             <div class='home-deadline-strip'>
                 GW{int(gw)}{fixture_html}
                 · Deadline {_safe_text(deadline_text)}
                 · {_safe_text(hours_text)} remaining
-                · Data {_safe_text(freshness_label)} ({float(freshness_age_min):.0f}m)
+                · {_safe_text(freshness_label)}
             </div>
         </div>
-        """,
+        """),
         unsafe_allow_html=True,
     )
 
@@ -2703,11 +2641,7 @@ def _fixture_confidence_and_swing(diffs: list[float], blanks: int = 0) -> tuple[
     blank_penalty = min(0.35, 0.12 * max(0, int(blanks)))
     conf = (0.55 * gap + 0.45 * consistency - blank_penalty) * 100.0
     conf = float(np.clip(conf, 25.0, 92.0))
-
-    first = float(np.mean(arr[:2])) if len(arr) >= 2 else float(np.mean(arr))
-    last = float(np.mean(arr[-2:])) if len(arr) >= 2 else float(np.mean(arr))
-    swing = last - first
-    return conf, swing
+    return conf, fixture_swing(diffs)
 
 
 def compute_transfer_decision_confidence(rec: str, best: dict | None) -> float:
@@ -2834,11 +2768,13 @@ def cached_chip_plan(my_team_df: pd.DataFrame, all_players_df: pd.DataFrame,
         return None
 
 
-def chip_plan_summary(plan: dict | None) -> str:
-    """'BB GW16 · FH GW17 · TC GW19' (+ chips that will not fit)."""
+def chip_plan_summary(plan: dict | None, gains: bool = False) -> str:
+    """'BB GW16 · FH GW17 · TC GW19' (+ chips that will not fit); with gains, each chip's points and
+    the squad they're worked out with ('BB GW16 +17.0 pts · … (with the plan's squad)')."""
     if not plan:
         return ""
-    parts = [f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}" for r in plan["plan"] if r["gw"]]
+    parts = [f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}"
+             + (f" {_signed(float(r.get('gain', 0.0)), 1)} pts" if gains else "") for r in plan["plan"] if r["gw"]]
     unplayed = [CHIP_SHORT.get(r["chip"], r["chip"]) for r in plan["plan"] if not r["gw"]]
     txt = " · ".join(parts)
     if unplayed:
@@ -2846,7 +2782,7 @@ def chip_plan_summary(plan: dict | None) -> str:
             f"{'/'.join(unplayed)} won't fit before GW{plan['expires_gw']}"
             if plan.get("must_use") else f"hold {'/'.join(unplayed)} for a better week"
         )
-    return txt
+    return f"{txt} ({planner.chip_basis_text(plan)})" if gains and parts else txt
 
 
 def _cached_free_transfer_estimate(team_id: int, refresh: int = 0) -> tuple[int, int]:
@@ -2857,21 +2793,18 @@ def _cached_free_transfer_estimate(team_id: int, refresh: int = 0) -> tuple[int,
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
     ft = int(np.clip(estimate_free_transfers(hist), 0, 5))
     # less the transfers already made for the next GW (load_all_data applies them to the squad too)
-    try:
-        made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id), refresh))
-    except (requests.RequestException, ValueError) as e:
-        logging.getLogger(__name__).warning(f"Transfers failed for {team_id}: {e}")
-        made = 0
+    made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id), refresh))
     return max(0, ft - made), last_gw + 1
 
 
-def _estimate_free_transfers_for_team(team_id: int) -> tuple[int, int | None]:
-    """(free transfers for the next deadline, that GW) from entry/{id}/history/; (1, None) on failure."""
+def _estimate_free_transfers_for_team(team_id: int) -> tuple[int | None, int | None, Exception | None]:
+    """(free transfers for the next deadline, that GW, None), or (None, None, the error) when FPL's
+    history or transfers can't be fetched: no guessed count is put in the box (I-DL-1)."""
     try:
-        return _cached_free_transfer_estimate(int(team_id), team_refresh_n())
-    except Exception as e:
+        return (*_cached_free_transfer_estimate(int(team_id), team_refresh_n()), None)
+    except (requests.RequestException, ValueError, KeyError) as e:
         logging.getLogger(__name__).warning(f"Free-transfer estimate failed for {team_id}: {e}")
-        return 1, None
+        return None, None, e
 
 
 @st.cache_data(ttl=180, show_spinner=False)
@@ -3124,21 +3057,17 @@ def _coerce_snapshot_datetime(value) -> datetime | None:
     return dt.astimezone(timezone.utc)
 
 
-def _freshness_label_tone(age_min: float) -> tuple[str, str]:
-    """Single freshness rule for every badge: fresh up to DATA_FRESH_MAX_HOURS."""
-    if age_min <= DATA_FRESH_MAX_HOURS * 60:
-        return "Fresh", "fresh"
-    return "Stale", "stale"
-
-
-def get_snapshot_freshness_status(snapshot_meta: dict | None) -> dict | None:
+def get_snapshot_freshness_status(snapshot_meta: dict | None, events: list | None = None) -> dict | None:
+    """The data's age and label (ui_html.freshness_label: fresh, waiting for the new GW's projections
+    after a deadline, or stale past DATA_FRESH_MAX_HOURS), from the snapshot's own timestamp."""
     if not isinstance(snapshot_meta, dict):
         return None
     dt = _coerce_snapshot_datetime(snapshot_meta.get("created_at"))
     if dt is None:
         return None
-    age_min = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 60.0)
-    label, tone = _freshness_label_tone(age_min)
+    now = datetime.now(timezone.utc)
+    age_min = max(0.0, (now - dt).total_seconds() / 60.0)
+    label, tone = data_age_label(dt, now, last_passed_deadline(events, now), DATA_FRESH_MAX_HOURS)
     return {
         "label": label,
         "tone": tone,
@@ -3165,10 +3094,12 @@ if "cfg_bank_override" not in st.session_state:
 if "ui_theme" not in st.session_state:
     st.session_state["ui_theme"] = "dark"
 _ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
+_ft_error = None          # FPL's history/transfers failed: no advice this run (raised where the team loads)
 if _ft_team > 0:
     # Fill the Free transfers box from the estimate only for a new team or a new gameweek;
     # a number you typed is kept otherwise (Refresh Data included).
-    _ft_est, _ft_gw = _estimate_free_transfers_for_team(_ft_team)
+    _ft_est, _ft_gw, _ft_error = _estimate_free_transfers_for_team(_ft_team)
+if _ft_team > 0 and _ft_error is None:
     _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
     _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
     # a value still equal to the last estimate wasn't typed: follow the estimate (e.g. a transfer
@@ -3288,6 +3219,29 @@ def _is_fpl_updating(err: Exception) -> bool:
             or "being updated" in str(getattr(resp, "text", "") or "").lower())
 
 
+FPL_UPDATING_LINE = "FPL is updating after the deadline, back shortly."
+FPL_DOWN_LINE = "FPL isn't answering right now, so there's no advice until it does. Try again in a few minutes."
+
+
+def fpl_unavailable_line(err: Exception) -> str | None:
+    """The one plain line for a failed FPL call the advice depends on (503 / updating, timeout, connection
+    error, unreadable answer), or None for anything else. A missing team (404) is not "unavailable"."""
+    if _is_missing_team(err):
+        return None
+    if _is_fpl_updating(err):
+        return FPL_UPDATING_LINE
+    return FPL_DOWN_LINE if isinstance(err, requests.RequestException) else None
+
+
+def team_not_started_line(err: Exception, events: list) -> str:
+    """The one plain line for a team that hasn't played a GW yet, with its first deadline when known."""
+    ev = next((e for e in events or [] if e.get("id") == err.first_gw), None)
+    when = (f" ({str(ev['deadline_time']).replace('T', ' ').replace('Z', '')[:16]} UTC)"
+            if ev and ev.get("deadline_time") else "")
+    return (f"Team {err.team_id} plays its first gameweek in GW{err.first_gw}. FPL shows your squad after "
+            f"that deadline{when}, and your advice starts then. Meanwhile, here are the top projected players.")
+
+
 def _render_projections_without_team():
     """What needs no team and no FPL call: the latest precomputed projections, top 10 per position."""
     path = PRECOMPUTE_DIR / "player_fixture_scores.csv"
@@ -3356,11 +3310,19 @@ def _use_typed_team_id():
 
 
 try:
+    if _ft_error is not None:     # the free-transfer estimate's FPL calls failed: same as a failed load
+        raise _ft_error
     data = load_all_data(int(team_id_input), team_refresh_n())
 except Exception as e:
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
-    if _is_fpl_updating(e):
-        st.info("FPL is updating after the deadline, back shortly.")
+    if isinstance(e, TeamNotStarted):
+        # A real answer, not a failure: the squad is public only after the team's first deadline.
+        st.info(team_not_started_line(e, cached_bootstrap().get("events", [])))
+        _render_projections_without_team()
+        st.stop()
+    if (_line := fpl_unavailable_line(e)) is not None:
+        # No advice on missing data: one plain line and the team-free projections (I-DL-1).
+        st.info(_line)
         _render_projections_without_team()
         st.stop()
     if _is_missing_team(e):
@@ -3380,20 +3342,20 @@ if data.get("projections_missing"):
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
 data_warnings = list(data.get("data_warnings", []) or [])
-# Every freshness badge uses the data's own timestamp and the 30 h rule.
-runtime_freshness = get_snapshot_freshness_status(snapshot_meta)
+# Every freshness badge uses the data's own timestamp, the last deadline and the 30 h rule.
+runtime_freshness = get_snapshot_freshness_status(snapshot_meta, (data.get("bootstrap") or {}).get("events"))
 if runtime_freshness:
     ui_freshness_label = str(runtime_freshness["label"])
     is_stale = runtime_freshness.get("tone") == "stale"
-    data_freshness_label = f"{ui_freshness_label} ({runtime_freshness['age_min']:.0f}m)"
     sidebar_data_age_slot.caption(
         f"Data as of {runtime_freshness['created_at'].strftime('%Y-%m-%d %H:%M')} UTC · {ui_freshness_label}"
     )
 else:
-    ui_freshness_label = "Unknown"
+    ui_freshness_label = "Data age unknown"
     is_stale = False
-    data_freshness_label = ui_freshness_label
-data_freshness_color = PLOTLY_DANGER if is_stale else PLOTLY_PRIMARY
+data_freshness_label = ui_freshness_label
+data_freshness_color = (PLOTLY_DANGER if is_stale else PLOTLY_PRIMARY
+                        if (runtime_freshness or {}).get("tone") == "fresh" else PLOTLY_WARNING)
 
 bank_balance_top = float(
     bank_override if bank_override > 0 else float(data.get("transfer_info", {}).get("bank_balance", 0.0))
@@ -3547,6 +3509,7 @@ if chip_plan and ON_BACKUP_MODEL:
 # has been made, else the one-week call. Chips play only in chip_planner's weeks; none on the backup model.
 PLAN_PAGES = ("Transfer Planner", "Use Chips")
 PLAN_READERS = ("Home", "My Squad")
+ASSET_COLUMNS = ("player_face", "team_badge")    # picture links only (added below for the pages)
 PLAN_POINTER = f"The {planner.HORIZON}-GW plan (rolls, hits and chips together) is made on the Transfer Planner."
 QUICK_CHECK = "Quick check, this week only"     # Home's call before the plan exists (a plan takes 5-10 s)
 
@@ -3555,7 +3518,10 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
     """(the week-by-week plan, chip_planner's schedule as the plan plays it, whether a plan was made
     for this team and data): planned here only if compute is set, else read from the store."""
     chip_info_json = json.dumps(chip_info, default=str)
-    key = plan_key(my_team, others, float(bank_balance), int(free_transfers), chip_info_json,
+    # the face and badge columns are added after Home / My Squad read the store (the AI Analyst reads it
+    # later): left out, so every page finds the same plan
+    inputs = lambda df: df.drop(columns=list(ASSET_COLUMNS), errors="ignore")
+    key = plan_key(inputs(my_team), inputs(others), float(bank_balance), int(free_transfers), chip_info_json,
                    [(r["chip"], r["gw"]) for r in (schedule or {}).get("plan", [])], int(current_gw) + 1,
                    not ON_BACKUP_MODEL)
     store = _plan_store()
@@ -3566,7 +3532,8 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
         while len(store) > PLAN_STORE_SIZE:
             store.popitem(last=False)
     result = store.get(key)
-    return result, (schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result)), key in store
+    after = schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result, my_team, others, float(bank_balance))
+    return result, after, key in store
 
 
 week_plan, week_planned = None, False
@@ -3617,7 +3584,7 @@ team_name_map = teams_df.set_index("id")["name"].to_dict()
 team_short_map = teams_df.set_index("id")["short_name"].to_dict()
 player_face_map, team_badge_map = build_asset_maps(bootstrap)
 
-# Attach visual assets once and reuse everywhere.
+# Attach visual assets once and reuse everywhere (ASSET_COLUMNS).
 for df in (my_team, others, enriched_df):
     if "player_id" in df.columns:
         df["player_face"] = df["player_id"].map(player_face_map).fillna("")
@@ -3730,17 +3697,18 @@ if page == "Home":
         if _cp_now and not week_planned:
             # the chip planner's week; the 6-GW plan decides play or hold (it could keep it)
             _chip_action = f"{CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])} GW{_cp_now['gw']}"
-            _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} proj · scheduled; the plan on the Transfer "
-                            f"Planner decides play or hold · {chip_plan_summary(chip_plan)}")
+            _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} pts {planner.chip_basis_text(chip_plan)} · scheduled; "
+                            f"the plan on the Transfer Planner decides play or hold · {chip_plan_summary(chip_plan)}")
             _chip_color  = "#D5A46A"
         elif _cp_now:
             _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
-            _chip_sub    = f"{_signed(float(_cp_now['gain']), 1)} proj · plan {chip_plan_summary(chip_plan)}"
+            _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} pts {planner.chip_basis_text(chip_plan)} "
+                            f"· plan {chip_plan_summary(chip_plan)}")
             _chip_color  = "#BFB48F"
         elif _cp_next:
             _chip_action = f"{CHIP_SHORT.get(_cp_next['chip'], _cp_next['chip'])} GW{_cp_next['gw']}"
-            _chip_sub    = (f"No chip this GW · {_signed(float(_cp_next.get('gain', 0.0)), 1)} proj then "
-                            f"· plan {chip_plan_summary(chip_plan)}")
+            _chip_sub    = (f"No chip this GW · {_signed(float(_cp_next.get('gain', 0.0)), 1)} pts then "
+                            f"{planner.chip_basis_text(chip_plan)} · plan {chip_plan_summary(chip_plan)}")
             _chip_color  = "#D5A46A"
         else:
             _chip_action = "HOLD CHIPS"
@@ -3868,8 +3836,6 @@ if page == "Home":
         deadline_text = "Unknown"
         hours_text = "N/A"
 
-    home_freshness = runtime_freshness or {"label": ui_freshness_label, "age_min": 0.0}
-
     fixture_label = ""
     try:
         next_fix = fixtures_df[fixtures_df["event"] == int(current_gw + 1)].head(1)
@@ -3883,8 +3849,7 @@ if page == "Home":
         gw=int(current_gw + 1),
         deadline_text=deadline_text,
         hours_text=hours_text,
-        freshness_age_min=float(home_freshness.get("age_min", 0.0)),
-        freshness_label=str(home_freshness.get("label", ui_freshness_label)),
+        freshness_label=ui_freshness_label,
         fixture_label=fixture_label,
     )
 
@@ -4239,7 +4204,9 @@ elif page == "My Squad":
                                "which overstates chip gains. Don't play a chip on them: check again after the next update.")
                 st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch")
                 st.caption(
-                    "Projected points gained by playing each chip in each GW (▶ = planned). "
+                    f"Projected points gained by playing each chip in each GW (▶ = planned), "
+                    f"{planner.chip_basis_text(chip_plan)}"
+                    + (" (its transfers up to that GW)" if chip_plan.get("basis") == "plan" else "") + ". "
                     "Each GW uses the model's own weekly projections (fixtures, returning players, "
                     "doubles and blanks); Free Hit is the best XI your money buys minus your own. "
                     "Later weeks are less certain: re-check each week as projections update. "
@@ -4307,14 +4274,12 @@ elif page == "My Squad":
                     # Start chances for the week Bench Boost is planned, with that week's bench
                     _bb_gw = int(_bb_plan["gw"]) if _bb_plan is not None and _bb_plan.get("gw") else int(NEXT_GW)
                     _bb_bench = _bench_eval
-                    if plan_chips is not None and _bb_gw != int(NEXT_GW):
-                        try:
-                            import chip_planner as _cp
-                            _sq = my_team.copy()
-                            _sq["_p"] = _cp.project_gw_points(_sq, _bb_gw, int(NEXT_GW))
-                            _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
-                        except Exception:
-                            _bb_bench = _bench_eval
+                    if _bb_gw != int(NEXT_GW) or week_plan is not None:
+                        # that week's bench: the plan's squad once the plan exists, today's before
+                        _sq, _ = planner.plan_squad_at(planner.best_plan(week_plan), _bb_gw, my_team, others,
+                                                       float(bank_balance))
+                        _sq = _sq.assign(_p=chip_planner.project_gw_points(_sq, _bb_gw, int(NEXT_GW)))
+                        _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
                     _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
                                   for _, r in _bb_bench.iterrows() if start_badge_html(r, _bb_gw)]
                     if _bb_starts:
@@ -4553,7 +4518,7 @@ elif page == "My Squad":
                         f"{row['position']} · £{row['price']:.1f}M · {_xpts(row):.2f} xPts · "
                         f"{badge} {f'{chance}%' if chance is not None else '100%'} · Full {p_full:.0%}{_price_tag(pchg)}"
                     )
-                    st.markdown(f"""
+                    st.markdown(html_one_line(f"""
                     <div class='fpl-card'>
                         <div style='font-size:0.7rem; color:var(--accent);
                                     font-family: Space Mono; margin-bottom:0.3rem;'>
@@ -4570,7 +4535,7 @@ elif page == "My Squad":
                         )}
                         <div style='margin-top:0.3rem;'>{start_badge_html(row)}</div>
                     </div>
-                    """, unsafe_allow_html=True)
+                    """), unsafe_allow_html=True)
 
     st.divider()
     injury_players = [
@@ -4684,21 +4649,17 @@ elif page == "Fixture Planner":
     default_start = future_gws[0]
     default_end = future_gws[min(len(future_gws) - 1, 4)]
 
+    _presets = team_presets(bootstrap["teams"])
+    _id_to_name = teams_df2.set_index("id")["name"].to_dict()
     preset_map = {
         "My Squad Teams": sorted(my_team["team_name"].dropna().unique().tolist()),
-        "Top 6": [t for t in ["Arsenal", "Chelsea", "Liverpool", "Man City", "Man Utd", "Tottenham"] if t in all_team_names],
-        "Promoted / Budget": [t for t in ["Burnley", "Leeds", "Sunderland"] if t in all_team_names],
+        "Top 6": [_id_to_name[i] for i in _presets["Top 6"]],
+        "Promoted": [_id_to_name[i] for i in _presets["Promoted"]],
         "Custom": [],
     }
     show_all_teams = False
     render_section_header("Filters")
-    col1, col2, col3, col4 = st.columns([2, 1.4, 1, 1.2])
-    with col1:
-        position_filter = st.multiselect(
-            "Filter by position",
-            ["Goalkeeper", "Defender", "Midfielder", "Forward"],
-            default=["Midfielder", "Forward"],
-        )
+    col2, col3, col4 = st.columns([1.4, 1, 1.2])
     with col3:
         show_all_teams = st.toggle("Show all 20 teams", value=False)
         gw_start, gw_end = st.select_slider(
@@ -4717,10 +4678,9 @@ elif page == "Fixture Planner":
     with col4:
         sort_mode = st.selectbox("Sort mode", ["Easiest overall", "Easiest next 2", "Blank risk"])
     # Attackers face the opponent's defence, goalkeepers and defenders its attack (phase 2's
-    # fixture_difficulty). Defaults from the position filter.
-    _def_default = bool(position_filter) and set(position_filter) <= set(DEFENSIVE_POSITIONS)
+    # fixture_difficulty).
     rate_for = st.radio("Rate fixtures for", ["Attackers (opponent's defence)", "Goalkeepers & defenders (opponent's attack)"],
-                        index=1 if _def_default else 0, horizontal=True, key="fp_rate_for")
+                        horizontal=True, key="fp_rate_for")
     rate_def = rate_for.startswith("Goalkeepers")
     _team_diff = load_team_difficulty()
 
@@ -4748,8 +4708,7 @@ elif page == "Fixture Planner":
             team_ids = filtered_teams["id"].tolist()
             display_teams = filtered_teams["name"].tolist()
         else:
-            filtered = my_team[my_team["position"].isin(position_filter)] if position_filter else my_team
-            team_ids = filtered["team_id"].unique().tolist()
+            team_ids = my_team["team_id"].unique().tolist()
             display_teams = [team_name_map.get(tid, str(tid)) for tid in team_ids]
 
     # Pre-index fixtures by (team_id, gw) — O(1) lookup replaces 760+ DataFrame filter ops
@@ -4866,17 +4825,22 @@ elif page == "Fixture Planner":
                 "Blanks": blank_counts,
             }
         )
-        ranked["Swing (last2-first2)"] = ranked["Avg Diff"] - ranked["Next2 Diff"]
+        # a blank GW counts as the hardest (6.0), as in Next2 Diff
+        ranked["Swing"] = [fixture_swing([d if d > 0 else 6.0 for d in row]) for row in matrix]
         target_now = ranked.nsmallest(3, ["Next2 Diff", "Avg Diff"])
         avoid_now = ranked.nlargest(3, ["Next2 Diff", "Avg Diff"])
-        swing_row = ranked.sort_values("Swing (last2-first2)", ascending=False).iloc[0]
+        swing_row = ranked.sort_values("Swing", kind="stable").iloc[0]
         render_decision_banner(
             title="Fixture Decision",
             primary_action=f"Target now: {', '.join(target_now['Team'].head(2).tolist())}",
             confidence=compute_fixture_decision_confidence(avg_diffs, next2, blank_counts),
             reasons=[
                 f"Avoid now: {', '.join(avoid_now['Team'].head(2).tolist())}",
-                f"Best 2-GW swing: {swing_row['Team']} ({_signed(swing_row['Swing (last2-first2)'], 2)})",
+                (f"Fixtures getting easiest over GW{gw_start}\u2013{gw_end}: {swing_row['Team']}"
+                 if swing_row["Swing"] < 0 else f"No team's fixtures get easier over GW{gw_start}\u2013{gw_end}; "
+                 f"least harder: {swing_row['Team']}")
+                + (f" (swing {_signed(swing_row['Swing'], 2)}: the last 2 GWs' average difficulty minus "
+                   "the first 2; below 0 = easier later)"),
                 f"Sort mode: {sort_mode}",
             ],
             risk_level="Medium" if int(sum(blank_counts)) > 0 else "Low",
@@ -5351,7 +5315,7 @@ elif page == "Transfer Planner":
         p1, p2, p3 = st.columns([2, 1, 2])
         p1.markdown(f"**Before XI \u00b7 {pts_b:.1f} pts**")
         p1.markdown(_xi_by_position_html(xi_b, set(xi_b["player_id"]) - set(xi_a["player_id"])), unsafe_allow_html=True)
-        p2.markdown(
+        p2.markdown(html_one_line(
             f"""
             <div class='kpi-block'>
                 <div class='kpi-label'>XI points next GW</div>
@@ -5359,7 +5323,7 @@ elif page == "Transfer Planner":
                 <div class='kpi-delta'>{pts_b:.1f} \u2192 {pts_a:.1f} (captain counted twice)</div>
                 <div class='kpi-delta'>Over 5 GWs: {_signed(gain_5gw, 1)} pts</div>
             </div>
-            """,
+            """),
             unsafe_allow_html=True,
         )
         p3.markdown(f"**After XI \u00b7 {pts_a:.1f} pts**")
@@ -5380,7 +5344,7 @@ elif page == "Transfer Planner":
         in_tag = _price_tag(float(t.get("price_change", 0) or 0))
         col_a, col_b, col_c = st.columns([2, 1, 2])
         with col_a:
-            st.markdown(f"""
+            st.markdown(html_one_line(f"""
             <div class='transfer-card'>
                 <div class='kpi-label'>{prefix}OUT</div>
                 {player_identity_html(
@@ -5390,11 +5354,11 @@ elif page == "Transfer Planner":
                 )}
                 <div style='margin-top:0.3rem;'>{_start_of(t.get('out_id'))}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """), unsafe_allow_html=True)
         with col_b:
             st.markdown(f"<div style='text-align:center; padding-top:1.1rem;'>{center_html}</div>", unsafe_allow_html=True)
         with col_c:
-            st.markdown(f"""
+            st.markdown(html_one_line(f"""
             <div class='transfer-card' style='border-color:color-mix(in srgb, var(--primary) 28%, transparent);'>
                 <div class='kpi-label'>{prefix}IN{in_tag}</div>
                 {player_identity_html(
@@ -5404,7 +5368,7 @@ elif page == "Transfer Planner":
                 )}
                 <div style='margin-top:0.3rem;'>{_start_of(t.get('in_id'))}</div>
             </div>
-            """, unsafe_allow_html=True)
+            """), unsafe_allow_html=True)
 
     def _gain_txt(m: dict) -> str:
         return f"Next GW {_signed(float(m['gain_next']), 1)} pts \u00b7 5 GW {_signed(float(m['gain_5gw']), 1)} pts"
@@ -5600,18 +5564,25 @@ elif page == "Use Chips":
             st.dataframe(pd.DataFrame(planner.chip_calls(week_plan, chip_plan, _have))
                          .rename(columns={"chip": "Chip", "call": "Call", "reason": "Why"}),
                          hide_index=True, width="stretch")
-        st.caption("Each chip is planned for one week (chip plan on My Squad) or kept. A chip kept for "
+        _basis = planner.chip_basis_text(chip_plan)
+        st.caption(f"Points each chip adds, {_basis} (the same figures as My Squad and Home). "
+                   "Each chip is planned for one week (chip plan on My Squad) or kept. A chip kept for "
                    "later is worth what it typically gains later in the half, so the plan only plays "
                    "it when a week beats that.")
+        _values = (chip_plan or {}).get("values") or {}
+        _chip_gw = {r["chip"]: r["gw"] for r in (chip_plan or {}).get("plan", []) if r.get("gw")}
 
         if "Free Hit" in _have:
             render_section_header("Free Hit squad", compact=True)
-            _fh_gw = st.selectbox("Free Hit week", _gws, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
+            _fh_default = _gws.index(_chip_gw["Free Hit"]) if _chip_gw.get("Free Hit") in _gws else 0
+            _fh_gw = st.selectbox("Free Hit week", _gws, index=_fh_default, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
             _fh_xi, _fh_total = cached_free_hit(my_team, others, int(_fh_gw), int(current_gw) + 1, float(bank_balance))
-            _own = my_team.assign(_p=chip_planner.project_gw_points(my_team, int(_fh_gw), int(current_gw) + 1))
+            _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
+            _own = _own_sq.assign(_p=chip_planner.project_gw_points(_own_sq, int(_fh_gw), int(current_gw) + 1))
             _own_xi, _own_total = tm.lineup(_own, "_p")
             st.markdown(f"Free Hit XI **{_fh_total:.1f} pts** vs your XI **{_own_total:.1f} pts** in GW{_fh_gw} "
-                        f"({_signed(_fh_total - _own_total, 1)}), captain counted twice.")
+                        f"({_signed(_fh_total - _own_total, 1)}), captain counted twice; your XI is "
+                        f"{'the plan' if _plan is not None else 'today'}'s squad.")
             _c1, _c2 = st.columns(2)
             for _col, _xi, _title in ((_c1, _fh_xi, "Free Hit XI"), (_c2, _own_xi, "Your XI")):
                 with _col:
@@ -5622,13 +5593,15 @@ elif page == "Use Chips":
             st.caption("The best XI your money buys at today's prices (squad value + bank, less money kept for a cheap bench), "
                        "at most 3 per club. Your squad comes back the GW after.")
 
-        if "Triple Captain" in _have and _plan is not None:
+        if "Triple Captain" in _have and _values.get("Triple Captain"):
             render_section_header("Triple Captain", compact=True)
-            _tc = [{"GW": w.gw, "Captain": PLAYER_NAMES.get(w.captain, ""), "TC adds": round(w.captain_pts, 1)}
-                   for w in _plan.weeks if w.captain is not None]
+            _tc = [{"GW": g, "Captain": v["detail"], "TC adds": v["gain"],
+                    "Planned": "\u25b6" if _chip_gw.get("Triple Captain") == g else ""}
+                   for g, v in sorted(_values["Triple Captain"].items())]
             st.dataframe(pd.DataFrame(_tc), hide_index=True, width="stretch",
                          column_config={"TC adds": st.column_config.NumberColumn(format="+%.1f")})
-            st.caption("The plan's captain each GW (with its transfers): a Triple Captain adds his points once more.")
+            st.caption(f"The captain each GW, {_basis} (next GW the same pick as Home): a Triple Captain "
+                       "adds his points once more.")
 
         if "Wildcard" in _have:
             render_section_header("Wildcard squad", compact=True)
@@ -5654,20 +5627,24 @@ elif page == "Use Chips":
                 if _old - _new:
                     st.caption("Out: " + ", ".join(PLAYER_NAMES.get(i, str(i)) for i in sorted(_old - _new)))
 
-        if "Bench Boost" in _have and _plan is not None:
+        if "Bench Boost" in _have and _values.get("Bench Boost"):
             render_section_header("Bench Boost", compact=True)
-            st.dataframe(pd.DataFrame([{"GW": w.gw, "Bench pts": round(w.bench_pts, 1), "Chip": w.chip or ""}
-                                       for w in _plan.weeks]), hide_index=True, width="stretch",
+            st.dataframe(pd.DataFrame([{"GW": g, "Bench pts": v["gain"], "Bench": v["detail"],
+                                        "Planned": "\u25b6" if _chip_gw.get("Bench Boost") == g else ""}
+                                       for g, v in sorted(_values["Bench Boost"].items())]),
+                         hide_index=True, width="stretch",
                          column_config={"Bench pts": st.column_config.NumberColumn(format="%.1f")})
-            _bb = next((r for r in (chip_plan or {}).get("plan", []) if r["chip"] == "Bench Boost" and r.get("gw")), None)
-            _bb_col = _bb and (_cols.get(int(_bb["gw"])) or (f"proj_gw{int(_bb['gw'])}" if f"proj_gw{int(_bb['gw'])}" in my_team.columns else None))
+            _bb_gw = _chip_gw.get("Bench Boost")
+            _bb_col = _bb_gw and (_cols.get(int(_bb_gw)) or (f"proj_gw{int(_bb_gw)}" if f"proj_gw{int(_bb_gw)}" in my_team.columns else None))
             if _bb_col:
-                _ups = planner.bench_upgrades(my_team, others, float(bank_balance), _bb_col)
+                # on the squad the plan has in that GW (after its transfers), with the money it has left
+                _bb_sq, _bb_bank = planner.plan_squad_at(_plan, int(_bb_gw), my_team, others, float(bank_balance))
+                _ups = planner.bench_upgrades(_bb_sq, others, _bb_bank, _bb_col)
                 if _ups:
-                    st.markdown(f"Bench upgrades before GW{_bb['gw']}: " + " · ".join(
+                    st.markdown(f"Bench upgrades for GW{_bb_gw}, on top of the plan's transfers: " + " · ".join(
                         f"{PLAYER_NAMES.get(u['out_id'])} \u2192 {PLAYER_NAMES.get(u['in_id'])} "
                         f"({_signed(u['gain'], 1)} pts, {_money_delta(u['cost'])})" for u in _ups))
-            st.caption("Bench points of the plan's squad each GW: what a Bench Boost adds that week.")
+            st.caption(f"Bench points each GW, {_basis}: what a Bench Boost adds that week.")
 
 elif page == "Scout":
     render_page_hero(
@@ -5920,7 +5897,7 @@ elif page == "Scout":
                     )
                     rank_tag = f"#{i}"
                     subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('pts_5gw', 0.0)):.1f} pts in 5 GWs{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
-                    st.markdown(
+                    st.markdown(html_one_line(
                         f"""
                         <div class='fpl-card'>
                             <div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;'>
@@ -5939,7 +5916,7 @@ elif page == "Scout":
                                 Run: {_safe_text(row.get('fixture_run_label', '?'))}
                             </div>
                         </div>
-                        """,
+                        """),
                         unsafe_allow_html=True,
                     )
 
@@ -6172,23 +6149,6 @@ elif page == "Season Tracker":
 
     change_sign = "+" if total_change_num >= 0 else ""
 
-    # Fixture window averages for period comparison
-    gw_cols = sorted(
-        [_c for _c in my_team.columns if _c.startswith("gw") and _c.endswith("_difficulty")],
-        key=lambda _c: int(_c[2:].split("_")[0]),
-    )
-    window_vals = []
-    for _c in gw_cols:
-        _col = pd.to_numeric(my_team[_c], errors="coerce").fillna(6.0)
-        window_vals.append(float(_col.mean()))
-    if window_vals:
-        last5    = window_vals[:5]
-        prior5   = window_vals[5:10] if len(window_vals) >= 10 else window_vals[2:7]
-        last5_avg  = float(np.mean(last5))  if last5  else np.nan
-        prior5_avg = float(np.mean(prior5)) if prior5 else np.nan
-    else:
-        last5_avg, prior5_avg = np.nan, np.nan
-
     # Manager scorecard from your real transfers (entry/{id}/transfers/): for each transfer, the
     # player in's points minus the player out's, in that GW and over that GW plus the next two.
     _last_done = max([e["id"] for e in bootstrap.get("events", []) if e.get("finished")] or [0])
@@ -6329,39 +6289,24 @@ elif page == "Season Tracker":
         else:
             st.info("The value trend appears once your team has played two gameweeks.")
 
-        # Period comparison
-        if len(history) >= 10 and not np.isnan(last5_avg) and not np.isnan(prior5_avg):
+        # Last 5 vs prior 5, from your finished GWs (entry/{id}/history/)
+        _periods = last_vs_prior(transfer_info.get("gw_rows", []), _last_done)
+        if _periods:
             st.divider()
-            render_section_header("Period Comparison: Last 5 vs Prior 5")
-            _cmp_df = pd.DataFrame([
-                {"Period": "Last 5 GWs",  "Avg Fixture Difficulty": round(last5_avg, 2)},
-                {"Period": "Prior 5 GWs", "Avg Fixture Difficulty": round(prior5_avg, 2)},
-                {"Period": "Delta",        "Avg Fixture Difficulty": round(last5_avg - prior5_avg, 2)},
-            ])
-            render_insight_table(_cmp_df, row_density="compact")
+            render_section_header(f"Last {PERIOD_GWS} GWs vs the {PERIOD_GWS} before")
 
-            _worked, _hurt = [], []
-            if last5_avg <= prior5_avg:
-                _worked.append("Fixture run improved versus prior period.")
-            else:
-                _hurt.append("Fixture run hardened in the latest 5 GW window.")
-            if not np.isnan(transfer_hit_rate):
-                (_worked if transfer_hit_rate >= 50 else _hurt).append(f"Transfer hit rate at {_pct(transfer_hit_rate)}.")
-            if value_eff >= 0:
-                _worked.append(f"Squad value trend positive at {_money_delta(value_eff, 2)}/GW.")
-            else:
-                _hurt.append(f"Value trend negative at {_money_delta(value_eff, 2)}/GW.")
+            def _rank_move(c: int | None) -> str:
+                return "\u2013" if c is None else f"Climbed {c:,}" if c > 0 else f"Dropped {-c:,}" if c < 0 else "No change"
 
-            render_section_header("What worked / what hurt")
-            _wc, _hc = st.columns(2)
-            with _wc:
-                st.markdown("**Worked**")
-                for _w in _worked or ["No clear positive pattern yet."]:
-                    st.markdown(f"- {_w}")
-            with _hc:
-                st.markdown("**Hurt**")
-                for _h in _hurt or ["No major drag detected yet."]:
-                    st.markdown(f"- {_h}")
+            render_insight_table(pd.DataFrame([
+                {"Period": f"GW{p['gws'][0]}\u2013{p['gws'][1]}", "Avg points": f"{p['avg_points']:.1f}",
+                 "Hits": f"\u2212{p['hits']}" if p["hits"] else "0", "Avg on bench": f"{p['avg_bench']:.1f}",
+                 "Overall rank": f"{p['rank_end']:,}" if p["rank_end"] else "\u2013",
+                 "Rank change": _rank_move(p["rank_change"])}
+                for p in (_periods["last"], _periods["prior"])]))     # sized to its 2 rows
+            st.caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
+                       "Hits are the points paid for extra transfers in those GWs; Rank change is from the GW "
+                       "before the period to its last GW.")
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 2 — MARKET
@@ -6720,7 +6665,7 @@ elif page == "AI Analyst":
                     bootstrap=bootstrap,
                     chat_history=_llm_history,
                     transfers=_analyst_transfers,
-                    chip_plan=chip_plan_summary(chip_plan),
+                    chip_plan=chip_plan_summary(chip_plan, gains=True),
                 )
                 _clabel, _cscore = _result["confidence"]
                 st.session_state["analyst_messages"].append({
