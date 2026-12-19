@@ -484,6 +484,7 @@ Results: full suite 250 passed (pytest exit 0). Every page with Team 5558831 in 
 Audit fixes (Step 2):
 
 - **One captain rule** (`planner.py`): the plan's next-GW captain is now the XI's top Cap EV player, the rule Home and My Squad use (`tm.pick_xi`), and its points follow; later weeks keep xPts (Cap EV exists only for next GW). Before, two close players could make Use Chips' Triple Captain table name a different captain than Home. Team 5558831: Haaland either way. Test `test_next_gws_captain_is_the_cap_ev_pick_as_on_home` fails without the fix.
+- **Never the opposite call before the plan exists** (`fpl_dashboard.py`): Home's quick check used the one-week thresholds, which could say USE NOW where the plan says ROLL (or the reverse). Now, before the Transfer Planner or Use Chips has made the plan, Home's transfer card reads "QUICK CHECK" with the best single move and its next-GW gain, and no roll-or-use verdict; the chip card shows the scheduled chip as "TC GW16 · scheduled; the plan … decides play or hold" instead of "PLAY TC"; the captain isn't counted ×3 until the plan plays the Triple Captain; the AI Analyst's context says "no plan yet" rather than a verdict. Once the plan exists every page shows its call. The smoke test checks the card has no verdict and nothing reads "PLAY" before the plan.
 
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
