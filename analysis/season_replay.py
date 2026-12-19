@@ -145,9 +145,15 @@ def sell_price(purchase, now):
 # ── Replay ────────────────────────────────────────────────────────────────────
 
 def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, start_bank=100.0, start_ft=1,
-           chips_used=None, transfers=True, allow_wc_fh=True, transfer_rule=None):
+           chips_used=None, transfers=True, allow_wc_fh=True, transfer_rule=None, chip_rule=None,
+           chip_deadline=None):
     """transfer_rule(gw, squad, sell, bank, ft, P) -> the squad after next GW's transfers, in place of
-    the marginal rule below (exp_planner_replay.py passes the multi-week planner)."""
+    the marginal rule below (exp_planner_replay.py passes the multi-week planner).
+    chip_rule(gw, squad, sell, bank, ft, P, chips_left, half_end) -> (squad after next GW's moves,
+    chip or None), in place of both the transfer rule and the fixed chip thresholds (exp_chip_timing.py
+    passes the app's chip logic). A Free Hit plays the replay's own best one-week squad, as the fixed
+    rules do; a Wildcard plays the rule's squad. chip_deadline: the last GW chips can be played, if
+    earlier than the half's end (a replay that stops mid-half, so chips can't be kept past it)."""
     pred_all = D["pred"]
     price, team, pts, mins, pos = D["price"], D["team"], D["pts"], D["mins"], D["pos"]
     col = f"pred_{predictor}"
@@ -166,7 +172,7 @@ def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, star
         P = P.dropna(subset=["pos", "team", "price"])
         P["pred"] = P["player_id"].map(pk).fillna(0.0)
         half = 0 if k <= 19 else 1
-        h_end = HALVES[half][1]
+        h_end = min(HALVES[half][1], chip_deadline) if chip_deadline else HALVES[half][1]
         if squad is None:
             if start_squad is None:
                 pool = _pool(P, set())
@@ -187,7 +193,17 @@ def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, star
         if res[0] is None:
             raise RuntimeError(f"GW{k}: current squad infeasible for {predictor}")
         n_best = 0
-        if transfers and transfer_rule is not None:
+        rule_chip = None
+        if transfers and chip_rule is not None:
+            new, rule_chip = chip_rule(k, squad, sp, bank, ft, P, sorted(chips_left[half]), h_end)
+            new = set(squad) if rule_chip == "freehit" else set(new)
+            n_best = 0 if rule_chip in ("wildcard", "freehit") else len(new - squad)
+            if new != squad:   # XI and captain of the new squad (its buys may be outside the top-N pool)
+                sub = P[P["player_id"].isin(new)].reset_index(drop=True)
+                res[n_best] = solve(sub, new, {i: sp.get(i, float(Pi.price[i])) for i in new}, money, 0)
+                if res[n_best] is None:
+                    raise RuntimeError(f"GW{k}: the chip rule's squad is infeasible")
+        elif transfers and transfer_rule is not None:
             new = set(transfer_rule(k, squad, sp, bank, ft, P))
             n_best = len(new - squad)
             if n_best:   # XI and captain of the new squad (its buys may be outside the top-N pool)
@@ -208,7 +224,11 @@ def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, star
                     break
         chip = None
         cur = res[n_best]
-        if allow_wc_fh and transfers:
+        if chip_rule is not None and transfers:
+            chip = rule_chip
+            if chip == "freehit":
+                cur = solve(pool, squad, cost, money, 15)
+        elif allow_wc_fh and transfers:
             unl = solve(pool, squad, cost, money, 15)
             gain = unl[0] - cur[0] if unl else 0
             forced = {h_end - 3: "wildcard", h_end - 2: "freehit"}.get(k)
@@ -221,7 +241,7 @@ def replay(D, predictor: str, start_gw: int, end_gw: int, start_squad=None, star
         predmap = P.set_index("player_id")["pred"]
         bench_pred = float(sum(predmap.get(i, 0) for i in bench))
         cap_pred = float(predmap.get(cap, 0))
-        if chip is None:
+        if chip is None and chip_rule is None:
             forced = {h_end - 1: "bboost", h_end: "3xc"}.get(k)
             if "bboost" in chips_left[half] and (bench_pred >= BB_T or forced == "bboost"):
                 chip = "bboost"

@@ -1,0 +1,7 @@
+season,start,strategy,gws,per_gw,chips
+2025-26,4,fixed,35,62.714285714285715,bboost@4 3xc@6 wildcard@16 freehit@17 wildcard@22 bboost@23 3xc@26 freehit@33
+2025-26,8,fixed,31,62.225806451612904,bboost@8 3xc@9 wildcard@16 freehit@17 wildcard@21 bboost@22 3xc@26 freehit@33
+2025-26,12,fixed,27,56.666666666666664,bboost@12 3xc@13 wildcard@16 freehit@17 wildcard@20 freehit@21 bboost@22 3xc@26
+2025-26,16,fixed,23,63.0,wildcard@16 freehit@17 bboost@18 3xc@19 wildcard@22 bboost@23 3xc@26 freehit@28
+2025-26,20,fixed,19,57.36842105263158,bboost@20 wildcard@26 freehit@31 3xc@33
+2025-26,24,fixed,15,65.13333333333334,bboost@24 3xc@26 wildcard@28 freehit@33
