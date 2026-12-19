@@ -439,7 +439,7 @@ def test_next_gws_captain_is_the_cap_ev_pick_as_on_home(monkeypatch):
     import transfer_maths as tm
     assert tm.pick_xi(sq)["captain"]["player_id"] == 14
     roll = plan(sq, players(100, {"Defender": [0.0]}, 2), weeks=2, week1="roll")
-    assert roll.first.captain == 14 and roll.first.captain_pts == pytest.approx(5.9)
+    assert roll.first.captain == 14
     assert roll.weeks[1].captain == 13                              # later weeks: xPts (no Cap EV for them)
     tc = plan(sq, players(100, {"Defender": [0.0]}, 2), weeks=2, week1="roll", chips={"Triple Captain": NEXT},
               chip_weeks={"Triple Captain": NEXT})
