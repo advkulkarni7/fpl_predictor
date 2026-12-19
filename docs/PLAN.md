@@ -288,11 +288,15 @@ After that:
 
 - [ ] **Odds key:** add `ODDS_API_KEY` as a GitHub secret (repo Settings → Secrets and variables → Actions). After the next precompute run, `data/pipeline_meta.json` should show `odds_source` as The Odds API with `fixtures_with_odds` above 0.
 - [ ] **Groq key:** add `GROQ_API_KEY` to the Streamlit app's secrets (Manage app → Settings → Secrets) to turn the AI Analyst on; the workflow already passes it if set as a GitHub secret too.
-- [ ] **Reliable precompute runs (after step5 is merged to main):** GitHub starts only some scheduled runs, so an outside scheduler should start the workflow every hour; the workflow's own check skips runs that aren't due.
-  1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate: repository access "Only select repositories" → `fpl_predictor`; permissions → Actions: Read and write; expiry 1 year.
-  2. On cron-job.org (free account) create a job: URL `https://api.github.com/repos/advkulkarni7/fpl_predictor/actions/workflows/precompute.yaml/dispatches`, schedule every hour at minute 53, method POST, headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `Content-Type: application/json`, body `{"ref":"main","inputs":{"force":"false"}}`.
-  3. Run the job once from cron-job.org: it should get HTTP 204, and the run in GitHub's Actions tab should say "Run due: …" and stop or continue.
-- [ ] **Staging app:** on share.streamlit.io create a second app from branch `staging` (main file `fpl_dashboard.py`, its own URL) and copy the live app's secrets. `staging` gets new data only when main is merged into it or the precompute workflow is run on that branch.
+- [x] **Reliable precompute runs** (done by Advait, confirmed 19 Dec 2026: data runs landed on main at 08:07, 08:53, 09:53, 10:54 and 11:53 UTC):
+  - cron-job.org job "FPL precompute", every hour at :53 (crontab `53 * * * *`, America/New_York), failure emails on.
+  - It POSTs to `https://api.github.com/repos/advkulkarni7/fpl_predictor/actions/workflows/precompute.yaml/dispatches` with body `{"ref":"main","inputs":{"force":"false"}}` and header `X-GitHub-Api-Version: 2026-03-10`. Success is HTTP 200. (Version `2022-11-28` returned 204 and stops working on 10 Mar 2028.)
+  - Its token is fine-grained: this repository only, Actions read and write, no expiry (the token itself is kept outside the repo). Its runs show on GitHub as "Manually run by advkulkarni7"; the workflow's own "Is a run due?" check skips runs that aren't due.
+- [x] **Staging app** (done by Advait): https://fplanalytics.streamlit.app, branch `staging`, Python 3.12, no secrets. It gets new data only when main is merged into it. It sleeps when unused and wakes in about a minute.
+- [ ] **Decisions waiting on Advait:**
+  - the track 2 rebuild (static front end + small Python API), after track 1 (`docs/UI_AUDIT.md` 5.1);
+  - navigation: 5 tabs (audit 5.2) or 4 pages (the Phase 4 sketch, 4.10);
+  - removing every confidence % (step 1.2b).
 
 ## Post-deploy check (2026-12-18, after the reboot and the precompute run e46fdd9)
 
@@ -503,6 +507,14 @@ Follow-up before the merge (2026-12-18):
 - No manual precompute run came in the 30 minutes after the push. Manual run `50445080638` (04:46 UTC, `c4d4dd3`, force on): succeeded in 47 s. Data commit `4beec22`: `pipeline_meta.json` status "ready", warnings [], model_v2 "ok" (weeks 16–23, 683 players); both data files have `proj_gw16`–`proj_gw23` and `start_gw16`–`start_gw23` with no gaps (683 rows); `data/price_changes.csv` written and committed for the first time (683 rows, one full row per player, 20.7 KB).
 - **Phase 3 complete.** What's left waits on games or a trigger (lists below).
 
+## UI audit and Phase 4 track 1
+
+- **UI audit** (19 Dec 2026, staging, read-only): `docs/UI_AUDIT.md` (74 issues, benchmarks, redesign, plan), raw results `docs/ui_audit/results_*.json`, capture script `tools/ui_audit/capture.py` (setup in its docstring; `tools/ui_audit/requirements.txt`). Screenshots and run logs stay local (gitignored, ~87 MB).
+
+### Step 1.2a: wrong data (branch `ui-1-2a`)
+
+- [x] Item 0 records: audit files committed, screenshots/logs gitignored; I-DL-3's cause corrected (staging's data, not the scheduler); "Keep" section and the new track 1 order in the audit; Phase 4 objectives, track 1 order and the decisions waiting on Advait in this file; scheduler and staging ticked in "Left for Advait".
+
 ## Waiting on real games
 
 - [ ] **First tracking score, after GW16 is played and scored**: Season Tracker's Model tab and `data/model_tracking.csv` (P1.1) get their first row; check the ranking and error by position against the two-season averages.
@@ -525,6 +537,40 @@ Follow-up before the merge (2026-12-18):
 ## Phase 4 (layout): theme, phone layout and Season Tracker (later, with the new layout)
 
 Check every page at 390 and 1440 px with `jobs/run_viewport_qa.py`, with the device in both light and dark mode.
+
+### Phase 4 objectives (agreed 19 Dec 2026)
+
+1. **Right numbers in every state**: no wrong or broken figure, and never advice built on missing or default data.
+2. **One answer everywhere**: the transfer, captain and chip calls, and any figure shown in more than one place, match across pages, with the basis labelled. Home shows the plan's move from the first visit.
+3. **Answer first**: transfer, then captain, then chips, each with one line of why, visible without scrolling at 390x844 and on a laptop.
+4. **Equally good on phone and laptop**:
+   - no sideways scroll at 360 px
+   - tap targets at least 44 px
+   - body text at least 16 px, nothing under 13 px
+   - no cut-off tables
+   - one-tap navigation
+   - laptop pages use the width
+5. **Easy to move around**: every page has its own link, and reload, Back and a shared link keep the page and team.
+6. **Plain and honest**:
+   - plain words, with jargon explained once
+   - an ⓘ for any number that could look wrong
+   - no made-up precision
+   - text contrast at least 4.5:1, never colour alone
+   - no critical accessibility issues in our own content
+7. **Show everything the engine knows**: improve and reorganise rather than cut.
+   - Give each of these a home: the plan on Home, "why this number", the 8-week grid with start chances, season stats per player, return dates, alerts on Home, points and rank history, the team name, set pieces, ownership trend, alternative plans, and price watch once it passes its test.
+   - Anything removed must be wrong or a duplicate, or moved with its value kept.
+8. **Fast, with feedback**: page changes faster than the audit's baseline (phone median 3.4 s, laptop 1.8 s), a placeholder on every wait, and My Squad no slower than other pages.
+
+Guardrails:
+- Layout steps change no number or call unless the step says so.
+- The full suite passes.
+- `tools/ui_audit/capture.py` is re-run with no regressions.
+- Each step is checked on staging, on phone and laptop, before main.
+
+### Track 1 order (`docs/UI_AUDIT.md` section 6)
+
+1.2a wrong data → 1.2b remove misleading displays (after Advait's OK on the cuts) → 1.1 theme and chrome → 1.3 plan on Home → 1.4 page URLs and phone navigation → 1.5 type, spacing and tap targets → 1.6 phone cards. Then decide on track 2 by judging the phone against objectives 4, 5 and 8.
 
 - [ ] 4.1 Add `.streamlit/config.toml` with a dark base theme and the app's teal as primaryColor, so the header, tables, chat bar, expanders, buttons, sliders and the entry screen match the app. Fix the faint Team ID label on the entry screen.
 - [ ] 4.2 Replace the three header cards on each page with one compact line: page, GW, bank, FT, data age. Show data freshness once.

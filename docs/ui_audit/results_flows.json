@@ -1,0 +1,253 @@
+{
+ "base": "https://fplanalytics.streamlit.app",
+ "team": 5558831,
+ "started": "2026-12-19 04:54:21",
+ "fpl_api": {
+  "team_name": "Dexter",
+  "manager": "Advait Kulkarni",
+  "overall_points": 840,
+  "overall_rank": 2867401,
+  "gw_points": 55,
+  "current_gw": 15,
+  "bank": 4.4,
+  "value": 103.2,
+  "squad": [
+   "Tzolakis",
+   "De Cuyper",
+   "Calafiori",
+   "Hill",
+   "Gro\u00df",
+   "Tavernier",
+   "Barnes",
+   "Belloumi",
+   "Wirtz",
+   "Haaland",
+   "Evanilson",
+   "Raya",
+   "Konsa",
+   "Van Hecke",
+   "Kostoulas"
+  ],
+  "captain": "Barnes",
+  "chips": [
+   {
+    "name": "wildcard",
+    "time": "2026-09-20T22:19:36.611006Z",
+    "event": 6
+   }
+  ]
+ },
+ "other_teams": [
+  "54837",
+  "863740"
+ ],
+ "wake": {
+  "was_asleep": false,
+  "seconds": 6.7
+ },
+ "flows": {
+  "phone390": {
+   "steps": [
+    {
+     "step": "My Squad: inspect Konsa",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 31.89,
+     "screenshot": "my-squad_inspect-konsa_phone390.png"
+    },
+    {
+     "step": "My Squad: inspector full page",
+     "seconds": 0.02,
+     "errors": [],
+     "alerts": [],
+     "wall": 5.3
+    },
+    {
+     "step": "My Squad: Plan transfer for Konsa",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.0,
+     "screenshot": "transfer-planner_focus-konsa_phone390.png"
+    },
+    {
+     "step": "Transfer Planner: select first replacement",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.01,
+     "screenshot": "transfer-planner_focus-selected_phone390.png"
+    },
+    {
+     "step": "Transfer Planner: Clear focus",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.0
+    },
+    {
+     "step": "Transfer Planner: 2 Transfers > Other 2-move options",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.01,
+     "screenshot": "transfer-planner_other-2-moves_phone390.png"
+    },
+    {
+     "step": "Transfer Planner: week plan radio Roll",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.01,
+     "screenshot": "transfer-planner_plan-roll_phone390.png"
+    },
+    {
+     "step": "Scout: compare Haaland vs Thiago",
+     "seconds": 0.11,
+     "errors": [],
+     "alerts": [],
+     "wall": 12.85
+    },
+    {
+     "step": "Scout: compare full page",
+     "seconds": 0.02,
+     "errors": [],
+     "alerts": [],
+     "wall": 4.45
+    },
+    {
+     "step": "Scout: View shortlist table",
+     "seconds": 0.06,
+     "errors": [],
+     "alerts": [],
+     "wall": 3.37,
+     "screenshot": "scout_shortlist_phone390.png"
+    },
+    {
+     "step": "Season: Your transfers, scored",
+     "seconds": 0.02,
+     "errors": [],
+     "alerts": [
+      "No gameweek scored yet. Each GW's final pre-deadline projections are saved, then scored against actual points once the GW is finished and FPL has confirmed bonus points. The first scored GW will appea"
+     ],
+     "wall": 1.83,
+     "screenshot": "season-tracker_transfers-scored_phone390.png"
+    },
+    {
+     "step": "Season: Market > EO shield",
+     "seconds": 0.03,
+     "errors": [],
+     "alerts": [
+      "No gameweek scored yet. Each GW's final pre-deadline projections are saved, then scored against actual points once the GW is finished and FPL has confirmed bonus points. The first scored GW will appea"
+     ],
+     "wall": 3.33,
+     "screenshot": "season-tracker_eo-shield_phone390.png"
+    },
+    {
+     "step": "Settings: free transfers 9",
+     "seconds": 0.02,
+     "errors": [],
+     "alerts": [
+      "Squad looks clean for this gameweek."
+     ],
+     "wall": 1.8,
+     "screenshot": "settings_ft-9_phone390.png"
+    }
+   ],
+   "after_plan_transfer_page": "My Squad (Captain & Chips)",
+   "ft_after_9": "9",
+   "home_after_ft9": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a34.4M\nData Fresh (312m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 3\nBank \u00a34.4M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Konsa \u2192 Gabriel.\nUse now: 357.6 pts over 6 GWs \u00b7 Roll and make 2 next GW: 356.1 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n3 \u00d7 7.21 xPts = 21.6 pts (Triple Captain) \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIPS (EXPIRE AFTER GW19)\nPLAY TC\n+7.2 proj \u00b7 plan TC GW16 \u00b7 BB GW17 \u00b7 FH GW19\nConfidence 76% combines model agreement, availability, and fixture stability (not a guarantee).\n\nWHAT NEEDS ATTENTION\nSquad looks clean for this gameweek.\n\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 1.0h remaining \u00b7 Data Fresh (312m)\nAlways verify bank balance in the"
+  },
+  "laptop1366": {
+   "steps": [
+    {
+     "step": "My Squad: inspect Konsa",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.79,
+     "screenshot": "my-squad_inspect-konsa_laptop1366.png"
+    },
+    {
+     "step": "My Squad: inspector full page",
+     "seconds": 0.02,
+     "errors": [],
+     "alerts": [],
+     "wall": 2.85
+    },
+    {
+     "step": "My Squad: Plan transfer for Konsa",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.02,
+     "screenshot": "transfer-planner_focus-konsa_laptop1366.png"
+    },
+    {
+     "step": "Transfer Planner: select first replacement",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.01,
+     "screenshot": "transfer-planner_focus-selected_laptop1366.png"
+    },
+    {
+     "step": "Transfer Planner: Clear focus",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.02
+    },
+    {
+     "step": "Transfer Planner: 2 Transfers > Other 2-move options",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.01,
+     "screenshot": "transfer-planner_other-2-moves_laptop1366.png"
+    },
+    {
+     "step": "Transfer Planner: week plan radio Roll",
+     "fail": "Locator.click: Timeout 30000ms exceeded.",
+     "wall": 30.01,
+     "screenshot": "transfer-planner_plan-roll_laptop1366.png"
+    },
+    {
+     "step": "Scout: compare Haaland vs Thiago",
+     "seconds": 0.01,
+     "errors": [],
+     "alerts": [],
+     "wall": 8.26
+    },
+    {
+     "step": "Scout: compare full page",
+     "seconds": 0.01,
+     "errors": [],
+     "alerts": [],
+     "wall": 2.9
+    },
+    {
+     "step": "Scout: View shortlist table",
+     "seconds": 0.01,
+     "errors": [],
+     "alerts": [],
+     "wall": 2.85,
+     "screenshot": "scout_shortlist_laptop1366.png"
+    },
+    {
+     "step": "Season: Your transfers, scored",
+     "seconds": 0.02,
+     "errors": [],
+     "alerts": [
+      "No gameweek scored yet. Each GW's final pre-deadline projections are saved, then scored against actual points once the GW is finished and FPL has confirmed bonus points. The first scored GW will appea"
+     ],
+     "wall": 1.46,
+     "screenshot": "season-tracker_transfers-scored_laptop1366.png"
+    },
+    {
+     "step": "Season: Market > EO shield",
+     "seconds": 0.01,
+     "errors": [],
+     "alerts": [
+      "No gameweek scored yet. Each GW's final pre-deadline projections are saved, then scored against actual points once the GW is finished and FPL has confirmed bonus points. The first scored GW will appea"
+     ],
+     "wall": 2.77,
+     "screenshot": "season-tracker_eo-shield_laptop1366.png"
+    },
+    {
+     "step": "Settings: free transfers 9",
+     "seconds": 0.01,
+     "errors": [],
+     "alerts": [
+      "Squad looks clean for this gameweek."
+     ],
+     "wall": 1.67,
+     "screenshot": "settings_ft-9_laptop1366.png"
+    }
+   ],
+   "after_plan_transfer_page": "My Squad (Captain & Chips)",
+   "ft_after_9": "9",
+   "home_after_ft9": "FPL AI ASSISTANT\nDecision Center\nTeam 5558831\nBank \u00a34.4M\nData Fresh (316m)\nWeekly Decision Snapshot\nYour next-GW recommendation layer with transfer, captaincy, risk, and deadline context.\nGW16\n1 FT\nChips 3\nBank \u00a34.4M\nTHIS WEEK'S 3 DECISIONS\nTRANSFER\nUSE NOW\nGW16: Konsa \u2192 Gabriel.\nUse now: 357.6 pts over 6 GWs \u00b7 Roll and make 2 next GW: 356.1 pts over 6 GWs \u24d8\nCAPTAIN\nHaaland\n3 \u00d7 7.21 xPts = 21.6 pts (Triple Captain) \u00b7 Safe Haaland (78% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nCHIPS (EXPIRE AFTER GW19)\nPLAY TC\n+7.2 proj \u00b7 plan TC GW16 \u00b7 BB GW17 \u00b7 FH GW19\n\nConfidence 76% combines model agreement, availability, and fixture stability (not a guarantee).\n\nWHAT NEEDS ATTENTION\n\nSquad looks clean for this gameweek.\n\nDEADLINE\nGW16 \u00b7 Brentford vs Newcastle \u00b7 Deadline 2026-12-19 11:00 UTC \u00b7 1.0h remaining \u00b7 Data Fresh (316m)\n\nAlways verify bank balance in "
+  }
+ },
+ "finished": "2026-12-19 05:02:31"
+}
