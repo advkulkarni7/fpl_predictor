@@ -62,8 +62,13 @@ def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
     monkeypatch.setattr(planner, "plan_team", lambda *a, **k: calls.append(1) or orig(*a, **k))
     captions = lambda at: " ".join(str(c.value) for c in at.caption)
     at = app()   # Home
-    assert not calls and "Quick check, this week only: the best moves for next GW alone. The 6-GW plan" in captions(at)
-    assert "Transfer \u00b7 Quick check, this week only" in " ".join(str(m.value) for m in at.markdown)
+    assert not calls and "Quick check, this week only: the best move for next GW alone. The 6-GW plan" in captions(at)
+    home = " ".join(str(m.value) for m in at.markdown)
+    assert "Transfer \u00b7 Quick check, this week only" in home
+    # no roll-or-use verdict and no chip played before the plan decides (Phase 3 audit)
+    card = re.search(r"kpi-label'>Transfer.*?</div>\s*</div>", home, re.S).group(0)
+    assert "QUICK CHECK" in card and not re.search(r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS", card)
+    assert "PLAY " not in home and "(Triple Captain)" not in home
     at.session_state["nav_page_radio"] = "My Squad"
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]

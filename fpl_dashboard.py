@@ -3567,8 +3567,10 @@ week_plan, week_planned = None, False
 if page in PLAN_PAGES + PLAN_READERS:
     week_plan, chip_plan, week_planned = week_plan_and_chips(chip_plan, compute=page in PLAN_PAGES)
 PLAYER_NAMES = dict(zip(pd.concat([my_team, others])["player_id"], pd.concat([my_team, others])["player_name"]))
-# Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough)
-tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
+# Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough), and on
+# Home / My Squad only once the 6-GW plan has decided to play it (before that it's only scheduled)
+tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain"
+                    and (week_planned or page not in PLAN_READERS))
 CAP_MULT = 3 if tc_this_week else 2
 CAP_EV_HELP = (
     "Cap EV ranks captains: 2 x xPts plus a small bonus for a higher ceiling "
@@ -3664,6 +3666,13 @@ if page == "Home":
             transfer_move = f"{_move_text(best_transfer)} ({_signed(float(best_transfer['gain_next']), 1)} pts)"
         elif transfer_reasons:
             transfer_move = str(transfer_reasons[0])
+        if not week_planned:
+            # Before the plan exists: the best single move, but no roll-or-use verdict, which only the
+            # 6-GW plan gives (the one-week thresholds could say the opposite)
+            transfer_call, transfer_compare = "QUICK CHECK", ""
+            _gain = float((best_transfer or {}).get("gain_next", 0.0) or 0.0)
+            transfer_move = (f"Best move: {_move_text(best_transfer)} ({_signed(_gain, 1)} pts next GW)"
+                             if best_transfer and _gain > 0 else "No single move gains points next GW")
     except Exception:
         logging.getLogger(__name__).exception("Home transfer card failed")
         transfer_call = "HOLD"
@@ -3712,7 +3721,13 @@ if page == "Home":
         _cp_next = next((r for r in chip_plan["plan"] if r["gw"]), None)
         _cp_exp  = f"expire after GW{chip_plan['expires_gw']}"
         _chip_label = f"Chips ({_cp_exp})"
-        if _cp_now:
+        if _cp_now and not week_planned:
+            # the chip planner's week; the 6-GW plan decides play or hold (it could keep it)
+            _chip_action = f"{CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])} GW{_cp_now['gw']}"
+            _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} proj · scheduled; the plan on the Transfer "
+                            f"Planner decides play or hold · {chip_plan_summary(chip_plan)}")
+            _chip_color  = "#D5A46A"
+        elif _cp_now:
             _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
             _chip_sub    = f"{_signed(float(_cp_now['gain']), 1)} proj · plan {chip_plan_summary(chip_plan)}"
             _chip_color  = "#BFB48F"
@@ -3807,11 +3822,12 @@ if page == "Home":
         chip_sub=_chip_sub,
         chip_color=_chip_color,
     )
-    st.caption(
-        f"Confidence {float(np.clip(transfer_conf, 35, 90)):.0f}% combines model agreement, availability, and fixture stability (not a guarantee)."
-    )
-    if not week_planned:
-        st.caption(f"{QUICK_CHECK}: the best moves for next GW alone. {PLAN_POINTER}")
+    if week_planned:
+        st.caption(
+            f"Confidence {float(np.clip(transfer_conf, 35, 90)):.0f}% combines model agreement, availability, and fixture stability (not a guarantee)."
+        )
+    else:
+        st.caption(f"{QUICK_CHECK}: the best move for next GW alone. {PLAN_POINTER}")
 
     render_section_header("What Needs Attention", compact=True)
     risk_lines = build_home_risk_lines(
@@ -6660,11 +6676,13 @@ elif page == "AI Analyst":
             {"role": m["role"], "content": m["content"]}
             for m in st.session_state["analyst_messages"][:-1]
         ]
-        week_plan, chip_plan, _ = week_plan_and_chips(chip_plan, compute=False)    # the stored plan, if any
+        week_plan, chip_plan, _planned = week_plan_and_chips(chip_plan, compute=False)    # the stored plan, if any
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
             _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
                                                     week_plan, PLAYER_NAMES)
+            if not _planned:    # as on Home: no roll-or-use verdict until the 6-GW plan exists
+                _trec = "NO PLAN YET (the 6-GW plan on the Transfer Planner makes the roll-or-use call)"
             _tpairs = _topts.get("pairs")
             _thits = (_topts.get("hits") or {}).get("options")
             _analyst_transfers = {
