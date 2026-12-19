@@ -1,0 +1,3 @@
+part,nights,rise_threshold,fall_threshold,rise_precision,rise_recall,rises,rise_calls,fall_precision,fall_recall,falls,fall_calls
+train,121,,,,0.0,185,0,,0.0,546,0
+test,82,,,,0.0,137,0,,0.0,440,0

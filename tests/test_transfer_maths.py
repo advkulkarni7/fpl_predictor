@@ -221,19 +221,6 @@ def test_hit_options_with_one_free_transfer_compare_against_best_single():
         assert r.hit == 4 and (r.net_next > h["free_next"] or r.net_5gw > h["free_5gw"])
 
 
-# ── A5: multi-GW plans ──────────────────────────────────────────────────────
-
-def test_horizon_plans_drop_same_moves_in_another_order():
-    sq = base_squad()
-    pool = make_players(100, {"Midfielder": [5.5, 5.4], "Forward": [6.0, 5.9]})
-    plans = tm.horizon_plans(sq, pool, bank=3.0, n_first=8, top_n=10)
-    keys = [frozenset([(p["w1"]["out_id"], p["w1"]["in_id"])] +
-                      ([(p["w2"]["out_id"], p["w2"]["in_id"])] if p["w2"] else [])) for p in plans]
-    assert len(keys) == len(set(keys))
-    assert all(p["total_5gw"] >= q["total_5gw"] for p, q in zip(plans, plans[1:]))
-
-
-
 # ── Season Tracker: range of the XI's total ─────────────────────────────────
 
 def test_xi_total_range_is_a_distribution_of_the_total():

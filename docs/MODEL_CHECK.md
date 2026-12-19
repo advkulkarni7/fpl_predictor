@@ -1091,3 +1091,159 @@ The next-GW mix's per-90 part (10% for GK/DEF/FWD) is a per-match rate but was u
   No position is significantly worse (every position's interval includes 0).
 - **Replay** (app strategy, 20 start × variant cells): −0.035 points per GW (−0.31 to +0.17); 2025/26 −0.06 (−0.52 to +0.28), 2026/27 0.00 (identical; no doubles); 6 cells better, 10 identical.
 - **Kept**: it passes both tests, and it is right for blanks, which the backtest can't see. It gains nothing measurable in doubles (point estimates slightly negative, within noise). Re-check when this season's doubles (GW32, 35, 36) have been played.
+
+# Overnight: the multi-week planner vs the one-week rule (`analysis/exp_planner_replay.py`, 2026-12-18)
+
+A paired season replay of transfer decisions. Both strategies run `season_replay.replay` on the same
+data and the same next-GW predictions (the app's mix), with the same chip rules; only next GW's
+transfers differ:
+
+- **base**: the replay's one-week marginal rule (an extra free transfer if it adds ≥ 1 predicted
+  point, a −4 hit if ≥ 5).
+- **planner**: `planner.roll_or_use` (6 GWs, transfers only: the replay's chip rules play the chips
+  for both) on honest projections made as of each GW (`analysis/exp_planner_horizon.py`: v2
+  walk-forward with data cut at that GW's deadline, week 1 = the replay's own prediction, later weeks
+  v2 rescaled × the scale per week ahead). Its horizon stops at the replay's last GW (2026/27 ends at
+  GW15: a first run without that cut planned for weeks the replay never scores and lost 2.5–3.7
+  points per GW there).
+
+Standard starts (2025/26: GW4, 8, …, 24 to GW38; 2026/27: GW4, 6, 8, 10 to GW15), chips on and off,
+20 cells; difference planner − base in points per GW, bootstrap 95% interval over cells. The replay's
+free-transfer rule was corrected first (it added +1 in Wildcard / Free Hit weeks), so the base here
+(58.50) isn't comparable with earlier sections' numbers.
+
+| Free transfers left at the end worth | All cells | 2025/26 chips | 2025/26 no chips | 2026/27 chips | 2026/27 no chips |
+|---|---|---|---|---|---|
+| 0 pts | +0.20 (−0.94 to +1.31) | +2.60 | +0.03 | −1.53 | −1.44 |
+| **1 pt** | **+0.48 (−0.63 to +1.59)**, 10/20 better | +2.19 (+0.26 to +3.83) | −0.77 (−1.57 to +0.23) | +0.03 | +0.22 |
+| 2 pts | −0.15 (−1.61 to +1.21) | +2.86 | +0.69 | −3.77 | −2.29 |
+
+- **Kept, with `FT_END_VALUE` = 1**: the planner's calls don't make the replay worse (+0.48 points
+  per GW, interval includes 0). The gain comes with chips on (+1.33, −0.45 to +2.99 over both
+  seasons); without chips it is −0.38 (−1.46 to +0.88), within noise. 2 points hoards free
+  transfers and loses in the short 2026/27 runs.
+- Caveats: three replays ran side by side, so some solves stopped at the 6 s time limit (logged)
+  and took the best plan found, which makes the planner's runs slightly noisy; the replay's chip
+  rules are its own fixed thresholds, so this measures the planner's transfer calls, not its chip
+  timing (chips use chip_planner's weeks in the app).
+- Cells: `analysis/out/exp_planner_replay_{0,1,2}_{season}.csv`.
+
+## Re-run after the 0.2-point gap (2026-12-18, Part 2 items 1–3)
+
+Same starts, data and chip variants; the planner now stops each solve within 0.2 points of its best
+plan (was 0.5%, ~2 points) and calls it close from the solver's bound; budget as one row per week.
+One solve in the three replays hit the time limit (now 20 s; 0 pts run). The one-week rule's cells are identical to the run above.
+
+| Free transfers left at the end worth | All cells | 2025/26 chips | 2025/26 no chips | 2026/27 chips | 2026/27 no chips |
+|---|---|---|---|---|---|
+| 0 pts | +0.13 (−1.02 to +1.27) | +2.97 | −0.28 | −1.74 | −1.68 |
+| **1 pt** | **+0.33 (−0.76 to +1.44)**, 10/20 better | +1.84 (+0.03 to +3.56) | −0.03 | −0.29 | −0.77 |
+| 2 pts | +0.08 (−1.30 to +1.37) | +2.62 | +0.64 | −2.93 | −1.57 |
+
+- With chips +0.99 (−0.90 to +2.62), without −0.32 (−1.52 to +0.93).
+- New planner − old planner, cell by cell, 1 pt: −0.14 (−0.71 to +0.41); 9 of 20 cells identical,
+  5 better, 6 worse. 0 pts: −0.07; 2 pts: +0.22. Within noise: a nearer-exact plan changes some
+  transfers, and one changed transfer moves the rest of a replay.
+- **Kept:** the planner's calls (still ahead of the one-week rule) and 1 point per free transfer left
+  (still the best of 0 / 1 / 2).
+- Run time: three replays side by side, ~38 min (2025/26 21–33 min, 2026/27 4–5 min).
+- Roll vs use precision (`analysis/exp_planner_gap.py`, 20 of this replay's planner inputs): the call
+  matches a fully optimal solve in 20/20 at 0.5% and at 0.2 points, but 0.5% got the use − roll margin
+  wrong by up to 0.84 points (0.2: 0.00). Seconds per case (both plans): 0.5% 2.2, 0.2 points 3.3,
+  optimal 3.4 (`analysis/out/exp_planner_gap.csv`).
+
+## Margin for hits (2026-12-18; re-run on the committed planner, Phase 3 item 5)
+
+A plan with a hit next GW must beat the best plan without one (using a free transfer, or rolling)
+by `planner.HIT_MARGIN` points over the horizon; below that the call takes the best plan without a
+hit. Same replay, starts and chip variants, 1 pt per free transfer left; margins 0 / 2 / 4 / 6
+(`exp_planner_replay.py 1 --margin m`, cells `analysis/out/exp_planner_margin_{m}_{season}.csv`), on
+the committed planner (fast solves first, solved again to 0.2 points when the bounds can't settle
+the call; commit `6eb3ee1`). The first run used an earlier draft of that logic: margin 0 came out
+identical, margin 2 moved from +0.37 to +0.34. Every GW of all four runs had a plan (the script now
+counts GWs without one: a solver out of memory gives none, which stopped an earlier attempt).
+
+| Margin | Planner − one-week rule | Better cells | With chips | Without chips | vs margin 0, cell by cell |
+|---|---|---|---|---|---|
+| 0 | +0.37 (−0.72 to +1.47) | 11/20 | +0.98 | −0.24 | |
+| **2** | **+0.34 (−1.00 to +1.59)** | 10/20 | +0.81 | −0.12 | −0.03 (−0.75 to +0.63) |
+| 4 | +0.23 (−0.99 to +1.36) | 12/20 | +0.47 | −0.01 | −0.15 (−0.81 to +0.49) |
+| 6 | +0.20 (−1.06 to +1.37) | 12/20 | +0.29 | +0.12 | −0.17 (−0.94 to +0.61) |
+
+- **None clearly helps or hurts.** A margin gains without chips (+0.12 to +0.36 per GW vs 0) and
+  loses with them (−0.18 to −0.70: a hit that sets up a chip week pays), and every interval
+  includes 0.
+- **Kept 2** (the re-run doesn't clearly prefer another value): within 0.03 of no margin, and it
+  turns down the closest hits, as on team 5558831 (a −4 hit plan 0.4 points above the free
+  transfer). 4 and 6 cost a little more.
+- Run time: four replays side by side, 2025/26 35–45 min each, 2026/27 5–6 min.
+
+# Chip timing: the app's chip logic vs fixed rules (`analysis/exp_chip_timing.py`, Phase 3 item 2)
+
+Both strategies make their transfers with the planner (hit margin 2, 1 pt per free transfer left)
+on the same honest projections; they differ only in chips:
+
+- **fixed**: the season replay's thresholds (Wildcard / Free Hit when the one-week squad gain is
+  8 / 10+, Bench Boost / Triple Captain when predicted bench / captain points are 9 / 7+, each forced
+  near the half's end).
+- **app**: what the app does: `chip_planner.plan_chips` schedules the Free Hit, Bench Boost and
+  Triple Captain, `planner.plan_team` plays or holds each in its week (the Wildcard next GW or in its
+  later week) together with the transfers; the replay plays the chip the called plan plays next GW.
+
+Chips on, the 10 standard starts. The replay's last GW is every strategy's chip deadline (2026/27
+stops at GW15 before the half ends at GW19; otherwise a strategy that keeps chips for later loses
+them uncounted, which first made the app look 2.7 pts/GW worse there). The Free Hit plays the
+replay's own best one-week squad in both. Every GW had a plan.
+
+| | app − fixed, per GW | 2025/26 (6 starts) | 2026/27 (4 starts) |
+|---|---|---|---|
+| first run | −0.05 (−2.01 to +1.76), 5/10 better | +1.74 | −2.72 |
+| **after the Wildcard fix** | **+0.71 (−0.80 to +2.42)**, 5/10 better | +0.59 | +0.88 |
+
+- The first run found a bug: a Wildcard expiring inside the planned weeks counted +8 for keeping,
+  so the plan kept it until its week went to another chip and it expired unplayed (2026/27 start GW8
+  lost its Wildcard: −6.6 pts/GW). Fixed (`3c990f6`): it now counts 0, like every other chip.
+  Fixed vs old logic: +0.75 (−1.38 to +3.10), 5 of 10 starts identical.
+- **The app's chip logic doesn't do worse than the fixed rules** (+0.71, interval includes 0), so
+  no fallback. It isn't clearly better either.
+- Planner time in the replay: 8.6 s a GW (2025/26, chips included; max 40 s), 7.1 s (2026/27).
+- Both strategies play the Bench Boost in the first week of most starts: the replay starts each one
+  from a fresh £100m squad whose bench is strong. That favours neither.
+- Cells: `analysis/out/exp_chip_timing_{app,fixed}_{season}.csv` (with the chips each start played).
+
+**Offline: the planner placing every chip freely** (`exp_chip_timing.py free`: no chip_planner
+schedule, any chip in any week of the horizon, 60 s per solve), same starts and deadline:
+
+| per GW | all 10 starts | 2025/26 | 2026/27 |
+|---|---|---|---|
+| free − app | +0.48 (−2.01 to +2.36), 6/10 better | +1.60 | −1.19 |
+| free − fixed | +1.19 (−0.65 to +3.06), 7/10 better | +2.18 | −0.30 |
+
+- **Not clearly better than the app's chip logic** (the interval spans −2 to +2.4), and it needs
+  43.5 s of solving per GW in 2025/26 (max 183 s) and 79 s in 2026/27, against the app's 7–9 s.
+  Not wired in (it would make the Transfer Planner several times slower). PLAN.md Later.
+- Cells: `analysis/out/exp_chip_timing_free_{season}.csv`.
+
+# Overnight: price watch (`analysis/exp_price_watch.py`, 2026-12-18) — not shown
+
+- **FPL's own field:** bootstrap now has `price_change_percent` (progress towards a change),
+  `price_change_projections` (the next 3 nights, each with a likelihood from about −5 to +3),
+  `price_change_hourly_rate` and `price_change_locked_until`. The data files never saved them, so
+  they can't be backtested from git history. One night as a sanity check (cached bootstrap of
+  17 Dec 04:05 vs the 18 Dec data): both of the night's changes (falls) had likelihood ≤ −4, and
+  2 of the 6 players at ≤ −4 fell; no rises that night. Too small to judge.
+- **Our estimate from the saved data** (427 snapshots, 203 change nights, 2026-03 to 2026-12; 322
+  rises, 986 falls): net transfers since the previous night's snapshot relative to ownership, and
+  net transfers since the player's last change.
+
+  | Signal | Strongest 50 rise calls | 200 | 400 |
+  |---|---|---|---|
+  | flow / ownership | 6% precision, 1% recall | 8%, 5% | 7%, 8% |
+  | net since last change | 36%, 6% | 24%, 15% | 21%, 26% |
+
+  Falls are worse (at most 18% precision). No threshold reaches 70% precision on the first 60% of
+  nights. The snapshots are too irregular (several runs a day, none at a fixed time before the
+  change) and the data has only the GW's cumulative transfers.
+- **Not shown** (the brief's bar is about 70% precision). Suggested: save FPL's
+  `price_change_percent` and the first projection's likelihood in the data files for a few weeks,
+  then backtest that (Decisions for Advait). Cells: `analysis/out/exp_price_watch*.csv`.

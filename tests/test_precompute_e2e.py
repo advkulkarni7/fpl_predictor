@@ -72,7 +72,8 @@ def _run(tmp_path, monkeypatch, variant=None):
     data.mkdir()
     for name, f in [("PREDICTIONS_CSV", "fpl_predictions.csv"), ("FIXTURE_SCORES_CSV", "player_fixture_scores.csv"),
                     ("PIPELINE_META_JSON", "pipeline_meta.json"), ("MODEL_METRICS_CSV", "model_metrics.csv"),
-                    ("MODEL_METRICS_JSON", "model_metrics.json"), ("TEAM_DIFFICULTY_JSON", "team_difficulty.json")]:
+                    ("MODEL_METRICS_JSON", "model_metrics.json"), ("TEAM_DIFFICULTY_JSON", "team_difficulty.json"),
+                    ("PRICE_CHANGES_CSV", "price_changes.csv")]:
         monkeypatch.setattr(precompute, name, data / f)
     monkeypatch.setattr(tracking, "DATA_DIR", data)
     monkeypatch.setattr(tracking, "PROJ_DIR", data / "projections")
@@ -100,6 +101,7 @@ def test_precompute_writes_the_files_the_app_reads(tmp_path, monkeypatch):
     club = scores.set_index("team_name")
     assert club.loc["Club1", "proj_gw4"].mean() > club.loc["Club2", "proj_gw4"].mean()
     assert "error" not in meta["tracking"], meta["tracking"]   # (no snapshot: the synthetic GW4 deadline has passed)
+    assert len(pd.read_csv(data / "price_changes.csv")) == 20  # first run: every player
 
 
 def test_a_blank_next_gw_projects_zero(tmp_path, monkeypatch):

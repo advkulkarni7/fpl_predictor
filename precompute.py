@@ -39,6 +39,8 @@ PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
+PRICE_CHANGES_CSV = DATA_DIR / "price_changes.csv"     # FPL's price-change fields, append-only (Price watch backtest)
+PRICE_FIELDS = ["cost", "pct", "l0", "l1", "l2", "locked"]
 PIPELINE_VERSION = "precompute-v1"
 
 
@@ -51,7 +53,7 @@ def _safe_float(val):
         if val is None or pd.isna(val):
             return None
         return float(val)
-    except Exception:
+    except (TypeError, ValueError):
         return None
 
 
@@ -230,6 +232,54 @@ def run_pipeline() -> dict:
     }
 
 
+def price_change_values(bootstrap: dict) -> dict[int, dict]:
+    """{player_id: FPL's price fields}: cost (tenths of £M), progress towards a price change in whole
+    percent (FPL changes the price at +/-100; whole points keep the file small), FPL's likelihood of a
+    change on each of the next 3 nights (l0 tonight) and locked (1 while a change can't happen)."""
+    out = {}
+    for e in bootstrap.get("elements", []) or []:
+        proj = {int(p.get("offset", i)): p for i, p in enumerate(e.get("price_change_projections") or [])}
+        pct = e.get("price_change_percent")
+        row = {"cost": int(e.get("now_cost") or 0),
+               "pct": int(round(float(pct))) if pct not in (None, "") else "",
+               "locked": 1 if e.get("price_change_locked_until") else 0}
+        for k in range(3):
+            lk = (proj.get(k) or {}).get("likelihood")
+            row[f"l{k}"] = int(lk) if lk is not None else ""
+        out[int(e["id"])] = row
+    return out
+
+
+def append_price_changes(bootstrap: dict, path: Path | None = None, now: datetime | None = None) -> int:
+    """Append this run's price fields to path: one row per player whose values changed since his
+    last row, holding only the changed values (blank = unchanged; a player's first row has them all).
+    run is the UTC time, YYMMDDHHMM. Read it with groupby('player_id').ffill(). Returns rows written."""
+    path = Path(path or PRICE_CHANGES_CSV)
+    current = price_change_values(bootstrap)
+    last: dict[int, dict] = {}
+    if path.exists():
+        old = pd.read_csv(path)
+        last = old.groupby("player_id")[PRICE_FIELDS].last().to_dict("index")   # last non-blank per field
+    run = (now or datetime.now(timezone.utc)).strftime("%y%m%d%H%M")
+    lines = []
+    for pid, vals in sorted(current.items()):
+        prev = last.get(pid, {})
+        changed = {}
+        for f in PRICE_FIELDS:
+            v, p = vals[f], prev.get(f)
+            if v != "" and (p is None or pd.isna(p) or int(p) != int(v)):
+                changed[f] = v
+        if changed:
+            lines.append(",".join([run, str(pid)] + [str(changed.get(f, "")) for f in PRICE_FIELDS]))
+    if lines:
+        new_file = not path.exists()
+        with open(path, "a", encoding="utf-8", newline="") as fh:
+            if new_file:
+                fh.write(",".join(["run", "player_id"] + PRICE_FIELDS) + "\n")
+            fh.write("\n".join(lines) + "\n")
+    return len(lines)
+
+
 def save_outputs(pipeline: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -296,6 +346,11 @@ def save_outputs(pipeline: dict) -> None:
         },
     }
     PIPELINE_META_JSON.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    try:    # history for a later Price watch backtest: never worth failing the run for
+        n = append_price_changes(pipeline.get("bootstrap") or {})
+        print(f"[{_iso_now()}] Price changes: {n} players' values changed")
+    except Exception as _e:
+        print(f"[{_iso_now()}] Warning: could not append to {PRICE_CHANGES_CSV.name}: {_e}")
     print(f"[{_iso_now()}] Wrote outputs to {DATA_DIR}")
 
 
