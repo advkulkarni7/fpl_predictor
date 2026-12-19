@@ -51,42 +51,17 @@ def html_one_line(html: str) -> str:
     return " ".join(line.strip() for line in str(html).splitlines() if line.strip())
 
 
-# Hover text for the confidence figure on decision cards.
-CONFIDENCE_HELP = ("Confidence is signal strength from model agreement, gain margin, fixture context, and "
-                   "availability. It is not a guarantee.")
-
-
-def decision_banner_html(
-    title: str,
-    primary_action: str,
-    confidence: float | None,
-    reasons: list[str] | None,
-    risk_level: str | None = "Medium",
-) -> str:
-    """One-line HTML for a decision card; confidence and risk None (a close call): neither is shown."""
-    risk_cls = "danger" if risk_level == "High" else "warning" if risk_level == "Medium" else ""
-    risk_html = (f"<div style='font-size:0.78rem; color:var(--muted); margin-top:0.2rem;'>Risk: {safe_text(risk_level)}</div>"
-                 if risk_level else "")
-    conf_html = (
-        "<div style='text-align:right;'>"
-        "<div style='font-size:0.68rem; color:var(--accent); font-family:Space Mono;'>CONFIDENCE "
-        f"<span title='{safe_text(CONFIDENCE_HELP)}' style='cursor:help; color:var(--muted); margin-left:0.2rem;'>ⓘ</span></div>"
-        f"<div style='font-size:1.25rem; font-weight:800; color:var(--primary);'>{float(confidence):.0f}%</div></div>"
-    ) if confidence is not None else ""
+def decision_banner_html(title: str, primary_action: str, reasons: list[str] | None) -> str:
+    """One-line HTML for a decision card: the call and its reasons, in one neutral style (no made-up
+    confidence or risk figure: I-HO-6, 19 Dec 2026)."""
     reasons_html = "".join(
         f"<li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>{safe_text(r)}</li>"
         for r in (reasons or [])
     )
     return html_one_line(f"""
-        <div class='rec-box {risk_cls}'>
+        <div class='rec-box'>
             <div class='kpi-label'>{safe_text(title)}</div>
-            <div style='display:flex; justify-content:space-between; gap:0.8rem; align-items:flex-start;'>
-                <div>
-                    <div style='font-size:1.15rem; font-weight:800; color:var(--text);'>{safe_text(primary_action)}</div>
-                    {risk_html}
-                </div>
-                {conf_html}
-            </div>
+            <div style='font-size:1.15rem; font-weight:800; color:var(--text);'>{safe_text(primary_action)}</div>
             <ul style='margin:0.55rem 0 0 1.0rem; padding:0;'>{reasons_html}</ul>
         </div>
         """)

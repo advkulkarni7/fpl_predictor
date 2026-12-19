@@ -2429,16 +2429,9 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
     return f"<div class='lineup-board'>{''.join(rows_html)}</div>"
 
 
-def render_decision_banner(
-    title: str,
-    primary_action: str,
-    confidence: float | None,
-    reasons: list[str],
-    risk_level: str | None = "Medium",
-):
-    """A decision card; confidence and risk None (a close call): neither is shown."""
-    st.markdown(decision_banner_html(title, primary_action, confidence, reasons, risk_level),
-                unsafe_allow_html=True)
+def render_decision_banner(title: str, primary_action: str, reasons: list[str]) -> None:
+    """A decision card: the call and its reasons (ui_html.decision_banner_html)."""
+    st.markdown(decision_banner_html(title, primary_action, reasons), unsafe_allow_html=True)
 
 
 def render_section_header(title: str, compact: bool = False):
@@ -2630,52 +2623,6 @@ def render_home_deadline_strip(
         """),
         unsafe_allow_html=True,
     )
-
-
-def _fixture_confidence_and_swing(diffs: list[float], blanks: int = 0) -> tuple[float, float]:
-    if not diffs:
-        return 45.0, 0.0
-    arr = np.array([float(x) for x in diffs], dtype=float)
-    consistency = 1.0 / (1.0 + np.std(arr))
-    gap = max(0.0, min(1.0, (3.2 - np.mean(arr)) / 2.2))
-    blank_penalty = min(0.35, 0.12 * max(0, int(blanks)))
-    conf = (0.55 * gap + 0.45 * consistency - blank_penalty) * 100.0
-    conf = float(np.clip(conf, 25.0, 92.0))
-    return conf, fixture_swing(diffs)
-
-
-def compute_transfer_decision_confidence(rec: str, best: dict | None) -> float:
-    """The one confidence number for the transfer recommendation, from the best move's best-XI
-    gains (next GW and the 5-GW average per week), a blank next GW and the spread of the player's
-    points range."""
-    best = best or {}
-    g1 = float(best.get("gain_next", 0.0) or 0.0)
-    g5 = float(best.get("gain_5gw", 0.0) or 0.0) / 5.0
-    blank_penalty = 8.0 if bool(best.get("is_blank", False)) else 0.0
-    spread_penalty = 0.0
-    try:
-        hi, lo = float(best.get("in_pts_high", np.nan)), float(best.get("in_pts_low", np.nan))
-        if not np.isnan(hi) and not np.isnan(lo):
-            spread_penalty = min(6.0, max(0.0, hi - lo) * 0.8)
-    except (TypeError, ValueError):
-        pass
-    if rec == "USE NOW":
-        score = 64.0 + 5.0 * min(g5, 3.0) + 6.0 * min(g1, 2.0)
-    elif rec == "BORDERLINE":
-        score = 57.5 + 3.0 * min(g5, 2.0) + 3.5 * min(g1, 1.5)
-    else:
-        score = 49.0 + 2.0 * min(g5, 1.0)
-    return float(np.clip(score - blank_penalty - spread_penalty, 30.0, 92.0))
-
-
-def compute_fixture_decision_confidence(avg_diffs: list[float], next2: list[float], blank_counts: list[int]) -> float:
-    if not avg_diffs or not next2:
-        return 52.0
-    spread = float(max(next2) - min(next2))
-    consistency = 1.0 / (1.0 + float(np.std(next2)))
-    blanks_penalty = min(0.25, 0.03 * float(sum(blank_counts or [0])))
-    raw = (0.6 * min(1.0, spread / 2.5) + 0.4 * consistency - blanks_penalty) * 100.0
-    return float(np.clip(raw, 38.0, 89.0))
 
 
 def verify_runtime_schema(my_team_df: pd.DataFrame, others_df: pd.DataFrame, fixtures: pd.DataFrame) -> list[str]:
@@ -2884,21 +2831,20 @@ def render_week_plan(result: dict | None, chip_plan_now: dict | None) -> None:
 
 def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_gw: int,
                       my_team_df: pd.DataFrame, chip_plan: dict | None = None,
-                      week_plan: dict | None = None, names: dict | None = None) -> tuple[str, list[str], float]:
-    """(recommendation, reasons, confidence): the same call on Home and the Transfer Planner. The
-    week-by-week plan's roll-or-use call when there is one, else the fixed thresholds on the best
-    next-GW move. A Free Hit (or Wildcard) the chip plan plays next GW overrides it."""
+                      week_plan: dict | None = None, names: dict | None = None) -> tuple[str, list[str]]:
+    """(recommendation, reasons): the same call on Home and the Transfer Planner. The week-by-week
+    plan's roll-or-use call when there is one (its first reason: the call's margin over the
+    alternative), else the fixed thresholds on the best next-GW move. A Free Hit (or Wildcard) the
+    chip plan plays next GW overrides it."""
     best = opts.get("best_next") or {}
     chip_now = ((chip_plan or {}).get("this_gw") or {}).get("chip")
     if week_plan and chip_now != "Free Hit":
-        rec, reasons = planner.transfer_call(week_plan, free_transfers, names or {})
-        return rec, reasons, compute_transfer_decision_confidence(rec, best)
+        return planner.transfer_call(week_plan, free_transfers, names or {})
     dgw = (chip_info or {}).get("dgw_gws") or []
     dgw_gw = int(current_gw) + 2 if any(d.get("gw") == int(current_gw) + 2 for d in dgw) else None
     has_blank = (bool(my_team_df["is_blank_next_gw"].fillna(False).astype(bool).any())
                  if "is_blank_next_gw" in my_team_df.columns else False)
-    rec, reasons = tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank, chip_now)
-    return rec, reasons, compute_transfer_decision_confidence(rec, best)
+    return tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank, chip_now)
 
 
 def render_ask_ai_bar(page: str) -> None:
@@ -3628,13 +3574,13 @@ if page == "Home":
     transfer_compare = ""
     try:
         home_opts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
-        transfer_call, transfer_reasons, transfer_conf = transfer_decision(
+        transfer_call, transfer_reasons = transfer_decision(
             home_opts, free_transfers, chip_info, current_gw, my_team, chip_plan, week_plan, PLAYER_NAMES)
         best_transfer = home_opts.get("best_next")
         if week_plan and transfer_reasons:
             transfer_move = planner.first_week_line(week_plan, PLAYER_NAMES)
             if transfer_call != "FREE HIT WEEK":         # else the reasons are the Free Hit fallback's
-                transfer_compare = transfer_reasons[0]   # the plan's totals: use now vs roll
+                transfer_compare = transfer_reasons[0]   # the call's margin over the alternative (or the totals)
         elif transfer_call in {"USE NOW", "BORDERLINE"} and best_transfer:
             transfer_move = f"{_move_text(best_transfer)} ({_signed(float(best_transfer['gain_next']), 1)} pts)"
         elif transfer_reasons:
@@ -3649,7 +3595,6 @@ if page == "Home":
     except Exception:
         logging.getLogger(__name__).exception("Home transfer card failed")
         transfer_call = "HOLD"
-        transfer_conf = 52.0
         transfer_reasons = []
 
     # Captain decision (same scoring logic as Captain page, summary only)
@@ -3796,11 +3741,7 @@ if page == "Home":
         chip_sub=_chip_sub,
         chip_color=_chip_color,
     )
-    if week_planned and transfer_call != planner.CLOSE_CALL_LABEL:
-        st.caption(
-            f"Confidence {float(np.clip(transfer_conf, 35, 90)):.0f}% combines model agreement, availability, and fixture stability (not a guarantee)."
-        )
-    else:
+    if not week_planned:
         st.caption(f"{QUICK_CHECK}: the best move for next GW alone. {PLAN_POINTER}")
 
     render_section_header("What Needs Attention", compact=True)
@@ -4216,81 +4157,32 @@ elif page == "My Squad":
                 if not week_planned:
                     st.caption(f"Chip weeks on their own. {PLAN_POINTER}")
 
-            # ── Bench Boost decision ──────────────────────────────────────────
-            if bench_boost:
-                _bench_eval = (
-                    xi_result["bench"].copy()
-                    if xi_result and "bench" in xi_result and not xi_result["bench"].empty
-                    else pd.DataFrame()
+            # ── Bench Boost: the chip plan's call and figure, the same as Use Chips and Home ─────
+            _bb_row = (next((r for r in planner.chip_calls(week_plan, chip_plan, planner.team_chips(chip_info))
+                             if r["chip"] == "Bench Boost"), None)
+                       if bench_boost and chip_plan and not ON_BACKUP_MODEL else None)
+            if _bb_row is not None:
+                _bb_plan = next((r for r in chip_plan.get("plan", []) if r["chip"] == "Bench Boost"), None)
+                render_decision_banner(
+                    title="Bench Boost",
+                    primary_action=_bb_row["call"],
+                    reasons=[f"{_bb_row['reason']} {planner.chip_basis_text(chip_plan)}."]
+                    + ([f"Expires after GW{_bb_plan['expires_gw']}."] if _bb_plan and _bb_plan.get("expires_gw") else []),
                 )
-                if not _bench_eval.empty:
-                    _bench_eval["xpts_val"] = _bench_eval.apply(lambda r: _xpts(r), axis=1).astype(float)
-                    if "p_plays_full" in _bench_eval.columns:
-                        _bench_eval["bench_rel"] = pd.to_numeric(
-                            _bench_eval["p_plays_full"], errors="coerce"
-                        ).fillna(1.0).clip(lower=0.0, upper=1.0)
-                    else:
-                        _bench_eval["bench_rel"] = (
-                            _bench_eval["player_id"].astype("Int64").map(chance_map)
-                            .fillna(100).astype(float) / 100.0
-                        ).clip(lower=0.0, upper=1.0)
-                    _bench_eval["blank_next"] = (
-                        _bench_eval["is_blank_next_gw"].fillna(False).astype(bool)
-                        if "is_blank_next_gw" in _bench_eval.columns else False
-                    )
-                    _bench_raw = float(_bench_eval["xpts_val"].sum())
-                    _bench_ev  = float((_bench_eval["xpts_val"] * _bench_eval["bench_rel"]).sum())
-                    _bench_avg = float(_bench_ev / max(len(_bench_eval), 1))
-                    _avg_rel   = float(_bench_eval["bench_rel"].mean())
-                    _bb_blanks = int(pd.Series(_bench_eval["blank_next"]).fillna(False).astype(bool).sum())
-                    _bb_score  = _bench_ev - (1.4 * _bb_blanks) + (0.8 if _avg_rel >= 0.85 else 0.0)
-                    if _bb_score >= 11.0 and _bench_avg >= 2.5 and _bb_blanks == 0:
-                        _bb_call, _bb_risk = "ACTIVATE BENCH BOOST", "Low"
-                    elif _bb_score >= 9.0 and _bench_avg >= 2.1:
-                        _bb_call, _bb_risk = "CONSIDER BENCH BOOST", "Medium"
-                    else:
-                        _bb_call, _bb_risk = "HOLD BENCH BOOST", "High"
-                    _bb_plan = next((r for r in (chip_plan or {}).get("plan", []) if r["chip"] == "Bench Boost"), None)
-                    if _bb_plan is not None:
-                        _bb_exp = f"expires after GW{_bb_plan['expires_gw']}"
-                        if _bb_plan["gw"] == chip_plan.get("next_gw"):
-                            _bb_call, _bb_risk = f"PLAY BENCH BOOST GW{_bb_plan['gw']}", "Low"
-                        elif _bb_plan["gw"]:
-                            _bb_call = f"SAVE FOR GW{_bb_plan['gw']} ({_bb_exp})"
-                        else:
-                            _bb_call = f"NO SLOT BEFORE EXPIRY ({_bb_exp})"
-                    _bb_conf = float(np.clip(45 + 3.0 * _bb_score + 25.0 * _avg_rel - 9.0 * _bb_blanks, 35, 92))
-                    render_decision_banner(
-                        title="Bench Boost Decision",
-                        primary_action=_bb_call,
-                        confidence=_bb_conf,
-                        reasons=[
-                            f"Bench EV (reliability-weighted): {_bench_ev:.2f}",
-                            f"Raw bench xPts: {_bench_raw:.2f} | Avg reliability: {_avg_rel:.0%}",
-                            f"Bench blanks next GW: {_bb_blanks}",
-                        ] + ([f"Chip plan: {chip_plan_summary(chip_plan)}"] if chip_plan else []),
-                        risk_level=_bb_risk,
-                    )
-                    # Start chances for the week Bench Boost is planned, with that week's bench
-                    _bb_gw = int(_bb_plan["gw"]) if _bb_plan is not None and _bb_plan.get("gw") else int(NEXT_GW)
-                    _bb_bench = _bench_eval
-                    if _bb_gw != int(NEXT_GW) or week_plan is not None:
-                        # that week's bench: the plan's squad once the plan exists, today's before
-                        _sq, _ = planner.plan_squad_at(planner.best_plan(week_plan), _bb_gw, my_team, others,
-                                                       float(bank_balance))
-                        _sq = _sq.assign(_p=chip_planner.project_gw_points(_sq, _bb_gw, int(NEXT_GW)))
-                        _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
-                    _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
-                                  for _, r in _bb_bench.iterrows() if start_badge_html(r, _bb_gw)]
-                    if _bb_starts:
-                        st.markdown(f"<div style='font-size:0.78rem;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
-                                    + "".join(_bb_starts) + "</div>", unsafe_allow_html=True)
-                    render_stat_cards([
-                        {"label": "Bench EV", "value": f"{_bench_ev:.2f}", "delta": "Reliability-weighted", "tone": "positive" if _bench_ev >= 10 else "warning"},
-                        {"label": "Raw xPts", "value": f"{_bench_raw:.2f}", "delta": "Bench total", "tone": "neutral"},
-                        {"label": "Avg Reliability", "value": f"{_avg_rel:.0%}", "delta": "Minutes confidence", "tone": "positive" if _avg_rel >= 0.8 else "warning"},
-                        {"label": "Bench Blanks", "value": str(_bb_blanks), "delta": "Next GW", "tone": "danger" if _bb_blanks > 0 else "positive"},
-                    ])
+                # Start chances for the week Bench Boost is planned, with that week's bench
+                _bb_gw = int(_bb_plan["gw"]) if _bb_plan is not None and _bb_plan.get("gw") else int(NEXT_GW)
+                _bb_bench = xi_result["bench"] if xi_result else my_team.head(0)
+                if _bb_gw != int(NEXT_GW) or week_plan is not None:
+                    # that week's bench: the plan's squad once the plan exists, today's before
+                    _sq, _ = planner.plan_squad_at(planner.best_plan(week_plan), _bb_gw, my_team, others,
+                                                   float(bank_balance))
+                    _sq = _sq.assign(_p=chip_planner.project_gw_points(_sq, _bb_gw, int(NEXT_GW)))
+                    _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
+                _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
+                              for _, r in _bb_bench.iterrows() if start_badge_html(r, _bb_gw)]
+                if _bb_starts:
+                    st.markdown(f"<div style='font-size:0.78rem;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
+                                + "".join(_bb_starts) + "</div>", unsafe_allow_html=True)
 
             st.divider()
 
@@ -4307,16 +4199,8 @@ elif page == "My Squad":
                     cap_df["player_id"].astype("Int64").map(chance_map).fillna(100).astype(float) / 100.0
                 )
             cap_df["xpts_val"] = cap_df.apply(lambda r: _xpts(r), axis=1)
-            cap_df["upside"] = (
-                cap_df["xpts_val"].astype(float)
-                + 0.5 * cap_df.apply(dgw_next, axis=1).astype(float)
-                - 0.35 * (cap_df["blank_gws"].fillna(0).astype(float) if "blank_gws" in cap_df.columns else 0.0)
-            )
             has_cap_ev = "captain_ev" in cap_df.columns
-            cap_df["_cap_sort"] = (
-                cap_df["captain_ev"].astype(float)
-                if has_cap_ev else 2.0 * cap_df["xpts_val"].astype(float)
-            )
+            cap_df["_cap_sort"] = tm.captain_score(cap_df, pick_points_col(cap_df))   # what the pick is made on
             _blank_mask_cap = (
                 cap_df["is_blank_next_gw"].fillna(False).astype(bool)
                 if "is_blank_next_gw" in cap_df.columns
@@ -4324,48 +4208,34 @@ elif page == "My Squad":
             )
             # The armband's points: 2 x xPts, 3 x in a Triple Captain week (FPL moves it to the vice too)
             cap_df["captain_expected_return"] = cap_df["xpts_val"].astype(float) * CAP_MULT
-            cap_df["captain_confidence"] = np.clip(45 + 25 * cap_df["reliability"] + 4 * cap_df["xpts_val"], 40, 95)
-            if {"pts_low", "pts_high"}.issubset(cap_df.columns):
-                _spread_cap = (
-                    pd.to_numeric(cap_df["pts_high"], errors="coerce")
-                    - pd.to_numeric(cap_df["pts_low"], errors="coerce")
-                ).fillna(0.0).clip(lower=0.0)
-                cap_df["captain_confidence"] = np.clip(
-                    cap_df["captain_confidence"] - np.minimum(8.0, _spread_cap * 1.2), 35, 95
-                )
 
             _non_blank_cap = cap_df[~_blank_mask_cap]
             top3_cap = _non_blank_cap.nlargest(3, "_cap_sort")
+            # the gap to the next-best captain, on the score the pick is made on
+            _cap_gap = tm.captain_margin(_non_blank_cap, pick_points_col(_non_blank_cap))
+            _cap_gap_txt = (f"{_cap_gap[1]:.1f} {_cap_gap[2]} ahead of {_cap_gap[0]}, the next best" if _cap_gap else "")
             # the one vice-captain: the XI pick's (tm.vice_captain), as on the lineup board
             _vc_row = xi_result.get("vice_captain") if xi_result else None
 
             if not top3_cap.empty:
                 _cap_row = top3_cap.iloc[0]
                 _vc_name = str(_vc_row["player_name"]) if _vc_row is not None else "No clear VC"
-                _cap_conf = float(_cap_row.get("captain_confidence", 60.0))
-                _cap_risk = (
-                    "Low" if float(_cap_row.get("reliability", 1.0)) >= 0.85
-                    else "Medium" if float(_cap_row.get("reliability", 1.0)) >= 0.70
-                    else "High"
-                )
-                _dgw_note = "DGW upside available" if dgw_next(_cap_row) else "No DGW boost"
                 render_decision_banner(
                     title="Captain Decision",
                     primary_action=f"Captain {_cap_row['player_name']} | VC {_vc_name}",
-                    confidence=_cap_conf,
                     reasons=[
                         f"Captain return {CAP_MULT} \u00d7 {_xpts(_cap_row):.2f} xPts = {float(_cap_row['captain_expected_return']):.1f} pts"
                         + (f" \u00b7 Cap EV {float(_cap_row['captain_ev']):.1f} (adds a ceiling bonus)" if has_cap_ev else ""),
-                        f"Reliability: {float(_cap_row.get('reliability', 1.0)):.0%} | Upside: {float(_cap_row.get('upside', 0.0)):.1f}",
-                        _dgw_note,
-                    ] + ([captain_picks_line(xi_result) + " \u24d8 ownership is only a stand-in for effective ownership"]
+                    ] + ([_cap_gap_txt + "."] if _cap_gap_txt else [])
+                      + (["Double gameweek next GW."] if dgw_next(_cap_row) else [])
+                      + ([captain_picks_line(xi_result) + " \u24d8 ownership is only a stand-in for effective ownership"]
                          if captain_picks_line(xi_result) else [])
                       + tm.low_start_warnings({"Captain": _cap_row, "Vice-captain": _vc_row}),
-                    risk_level=_cap_risk,
                 )
                 render_stat_cards([
-                    {"label": "Captain", "value": str(_cap_row["player_name"]), "delta": f"Conf {_cap_conf:.0f}% · {float(_cap_row.get('reliability',1.0)):.0%} reliability", "tone": "positive"},
-                    {"label": "VC", "value": str(_vc_name), "delta": "Reliability-weighted backup", "tone": "neutral"},
+                    {"label": "Captain", "value": str(_cap_row["player_name"]), "delta": _cap_gap_txt or "The only captain option",
+                     "tone": "positive", "help": CAP_EV_HELP if _cap_gap and _cap_gap[2] == "Cap EV" else ""},
+                    {"label": "VC", "value": str(_vc_name), "delta": "Takes the armband if the captain doesn't play", "tone": "neutral"},
                     {"label": "Captain Return", "value": f"{float(_cap_row['captain_expected_return']):.1f} pts", "delta": f"{CAP_MULT} \u00d7 {_xpts(_cap_row):.2f} xPts", "tone": "positive", "help": CAP_EV_HELP},
                 ])
 
@@ -4406,8 +4276,6 @@ elif page == "My Squad":
                             f"<div style='display:flex;justify-content:center;gap:0.28rem;flex-wrap:wrap;margin-top:0.25rem;'>"
                             f"{start_badge_html(_prow)}"
                             f"<span class='xi-role'>Reliability {float(_prow.get('reliability',1.0))*100:.0f}%</span>"
-                            f"<span class='xi-role'>Upside {float(_prow.get('upside',0.0)):.1f}</span>"
-                            f"<span class='xi-role'>Conf {float(_prow.get('captain_confidence',60)):.0f}%</span>"
                             f"</div></div>"
                         )
                         st.markdown(_phtml, unsafe_allow_html=True)
@@ -4485,17 +4353,16 @@ elif page == "My Squad":
             )
             st.plotly_chart(_fig_cap, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
 
-            render_section_header("Captain Matrix: Upside vs Reliability")
+            render_section_header("Captain Matrix: xPts vs Reliability")
             _fig_matrix = px.scatter(
                 cap_df.copy(),
                 x="reliability",
-                y="upside",
-                size="xpts_val",
+                y="xpts_val",
                 color="position",
                 hover_name="player_name",
                 labels={
                     "reliability": "Reliability (p_plays_full)" if "p_plays_full" in cap_df.columns else "Reliability",
-                    "upside": "Upside Score",
+                    "xpts_val": "xPts next GW",
                 },
                 color_discrete_map=POSITION_COLOR_MAP,
             )
@@ -4833,7 +4700,6 @@ elif page == "Fixture Planner":
         render_decision_banner(
             title="Fixture Decision",
             primary_action=f"Target now: {', '.join(target_now['Team'].head(2).tolist())}",
-            confidence=compute_fixture_decision_confidence(avg_diffs, next2, blank_counts),
             reasons=[
                 f"Avoid now: {', '.join(avoid_now['Team'].head(2).tolist())}",
                 (f"Fixtures getting easiest over GW{gw_start}\u2013{gw_end}: {swing_row['Team']}"
@@ -4843,7 +4709,6 @@ elif page == "Fixture Planner":
                    "the first 2; below 0 = easier later)"),
                 f"Sort mode: {sort_mode}",
             ],
-            risk_level="Medium" if int(sum(blank_counts)) > 0 else "Low",
         )
 
         colorscale = [
@@ -5231,11 +5096,8 @@ elif page == "Transfer Planner":
         f"{' | Hit analysis available' if free_transfers < 2 else ''}"
     )
 
-    rec, rec_reasons, rec_conf = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
-                                                   week_plan, PLAYER_NAMES)
-    rec_risk = "Low" if rec in ("USE NOW", "FREE HIT WEEK", "WILDCARD WEEK") else "Medium" if rec == "BORDERLINE" else "High"
-    if rec == planner.CLOSE_CALL_LABEL:          # a near-tie: either is fine, so no confidence or risk
-        rec_conf, rec_risk = None, None
+    rec, rec_reasons = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
+                                         week_plan, PLAYER_NAMES)
     best_next = topts.get("best_next")
     best_5 = topts.get("best_5gw")
     pairs_df = topts.get("pairs")
@@ -5246,13 +5108,7 @@ elif page == "Transfer Planner":
     same_5 = bool(best_next and best_5 and (best_5["out_id"], best_5["in_id"]) == (best_next["out_id"], best_next["in_id"]))
     two_hit = tm.hit_cost(2, free_transfers)
 
-    render_decision_banner(
-        title="Transfer Decision",
-        primary_action=rec,
-        confidence=rec_conf,
-        reasons=rec_reasons,
-        risk_level=rec_risk,
-    )
+    render_decision_banner(title="Transfer Decision", primary_action=rec, reasons=rec_reasons)
 
     transfer_face_map = (
         enriched_df[["player_name", "player_face"]]
@@ -5999,34 +5855,13 @@ elif page == "Scout":
                     unsafe_allow_html=True,
                 )
 
-            metrics = [
-                ("xPts",           _xpts(p1),                 _xpts(p2)),
-                ("5-GW pts",       p1.get("pts_5gw",0),       p2.get("pts_5gw",0)),
-                ("Price £M",       p1["price"],               p2["price"]),
-                ("Avg Difficulty", p1.get("avg_difficulty",3),p2.get("avg_difficulty",3)),
-                ("Momentum",       p1.get("momentum_score",3),p2.get("momentum_score",3)),
-                ("Pts/£M (5 GW)",  p1.get("value_5gw",0),     p2.get("value_5gw",0)),
-                ("p_plays_full",   p1.get("p_plays_full",1),  p2.get("p_plays_full",1)),
-                ("Blank GWs",      p1.get("blank_gws",0),     p2.get("blank_gws",0)),
-                ("Double GWs",     p1.get("double_gws",0),    p2.get("double_gws",0)),
-            ]
-
-            labels  = [m[0] for m in metrics]
-            vals_p1 = [float(m[1] or 0) for m in metrics]
-            vals_p2 = [float(m[2] or 0) for m in metrics]
-
-            fig = go.Figure()
-            fig.add_trace(go.Bar(
-                name=p1_name, x=labels, y=vals_p1,
-                marker_color=PLOTLY_PRIMARY,
-            ))
-            fig.add_trace(go.Bar(
-                name=p2_name, x=labels, y=vals_p2,
-                marker_color=PLOTLY_ACCENT,
-            ))
-            fig.update_layout(**PLOTLY_THEME, barmode="group", height=380,
-                              margin=dict(l=10, r=10, t=30, b=60))
-            st.plotly_chart(fig, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            # Side by side, each figure in its own units; ✓ marks the better one (tm.compare_players)
+            _cmp_rows, _cmp_facts = tm.compare_players(p1, p2)
+            _mark = lambda r, side: r[side] + (" \u2713" if r["better"] == side else "")
+            st.dataframe(pd.DataFrame([{"": r["label"], p1_name: _mark(r, "a"), p2_name: _mark(r, "b")}
+                                       for r in _cmp_rows]), hide_index=True, width="stretch")
+            st.caption("\u2713 = better on that row: more points, a lower price, easier fixtures, fewer blanks. "
+                       "Avg fixture difficulty is over the next 5 GWs' fixtures, blanks left out (Blank GWs counts them).")
 
             # GW breakdown table
             gws = list(range(current_gw+1, current_gw+1+FIXTURE_LOOKAHEAD))
@@ -6046,48 +5881,10 @@ elif page == "Scout":
             st.dataframe(pd.DataFrame(gw_data), width="stretch",
                          hide_index=True)
 
-            def _player_window_diffs(player_row):
-                diffs = []
-                blanks = 0
-                for gw in gws:
-                    d = player_row.get(f"gw{gw}_difficulty", np.nan)
-                    if pd.isna(d) or str(d).upper() in {"BLANK", "B"}:
-                        blanks += 1
-                        diffs.append(6.0)
-                    else:
-                        try:
-                            diffs.append(float(d))
-                        except Exception:
-                            diffs.append(6.0)
-                            blanks += 1
-                return diffs, blanks
-
-            p1_diffs, p1_blanks = _player_window_diffs(p1)
-            p2_diffs, p2_blanks = _player_window_diffs(p2)
-            p1_conf, p1_swing = _fixture_confidence_and_swing(p1_diffs, p1_blanks)
-            p2_conf, p2_swing = _fixture_confidence_and_swing(p2_diffs, p2_blanks)
-            p1_avg = float(np.mean(p1_diffs))
-            p2_avg = float(np.mean(p2_diffs))
-            xpts_delta = float(_xpts(p1) - _xpts(p2))
-            diff_delta = float(p2_avg - p1_avg)  # positive means p1 has easier fixtures
-            # Blend projection edge and fixture edge (lower difficulty is better).
-            blended_score = 0.6 * xpts_delta + 0.4 * diff_delta
-            verdict = p1_name if blended_score >= 0 else p2_name
-            conf = float(np.clip(52 + abs(blended_score) * 18 + abs(p1_conf - p2_conf) * 0.2, 51, 93))
-            reasons = [
-                f"xPts delta: {_signed(xpts_delta, 2)}",
-                f"Avg difficulty edge (blank-aware): {_signed(diff_delta, 2)}",
-                f"Blended edge score: {_signed(blended_score, 2)}",
-                f"Swing {p1_name}: {_signed(p1_swing, 2)} | {p2_name}: {_signed(p2_swing, 2)}",
-                f"Blank penalty included ({p1_blanks} vs {p2_blanks})",
-            ]
-            render_decision_banner(
-                title="Comparison Verdict",
-                primary_action=f"Preferred: {verdict}",
-                confidence=conf,
-                reasons=reasons,
-                risk_level="Medium" if abs(blended_score) < 0.35 else "Low",
-            )
+            if _cmp_facts:
+                render_decision_banner(title="Comparison", primary_action=_cmp_facts[0], reasons=_cmp_facts[1:])
+            else:
+                st.caption(f"{p1_name} and {p2_name} are level on 5-GW points and points per £m.")
 
     with tab_table:
         disp_cols = ["player_face","team_badge","player_name","team_name","position","price"]
@@ -6632,7 +6429,7 @@ elif page == "AI Analyst":
         week_plan, chip_plan, _planned = week_plan_and_chips(chip_plan, compute=False)    # the stored plan, if any
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
-            _trec, _treasons, _ = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
+            _trec, _treasons = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
                                                     week_plan, PLAYER_NAMES)
             if not _planned:    # as on Home: no roll-or-use verdict until the 6-GW plan exists
                 _trec = "NO PLAN YET (the 6-GW plan on the Transfer Planner makes the roll-or-use call)"
