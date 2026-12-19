@@ -1211,6 +1211,19 @@ replay's own best one-week squad in both. Every GW had a plan.
   from a fresh £100m squad whose bench is strong. That favours neither.
 - Cells: `analysis/out/exp_chip_timing_{app,fixed}_{season}.csv` (with the chips each start played).
 
+**Offline: the planner placing every chip freely** (`exp_chip_timing.py free`: no chip_planner
+schedule, any chip in any week of the horizon, 60 s per solve), same starts and deadline:
+
+| per GW | all 10 starts | 2025/26 | 2026/27 |
+|---|---|---|---|
+| free − app | +0.48 (−2.01 to +2.36), 6/10 better | +1.60 | −1.19 |
+| free − fixed | +1.19 (−0.65 to +3.06), 7/10 better | +2.18 | −0.30 |
+
+- **Not clearly better than the app's chip logic** (the interval spans −2 to +2.4), and it needs
+  43.5 s of solving per GW in 2025/26 (max 183 s) and 79 s in 2026/27, against the app's 7–9 s.
+  Not wired in (it would make the Transfer Planner several times slower). PLAN.md Later.
+- Cells: `analysis/out/exp_chip_timing_free_{season}.csv`.
+
 # Overnight: price watch (`analysis/exp_price_watch.py`, 2026-12-18) — not shown
 
 - **FPL's own field:** bootstrap now has `price_change_percent` (progress towards a change),
