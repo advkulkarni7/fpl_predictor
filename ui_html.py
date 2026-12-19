@@ -51,6 +51,33 @@ def html_one_line(html: str) -> str:
     return " ".join(line.strip() for line in str(html).splitlines() if line.strip())
 
 
+def start_text(chance: float | None) -> str:
+    """'Starts 85%' from a 0-1 start chance; 'Starts —' when it's missing (never shown as 100%)."""
+    try:
+        v = float(chance)
+    except (TypeError, ValueError):
+        return "Starts \u2014"
+    return "Starts \u2014" if v != v else f"Starts {round(v * 100):.0f}%"
+
+
+def fpl_flag_text(chance_of_playing: float | None) -> str:
+    """FPL's own chance of playing, worded as FPL does ('75% chance of playing'), only when FPL flags
+    the player (FPL leaves it empty, or 100, for a player with no news); '' otherwise."""
+    try:
+        c = float(chance_of_playing)
+    except (TypeError, ValueError):
+        return ""
+    return "" if c != c or c >= 100 else f"{round(c):.0f}% chance of playing"
+
+
+def availability_html(start: float | None, chance_of_playing: float | None, start_help: str) -> str:
+    """A player's one minutes figure, 'Starts X% ⓘ', plus FPL's flag when FPL flags him."""
+    flag = fpl_flag_text(chance_of_playing)
+    return (f"<span class='xi-role' title='{safe_text(start_help)}' style='cursor:help;'>"
+            f"{safe_text(start_text(start))} &#9432;</span>"
+            + (f"<span class='xi-role' style='color:var(--warning);'>{safe_text(flag)}</span>" if flag else ""))
+
+
 def decision_banner_html(title: str, primary_action: str, reasons: list[str] | None) -> str:
     """One-line HTML for a decision card: the call and its reasons, in one neutral style (no made-up
     confidence or risk figure: I-HO-6, 19 Dec 2026)."""

@@ -85,7 +85,8 @@ for _import_attempt in range(2):
         )
         import transfer_maths as tm
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
-                             freshness_label as data_age_label, last_passed_deadline)
+                             freshness_label as data_age_label, last_passed_deadline, availability_html,
+                             start_text, fpl_flag_text)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -2278,13 +2279,13 @@ def start_chance(row, gw=None):
 
 
 def start_badge_html(row, gw=None) -> str:
-    """'Starts 85% ⓘ' with the explanation on hover; empty when the column is missing (old data files)."""
-    v = start_chance(row, gw)
-    if v is None:
-        return ""
-    help_txt = START_HELP.format(gw=int(gw or globals().get("NEXT_GW") or 0))
-    return (f"<span class='xi-role' title='{_safe_text(help_txt)}' style='cursor:help;'>"
-            f"Starts {_pct(v * 100, 0)} &#9432;</span>")
+    """The player's one availability figure (ui_html.availability_html): 'Starts 85% ⓘ' ('Starts —'
+    when missing), plus FPL's own chance of playing next GW when FPL flags him."""
+    gw = int(gw or globals().get("NEXT_GW") or 0)
+    pid = row.get("player_id") if hasattr(row, "get") else None
+    flag = ((globals().get("chance_map") or {}).get(int(pid))
+            if pid is not None and pid == pid and gw == globals().get("NEXT_GW") else None)
+    return availability_html(start_chance(row, gw), flag, START_HELP.format(gw=gw))
 
 
 def _price_tag(change: float) -> str:
@@ -2525,7 +2526,7 @@ def build_home_risk_lines(
         if chance is not None and float(chance) < 85:
             c = int(float(chance))
             level_score = 3 if c < 60 else 2
-            msg = f"{_display_name(pname)} availability {c}%."
+            msg = f"{_display_name(pname)}: {fpl_flag_text(c)}."          # FPL's own wording
             note = str(news_map.get(pid, "") or "").strip()
             if note:
                 msg = f"{msg} {note}"
@@ -3597,18 +3598,7 @@ if page == "Home":
         transfer_call = "HOLD"
         transfer_reasons = []
 
-    # Captain decision (same scoring logic as Captain page, summary only)
-    cap_df_home = (
-        xi_result["starting_xi"].copy()
-        if xi_result and "starting_xi" in xi_result and not xi_result["starting_xi"].empty
-        else my_team.copy()
-    )
-    if "p_plays_full" in cap_df_home.columns:
-        cap_df_home["reliability"] = cap_df_home["p_plays_full"].fillna(1.0).astype(float)
-    else:
-        cap_df_home["reliability"] = (
-            cap_df_home["player_id"].astype("Int64").map(chance_map).fillna(100).astype(float) / 100.0
-        )
+    # Captain decision: the XI pick's captain (tm.pick_xi), as on My Squad
     top_cap_home = xi_result.get("captain") if xi_result else None   # tm.pick_xi: top Cap EV in the XI
     if top_cap_home is not None and not bool(top_cap_home.get("is_blank_next_gw", False) or False):
         captain_pick = str(top_cap_home["player_name"])
@@ -4179,7 +4169,7 @@ elif page == "My Squad":
                     _sq = _sq.assign(_p=chip_planner.project_gw_points(_sq, _bb_gw, int(NEXT_GW)))
                     _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
                 _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
-                              for _, r in _bb_bench.iterrows() if start_badge_html(r, _bb_gw)]
+                              for _, r in _bb_bench.iterrows()]
                 if _bb_starts:
                     st.markdown(f"<div style='font-size:0.78rem;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
                                 + "".join(_bb_starts) + "</div>", unsafe_allow_html=True)
@@ -4192,12 +4182,8 @@ elif page == "My Squad":
                 if xi_result and "starting_xi" in xi_result and not xi_result["starting_xi"].empty
                 else my_team.copy()
             )
-            if "p_plays_full" in cap_df.columns:
-                cap_df["reliability"] = cap_df["p_plays_full"].fillna(1.0).astype(float)
-            else:
-                cap_df["reliability"] = (
-                    cap_df["player_id"].astype("Int64").map(chance_map).fillna(100).astype(float) / 100.0
-                )
+            # the one minutes figure: the start chance next GW (missing stays missing, never 100%)
+            cap_df["start_next"] = pd.to_numeric(cap_df.apply(start_chance, axis=1), errors="coerce")
             cap_df["xpts_val"] = cap_df.apply(lambda r: _xpts(r), axis=1)
             has_cap_ev = "captain_ev" in cap_df.columns
             cap_df["_cap_sort"] = tm.captain_score(cap_df, pick_points_col(cap_df))   # what the pick is made on
@@ -4275,7 +4261,6 @@ elif page == "My Squad":
                             f"<div style='font-size:0.7rem;color:#C9BDC3;margin-top:0.15rem;'>{_safe_text(_psubline)}</div>"
                             f"<div style='display:flex;justify-content:center;gap:0.28rem;flex-wrap:wrap;margin-top:0.25rem;'>"
                             f"{start_badge_html(_prow)}"
-                            f"<span class='xi-role'>Reliability {float(_prow.get('reliability',1.0))*100:.0f}%</span>"
                             f"</div></div>"
                         )
                         st.markdown(_phtml, unsafe_allow_html=True)
@@ -4283,17 +4268,16 @@ elif page == "My Squad":
                 # VC rec box
                 if _vc_row is not None:
                     _vc_row2 = _vc_row
-                    _vc_chance2 = int(round(float(tm.reliability(_vc_row.to_frame().T).iloc[0]) * 100))
                     st.markdown(
                         f"<div class='rec-box' style='margin-top:0.75rem;'>"
                         f"<div class='kpi-label'>VICE CAPTAIN</div>"
                         f"<div style='font-weight:800;font-size:0.98rem;margin-top:0.18rem;'>"
                         f"{_safe_text(_vc_row2['player_name'])}</div>"
                         f"<div style='font-size:0.8rem;color:#C4BCB5;margin-top:0.18rem;'>"
-                        f"{_xpts(_vc_row2):.2f} xPts · {_vc_chance2}% reliability"
+                        f"{_xpts(_vc_row2):.2f} xPts"
                         f" · {_safe_text(_vc_row2.get('fixture_run_label','?'))}"
                         f" · if the captain misses: {CAP_MULT} \u00d7 {_xpts(_vc_row2):.2f} = {_xpts(_vc_row2) * CAP_MULT:.1f} pts"
-                        f"</div></div>",
+                        f"</div><div style='margin-top:0.3rem;'>{start_badge_html(_vc_row2)}</div></div>",
                         unsafe_allow_html=True,
                     )
 
@@ -4353,17 +4337,14 @@ elif page == "My Squad":
             )
             st.plotly_chart(_fig_cap, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
 
-            render_section_header("Captain Matrix: xPts vs Reliability")
+            render_section_header("Captain Matrix: xPts vs start chance")
             _fig_matrix = px.scatter(
                 cap_df.copy(),
-                x="reliability",
+                x="start_next",
                 y="xpts_val",
                 color="position",
                 hover_name="player_name",
-                labels={
-                    "reliability": "Reliability (p_plays_full)" if "p_plays_full" in cap_df.columns else "Reliability",
-                    "xpts_val": "xPts next GW",
-                },
+                labels={"start_next": "Start chance next GW", "xpts_val": "xPts next GW"},
                 color_discrete_map=POSITION_COLOR_MAP,
             )
             _fig_matrix.update_layout(**PLOTLY_THEME, height=360, margin=dict(l=10, r=10, t=20, b=30))
@@ -4376,15 +4357,9 @@ elif page == "My Squad":
             bench_cols = st.columns(4)
             for i, (_, row) in enumerate(xi_result["bench"].iterrows()):
                 with bench_cols[i % len(bench_cols)]:
-                    chance = chance_map.get(int(row["player_id"]))
-                    badge  = ("Red" if chance is not None and chance < 75 else
-                              "Amber" if chance is not None and chance < 100 else "Green")
-                    p_full = float(row.get("p_plays_full", (chance / 100 if chance is not None else 1.0)) or 1.0)
                     pchg = float(row.get("predicted_price_change", 0) or 0)
-                    subtitle = (
-                        f"{row['position']} · £{row['price']:.1f}M · {_xpts(row):.2f} xPts · "
-                        f"{badge} {f'{chance}%' if chance is not None else '100%'} · Full {p_full:.0%}{_price_tag(pchg)}"
-                    )
+                    # availability: the start badge below (start chance + FPL's flag), nothing else
+                    subtitle = f"{row['position']} · £{row['price']:.1f}M · {_xpts(row):.2f} xPts{_price_tag(pchg)}"
                     st.markdown(html_one_line(f"""
                     <div class='fpl-card'>
                         <div style='font-size:0.7rem; color:var(--accent);
@@ -5190,7 +5165,7 @@ elif page == "Transfer Planner":
                   if _start_col in enriched_df.columns else {})
 
     def _start_of(pid) -> str:
-        return start_badge_html({_start_col: _start_map.get(pid)})
+        return start_badge_html({"player_id": pid, _start_col: _start_map.get(pid)})
 
     def _move_cards(t: dict, prefix: str, center_html: str):
         blank_note = " | BLANK" if bool(t.get("is_blank", False)) else ""
@@ -5613,16 +5588,12 @@ elif page == "Scout":
         else:
             plot_df["xpts_val"] = plot_df.apply(lambda r: _xpts(r), axis=1)
             plot_df["value_index"] = plot_df["value_5gw"]
-            if "p_plays_full" in plot_df.columns:
-                safety = plot_df["p_plays_full"].fillna(1.0).astype(float)
-            elif "chance_of_playing" in plot_df.columns:
-                safety = plot_df["chance_of_playing"].fillna(100).astype(float) / 100.0
-            else:
-                safety = pd.Series([1.0] * len(plot_df), index=plot_df.index, dtype=float)
+            # Safety: xPts x the start chance next GW (the one minutes figure); a missing one isn't ranked
+            plot_df["start_next"] = pd.to_numeric(plot_df.apply(start_chance, axis=1), errors="coerce")
             plot_df["objective_score"] = (
                 plot_df["value_index"] if mode == "Value"
                 else plot_df["xpts_val"] if mode == "Ceiling"
-                else plot_df["xpts_val"] * safety
+                else plot_df["xpts_val"] * plot_df["start_next"]
             )
 
             # Compute medians only on players with meaningful xPts (>0.5)
@@ -5749,7 +5720,7 @@ elif page == "Scout":
                         if mode == "Value"
                         else f"{float(row.get('xpts_val', _xpts(row))):.2f} xPts"
                         if mode == "Ceiling"
-                        else f"{float(row.get('p_plays_full', row.get('reliability', row.get('chance_of_playing', 100) / 100))):.0%} reliability"
+                        else start_text(row.get("start_next"))
                     )
                     rank_tag = f"#{i}"
                     subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('pts_5gw', 0.0)):.1f} pts in 5 GWs{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
