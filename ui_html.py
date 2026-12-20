@@ -401,24 +401,28 @@ def deadline_long_text(deadline: datetime, tz_name: str | None) -> str:
 def move_row_html(out_shirt: str, out_name: str, out_start: str, in_shirt: str, in_name: str, in_start: str) -> str:
     """One planned move on Home's transfer card: Out → In, each with its shirt and start chance."""
     def side(shirt, name, start, tag):
-        return (f"<span class='fl-side'>{shirt}<span class='fl-side-text'><span class='fl-tag'>{tag}</span>"
-                f"<span class='fl-pname'>{safe_text(name)}</span><span class='fl-small'>{safe_text(start)}</span></span></span>")
+        return (f"<span class='fl-side'>{shirt}<span class='fl-side-text'>"
+                f"<span class='fl-pname'>{safe_text(name)}</span>"
+                f"<span class='fl-small'><span class='fl-tag'>{tag}</span> \u00b7 {safe_text(start)}</span></span></span>")
     return (f"<span class='fl-move'>{side(out_shirt, out_name, out_start, 'Out')}"
             f"<span class='fl-arrow' aria-hidden='true'>\u2192</span>{side(in_shirt, in_name, in_start, 'In')}</span>")
 
 
 def call_card_html(title: str, call: str, lines: list, extra_html: str = "", value_color: str = "") -> str:
     """A Home call card: its title, the call, then its lines (text, or (text, help) for an ⓘ), then any extra
-    HTML (the moves). The markup Home's tests read: kpi-label, home-decision-value, home-decision-sub."""
-    def line(x) -> str:
+    HTML (the moves: phones then hide the first line, the same moves in words). The markup Home's tests read:
+    kpi-label, home-decision-value, home-decision-sub."""
+    def line(x, first: bool) -> str:
         text, help_txt = x if isinstance(x, tuple) else (x, "")
+        cls = ("fl-move-text " if first and extra_html else "") + "home-decision-sub"
         if help_txt:
-            return (f"<div class='home-decision-sub' title='{safe_text(help_txt)}'>{safe_text(text)} &#9432;</div>")
-        return f"<div class='home-decision-sub'>{safe_text(text)}</div>"
+            return f"<div class='{cls}' title='{safe_text(help_txt)}'>{safe_text(text)} &#9432;</div>"
+        return f"<div class='{cls}'>{safe_text(text)}</div>"
+    shown = [x for x in lines if x and (x[0] if isinstance(x, tuple) else x)]
     return (f"<div class='fpl-card home-decision-card'><div class='kpi-label'>{safe_text(title)}</div>"
             f"<div class='home-decision-value'"
             + (f" style='color:{safe_text(value_color)};'" if value_color else "") + f">{safe_text(call)}</div>"
-            + "".join(line(x) for x in lines if x and (x[0] if isinstance(x, tuple) else x))
+            + "".join(line(x, k == 0) for k, x in enumerate(shown))
             + (f"<div class='fl-moves'>{extra_html}</div>" if extra_html else "") + "</div>")
 
 

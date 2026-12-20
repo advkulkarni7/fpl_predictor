@@ -127,13 +127,20 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-move {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
 .fl-side {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; }}
 .fl-side-text {{ display: inline-flex; flex-direction: column; }}
-.fl-tag {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); }}
+.fl-tag {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); font-weight: 700; }}
 .fl-pname {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
 .fl-arrow {{ font-size: 20px; color: var(--fl-accent); padding: 0 4px; }}
 .fl-hit {{ align-self: flex-start; padding: 2px 12px; border: 1px solid var(--fl-warn-dot); color: var(--fl-warn); font-size: 13px; font-weight: 700; }}
 [class*="st-key-fl_home_"] [data-testid="stPageLink"] a {{ padding: 0 12px !important; border-radius: 999px !important; }}
 [class*="st-key-fl_home_"] [data-testid="stPageLink"] a p {{ color: var(--fl-accent) !important; font-weight: 700 !important; }}
 .fl-card-title {{ margin: 8px 0 6px; }}
+.st-key-fl_home_links {{ margin-top: -6px !important; }}
+@media (max-width: {PHONE_MAX_PX}px) {{
+  .home-decision-card {{ padding: 14px 16px !important; }}
+  .fl-move-text {{ display: none !important; }}       /* the Out -> In rows say the same */
+  .fl-moves {{ margin-top: 8px; gap: 6px; }}
+  .st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip {{ gap: 4px !important; }}
+}}
 .fl-stats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }}
 .fl-list {{ list-style: none; margin: 6px 0 0; padding: 0; }}
 .fl-list li {{ font-size: 16px; line-height: 22px; color: var(--fl-text); margin: 0 0 8px; }}
