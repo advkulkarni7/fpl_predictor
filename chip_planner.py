@@ -24,16 +24,12 @@ in a week that beats that, e.g. a double, not in the first ordinary week of the 
 from __future__ import annotations
 
 import itertools
-import logging
 import math
-import time
 from dataclasses import dataclass
 
 import pandas as pd
 
 import transfer_maths as tm
-
-log = logging.getLogger(__name__)
 
 PLANNABLE_CHIPS = ("Free Hit", "Bench Boost", "Triple Captain")
 
@@ -44,11 +40,14 @@ _POS_LIMITS = {  # position -> (min, max) in a starting XI
     "Forward": (1, 3),
 }
 _SQUAD_QUOTA = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}   # FPL's 15
-FH_TIME_LIMIT_S = 20.0    # per Free Hit solve, a safety net like planner.TIME_LIMIT_S: the full pool's
-                          # solve takes 0.2-0.7 s (GW17-19, 683 players); at the limit the best squad found so far is used
-FH_CAPTAIN_CANDIDATES = 40   # the captain is one of the top 40 by captain score: exact whenever the best
-                             # squad starts one of them (any squad that can afford one); the captain rule
-                             # over all 683 players made each solve 10-14 s
+_MIN_PRICE = 4.0          # cheapest player price, for budget feasibility
+FH_BENCH_RESERVE = 17.0   # money the Free Hit XI leaves for the bench (GK + 3); the bench then gets all
+                          # the money left. Picking all 15 in one solve instead scored -0.34 pts/GW (95%
+                          # interval -2.49 to +1.81) over 47 replay weeks (analysis/exp_fh_squad.py)
+FH_XI_MIN_PTS = 0.5       # the XI picks from players projected over this (the bench from everyone)
+FH_RESERVE_STEP = 0.5     # when no legal bench fits the money the XI leaves, the XI leaves £0.5M more
+FH_RESERVE_TRIES = 10     # ... up to £5M more (the cheapest legal bench costs £16-18M); 2025/26 GW5 of the
+                          # replay needed one step: £17.0M left no bench within 3 per club
 # Picking the top projected XI from ~700 players could favour over-projected ones, so the gain was
 # halved. Checked on past gameweeks (analysis/exp_fh_shrink.py): actual / predicted Free Hit gain
 # 1.03 (95% interval 0.71 to 1.32) over 186 XI-GWs, so no shrink is applied now.
@@ -155,77 +154,73 @@ def gw_view(df: pd.DataFrame, gw: int, next_gw: int) -> pd.DataFrame:
     return out
 
 
-def free_hit_squad(pool: pd.DataFrame, budget: float, pts_col: str = "_p",
-                   time_limit: float = FH_TIME_LIMIT_S) -> tuple[pd.DataFrame, bool]:
-    """(the best Free Hit squad, whether the solve stopped at its time limit): an exact pick of all
-    15 (2 GK, 5 DEF, 5 MID, 3 FWD, at most 3 per club, a legal XI) within budget, maximising the
-    XI's points with the captain counted twice (the starter with the top tm.captain_score, the rule
-    Home picks by) plus the bench at tm.BENCH_WEIGHT, as the planner values one. Empty if HiGHS is
-    missing or no squad fits."""
+def free_hit_xi(df: pd.DataFrame, pts_col: str, budget: float | None = None,
+                club_cap: int | None = 3) -> pd.DataFrame:
+    """The Free Hit XI: exact best XI by points (captain not included) from the whole player pool
+    under formation, budget and club limits (PuLP). Your own squad's XI is transfer_maths.lineup;
+    this solver exists only because the Free Hit picks from ~700 players under a budget. Empty if
+    PuLP is missing or no XI fits."""
     try:
         import pulp
-        solver = pulp.HiGHS(msg=False, timeLimit=float(time_limit), threads=1)
-        if not solver.available():
-            raise ImportError("highspy")
-    except ImportError as exc:
-        log.warning("Free Hit: HiGHS isn't available (%s)", exc)
-        return pool.head(0), False
-    d = pool[pd.to_numeric(pool["price"], errors="coerce").notna()].reset_index(drop=True)
-    pts = pd.to_numeric(d[pts_col], errors="coerce").fillna(0.0).clip(lower=0.0).tolist()
-    price = pd.to_numeric(d["price"], errors="coerce").round(1).tolist()
-    pos = d["position"].tolist()
-    n = range(len(d))
-    # The captain is the first starter in captain-score order (ties in the order tm.pick_xi meets
-    # them: by position, then points), one of the top FH_CAPTAIN_CANDIDATES.
-    score = tm.captain_score(d, pts_col).fillna(-1e9).tolist()
-    order = sorted(n, key=lambda i: (-score[i], tm.POS.index(pos[i]) if pos[i] in tm.POS else 9, -pts[i], i))
-    top = order[:FH_CAPTAIN_CANDIDATES]
-    m = pulp.LpProblem("free_hit_squad", pulp.LpMaximize)
-    s = [pulp.LpVariable(f"s{i}", cat="Binary") for i in n]          # in the 15
-    lin = [pulp.LpVariable(f"l{i}", cat="Binary") for i in n]        # starts
-    cap = {i: pulp.LpVariable(f"c{i}", cat="Binary") for i in top}  # captain
-    m += (pulp.lpSum(pts[i] * lin[i] for i in n) + pulp.lpSum(pts[i] * cap[i] for i in top)
-          + tm.BENCH_WEIGHT * pulp.lpSum(pts[i] * (s[i] - lin[i]) for i in n))
-    for p, q in _SQUAD_QUOTA.items():
-        m += pulp.lpSum(s[i] for i in n if pos[i] == p) == q
-        lo, hi = _POS_LIMITS[p]
-        m += pulp.lpSum(lin[i] for i in n if pos[i] == p) >= lo
-        m += pulp.lpSum(lin[i] for i in n if pos[i] == p) <= hi
-    m += pulp.lpSum(lin) == 11
-    m += pulp.lpSum(cap.values()) == 1
-    for club, g in sorted(d.groupby("team_name").groups.items()):    # sorted: the same model every run
-        m += pulp.lpSum(s[i] for i in g) <= tm.MAX_PER_CLUB
-    m += pulp.lpSum(price[i] * s[i] for i in n) <= float(budget) + 1e-6
-    for i in n:
-        m += lin[i] <= s[i]
-    # ahead[k] is 1 when any of the first k candidates starts; the captain has none ahead of him
-    ahead = [pulp.LpVariable(f"a{k}", lowBound=0, upBound=1) for k in range(len(top))]
-    for k, i in enumerate(top):
-        m += cap[i] <= lin[i]
-        m += ahead[k] >= lin[i]
-        if k:
-            m += ahead[k] >= ahead[k - 1]
-            m += cap[i] <= 1 - ahead[k - 1]
-    t0 = time.time()
+    except ImportError:
+        return df.head(0)
+    d = df.reset_index(drop=True)
+    pts = pd.to_numeric(d[pts_col], errors="coerce").fillna(0.0).values
+    price = pd.to_numeric(d.get("price", _MIN_PRICE), errors="coerce").fillna(_MIN_PRICE).values
+    prob = pulp.LpProblem("free_hit_xi", pulp.LpMaximize)
+    x = [pulp.LpVariable(f"x{i}", cat="Binary") for i in range(len(d))]
+    prob += pulp.lpSum(float(pts[i]) * x[i] for i in range(len(d)))
+    prob += pulp.lpSum(x) == 11
+    for pos, (lo, hi) in _POS_LIMITS.items():
+        idx = [i for i in range(len(d)) if d.at[i, "position"] == pos]
+        prob += pulp.lpSum(x[i] for i in idx) >= lo
+        prob += pulp.lpSum(x[i] for i in idx) <= hi
+    if budget is not None:
+        prob += pulp.lpSum(float(price[i]) * x[i] for i in range(len(d))) <= float(budget)
+    if club_cap is not None:
+        for club, g in d.groupby("team_name").groups.items():
+            prob += pulp.lpSum(x[i] for i in g) <= club_cap
+    prob.solve(pulp.PULP_CBC_CMD(msg=0))
+    if pulp.LpStatus[prob.status] != "Optimal":
+        return df.head(0)
+    chosen = [i for i in range(len(d)) if (x[i].value() or 0) > 0.5]
+    return df.iloc[chosen].sort_values(pts_col, ascending=False)
+
+
+def free_hit_bench(pool: pd.DataFrame, xi: pd.DataFrame, money: float, pts_col: str = "_p") -> pd.DataFrame:
+    """The Free Hit bench: the 4 players (to make 2/5/5/3, at most 3 per club with the XI) with the
+    most projected points that money buys, from every player not in the XI (those projected under
+    FH_XI_MIN_PTS too). Empty if PuLP is missing or no bench fits."""
     try:
-        m.solve(solver)
-    except KeyError as exc:     # PuLP 3.3 has no status for some HiGHS stops (as in planner.plan_weeks)
-        log.warning("Free Hit: the solver stopped (%s)", exc)
-        return pool.head(0), False
-    hit_limit = time.time() - t0 >= float(time_limit)
-    if hit_limit:
-        log.warning("Free Hit: the solve stopped at the %.1f s limit (best squad found so far)", float(time_limit))
-    if pulp.LpStatus[m.status] != "Optimal" and m.sol_status <= 0:
-        return pool.head(0), hit_limit
-    return d[[(s[i].value() or 0) > 0.5 for i in n]], hit_limit
+        import pulp
+    except ImportError:
+        return pool.head(0)
+    need = {p: q - int((xi["position"] == p).sum()) for p, q in _SQUAD_QUOTA.items()}
+    d = pool[~pool["player_id"].isin(xi["player_id"]) & pd.to_numeric(pool["price"], errors="coerce").notna()]
+    d = d.reset_index(drop=True)
+    pts = pd.to_numeric(d[pts_col], errors="coerce").fillna(0.0)
+    used = xi["team_name"].value_counts().to_dict()
+    m = pulp.LpProblem("free_hit_bench", pulp.LpMaximize)
+    x = [pulp.LpVariable(f"x{i}", cat="Binary") for i in range(len(d))]
+    m += pulp.lpSum(float(pts[i]) * x[i] for i in range(len(d)))
+    for p, q in need.items():
+        m += pulp.lpSum(x[i] for i in range(len(d)) if d.at[i, "position"] == p) == q
+    for club, g in sorted(d.groupby("team_name").groups.items()):
+        m += pulp.lpSum(x[i] for i in g) <= tm.MAX_PER_CLUB - used.get(club, 0)
+    m += pulp.lpSum(float(d.at[i, "price"]) * x[i] for i in range(len(d))) <= float(money) + 1e-6
+    m.solve(pulp.PULP_CBC_CMD(msg=0))
+    if pulp.LpStatus[m.status] != "Optimal":
+        return pool.head(0)
+    return d[[(v.value() or 0) > 0.5 for v in x]]
 
 
 @dataclass
 class FreeHitPick:
-    """A Free Hit squad for one GW, set up the way Home and My Squad set up a squad (tm.pick_xi)."""
+    """A Free Hit squad for one GW: its XI, the bench the money left buys, and Home's captain,
+    vice-captain and bench order (tm.set_xi)."""
     gw: int
     squad: pd.DataFrame          # all 15, with that GW's points in _p
-    xi: pd.DataFrame             # tm.pick_xi's starting XI, in position order
+    xi: pd.DataFrame             # the starting XI (free_hit_xi), in position order
     bench: pd.DataFrame          # in autosub order, goalkeeper last
     captain: pd.Series | None
     vice: pd.Series | None
@@ -236,7 +231,6 @@ class FreeHitPick:
     total: float                 # tm.expected_points: XI + armband + autosubs (the Free Hit gain's basis)
     cost: float                  # what the 15 cost at today's prices
     budget: float
-    hit_time_limit: bool = False
 
 
 def free_hit_budget(my_team: pd.DataFrame, bank: float) -> float:
@@ -246,11 +240,25 @@ def free_hit_budget(my_team: pd.DataFrame, bank: float) -> float:
 
 
 def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> FreeHitPick:
-    """The best Free Hit squad for one GW (free_hit_squad) with tm.pick_xi's XI, captain,
-    vice-captain and bench order, as Home and My Squad would set it, scored by tm.expected_points."""
+    """The Free Hit squad for one GW: the best XI by projected points (free_hit_xi: players over
+    FH_XI_MIN_PTS, within the budget less FH_BENCH_RESERVE, more if no bench fits what's left), the
+    best bench the money left buys (free_hit_bench), and Home's captain, vice-captain and bench order
+    for that XI, scored by tm.expected_points (XI, armband, autosubs)."""
     pool = gw_view(all_players.drop_duplicates("player_id"), gw, next_gw)
-    squad, hit = free_hit_squad(pool, budget)
-    r = tm.expected_points(squad, "_p")
+    stars = pool[pool["_p"] > FH_XI_MIN_PTS]
+    xi, bench = pool.head(0), pool.head(0)
+    for step in range(FH_RESERVE_TRIES + 1):
+        xi = free_hit_xi(stars, "_p", budget=float(budget) - FH_BENCH_RESERVE - step * FH_RESERVE_STEP,
+                         club_cap=tm.MAX_PER_CLUB)
+        if len(xi) < 11:
+            break
+        bench = free_hit_bench(pool, xi, float(budget) - float(xi["price"].sum()))
+        if len(bench) == 4:
+            break
+    if len(xi) < 11 or len(bench) < 4:
+        xi, bench = pool.head(0), pool.head(0)          # no legal 15 fits the money
+    squad = pd.concat([xi, bench], ignore_index=True)
+    r = tm.expected_points(squad, "_p", xi_ids=xi["player_id"])
     xi, cap = r["starting_xi"], r["captain"]
     points = float(xi["_p"].sum()) + (float(cap["_p"]) if cap is not None else 0.0)
     return FreeHitPick(gw=int(gw), squad=squad, xi=xi, bench=r["bench"], captain=cap, vice=r["vice_captain"],
@@ -258,7 +266,7 @@ def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: floa
                        armband=r["armband_xpts"], autosub_points=round(float(r["autosub_xpts"]), 3),
                        total=r["expected_total"],
                        cost=round(float(pd.to_numeric(squad["price"], errors="coerce").sum()), 1),
-                       budget=round(float(budget), 1), hit_time_limit=hit)
+                       budget=round(float(budget), 1))
 
 
 def free_hit_gain(my_team: pd.DataFrame, all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> float:

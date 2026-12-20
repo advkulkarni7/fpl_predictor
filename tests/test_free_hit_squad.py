@@ -1,4 +1,5 @@
-"""The Free Hit squad (chip_planner.free_hit_pick): all 15 picked together, with Home's captain."""
+"""The Free Hit squad (chip_planner.free_hit_pick): the best XI, the best bench the money left buys,
+Home's captain and vice-captain, scored with the armband and autosubs."""
 from __future__ import annotations
 
 import numpy as np
@@ -55,7 +56,8 @@ def test_the_free_hit_squad_is_legal(budget):
     pool = market()
     pick = chip_planner.free_hit_pick(pool, GW, GW, budget)
     assert_legal(pick, budget)
-    assert not pick.hit_time_limit
+    # the XI leaves the bench reserve; the bench gets all the money left
+    assert float(pick.xi["price"].sum()) <= budget - chip_planner.FH_BENCH_RESERVE + 1e-6
 
 
 def test_captain_and_vice_follow_homes_rule():
@@ -97,21 +99,40 @@ def _fixed_pool() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def test_the_pick_builds_the_team_around_the_better_captain():
-    """Without the captain the pair's XI scores more (GK 4 + 3 DEF 12 + 5 MID 22.5 + 14 = 52.5 vs
-    the star's GK 4 + 4 DEF 16 + 5 MID 22.5 + 9 = 51.5), so the old pick (the XI's points alone) took
-    the pair; with the captain counted twice the star's squad scores more (60.5 vs 59.5)."""
-    pick = chip_planner.free_hit_pick(_fixed_pool(), GW, GW, FIXED_BUDGET)
-    assert pick.captain["player_id"] == 30 and 30 in set(pick.xi["player_id"])
-    assert not {32, 33} & set(pick.squad["player_id"])
-    assert pick.points == pytest.approx(51.5 + 9.0, abs=0.01)
-
-
-def test_bench_candidates_include_players_projected_under_half_a_point():
-    """The old pick left out players projected under 0.5; the bench can take them (the £4.0M forward)."""
+def test_the_xi_is_the_best_by_points_and_the_bench_the_best_the_money_left_buys():
+    """The XI gets £79.0M less the £17.0M reserve: the two £9.5M forwards (GK 4 + 3 DEF 12 + 5 MID 22.5
+    + 14 = 52.5) beat the star (51.5). That leaves £17.0M: the £4.0M goalkeeper, two £4.5M defenders and
+    the £4.0M forward projected 0.3 (players under 0.5 can sit on the bench; the £5.0M one doesn't fit)."""
     pick = chip_planner.free_hit_pick(_fixed_pool(), GW, GW, FIXED_BUDGET)
     assert_legal(pick, FIXED_BUDGET)
-    assert 34 in set(pick.bench["player_id"]) and (pick.bench["_p"] < 0.5).any()
+    assert {32, 33} <= set(pick.xi["player_id"]) and 30 not in set(pick.squad["player_id"])
+    assert set(pick.bench["player_id"]) == {2, 34} | (set(range(10, 15)) - set(pick.xi["player_id"]))
+    assert pick.cost == pytest.approx(79.0) and (pick.bench["_p"] < 0.5).any()
+    assert pick.points == pytest.approx(52.5 + 7.0, abs=0.01)          # a £9.5M forward captained
+
+
+def test_a_bigger_reserve_when_no_bench_fits_what_the_xi_leaves(monkeypatch):
+    """With no reserve the XI spends nearly everything and no legal bench fits: the XI leaves more,
+    step by step, until one does (2025/26 GW5 of the replay needed one £0.5M step)."""
+    monkeypatch.setattr(chip_planner, "FH_BENCH_RESERVE", 0.0)
+    monkeypatch.setattr(chip_planner, "FH_RESERVE_STEP", 4.0)
+    pick = chip_planner.free_hit_pick(market(), GW, GW, 100.0)
+    assert_legal(pick, 100.0)
+    # no step large enough: no squad rather than an XI with no bench
+    monkeypatch.setattr(chip_planner, "FH_RESERVE_TRIES", 0)
+    assert chip_planner.free_hit_pick(market(), GW, GW, 100.0).squad.empty
+
+
+def test_a_given_xi_is_kept_when_scoring():
+    """tm.expected_points with xi_ids scores that XI even when a bench player projects more (the Free
+    Hit's XI is picked within less money than the whole squad has)."""
+    pick = chip_planner.free_hit_pick(market(seed=4), GW, GW, 100.0)
+    sq = pick.squad.copy()
+    best_bench = sq.index[sq["player_id"] == pick.bench.iloc[0]["player_id"]][0]
+    sq.loc[best_bench, "_p"] = 20.0                                    # better than any starter now
+    kept = tm.expected_points(sq, "_p", xi_ids=pick.xi["player_id"])
+    assert set(kept["starting_xi"]["player_id"]) == set(pick.xi["player_id"])
+    assert set(tm.expected_points(sq, "_p")["starting_xi"]["player_id"]) != set(pick.xi["player_id"])
 
 
 def test_no_squad_fits_gives_an_empty_pick():
