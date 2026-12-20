@@ -17,6 +17,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 import pandas as pd
 import numpy as np
 import plotly.express as px
@@ -136,12 +137,14 @@ if BACKEND_AVAILABLE:
 st.set_page_config(
     page_title="FPL AI Assistant",
     page_icon="⚽",
-    layout="wide",
+    # Streamlit's centred layout: its main box is drawn there before the script runs, and floodlit.CSS widens the
+    # content inside it, so the box never moves (the wide layout moved it on every laptop's first load: A1)
     initial_sidebar_state="collapsed",   # no sidebar: the tab bars (app_nav) replace it
 )
 
 
-st.markdown("""
+# The app's base styles: injected with the others in one block (below), before anything shows
+BASE_CSS = """
 <style>
 
 :root {
@@ -186,10 +189,6 @@ html, body {
 }
 
 
-.main .block-container {
-    padding: 1.4rem 2rem 1.6rem;
-    max-width: 1440px;
-}
 
 .fpl-card {
     background: linear-gradient(160deg, var(--surface) 0%, var(--surface-soft) 100%);
@@ -291,19 +290,6 @@ html, body {
     border-color: var(--danger);
 }
 
-.entity-line {
-    display: flex;
-    align-items: center;
-    gap: 0.55rem;
-    margin-top: 0.25rem;
-}
-.team-badge {
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    object-fit: contain;
-    background: rgba(255, 255, 255, 0.06);
-}
 .lineup-board {
     position: relative;
     border: 1px solid #3A4E7C;
@@ -388,23 +374,6 @@ html, body {
 .xi-role.vc { border-color: #A9B6CF; color: #A9B6CF; }
 .xi-role.blank { border-color: #FFB98A; color: #FFB98A; }
 .xi-role.dgw { border-color: #FFD45C; color: #FFE48F; }
-.player-face {
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 1px solid #2B3D66;
-    box-shadow: 0 0 0 1px rgba(13, 22, 40, 0.8), 0 8px 18px rgba(4, 10, 23, 0.6);
-    background: #0F1B33;
-}
-.player-face-sm {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 1px solid #2B3D66;
-    background: #0F1B33;
-}
 
 [data-testid="stTabs"] button {
     font-family: var(--fl-font);
@@ -513,7 +482,7 @@ html, body {
     }
 }
 </style>
-""", unsafe_allow_html=True)
+"""
 
 
 # Dark for everyone until track 1 step 3 (.streamlit/config.toml has one dark theme); the light tokens
@@ -568,8 +537,8 @@ def _hex_to_rgba(hex_color: str, alpha: float) -> str:
     return f"rgba({r},{g},{b},{float(alpha):.3f})"
 
 
-def inject_global_styles(tokens: dict):
-    """Inject theme overrides + shell styling on top of the base CSS."""
+def global_styles_css(tokens: dict) -> str:
+    """The theme overrides and shell styling on top of the base CSS (one <style> block)."""
     is_light = tokens.get("name") == "light"
     sidebar_text = "#F2EFE9" if is_light else tokens["text"]
     sidebar_hover = "rgba(242,239,233,0.08)" if is_light else "rgba(255,255,255,0.05)"
@@ -586,7 +555,7 @@ def inject_global_styles(tokens: dict):
     dropdown_hover2 = "rgba(10,115,84,0.22)" if is_light else "#3A4E7C"  # stronger for selected
     nav_radio_key = "Navigation"
 
-    st.markdown(
+    return (
         f"""
         <style>
 
@@ -644,10 +613,6 @@ def inject_global_styles(tokens: dict):
             border-radius: 6px;
         }}
 
-        .main .block-container {{
-            padding: 1.0rem 1.4rem 1.4rem;
-            max-width: 1560px;
-        }}
 
         [data-testid="stSidebar"] {{
             background: linear-gradient(180deg, {tokens["sidebar"]} 0%, {tokens["sidebar_2"]} 100%) !important;
@@ -1364,8 +1329,7 @@ def inject_global_styles(tokens: dict):
             }}
         }}
         </style>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 
@@ -1978,36 +1942,6 @@ def load_all_data(team_id: int, refresh: int = 0):
     }
 
 
-def build_asset_maps(bootstrap: dict):
-    """Build player and team image URL maps from FPL bootstrap payload."""
-    player_face_map = {}
-    team_badge_map = {}
-
-    for p in bootstrap.get("elements", []):
-        pid = int(p.get("id", 0))
-        code = p.get("code")
-        photo = str(p.get("photo", ""))
-        if code:
-            player_face_map[pid] = (
-                f"https://resources.premierleague.com/premierleague/photos/players/110x140/p{int(code)}.png"
-            )
-        elif photo:
-            player_face_map[pid] = (
-                "https://resources.premierleague.com/premierleague/photos/players/110x140/"
-                + photo.replace(".jpg", ".png")
-            )
-
-    for t in bootstrap.get("teams", []):
-        tid = int(t.get("id", 0))
-        code = t.get("code")
-        if code:
-            team_badge_map[tid] = (
-                f"https://resources.premierleague.com/premierleague/badges/70/t{int(code)}.png"
-            )
-
-    return player_face_map, team_badge_map
-
-
 def _xpts(row) -> float:
     """Use expected_pts when present, else predicted_pts."""
     try:
@@ -2109,54 +2043,6 @@ def pick_points_col(df: pd.DataFrame) -> str:
 
 
 
-def player_identity_html(
-    player_name: str,
-    team_name: str,
-    face_url: str = "",
-    badge_url: str = "",
-    subtitle: str = "",
-    face_class: str = "player-face",
-) -> str:
-    """Reusable player identity block with face and team badge."""
-    pname = _safe_text(player_name)
-    tname = _safe_text(team_name)
-    subtitle_safe = _safe_text(subtitle)
-    face = _safe_text(face_url) if face_url else ""
-    badge = _safe_text(badge_url) if badge_url else ""
-
-    fallback_initial = (pname[:1] or "?").upper()
-    face_final = face or ""
-    badge_final = badge or (
-        "data:image/svg+xml;utf8,"
-        "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'>"
-        "<circle cx='20' cy='20' r='19' fill='%23111a2e' stroke='%232e4f84' stroke-width='2'/>"
-        "<text x='50%' y='56%' text-anchor='middle' fill='%2337b6ff' "
-        "font-family='Archivo, Arial, sans-serif' font-size='15'>FC</text></svg>"
-    )
-    subtitle_html = (
-        f"<div style='font-size:0.8125rem; color:var(--muted); margin-top:0.1rem;'>{subtitle_safe}</div>"
-        if subtitle_safe else ""
-    )
-
-    return (
-        f"<div class='entity-line'>"
-        f"<img alt='' class='{face_class}' src='{face_final}' "
-        "onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" />"
-        f"<div class='{face_class}' style='display:none; align-items:center; justify-content:center;"
-        " color:var(--text); font-weight:700; background:linear-gradient(145deg,var(--surface-soft),var(--bg));'>"
-        f"{fallback_initial}</div>"
-        "<div style='min-width:0;'>"
-        f"<div style='font-weight:700; font-size:0.96rem; line-height:1.1;'>{pname}</div>"
-        "<div class='entity-line' style='margin-top:0.16rem; gap:0.35rem;'>"
-        f"<img alt='' class='team-badge' src='{badge_final}' onerror=\"this.onerror=null;this.style.display='none';\" />"
-        f"<span style='font-size:0.8125rem; color:var(--muted);'>{tname}</span>"
-        "</div>"
-        f"{subtitle_html}"
-        "</div>"
-        "</div>"
-    )
-
-
 def render_decision_banner(title: str, primary_action: str, reasons: list) -> None:
     """A decision card: the call and its reasons, each text or (text, ⓘ help) (ui_html.decision_banner_html)."""
     st.markdown(decision_banner_html(title, primary_action, reasons), unsafe_allow_html=True)
@@ -2206,9 +2092,12 @@ def render_stat_cards(cards: list[dict], compact: bool | None = None):
 _TABLES = [0]   # tables drawn this run: each gets its own keyed container (reset as the script reruns)
 
 
-def _column_formats(column_config: dict | None) -> tuple[dict, dict]:
-    """(labels, printf formats) per column from st.dataframe's column_config."""
-    labels, formats = {}, {}
+PICTURE_COLUMN_TYPES = ("image", "link")   # st.column_config types a phone row leaves out (no words to show)
+
+
+def _column_formats(column_config: dict | None) -> tuple[dict, dict, set]:
+    """(labels, printf formats, picture and link columns) from st.dataframe's column_config."""
+    labels, formats, pictures = {}, {}, set()
     for col, cfg in (column_config or {}).items():
         if isinstance(cfg, dict):
             if cfg.get("label"):
@@ -2216,9 +2105,11 @@ def _column_formats(column_config: dict | None) -> tuple[dict, dict]:
             fmt = (cfg.get("type_config") or {}).get("format")
             if isinstance(fmt, str) and "%" in fmt:
                 formats[col] = fmt
+            if (cfg.get("type_config") or {}).get("type") in PICTURE_COLUMN_TYPES:
+                pictures.add(col)
         elif isinstance(cfg, str):
             labels[col] = cfg
-    return labels, formats
+    return labels, formats, pictures
 
 
 def show_table(data, column_config: dict | None = None, **kwargs) -> None:
@@ -2229,10 +2120,10 @@ def show_table(data, column_config: dict | None = None, **kwargs) -> None:
     with st.container(key=f"fl_wide_{_TABLES[0]}"):
         st.dataframe(df, column_config=column_config, **kwargs)
     shown = df if kwargs.get("hide_index") else df.reset_index()
-    labels, formats = _column_formats(column_config)
+    labels, formats, pictures = _column_formats(column_config)
     cols = [str(c) for c in shown.columns if (column_config or {}).get(c, True) is not None]
     rows = shown.rename(columns=str).to_dict("records")
-    st.markdown(ui_html.rows_html(rows, cols, labels, formats), unsafe_allow_html=True)
+    st.markdown(ui_html.rows_html(rows, cols, labels, formats, skip=pictures), unsafe_allow_html=True)
 
 
 def render_insight_table(
@@ -2546,11 +2437,10 @@ def cached_score_all_formations(my_team_df: pd.DataFrame):
 
 
 
-def inject_dropdown_overrides(tokens: dict):
+def dropdown_css(tokens: dict) -> str:
     """
-    Re-inject dropdown CSS at the END of every page render.
-    BaseWeb injects its own theme CSS after our main inject_global_styles call,
-    overriding our dropdown styles. This runs last in the cascade so it wins.
+    The dropdowns' colours (one <style> block). BaseWeb puts its own styles in the page head; ours sit in
+    the body, after them, so they win at the same specificity wherever in the body they are.
     Light theme hover matches the chip/tag colour exactly for visual consistency.
     Dark theme uses a visible navy highlight.
     """
@@ -2565,8 +2455,8 @@ def inject_dropdown_overrides(tokens: dict):
     border   = tokens["line"]
     primary  = tokens["primary"]
 
-    st.markdown(f"""<style>
-    /* ── Dropdown override — late injection, wins cascade over BaseWeb ── */
+    return f"""<style>
+    /* ── Dropdown override ── */
 
     /* Container backgrounds */
     html body [data-baseweb="menu"],
@@ -2646,7 +2536,7 @@ def inject_dropdown_overrides(tokens: dict):
         color: {text} !important;
         opacity: 0.45 !important;
     }}
-    </style>""", unsafe_allow_html=True)
+    </style>"""
 
 
 def _coerce_snapshot_datetime(value) -> datetime | None:
@@ -2714,9 +2604,11 @@ import plotly.io as pio   # noqa: E402
 pio.templates["floodlit"] = go.layout.Template(layout={**PLOTLY_THEME, "legend": {"font": {"size": 13}},
                                                        "hoverlabel": {"font": {"size": 13}}})
 pio.templates.default = "plotly_dark+floodlit"
-inject_global_styles(ui_tokens)
-inject_dropdown_overrides(ui_tokens)
-st.markdown(floodlit.CSS, unsafe_allow_html=True)
+# every style in one block, the page's first element (layout check A1): st.markdown, whose renderer is in
+# Streamlit's main bundle, so the CSS applies the moment it arrives (st.html waits for its own chunk to load, and on a
+# cold start the page drew unstyled first); floodlit.CSS hides the block, a block of only CSS takes no room
+st.markdown(floodlit.one_style(BASE_CSS, global_styles_css(ui_tokens), dropdown_css(ui_tokens), floodlit.CSS),
+            unsafe_allow_html=True)
 
 # Settings' values live in its widgets' keys; saved again here so they survive while Settings isn't open
 # (Streamlit drops a widget's value on a run that doesn't draw it).
@@ -2803,24 +2695,27 @@ def team_header(team_id: int) -> str:
                                     entry.get("summary_overall_rank"), gw, countdown, deadline_txt, tone)
 
 
-def render_nav_bars(active_section: str, team_id: int) -> None:
+def render_nav_bars(active_section: str, team_id: int) -> DeltaGenerator:
     """The top tab bar (laptop: the app's name, the tabs with More's pages as tabs of their own, the team's
     header on the right; phone: the team's header only) and the phone's bottom tab bar (the five tabs). Every
-    link keeps the team in the URL."""
+    link keeps the team in the URL. Returns the header's slot: the team's name, points and countdown go in once
+    FPL's entry has loaded, inside a bar already drawn (nothing moves: layout check A1)."""
     qp = team_link_params(team_id)
-    st.markdown(floodlit.active_tab_css(app_nav.bar_tab(active_section), active_section), unsafe_allow_html=True)
+    st.html(floodlit.active_tab_css(app_nav.bar_tab(active_section), active_section))     # CSS only: no room taken
     with st.container(key="fl_topbar", horizontal=True):
         st.markdown("<div class='fl-brand'>FPL <b>AI Assistant</b></div>", unsafe_allow_html=True)
         # laptops show More's pages as their own tabs (Streamlit's popover menu fails an accessibility check)
         for k in app_nav.laptop_tabs(ANALYST_READY):
             with st.container(key=f"fl_nav_{k}"):
-                st.page_link(NAV_PAGES[k], label=app_nav.SECTION[k].title, query_params=qp)
-        st.markdown(team_header(team_id), unsafe_allow_html=True)
+                st.page_link(NAV_PAGES[k], label=app_nav.SECTION[k].title, query_params=qp,
+                             help=app_nav.SECTION[k].title)    # the tooltip when only its icon shows
+        header = st.empty()
     with st.container(key="fl_bottombar", horizontal=True):
         for s in app_nav.SECTIONS:
             if s.in_bar:
                 with st.container(key=f"fl_tab_{s.key}"):
                     st.page_link(NAV_PAGES[s.key], label=s.title, icon=s.icon, query_params=qp)
+    return header
 
 
 if st.session_state.get("show_team_id_help", False):
@@ -2834,7 +2729,10 @@ if team_id_input <= 0:
     st.warning("Team ID is not set. Enter your FPL Team ID in Settings and click GO.")
     st.stop()
 
-_bars_slot = st.container()   # the tab bars go here, filled once the team's name has loaded
+# the tab bars first, at once; the team's header fills in once FPL's entry has loaded (floodlit.CSS gives the bars
+# their height from the start, so nothing moves: layout check A1)
+with st.container(key="fl_bars"):
+    HEADER_SLOT = render_nav_bars(section, team_id_input)
 
 # Home: the title and the deadline at once (from FPL's next event), and on a first visit this session the
 # placeholder of the three cards, before the team's data loads and the plan is made (a few seconds the first
@@ -2889,8 +2787,7 @@ if _ft_team > 0 and _ft_error is None:
 if "cfg_free_transfers" not in st.session_state:
     st.session_state["cfg_free_transfers"] = 1
 
-with _bars_slot:
-    render_nav_bars(section, team_id_input)
+HEADER_SLOT.markdown(team_header(team_id_input), unsafe_allow_html=True)
 
 
 
@@ -2952,14 +2849,28 @@ def _render_projections_without_team():
         return
     if "expected_pts" not in p.columns:
         return
-    render_section_header("Top projected players next GW")
-    cols = st.columns(4)
-    for c, pos in zip(cols, ["Goalkeeper", "Defender", "Midfielder", "Forward"]):
-        g = p[p["position"] == pos].nlargest(10, "expected_pts")
-        c.markdown(f"**{pos}s**")
-        c.dataframe(g[["player_name", "team_name", "expected_pts"]].rename(
-            columns={"player_name": "Player", "team_name": "Team", "expected_pts": "xPts"}).round(2),
-            hide_index=True, width="stretch")
+    # FPL's short names for players and clubs (the file has full names), from the bootstrap when FPL answers
+    try:
+        boot = cached_bootstrap()
+    except (requests.RequestException, ValueError) as exc:
+        logging.getLogger(__name__).warning("Short names for the projections unavailable: %s", exc)
+        boot = {}
+    web = {int(e["id"]): e.get("web_name") for e in boot.get("elements", []) if e.get("web_name")}
+    short = {int(t["id"]): t.get("short_name") for t in boot.get("teams", []) if t.get("short_name")}
+    if "player_id" in p.columns:
+        p["player_name"] = p["player_id"].map(web).fillna(p["player_name"])
+    if "team_id" in p.columns:
+        p["team_name"] = p["team_id"].map(short).fillna(p["team_name"])
+    # two tables a row on laptops, each through show_table (stacked rows on phones: layout check H12, H13)
+    st.markdown("<div class='fl-card-title'>Top projected players next GW</div>", unsafe_allow_html=True)
+    for pair in (tm.POS[:2], tm.POS[2:]):
+        for c, pos in zip(st.columns(2, gap="medium"), pair):
+            with c:
+                st.markdown(f"<div class='fl-card-title'>{_safe_text(pos)}s</div>", unsafe_allow_html=True)
+                g = p[p["position"] == pos].nlargest(10, "expected_pts")
+                show_table(g[["player_name", "team_name", "expected_pts"]].rename(
+                    columns={"player_name": "Player", "team_name": "Team", "expected_pts": "xPts"}).round(2),
+                    hide_index=True, width="stretch", column_config={"xPts": st.column_config.NumberColumn(format="%.2f")})
 
 
 PROJECTIONS_MISSING_NOTICE = "Projections are missing right now; the next update will rebuild them."
@@ -3236,17 +3147,13 @@ if chip_plan and ON_BACKUP_MODEL:
 # (the AI Analyst reads it when it has been made). A placeholder shows while it works; no quicker answer
 # comes first. Chips play only in chip_planner's weeks; none on the backup model.
 PLAN_PAGES = ("Home", "Transfer Planner", "Use Chips")
-ASSET_COLUMNS = ("player_face", "team_badge")    # picture links only (added below for the pages)
 
 
 def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | None, dict | None, bool]:
     """(the week-by-week plan, chip_planner's schedule as the plan plays it, whether a plan was made
     for this team and data): planned here only if compute is set, else read from the store."""
     chip_info_json = json.dumps(chip_info, default=str)
-    # the face and badge columns are added after the plan pages read the store (the AI Analyst reads it
-    # later): left out, so every page finds the same plan
-    inputs = lambda df: df.drop(columns=list(ASSET_COLUMNS), errors="ignore")
-    key = plan_key(inputs(my_team), inputs(others), float(bank_balance), int(free_transfers), chip_info_json,
+    key = plan_key(my_team, others, float(bank_balance), int(free_transfers), chip_info_json,
                    [(r["chip"], r["gw"]) for r in (schedule or {}).get("plan", [])], int(current_gw) + 1,
                    not ON_BACKUP_MODEL)
     store = _plan_store()
@@ -3307,6 +3214,20 @@ def captain_picks_line(xi_result: dict | None) -> str:
                  else f"No differential (under {tm.DIFFERENTIAL_OWNERSHIP:.0f}% owned) within "
                       f"{tm.DIFFERENTIAL_MIN_SHARE:.0%} of the best captain's points")
     return " \u00b7 ".join(parts)
+
+
+def captain_gap(xi_result: dict | None) -> tuple[str, str]:
+    """('2.5 ahead of Ødegaard, the next best', what the number is, for an ⓘ): the XI pick's captain's lead
+    among the XI's players with a fixture (tm.captain_margin); ('', '') without a next best. Home and My Squad."""
+    xi = (xi_result or {}).get("starting_xi")
+    if xi is None or xi.empty:
+        return "", ""
+    blank = (xi["is_blank_next_gw"].fillna(False).astype(bool) if "is_blank_next_gw" in xi.columns
+             else pd.Series(False, index=xi.index))
+    playing = xi[~blank]
+    return captain_gap_text(tm.captain_margin(playing, pick_points_col(playing)))
+
+
 squad_violations = []
 try:
     squad_violations = validate_squad(my_team)
@@ -3322,22 +3243,35 @@ ownership_map = {p["id"]: float(p.get("selected_by_percent", 0)) for p in player
 teams_df = pd.DataFrame(bootstrap["teams"])
 team_name_map = teams_df.set_index("id")["name"].to_dict()
 team_short_map = teams_df.set_index("id")["short_name"].to_dict()
-player_face_map, team_badge_map = build_asset_maps(bootstrap)
+# Club shirts (shirts.py) wherever a player or club is pictured, no photos: FPL's photo links fail for some
+# players and Streamlit strips the fallbacks (layout check T1). FPL club codes by FPL team ID and player.
+CLUB_CODE = {int(t["id"]): t.get("code") for t in bootstrap.get("teams", [])}
+PLAYER_CLUB = {int(e["id"]): CLUB_CODE.get(e.get("team")) for e in bootstrap.get("elements", [])}
+SHIRT_PX = 32              # a shirt beside a name (Home's pitch draws its own at the same size)
 
-# Attach visual assets once and reuse everywhere (ASSET_COLUMNS).
-for df in (my_team, others, enriched_df):
-    if "player_id" in df.columns:
-        df["player_face"] = df["player_id"].map(player_face_map).fillna("")
-    if "team_id" in df.columns:
-        df["team_badge"] = df["team_id"].map(team_badge_map).fillna("")
+
+def shirt_of(pid, size: int = SHIRT_PX) -> str:
+    """The player's club shirt as inline SVG (the neutral shirt when his club is unknown)."""
+    try:
+        return shirts.shirt_svg(PLAYER_CLUB.get(int(pid)), size)
+    except (TypeError, ValueError):
+        return shirts.shirt_svg(None, size)
+
+
+def shirt_column(df: pd.DataFrame) -> pd.Series:
+    """Each row's club shirt as a data: URL, for a table's ImageColumn (from team_id)."""
+    uris = {tid: shirts.shirt_data_uri(code) for tid, code in CLUB_CODE.items()}
+    return df["team_id"].map(uris).fillna(shirts.shirt_data_uri(None)) if "team_id" in df.columns else \
+        pd.Series(shirts.shirt_data_uri(None), index=df.index)
+
+
+SHIRT_COLUMN = st.column_config.ImageColumn("Shirt", width="small")
 
 
 if page == "Home":
     # Home (step C): this week's calls and my team. The title "Gameweek N" and the deadline sit above (the
     # header). The transfer card (wide) with the captain and chip cards beside it, the pitch with Worth a look
     # and Money beside it, then More about my team: My Squad's other sections, moved.
-    _club_code = {int(t["id"]): t.get("code") for t in bootstrap.get("teams", [])}
-    _elem_club = {int(e["id"]): _club_code.get(e.get("team")) for e in bootstrap.get("elements", [])}
     _team_short_name = {int(t["id"]): t.get("short_name", "") for t in bootstrap.get("teams", [])}
     _rows_by_id = {int(r["player_id"]): r for _, r in pd.concat([my_team, others]).drop_duplicates("player_id").iterrows()}
 
@@ -3367,17 +3301,23 @@ if page == "Home":
         transfer_reasons = []
 
 
-    # Captain decision: the XI pick's captain (tm.pick_xi), as on My Squad
+    # Captain decision: the XI pick's captain (tm.pick_xi), as on My Squad. One line of why, his lead over the next
+    # best; the armband's sum, the vice-captain, any start warning and the safe and differential picks sit behind
+    # its ⓘ (a start warning is also in Worth a look).
     top_cap_home = xi_result.get("captain") if xi_result else None   # tm.pick_xi: top Cap EV in the XI
+    _vice = xi_result.get("vice_captain") if xi_result else None
     if top_cap_home is not None and not bool(top_cap_home.get("is_blank_next_gw", False) or False):
         captain_pick = str(top_cap_home["player_name"])
-        captain_sub = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = "
-                       f"{_xpts(top_cap_home) * CAP_MULT:.1f} pts" + (" (Triple Captain)" if tc_this_week else ""))
-        captain_sub += "".join(f" \u00b7 \u26a0 {w}" for w in xi_result.get("start_warnings", []))
-        captain_sub += f" \u00b7 {captain_picks_line(xi_result)}"
+        _armband = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = {_xpts(top_cap_home) * CAP_MULT:.1f} pts"
+                    + (" (Triple Captain)" if tc_this_week else ""))
+        captain_line = captain_gap(xi_result)[0] or _armband
+        captain_help = " ".join(p for p in (
+            f"{_armband}.", f"Vice-captain: {_vice['player_name']}." if _vice is not None else "",
+            *(f"\u26a0 {w}." for w in xi_result.get("start_warnings", [])),
+            f"{captain_picks_line(xi_result)}." if captain_picks_line(xi_result) else "", CAP_EV_HELP) if p)
     else:
         captain_pick = "No clear captain"
-        captain_sub = "No captain with a fixture"
+        captain_line, captain_help = "No captain with a fixture", ""
 
     # ── Chip card logic: pick the most relevant available chip ───────────────
     # Priority: Bench Boost > Triple Captain > Free Hit > Wildcard
@@ -3493,16 +3433,18 @@ if page == "Home":
     _moves_html = ""
     if _first is not None and _first.chip not in ("Free Hit", "Wildcard") and transfer_move != "No strong move":
         _moves_html = "".join(ui_html.move_row_html(
-            shirts.shirt_svg(_elem_club.get(int(o))), PLAYER_NAMES.get(o, str(o)), _start_of(o),
-            shirts.shirt_svg(_elem_club.get(int(i))), PLAYER_NAMES.get(i, str(i)), _start_of(i)) for o, i in _first.moves)
+            shirts.shirt_svg(PLAYER_CLUB.get(int(o))), PLAYER_NAMES.get(o, str(o)), _start_of(o),
+            shirts.shirt_svg(PLAYER_CLUB.get(int(i))), PLAYER_NAMES.get(i, str(i)), _start_of(i)) for o, i in _first.moves)
         if _first.hit:
             _moves_html += f"<span class='fl-pill fl-hit'>\u2212{int(_first.hit)} hit</span>"
-    _vice = xi_result.get("vice_captain") if xi_result else None
-    _vice_line = f"Vice-captain: {_vice['player_name']}" if _vice is not None else ""
 
     qp_team = team_link_params()
-    _top_l, _top_r = st.columns([2, 1], gap="medium")
-    with _top_l:
+    # One pair of columns (layout check H1): left the transfer card, then the pitch; right the captain and chip
+    # cards, Worth a look and Money. On a phone the three calls come first (floodlit.CSS orders them: transfer,
+    # captain, chip, then the pitch and the rest).
+    with st.container(key="fl_home_grid"):
+        _left, _right = st.columns([2, 1], gap="medium")
+    with _left:
         with st.container(key="fl_home_transfer"):
             st.markdown(ui_html.call_card_html(
                 "Transfer", transfer_call,
@@ -3514,17 +3456,16 @@ if page == "Home":
                 if _first is not None and _first.chip == "Free Hit":
                     st.page_link(NAV_PAGES["chips"], label="Free Hit list", icon=":material/list:",
                                  query_params=qp_team)
-    with _top_r:
+    with _right:
         with st.container(key="fl_home_captain"):
             st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick),
-                                               [(captain_sub, CAP_EV_HELP), _vice_line]), unsafe_allow_html=True)
+                                               [(captain_line, captain_help)]), unsafe_allow_html=True)
         with st.container(key="fl_home_chip"):
             st.markdown(ui_html.call_card_html(_chip_label, _chip_action, [_chip_sub], value_color=_chip_color),
                         unsafe_allow_html=True)
             st.page_link(NAV_PAGES["chips"], label="Chips", icon=":material/arrow_forward:", query_params=qp_team)
 
     # ── My team: one row per line of the formation, then the bench in autosub order; a tap opens details ──
-    _mid_l, _mid_r = st.columns([2, 1], gap="medium")
     _picked = st.session_state.get("fl_player")
     _cap_id = int(top_cap_home["player_id"]) if top_cap_home is not None else None
     _vice_id = int(_vice["player_id"]) if _vice is not None else None
@@ -3558,35 +3499,37 @@ if page == "Home":
         points = [(f"GW{g}", f"{(_xpts(row) if g == NEXT_GW else float(row.get(f'proj_gw{g}') or 0.0)):.1f}")
                   for g in _detail_gws]
         sell = row.get("sell_price") if pid in set(my_team["player_id"]) else None
+        # Close sits at the panel's top right, beside the player tapped, so it is never under the phone's tab
+        # bar (layout check H3); Plan a transfer under the details
+        st.button("Close", key=f"fl_close_{pid}", on_click=_pick, args=(pid,), icon=":material/close:")
         st.markdown(ui_html.player_details_html(
-            PLAYER_NAMES.get(pid, str(row["player_name"])), shirts.shirt_svg(_elem_club.get(pid), 44),
+            PLAYER_NAMES.get(pid, str(row["player_name"])), shirts.shirt_svg(PLAYER_CLUB.get(pid), 44),
             str(row.get("team_name", "")), str(row.get("position", "")), float(row.get("price", 0) or 0),
             float(sell) if sell is not None else None, ui_html.start_text(start_chance(row)),
             ui_html.fpl_flag_text(chance_map.get(pid)), str(news_map.get(pid) or ""), fixtures, points),
             unsafe_allow_html=True)
-        _c1, _c2 = st.columns(2)
-        if _c1.button("Plan a transfer", key=f"fl_plan_{pid}", type="primary", width="stretch"):
+        if st.button("Plan a transfer", key=f"fl_plan_{pid}", type="primary", width="stretch"):
             st.session_state["transfer_focus_player"] = row["player_name"]
             st.session_state["_scroll_top"] = True     # Transfers opens at its top, the focus panel first
             go_to("transfers")
-        _c2.button("Close", key=f"fl_close_{pid}", on_click=_pick, args=(pid,), width="stretch")
 
-    with _mid_l:
+    with _left, st.container(key="fl_home_team"):
         st.markdown("<div class='fl-card-title'>My team</div>", unsafe_allow_html=True)
         if xi_result and not xi_result["starting_xi"].empty:
             # each player's shirt, in his club's colours, behind his button
             _squad_ids = pd.concat([xi_result["starting_xi"], xi_result["bench"]])["player_id"].astype(int)
-            st.markdown("<style>" + "".join(
+            st.html("<style>" + "".join(
                 f"[class*='st-key-fl_pitch_'] .st-key-fl_pl_{p} .stButton button {{ background: "
-                f"url(\"{shirts.shirt_data_uri(_elem_club.get(p))}\") center 6px / 32px 32px no-repeat, "
+                f"url(\"{shirts.shirt_data_uri(PLAYER_CLUB.get(p))}\") center 6px / 32px 32px no-repeat, "
                 f"{floodlit.CARD} !important; }}"
-                for p in _squad_ids) + "</style>", unsafe_allow_html=True)
+                for p in _squad_ids) + "</style>")
             for _pos, _line in team_view.pitch_lines(xi_result["starting_xi"]):
                 with st.container(horizontal=True, key=f"fl_pitch_{_pos.lower()}"):
                     for _, _r in _line.iterrows():
                         _player_button(_r)
                 if _picked in set(_line["player_id"].astype(int)):
-                    _details(int(_picked))
+                    with st.container(key="fl_details"):
+                        _details(int(_picked))
             st.markdown("<div class='fl-card-title'>Bench: goalkeeper, then autosub order</div>", unsafe_allow_html=True)
             _b = xi_result["bench"]
             _bench = pd.concat([_b[_b["position"] == "Goalkeeper"], _b[_b["position"] != "Goalkeeper"]])
@@ -3594,8 +3537,9 @@ if page == "Home":
                 for _, _r in _bench.iterrows():
                     _player_button(_r)
             if _picked in set(_bench["player_id"].astype(int)):
-                _details(int(_picked))
-    with _mid_r:
+                with st.container(key="fl_details"):
+                    _details(int(_picked))
+    with _right, st.container(key="fl_home_side"):
         _start_map = {int(r["player_id"]): start_chance(r) for _, r in my_team.iterrows()}
         st.markdown(ui_html.worth_a_look_html(team_view.worth_a_look(my_team, _start_map, chance_map,
                                                                      tm.VALUE_MIN_START)), unsafe_allow_html=True)
@@ -3682,7 +3626,7 @@ if page == "Home":
             vc   = xi_result["vice_captain"]
             bench = xi_result["bench"]
 
-            tab_xi, tab_captain = st.tabs(["Players and formations", "Captain & Chips"])
+            tab_xi, tab_captain = st.tabs(["Formations", "Captain and chips"])     # one line on a 360 px phone
 
             with tab_xi:
                 # ── Interactive player inspector ──────────────────────────────────────
@@ -3728,8 +3672,6 @@ if page == "Home":
 
                         # ── Status card ───────────────────────────────────────────────
                         with col_status:
-                            face = _safe_text(pr.get("player_face", ""))
-                            badge = _safe_text(pr.get("team_badge", ""))
                             role_tag = "Starting XI" if is_in_xi else "Bench"
                             # Use inline hex/token colours to avoid var(--x) breaking markdown
                             role_color_val = "#FFD45C" if is_in_xi else "#A9B6CF"
@@ -3753,11 +3695,10 @@ if page == "Home":
                             _status_html = (
                                 "<div class='fpl-card' style='min-height:160px;'>"
                                 "<div style='display:flex;align-items:center;gap:0.55rem;margin-bottom:0.5rem;'>"
-                                f"<img alt='' class='player-face' src='{face}' onerror=\"this.onerror=null;this.style.display='none';\" />"
+                                f"{shirt_of(pid, 44)}"
                                 "<div>"
                                 f"<div style='font-weight:800;font-size:0.95rem;line-height:1.1;'>{player_str}{cap_tag}</div>"
                                 "<div style='display:flex;align-items:center;gap:0.3rem;margin-top:0.2rem;'>"
-                                f"<img alt='' class='team-badge' src='{badge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
                                 f"<span style='font-size:0.8125rem;color:#A9B6CF;'>{team_str} · {pos_str}</span>"
                                 "</div></div></div>"
                                 f"<div style='font-size:0.82rem;margin-bottom:0.3rem;'>"
@@ -3827,13 +3768,11 @@ if page == "Home":
                                     gain = float(rep["_gain"])
                                     cost_diff = float(rep["_cost"])
                                     gain_color = "var(--primary)" if gain > 0 else "var(--danger)"
-                                    rep_face = _safe_text(rep.get("player_face", ""))
                                     rep_html += (
                                         f"<div style='display:flex; justify-content:space-between; align-items:center;"
                                         f"padding:0.28rem 0; border-bottom:1px solid var(--line);'>"
                                         f"<div style='display:flex; align-items:center; gap:0.3rem; min-width:0;'>"
-                                        f"<img alt='' class='player-face-sm' src='{rep_face}' style='width:22px;height:22px;'"
-                                        f"onerror=\"this.onerror=null;this.style.display='none';\" />"
+                                        f"{shirt_of(rep['player_id'], 22)}"
                                         f"<span style='font-size:0.8125rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100px;'>"
                                         f"{_safe_text(rep['player_name'])}</span>"
                                         f"</div>"
@@ -3985,8 +3924,7 @@ if page == "Home":
                 _non_blank_cap = cap_df[~_blank_mask_cap]
                 top3_cap = _non_blank_cap.nlargest(3, "_cap_sort")
                 # the gap to the next-best captain, on the score the pick is made on
-                _cap_gap_txt, _cap_gap_help = captain_gap_text(
-                    tm.captain_margin(_non_blank_cap, pick_points_col(_non_blank_cap)))
+                _cap_gap_txt, _cap_gap_help = captain_gap(xi_result)
                 # the one vice-captain: the XI pick's (tm.vice_captain), as on the lineup board
                 _vc_row = xi_result.get("vice_captain") if xi_result else None
 
@@ -4031,17 +3969,14 @@ if page == "Home":
                             _pname  = _safe_text(_prow.get("player_name", "Unknown"))
                             _pteam  = _safe_text(_prow.get("team_name", ""))
                             _prun   = _safe_text(_prow.get("fixture_run_label", "?"))
-                            _pface  = _safe_text(_prow.get("player_face", ""))
-                            _pbadge = _safe_text(_prow.get("team_badge", ""))
                             _pborder = "#FFB98A" if _pi == 0 else "#2B3D66"
                             _ppchg = _price_tag(float(_prow.get("predicted_price_change", 0) or 0))
                             _phtml = (
                                 f"<div class='fpl-card' style='border-color:{_pborder};text-align:center;'>"
                                 f"<div style='font-size:1.4rem;margin-bottom:0.35rem;'>{_medals_list[_pi]}</div>"
                                 f"<div style='display:flex;justify-content:center;margin-bottom:0.3rem;'>"
-                                f"<img alt='' class='player-face' src='{_pface}' onerror=\"this.onerror=null;this.style.display='none';\" /></div>"
+                                f"{shirt_of(_prow['player_id'], 44)}</div>"
                                 f"<div style='display:flex;justify-content:center;align-items:center;gap:0.3rem;'>"
-                                f"<img alt='' class='team-badge' src='{_pbadge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
                                 f"<div style='font-weight:800;font-size:0.98rem;'>{_pname}</div></div>"
                                 f"<div style='color:#A9B6CF;font-size:0.8125rem;margin-top:0.22rem;'>{_pteam} | {_prun}{_ppchg}</div>"
                                 f"<div style='font-family:var(--fl-font);font-size:1.25rem;color:#FFD45C;margin-top:0.45rem;'>{_xpts(_prow):.2f} xPts</div>"
@@ -4118,14 +4053,7 @@ if page == "Home":
                                 #{i+1} {'Emergency GK' if row['position']=='Goalkeeper'
                                        else 'First Sub' if i==0 else ''}
                             </div>
-                            {player_identity_html(
-                                row['player_name'],
-                                row.get('team_name', ''),
-                                row.get('player_face', player_face_map.get(int(row['player_id']), '')),
-                                row.get('team_badge', team_badge_map.get(int(row.get('team_id', 0)), '')),
-                                subtitle,
-                                'player-face-sm',
-                            )}
+                            {ui_html.identity_html(shirt_of(row['player_id']), row['player_name'], row.get('team_name', ''), subtitle)}
                             <div style='margin-top:0.3rem;'>{start_badge_html(row)}</div>
                         </div>
                         """), unsafe_allow_html=True)
@@ -4162,7 +4090,7 @@ if page == "Home":
             render_section_header("Full Squad Stats")
 
             disp_cols = [
-                "player_face", "team_badge", "player_name", "position", "team_name", "price",
+                "player_name", "position", "team_name", "price",
             ]
             if "expected_pts" in my_team.columns:
                 disp_cols.append("expected_pts")
@@ -4172,13 +4100,12 @@ if page == "Home":
             if "predicted_price_change" in my_team.columns:
                 disp_cols.append("predicted_price_change")
             disp = my_team[disp_cols].copy()
+            disp.insert(0, "Shirt", shirt_column(my_team))
             disp["ownership"] = disp.index.map(
                 lambda i: f"{_pct(ownership_map.get(int(my_team.loc[i,'player_id']), 0))}"
                 if i in my_team.index else "?"
             )
             disp = disp.rename(columns={
-                "player_face": "Face",
-                "team_badge": "Badge",
                 "player_name": "Player", "position": "Pos",
                 "team_name": "Team", "price": "£",
                 "expected_pts": "xPts", "pts_low": "Q10", "pts_high": "Q90",
@@ -4190,8 +4117,7 @@ if page == "Home":
 
             show_table(disp, width="stretch", hide_index=True,
                          column_config={
-                             "Face": st.column_config.ImageColumn("Face", width="small"),
-                             "Badge": st.column_config.ImageColumn("Badge", width="small"),
+                             "Shirt": SHIRT_COLUMN,
                              "xPts": st.column_config.NumberColumn(format="%.2f"),
                              "Q10": st.column_config.NumberColumn(format="%.2f"),
                              "Q90": st.column_config.NumberColumn(format="%.2f"),
@@ -4227,46 +4153,38 @@ elif page == "Fixture Planner":
         "Promoted": [_id_to_name[i] for i in _presets["Promoted"]],
         "Custom": [],
     }
-    show_all_teams = False
     render_section_header("Filters")
-    col2, col3, col4 = st.columns([1.4, 1, 1.2])
-    with col3:
-        show_all_teams = st.toggle("Show all 20 teams", value=False)
+    # one row of choices, the team list under them, then the range and what to rate: no column is left short
+    _f1, _f2, _f3 = st.columns(3, vertical_alignment="bottom")
+    preset = _f1.selectbox("Team preset", list(preset_map.keys()), key="fp_preset")
+    sort_mode = _f2.selectbox("Sort mode", ["Easiest overall", "Easiest next 2", "Blank risk"], key="fp_sort")
+    show_all_teams = _f3.toggle("Show all 20 teams", value=False, key="fp_all")
+    custom_team_selection = st.multiselect(
+        "Custom teams",
+        all_team_names,
+        default=preset_map.get(preset, []),
+        disabled=show_all_teams,
+        key=f"fp_teams_{preset}",     # a new preset fills the list afresh
+    )
+    _f4, _f5 = st.columns(2, vertical_alignment="bottom")
+    with _f4:
         gw_start, gw_end = st.select_slider(
             "GW range",
             options=future_gws,
             value=(default_start, default_end),
+            key="fp_gws",
         )
-    with col2:
-        preset = st.selectbox("Team preset", list(preset_map.keys()))
-        custom_team_selection = st.multiselect(
-            "Custom teams",
-            all_team_names,
-            default=preset_map.get(preset, []),
-            disabled=show_all_teams,
-        )
-    with col4:
-        sort_mode = st.selectbox("Sort mode", ["Easiest overall", "Easiest next 2", "Blank risk"])
     # Attackers face the opponent's defence, goalkeepers and defenders its attack (phase 2's
     # fixture_difficulty).
-    rate_for = st.radio("Rate fixtures for", ["Attackers (opponent's defence)", "Goalkeepers & defenders (opponent's attack)"],
-                        horizontal=True, key="fp_rate_for")
+    rate_for = _f5.radio("Rate fixtures for", ["Attackers (opponent's defence)", "Goalkeepers & defenders (opponent's attack)"],
+                         horizontal=True, key="fp_rate_for")
     rate_def = rate_for.startswith("Goalkeepers")
     _team_diff = load_team_difficulty()
 
-    # Build fixture heatmap data
     gws = [gw for gw in future_gws if gw_start <= gw <= gw_end]
-    gw_count = len(gws)
-    if gw_count == 0:
+    if not gws:
         st.info("Selected GW range contains no fixtures. Pick a wider range.")
         st.stop()
-    render_stat_cards(
-        [
-            {"label": "GW Window", "value": f"{gw_count}", "delta": f"GW{gw_start} to GW{gw_end}", "tone": "neutral"},
-            {"label": "All Teams", "value": "Yes" if show_all_teams else "Filtered", "delta": "Display mode", "tone": "positive" if show_all_teams else "neutral"},
-            {"label": "Sort", "value": sort_mode, "delta": "Ranking rule", "tone": "neutral"},
-        ]
-    )
 
     if show_all_teams:
         display_teams = teams_df2["name"].tolist()
@@ -4281,7 +4199,7 @@ elif page == "Fixture Planner":
             team_ids = my_team["team_id"].unique().tolist()
             display_teams = [team_name_map.get(tid, str(tid)) for tid in team_ids]
 
-    # Pre-index fixtures by (team_id, gw) — O(1) lookup replaces 760+ DataFrame filter ops
+    # Pre-index fixtures by (team_id, gw): (opponent's short name, H or A, difficulty)
     _fix_index: dict = {}
     for _fr in fixtures_df.to_dict("records"):
         _fgw = _fr.get("event")
@@ -4293,73 +4211,29 @@ elif page == "Fixture Planner":
             _fgw, _fth, _fta = int(_fgw), int(_fth), int(_fta)
         except (ValueError, TypeError):
             continue
-        _opp_h = team_name_map.get(_fta, "?")
         _fix_index.setdefault((_fth, _fgw), []).append((
-            team_short_map.get(_fta, _opp_h[:3].upper()), _opp_h, "H",
+            team_short_map.get(_fta, team_name_map.get(_fta, "?")[:3].upper()), "H",
             round(fixture_difficulty(_team_diff, _fta, True, float(_fr.get("team_h_difficulty", 3)), rate_def), 2),
-            team_badge_map.get(_fta, ""),
         ))
-        _opp_a = team_name_map.get(_fth, "?")
         _fix_index.setdefault((_fta, _fgw), []).append((
-            team_short_map.get(_fth, _opp_a[:3].upper()), _opp_a, "A",
+            team_short_map.get(_fth, team_name_map.get(_fth, "?")[:3].upper()), "A",
             round(fixture_difficulty(_team_diff, _fth, False, float(_fr.get("team_a_difficulty", 3)), rate_def), 2),
-            team_badge_map.get(_fth, ""),
         ))
 
-    # Build matrix
+    # Per team: each GW's average difficulty (0 for a blank), its blanks and its average over the window
     matrix = []
-    hover_txt = []
-    hover_meta = []
-    cell_labels = []
+    grid_rows = []
     blank_counts = []
     avg_diffs = []
-    gw_labels = [f"GW{g}" for g in gws]
-
     for tid in team_ids:
-        row_diffs = []
-        row_hover = []
-        row_meta = []
-        row_labels = []
-        blanks = 0
-        for gw in gws:
-            fixture_entries = _fix_index.get((int(tid), gw), [])
-            fixture_count = len(fixture_entries)
-            if fixture_count == 0:
-                row_diffs.append(0)
-                row_labels.append("<b>Blank</b>")
-                row_hover.append("Blank gameweek")
-                row_meta.append(["Blank", "", "-", 0.0, 0])
-                blanks += 1
-                continue
-
-            avg_diff = float(np.mean([x[3] for x in fixture_entries]))
-            first = fixture_entries[0]
-            first_short, first_opp, first_venue, _, first_badge = first
-
-            if fixture_count == 1:
-                row_diffs.append(avg_diff)
-                row_labels.append(f"{first_short} ({first_venue})<br><b>{avg_diff:.1f}</b>")
-                row_hover.append(f"vs {first_opp} ({'Home' if first_venue == 'H' else 'Away'}) · Difficulty {avg_diff:.1f}")
-                row_meta.append([first_opp, first_badge, first_venue, avg_diff, 1])
-            else:
-                opp_tokens = [f"{x[0]} ({x[2]})" for x in fixture_entries[:2]]
-                if fixture_count > 2:
-                    opp_tokens.append(f"+{fixture_count - 2}")
-                opp_label = "/".join(opp_tokens)
-                venues = "/".join([x[2] for x in fixture_entries[:2]])
-                row_diffs.append(avg_diff)
-                row_labels.append(f"{opp_label}<br><b>{avg_diff:.1f}</b> x{fixture_count}")
-                row_hover.append(f"{fixture_count} fixtures · Avg difficulty {avg_diff:.1f}")
-                row_meta.append([first_opp, first_badge, venues, avg_diff, fixture_count])
-
+        cells = {gw: _fix_index.get((int(tid), gw), []) for gw in gws}
+        row_diffs = [float(np.mean([x[2] for x in cells[gw]])) if cells[gw] else 0 for gw in gws]
         non_blank = [d for d in row_diffs if d > 0]
-        avg_diff = float(np.mean(non_blank)) if non_blank else 6.0
         matrix.append(row_diffs)
-        hover_txt.append(row_hover)
-        hover_meta.append(row_meta)
-        cell_labels.append(row_labels)
-        blank_counts.append(blanks)
-        avg_diffs.append(avg_diff)
+        grid_rows.append({"team": team_name_map.get(int(tid), str(tid)), "short": team_short_map.get(int(tid), ""),
+                          "cells": cells, "avg": dict(zip(gws, row_diffs))})
+        blank_counts.append(sum(1 for d in row_diffs if d == 0))
+        avg_diffs.append(float(np.mean(non_blank)) if non_blank else 6.0)
 
     if matrix:
         next2 = []
@@ -4374,18 +4248,16 @@ elif page == "Fixture Planner":
             order = sorted(range(len(display_teams)), key=lambda i: (avg_diffs[i], blank_counts[i]))
         display_teams = [display_teams[i] for i in order]
         matrix = [matrix[i] for i in order]
-        hover_txt = [hover_txt[i] for i in order]
-        hover_meta = [hover_meta[i] for i in order]
-        cell_labels = [cell_labels[i] for i in order]
+        grid_rows = [grid_rows[i] for i in order]
         avg_diffs = [avg_diffs[i] for i in order]
         blank_counts = [blank_counts[i] for i in order]
         next2 = [next2[i] for i in order]
 
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric("Best Run", display_teams[0], f"{avg_diffs[0]:.2f} avg diff")
-        k2.metric("Worst Run", display_teams[-1], f"{avg_diffs[-1]:.2f} avg diff")
-        k3.metric("Total Blanks", sum(blank_counts), f"{len(gws)} GW window")
-        k4.metric("Teams Tracked", len(display_teams), "ranked easiest → hardest")
+        render_stat_cards([
+            {"label": "Best run", "value": display_teams[0], "delta": f"{avg_diffs[0]:.2f} average difficulty", "tone": "positive"},
+            {"label": "Worst run", "value": display_teams[-1], "delta": f"{avg_diffs[-1]:.2f} average difficulty", "tone": "neutral"},
+            {"label": "Blanks", "value": str(sum(blank_counts)), "delta": f"in GW{gws[0]}\u2013{gws[-1]}", "tone": "neutral"},
+        ])
 
         ranked = pd.DataFrame(
             {
@@ -4413,69 +4285,10 @@ elif page == "Fixture Planner":
             ],
         )
 
-        colorscale = [
-            [0.00, "#ffffff"],
-            [0.01, "#ffffff"],
-            [0.20, "#1f8f65"],
-            [0.40, "#27e8a7"],
-            [0.58, "#ffb547"],
-            [0.78, "#ff7a67"],
-            [1.00, "#ff5d73"],
-        ]
-
-        fig = go.Figure(data=go.Heatmap(
-            z=matrix,
-            x=gw_labels,
-            y=display_teams,
-            text=cell_labels,
-            customdata=hover_meta,
-            texttemplate="%{text}",
-            textfont=dict(size=13, color=PLOTLY_TEXT, family=floodlit.FONT),
-            hovertemplate=(
-                "<b>%{y}</b><br>"
-                "%{x}: %{customdata[0]} (%{customdata[2]})<br>"
-                "Difficulty: %{customdata[3]}<br>"
-                "Fixtures: %{customdata[4]}<br>"
-                "<extra></extra>"
-            ),
-            colorscale=colorscale,
-            zmin=0, zmax=5,
-            xgap=2,
-            ygap=2,
-            showscale=True,
-            colorbar=dict(
-                title=dict(text="Difficulty", font=dict(color=PLOTLY_ACCENT)),
-                tickvals=[1, 2, 3, 4, 5],
-                ticktext=["Easy", "2", "3", "4", "Hard"],
-                tickfont=dict(color=PLOTLY_TEXT),
-            ),
-        ))
-
-        fig.update_layout(
-            **PLOTLY_THEME,
-            height=max(380, len(display_teams) * 44 + 120),
-            margin=dict(l=10, r=10, t=52, b=30),
-            title=dict(
-                text=f"Fixture Radar · GW{gws[0]} to GW{gws[-1]}",
-                font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT),
-            ),
-            dragmode=False,
-        )
-        fig.update_yaxes(autorange="reversed", fixedrange=True)
-        fig.update_xaxes(fixedrange=True)
-        st.plotly_chart(
-            fig,
-            theme=None,
-            width="stretch",
-            config={
-                "displayModeBar": False,
-                "responsive": True,
-                "scrollZoom": False,
-                "doubleClick": False,
-                "showTips": False,
-            },
-        )
-        st.caption("Each cell shows opponent + venue (H/A) and fixture difficulty. Blanks are white. Zoom/pan is disabled for readability.")
+        # the grid in FPL's difficulty colours (ui_html.fixture_grid_html): readable on a 360 px phone
+        st.markdown(ui_html.fixture_grid_html(grid_rows, gws, floodlit.FDR_COLOURS), unsafe_allow_html=True)
+        st.caption("Each cell shows the opponent and H (home) or A (away), coloured by the app's difficulty rating "
+                   "in FPL's colours; hover or press a cell for its figure.")
 
         render_section_header("Two-Team Compare")
         compare_teams = st.multiselect(
@@ -4516,14 +4329,14 @@ elif page == "Fixture Planner":
     render_section_header("Top Transfer Targets by Fixture Run")
     st.caption("Most projected points over the next 5 GWs, players likely to start. " + VALUE_HELP)
 
-    pos_tab = st.tabs(["Goalkeeper", "Defender", "Midfielder", "Forward"])
+    pos_tab = st.tabs([tm.POS_SHORT[p] for p in tm.POS])     # FPL's short names: one line on a phone
     for pos, tab in zip(["Goalkeeper", "Defender", "Midfielder", "Forward"], pos_tab):
         with tab:
             top = (
                 others[(others["position"] == pos) & others["likely_starter"]]
                 .nlargest(10, "pts_5gw")
                 [[
-                    "player_face", "team_badge", "player_name", "team_name", "price",
+                    "team_id", "player_name", "team_name", "price",
                     "expected_pts", "avg_difficulty",
                     "fixture_run_label", "blank_gws",
                     "double_gws", "pts_5gw", "value_5gw"
@@ -4534,19 +4347,15 @@ elif page == "Fixture Planner":
                 lambda i: f"{_pct(ownership_map.get(int(others.loc[i,'player_id']),0))}"
                 if i in others.index else "?"
             )
-            show_table(top.rename(columns={
-                "player_face":"Face",
-                "team_badge":"Badge",
+            top.insert(0, "Shirt", shirt_column(top))
+            show_table(top.drop(columns=["team_id"]).rename(columns={
                 "player_name":"Player","team_name":"Team","price":"£",
                 "expected_pts":"xPts","avg_difficulty":"Avg Diff",
                 "fixture_run_label":"Run","blank_gws":"Blanks",
                 "double_gws":"DGWs","pts_5gw":"5GW pts",
                 "value_5gw":"Pts/£M","ownership":"Owned%"
             }), width="stretch", hide_index=True,
-            column_config={
-                "Face": st.column_config.ImageColumn("Face", width="small"),
-                "Badge": st.column_config.ImageColumn("Badge", width="small"),
-            })
+            column_config={"Shirt": SHIRT_COLUMN})
 
 
 elif page == "Transfer Planner":
@@ -4572,19 +4381,16 @@ elif page == "Transfer Planner":
             _fp_price  = float(_fr.get("sell_price", _fr.get("price", 0)))
             _fp_budget = _fp_price + bank_balance
             _fp_xpts   = float(_xpts(_fr))
-            _fp_face   = _safe_text(_fr.get("player_face", ""))
-            _fp_badge  = _safe_text(_fr.get("team_badge", ""))
+            _fp_shirt  = shirt_of(_fr["player_id"])
             _fp_team   = _safe_text(_fr.get("team_name", ""))
             _fp_run    = _safe_text(_fr.get("fixture_run_label", "?"))
-            _onerr     = "this.onerror=null;this.style.display='none';"
 
             # ── Header banner ─────────────────────────────────────────────────
             _focus_banner = (
                 "<div class='rec-box' style='margin-bottom:0.85rem;'>"
                 "<div class='kpi-label'>FOCUSED TRANSFER \u2014 from your team</div>"
                 "<div style='display:flex;align-items:center;gap:0.55rem;margin-top:0.35rem;'>"
-                f"<img alt='' class='player-face-sm' src='{_fp_face}' onerror=\"{_onerr}\" />"
-                f"<img alt='' class='team-badge' src='{_fp_badge}' onerror=\"{_onerr}\" />"
+                f"{_fp_shirt}"
                 "<div>"
                 f"<div style='font-weight:800;font-size:1rem;'>{_safe_text(_focus_player)}</div>"
                 f"<div style='font-size:0.8125rem;color:#A9B6CF;'>"
@@ -4665,8 +4471,6 @@ elif page == "Transfer Planner":
                     _cost_d    = float(_rep["price"]) - _fp_price
                     _gain_hex  = "#FFD45C" if _gain >= 0 else "#FFB98A"
                     _arrow_sym = "\u2191" if _gain >= 0 else "\u2193"
-                    _rep_face  = _safe_text(_rep.get("player_face", ""))
-                    _rep_badge = _safe_text(_rep.get("team_badge", ""))
                     _rep_name  = _safe_text(_rep.get("player_name", "?"))
                     _rep_team  = _safe_text(_rep.get("team_name", ""))
                     _rep_run   = _safe_text(_rep.get("fixture_run_label", "?"))
@@ -4684,8 +4488,7 @@ elif page == "Transfer Planner":
                         st.markdown(
                             "<div class='transfer-card' style='padding:0.5rem 0.65rem;margin-bottom:0.3rem;'>"
                             "<div style='display:flex;align-items:center;gap:0.38rem;'>"
-                            f"<img alt='' class='player-face-sm' src='{_fp_face}' onerror=\"{_onerr}\" />"
-                            f"<img alt='' class='team-badge' src='{_fp_badge}' onerror=\"{_onerr}\" />"
+                            f"{_fp_shirt}"
                             "<div style='min-width:0;'>"
                             f"<div style='font-weight:700;font-size:0.8125rem;white-space:nowrap;"
                             f"overflow:hidden;text-overflow:ellipsis;'>{_safe_text(_focus_player)}</div>"
@@ -4714,8 +4517,7 @@ elif page == "Transfer Planner":
                             f"<div class='transfer-card' style='padding:0.5rem 0.65rem;"
                             f"margin-bottom:0.3rem;{_row_bdr}'>"
                             "<div style='display:flex;align-items:center;gap:0.38rem;'>"
-                            f"<img alt='' class='player-face-sm' src='{_rep_face}' onerror=\"{_onerr}\" />"
-                            f"<img alt='' class='team-badge' src='{_rep_badge}' onerror=\"{_onerr}\" />"
+                            f"{shirt_of(_rep['player_id'])}"
                             "<div style='min-width:0;'>"
                             f"<div style='font-weight:700;font-size:0.8125rem;white-space:nowrap;"
                             f"overflow:hidden;text-overflow:ellipsis;'>"
@@ -4803,12 +4605,6 @@ elif page == "Transfer Planner":
 
     render_decision_banner(title="Transfer Decision", primary_action=rec, reasons=rec_reasons)
 
-    transfer_face_map = (
-        enriched_df[["player_name", "player_face"]]
-        .drop_duplicates("player_name")
-        .set_index("player_name")["player_face"]
-        .to_dict()
-    )
     # "sells £x (now £y)" for your players: transfers release the selling price, not today's price
     _sell_note = {
         r.player_name: f"sells \u00a3{float(r.sell_price):.1f}M (now \u00a3{float(r.price):.1f}M)"
@@ -4818,12 +4614,6 @@ elif page == "Transfer Planner":
         enriched_df[["player_name", "team_name"]]
         .drop_duplicates("player_name")
         .set_index("player_name")["team_name"]
-        .to_dict()
-    )
-    transfer_badge_map = (
-        enriched_df[["player_name", "team_badge"]]
-        .drop_duplicates("player_name")
-        .set_index("player_name")["team_badge"]
         .to_dict()
     )
     _pts_col = (topts.get("cols") or ["expected_pts"])[0]
@@ -4841,8 +4631,7 @@ elif page == "Transfer Planner":
                 chips.append(
                     "<div style='display:flex; align-items:center; gap:0.32rem; padding:0.26rem 0.45rem; "
                     f"border:1px solid {border}; border-radius:999px; background:var(--surface-soft);'>"
-                    f"<img alt='' class='player-face-sm' src='{_safe_text(transfer_face_map.get(nm, ''))}' "
-                    "onerror=\"this.onerror=null;this.style.display='none';\" />"
+                    f"{shirt_of(r['player_id'], 22)}"
                     f"<span style='font-size:0.8125rem; font-weight:700; color:var(--text);'>{_safe_text(nm)}{cap}</span>"
                     f"<span style='font-size:0.8125rem; color:var(--muted);'>{pts:.1f}</span>"
                     "</div>"
@@ -4895,11 +4684,7 @@ elif page == "Transfer Planner":
             st.markdown(html_one_line(f"""
             <div class='transfer-card'>
                 <div class='kpi-label'>{prefix}OUT</div>
-                {player_identity_html(
-                    t['out_name'], t.get('out_team', ''),
-                    transfer_face_map.get(t['out_name'], ''), transfer_badge_map.get(t['out_name'], ''),
-                    out_sub, 'player-face-sm'
-                )}
+                {ui_html.identity_html(shirt_of(t.get('out_id')), t['out_name'], t.get('out_team', ''), out_sub)}
                 <div style='margin-top:0.3rem;'>{_start_of(t.get('out_id'))}</div>
             </div>
             """), unsafe_allow_html=True)
@@ -4909,11 +4694,7 @@ elif page == "Transfer Planner":
             st.markdown(html_one_line(f"""
             <div class='transfer-card' style='border-color:color-mix(in srgb, var(--primary) 28%, transparent);'>
                 <div class='kpi-label'>{prefix}IN{in_tag}</div>
-                {player_identity_html(
-                    t['in_name'], t.get('in_team', ''),
-                    transfer_face_map.get(t['in_name'], ''), transfer_badge_map.get(t['in_name'], ''),
-                    in_sub, 'player-face-sm'
-                )}
+                {ui_html.identity_html(shirt_of(t.get('in_id')), t['in_name'], t.get('in_team', ''), in_sub)}
                 <div style='margin-top:0.3rem;'>{_start_of(t.get('in_id'))}</div>
             </div>
             """), unsafe_allow_html=True)
@@ -5309,8 +5090,8 @@ elif page == "Scout":
         ]
         render_stat_cards(pool_stats)
 
-    tab_scatter, tab_bar, tab_compare, tab_table = st.tabs([
-        "Pts vs Price", "Top Differentials", "Player Comparison", "Full Table"
+    tab_scatter, tab_bar, tab_compare, tab_table = st.tabs([     # short names: one line on a 360 px phone
+        "Value", "Differentials", "Compare", "Table"
     ])
 
     with tab_scatter:
@@ -5465,14 +5246,7 @@ elif page == "Scout":
                                 <span class='xi-role'>{rank_tag}</span>
                                 <span class='xi-role'>{_safe_text(objective_label)}</span>
                             </div>
-                            {player_identity_html(
-                                row['player_name'],
-                                row.get('team_name', ''),
-                                row.get('player_face', ''),
-                                row.get('team_badge', ''),
-                                subtitle,
-                                'player-face-sm'
-                            )}
+                            {ui_html.identity_html(shirt_of(row['player_id']), row['player_name'], row.get('team_name', ''), subtitle)}
                             <div style='font-size:0.8125rem; color:var(--muted); margin-top:0.35rem;'>
                                 Run: {_safe_text(row.get('fixture_run_label', '?'))}
                             </div>
@@ -5482,13 +5256,13 @@ elif page == "Scout":
                     )
 
             shortlist_cols = [
-                "player_face", "team_badge", "player_name", "team_name", "position",
+                "team_id", "player_name", "team_name", "position",
                 "price", "xpts_val", "pts_5gw", "value_index", "fixture_run_label"
             ]
             shortlist = (
                 top_value.sort_values("objective_score", ascending=False)[shortlist_cols]
-                .rename(columns={
-                    "player_face": "Face", "team_badge": "Badge", "player_name": "Player",
+                .assign(team_id=lambda d: shirt_column(d)).rename(columns={
+                    "team_id": "Shirt", "player_name": "Player",
                     "team_name": "Team", "position": "Pos", "price": "£",
                     "xpts_val": "xPts", "pts_5gw": "5GW pts", "value_index": "Pts/£M", "fixture_run_label": "Run",
                 })
@@ -5497,8 +5271,7 @@ elif page == "Scout":
                 show_table(
                     shortlist, width="stretch", hide_index=True,
                     column_config={
-                        "Face": st.column_config.ImageColumn("Face", width="small"),
-                        "Badge": st.column_config.ImageColumn("Badge", width="small"),
+                        "Shirt": SHIRT_COLUMN,
                         "£": st.column_config.NumberColumn(format="£%.1f"),
                         "xPts": st.column_config.NumberColumn(format="%.2f"),
                         "Pts/£M": st.column_config.NumberColumn(format="%.2f"),
@@ -5550,13 +5323,13 @@ elif page == "Scout":
             with id_col1:
                 p1_subtitle = f"£{p1['price']:.1f}M | {_xpts(p1):.2f} xPts"
                 st.markdown(
-                    f"<div class='fpl-card'>{player_identity_html(p1['player_name'], p1['team_name'], p1.get('player_face',''), p1.get('team_badge',''), p1_subtitle)}</div>",
+                    f"<div class='fpl-card'>{ui_html.identity_html(shirt_of(p1['player_id']), p1['player_name'], p1['team_name'], p1_subtitle)}</div>",
                     unsafe_allow_html=True,
                 )
             with id_col2:
                 p2_subtitle = f"£{p2['price']:.1f}M | {_xpts(p2):.2f} xPts"
                 st.markdown(
-                    f"<div class='fpl-card'>{player_identity_html(p2['player_name'], p2['team_name'], p2.get('player_face',''), p2.get('team_badge',''), p2_subtitle)}</div>",
+                    f"<div class='fpl-card'>{ui_html.identity_html(shirt_of(p2['player_id']), p2['player_name'], p2['team_name'], p2_subtitle)}</div>",
                     unsafe_allow_html=True,
                 )
 
@@ -5592,15 +5365,15 @@ elif page == "Scout":
                 st.caption(f"{p1_name} and {p2_name} are level on 5-GW points and points per £m.")
 
     with tab_table:
-        disp_cols = ["player_face","team_badge","player_name","team_name","position","price"]
+        disp_cols = ["team_id","player_name","team_name","position","price"]
         if "expected_pts" in pool.columns:
             disp_cols.append("expected_pts")
         disp_cols += ["pts_5gw","value_5gw","start_5gw",
                      "fixture_run_label","blank_gws","double_gws"]
         if "predicted_price_change" in pool.columns:
             disp_cols.append("predicted_price_change")
-        disp_pool = pool[disp_cols].rename(columns={
-            "player_face":"Face","team_badge":"Badge",
+        disp_pool = pool[disp_cols].assign(team_id=lambda d: shirt_column(d)).rename(columns={
+            "team_id":"Shirt",
             "player_name":"Player","team_name":"Team","position":"Pos",
             "price":"£","expected_pts":"xPts","pts_5gw":"5GW pts",
             "value_5gw":"Pts/£M","start_5gw":"Starts","fixture_run_label":"Run",
@@ -5609,8 +5382,7 @@ elif page == "Scout":
         show_table(
             disp_pool, width="stretch", hide_index=True,
             column_config={
-                "Face": st.column_config.ImageColumn("Face", width="small"),
-                "Badge": st.column_config.ImageColumn("Badge", width="small"),
+                "Shirt": SHIRT_COLUMN,
                 "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw="each of the next 5 GWs")),
             }
         )
@@ -5660,11 +5432,7 @@ elif page == "Season Tracker":
     transfer_hit_rate = float((_tr3["gain_3gw"] > 0).mean() * 100.0) if len(_tr3) else np.nan
 
     # ── Three tabs ─────────────────────────────────────────────────────────────
-    tab_season, tab_market, tab_model = st.tabs([
-        "\U0001f4c8  Season",
-        "\U0001f4b0  Market",
-        "\U0001f9ea  Model",
-    ])
+    tab_season, tab_market, tab_model = st.tabs(["Season", "Market", "Model"])
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 1 — SEASON
@@ -6228,5 +5996,3 @@ elif page == "AI Analyst":
 if section != "home":     # Home gives the data status under the deadline
     st.markdown(f"<div class='fl-foot'>{_safe_text(data_as_of)}</div>", unsafe_allow_html=True)
 
-# Re-inject at end of page too for cascade victory (early call covers st.stop() pages)
-inject_dropdown_overrides(ui_tokens)
