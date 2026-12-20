@@ -410,7 +410,7 @@ def xi_total_and_range(squad: pd.DataFrame, col: str = "expected_pts") -> tuple[
     show this."""
     xi, total = _lineup_blanks_zero(squad, col)
     auto = best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)[1] if not xi.empty else 0.0
-    total = round(total + auto, 2)
+    total = total + auto                 # unrounded: the pages round once, to one decimal
     if xi.empty or not {"pts_low", "pts_high"}.issubset(xi.columns):
         return total, None, None
     lo, hi = xi_total_range(xi, col)
@@ -537,7 +537,7 @@ def formation_totals(squad: pd.DataFrame, col: str = "expected_pts") -> list[dic
             continue
         xi = pd.concat([ranked[p].head(k) for p, k in zip(POS, counts)])
         out.append({"formation": f"{counts[1]}-{counts[2]}-{counts[3]}",
-                    "xpts": round(float(xi["_p"].sum() + xi["_p"].max()), 2)})
+                    "xpts": float(xi["_p"].sum() + xi["_p"].max())})     # unrounded: the page rounds once
     return sorted(out, key=lambda r: r["xpts"], reverse=True)
 
 
@@ -747,18 +747,23 @@ def hit_options(singles: pd.DataFrame, pairs: pd.DataFrame, free_transfers: int,
             rows.append({"moves": r.moves, "n_moves": 2, "cost": r.cost, "gain_next": r.gain_next,
                          "gain_5gw": r.gain_5gw, "hit": int(r.hit)})
     free_next = free_5 = 0.0
+    free_next_move = free_5_move = None     # the move each free figure belongs to (they can differ)
     if ft == 1:
         nxt, five = best_singles(singles)
         free_next = float(nxt["gain_next"]) if nxt else 0.0
         free_5 = float(five["gain_5gw"]) if five else 0.0
+        free_next_move = f"{nxt['out_name']} \u2192 {nxt['in_name']}" if nxt else None
+        free_5_move = f"{five['out_name']} \u2192 {five['in_name']}" if five else None
+    free = {"free_next": free_next, "free_5gw": free_5,
+            "free_next_move": free_next_move, "free_5gw_move": free_5_move}
     df = pd.DataFrame(rows)
     if df.empty:
-        return {"options": df, "free_next": free_next, "free_5gw": free_5}
+        return {"options": df, **free}
     df["net_next"] = (df["gain_next"] - df["hit"]).round(2)
     df["net_5gw"] = (df["gain_5gw"] - df["hit"]).round(2)
     df = df[(df["net_next"] > free_next + 1e-9) | (df["net_5gw"] > free_5 + 1e-9)]
     df = df.sort_values(["net_next", "net_5gw"], ascending=False, kind="stable").head(top_n)
-    return {"options": df.reset_index(drop=True), "free_next": free_next, "free_5gw": free_5}
+    return {"options": df.reset_index(drop=True), **free}
 
 
 def apply_moves(squad: pd.DataFrame, pool: pd.DataFrame, moves: list[dict]) -> pd.DataFrame:

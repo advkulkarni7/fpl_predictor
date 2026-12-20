@@ -10,7 +10,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import precompute
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 
 
 def test_backup_weeks_follow_fixtures():
@@ -60,7 +60,7 @@ def test_every_page_works_on_backup_model_files(tmp_path, monkeypatch, fresh_str
         at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
         at.session_state["cfg_team_id"] = TEAM_ID
         at.session_state["entry_gate_done"] = True
-        at.session_state["nav_page_radio"] = page
+        goto(at, page)
         at.run()
         assert not at.exception, (page, [str(e.value) for e in at.exception])
         assert any("backup model" in str(i.value) for i in at.info), page

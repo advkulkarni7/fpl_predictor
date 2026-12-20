@@ -84,15 +84,52 @@ def team_label(name: str | None, team_id: int) -> str:
 
 def header_html(page: str, team: str, team_id: int, gw: int, deadline_text: str, deadline_tone: str,
                 bank: float, free_transfers: int, data_label: str, data_tone: str) -> str:
-    """The one header line: page, team (its ID on hover), GW, the deadline countdown, bank and free
-    transfers, the data status; tones as classes (hdr-amber, hdr-red, hdr-fresh, ...) next to the words."""
+    """Home's status line under the title: page, team (its ID on hover), GW, the deadline countdown, bank
+    and free transfers, the data status; tones as classes (hdr-amber, hdr-red, hdr-fresh, ...) next to the
+    words. (The team's own header is team_header_html.)"""
     ft = int(free_transfers)
     parts = [f"<span class='hdr-team' title='Team {int(team_id)}'>{safe_text(team)}</span>", f"GW{int(gw)}",
              f"<span class='hdr-{safe_text(deadline_tone)}'>{safe_text(deadline_text)}</span>" if deadline_text else "",
              f"Bank \u00a3{float(bank):.1f}M", f"{ft} FT{'s' if ft != 1 else ''}",
              f"<span class='hdr-{safe_text(data_tone)}'>{safe_text(data_label)}</span>" if data_label else ""]
-    return (f"<div class='fpl-header'><span class='hdr-page'>{safe_text(page)}</span>"
+    return (f"<div class='fpl-status'><span class='hdr-page'>{safe_text(page)}</span>"
             + "".join(f"<span class='hdr-item'>{p}</span>" for p in parts if p) + "</div>")
+
+
+def money_line_html(bank: float, free_transfers: int) -> str:
+    """The top of Transfers: 'Bank £0.7M · 1 free transfer' (Settings changes either)."""
+    ft = int(free_transfers)
+    return (f"<div class='fpl-status'><span class='hdr-item'>Bank \u00a3{float(bank):.1f}M</span>"
+            f"<span class='hdr-item'>{ft} free transfer{'s' if ft != 1 else ''}</span></div>")
+
+
+def rank_text(rank) -> str:
+    """'Rank 1,234,567' from FPL's overall rank; '' before the team has one."""
+    try:
+        r = int(rank)
+    except (TypeError, ValueError):
+        return ""
+    return f"Rank {r:,}" if r > 0 else ""
+
+
+def points_text(points) -> str:
+    """'1,021 pts' from FPL's overall points; '' when FPL gave none."""
+    try:
+        return f"{int(points):,} pts"
+    except (TypeError, ValueError):
+        return ""
+
+
+def team_header_html(team: str, team_id: int, points, rank, gw: int, countdown: str, deadline_text: str,
+                     tone: str) -> str:
+    """The team's header, once a page (laptop: the top bar's right side; phone: the compact header): the team's
+    name (its ID on hover), FPL's overall points and rank, and the deadline countdown pill."""
+    meta = " \u00b7 ".join(p for p in (points_text(points), rank_text(rank)) if p)
+    pill = f"GW{int(gw)} \u00b7 {countdown}" if countdown else f"GW{int(gw)}"
+    return (f"<div class='fpl-header'><span class='hdr-team' title='Team {int(team_id)}'>{safe_text(team)}</span>"
+            + (f"<span class='fl-meta'>{safe_text(meta)}</span>" if meta else "")
+            + f"<span class='fl-pill hdr-{safe_text(tone)}' title='{safe_text(deadline_text)}'>{safe_text(pill)}</span>"
+            + "</div>")
 
 
 def safety_left_out_text(missing: int) -> str:
@@ -188,7 +225,7 @@ def free_hit_list_html(rows: list[dict], start_help: str) -> str:
     club, price, projected points, start chance, rotation risk and FPL's flag in words, ownership."""
     def badge(text: str, tone: str) -> str:
         return (f"<span style='display:inline-block; margin-left:0.35rem; padding:0 0.35rem; border-radius:0.4rem; "
-                f"font-size:0.72rem; font-weight:700; border:1px solid var(--{tone}); color:var(--{tone});'>"
+                f"font-size:0.8125rem; font-weight:700; border:1px solid var(--{tone}); color:var(--{tone});'>"
                 f"{safe_text(text)}</span>")
 
     def row(r: dict) -> str:
@@ -210,7 +247,7 @@ def free_hit_list_html(rows: list[dict], start_help: str) -> str:
                 f"<div style='color:var(--muted); font-size:0.82rem; padding-left:2.4rem; overflow-wrap:anywhere;'>"
                 f"{DOT.join(facts)}</div></div>")
 
-    head = lambda t: (f"<div style='color:var(--muted); font-size:0.75rem; font-weight:700; letter-spacing:0.06em; "
+    head = lambda t: (f"<div style='color:var(--muted); font-size:0.8125rem; font-weight:700; letter-spacing:0.06em; "
                       f"text-transform:uppercase; margin:0.6rem 0 0.1rem;'>{t}</div>")
     xi = "".join(row(r) for r in rows if r["slot"] == "XI")
     bench = "".join(row(r) for r in rows if r["slot"] != "XI")
@@ -250,6 +287,35 @@ def _signed_1(v: float) -> str:
     return "+0.0" if v == 0 else (f"+{v:.1f}" if v > 0 else f"\u2212{abs(v):.1f}")
 
 
+AUTOSUB_RULE_TEXT = ("expected from autosubs: when a starter doesn't play, FPL brings on your first bench "
+                     "player who did (bench ordered to get the most).")
+
+
+def autosub_help_text(auto: float, total: float | None = None) -> str:
+    """The ⓘ line for an XI total that includes autosubs (tm.xi_total_and_range, unrounded): the XI's own
+    points rounded once, as the formation table shows them, and the rest of the shown total from autosubs,
+    so the two add up to the total as shown."""
+    auto = float(auto or 0.0)
+    if total is None:
+        return f"{round(auto, 1):.1f} {AUTOSUB_RULE_TEXT}"
+    xi_pts = round(float(total) - auto, 1)
+    rest = round(round(float(total), 1) - xi_pts, 1) + 0.0     # + 0.0: never -0.0
+    return f"{xi_pts:.1f} from your best XI plus {rest:.1f} {AUTOSUB_RULE_TEXT}"
+
+
+def free_option_text(hits: dict, free_transfers: int) -> str:
+    """What a hit has to beat, each figure beside the move it belongs to (tm.hit_options): the best free
+    move, or the two best when the best next GW and the best over 5 GWs are different moves."""
+    nxt, five = hits.get("free_next_move"), hits.get("free_5gw_move")
+    if int(free_transfers) <= 0 or not (nxt or five):
+        return "doing nothing"
+    g_next = f"{_signed_1(hits.get('free_next', 0))} pts next GW"
+    g_five = f"{_signed_1(hits.get('free_5gw', 0))} over 5 GWs"
+    if nxt == five:
+        return f"your best free move, {nxt}: {g_next}, {g_five}"
+    return f"your best free moves: {nxt}, {g_next}; {five}, {g_five}"
+
+
 def free_hit_record_html(rows: list[dict], baseline: float) -> str:
     """The Free Hit record (Season Tracker): per finished Free Hit GW your points, the squad the app
     would have suggested and your own squad's XI (both scored afterwards with the actual points) and
@@ -276,3 +342,46 @@ def free_hit_record_html(rows: list[dict], baseline: float) -> str:
                    for h in ("", "You", "Suggested", "Your squad", "Gain predicted"))
     return html_one_line(f"<table style='border-collapse:collapse; font-size:0.88rem; margin:0.2rem 0 0.4rem;'>"
                          f"<tr>{head}</tr>{''.join(body)}</table>")
+
+
+PHONE_TABLE_ROWS = 40     # rows a table shows as stacked cards on a phone; the note under it says how many more
+
+
+def cell_text(value, fmt: str | None = None) -> str:
+    """One table cell as text: a printf format when the table gives one ('%.1f', '£%.1fM'), else up to two
+    decimals without trailing zeros; '—' when empty; never '-0'."""
+    if value is None or (isinstance(value, float) and value != value):
+        return "\u2014"
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, (list, tuple)):
+        return ", ".join(cell_text(v) for v in value)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if fmt and "%" in fmt:
+            try:
+                txt = fmt % value
+            except (TypeError, ValueError):
+                txt = str(value)
+            return txt.replace("-0.0", "0.0") if txt.lstrip("+-\u2212").strip("0.%") == "" else txt
+        if isinstance(value, float) and not float(value).is_integer():
+            txt = f"{value:.2f}".rstrip("0").rstrip(".")
+            return "0" if txt in ("-0", "0", "") else txt
+        return str(int(value)) if float(value).is_integer() else str(value)
+    return str(value)
+
+
+def rows_html(rows: list[dict], columns: list[str], labels: dict | None = None, formats: dict | None = None,
+              max_rows: int = PHONE_TABLE_ROWS) -> str:
+    """A table as stacked cards for phones (no sideways scroll): each row's first column as its title, the
+    other columns as 'label value' pairs that wrap; the same values and formats as the laptop's table."""
+    labels, formats = labels or {}, formats or {}
+    out = []
+    for r in rows[:max_rows]:
+        title = safe_text(cell_text(r.get(columns[0]), formats.get(columns[0]))) if columns else ""
+        kv = "".join(f"<span class='fl-kv'><span class='k'>{safe_text(labels.get(c, c))}</span> "
+                     f"{safe_text(cell_text(r.get(c), formats.get(c)))}</span>" for c in columns[1:])
+        out.append(f"<div class='fl-row'><div class='fl-row-title'>{title}</div>{kv}</div>")
+    more = len(rows) - max_rows
+    note = (f"<div class='fl-small'>The first {max_rows} of {len(rows)} rows; a laptop shows them all.</div>"
+            if more > 0 else "")
+    return "<div class='fl-rows'>" + "".join(out) + note + "</div>"

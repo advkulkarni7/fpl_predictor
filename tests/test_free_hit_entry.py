@@ -2,6 +2,8 @@
 the figures above it, the copy text, and the chip gains per week."""
 from __future__ import annotations
 
+from conftest import goto
+
 import html
 import re
 
@@ -130,7 +132,7 @@ def test_use_chips_shows_the_free_hit_entry_list():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Use Chips"
+    goto(at, "Use Chips")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     calls = next((f.value for f in at.dataframe if "Call" in f.value.columns), None)

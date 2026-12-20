@@ -1,4 +1,5 @@
 """Fixture Planner presets by FPL's club codes, and the swing (I-FP-1/2)."""
+from conftest import goto
 from pathlib import Path
 
 import pandas as pd
@@ -44,7 +45,7 @@ def test_fixture_planner_presets_track_6_and_3_teams():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Fixture Planner"
+    goto(at, "Fixture Planner")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert not [m for m in at.multiselect if m.label == "Filter by position"]       # removed: it did nothing
