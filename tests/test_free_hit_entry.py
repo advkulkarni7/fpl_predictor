@@ -71,7 +71,10 @@ def test_the_figures_above_the_list_are_the_free_hit_figure():
     own = set(pick.squad["player_id"].head(4))
     fh = {"best": 61.26, "own": 54.14, "gain": 7.1}                  # gw_chip_values' Free Hit entry
     s = chip_planner.free_hit_summary(pick, fh, own)
-    assert (s["total"], s["own_total"], s["gain"]) == (61.3, 54.1, 7.1)   # the chip figure, not a second one
+    assert (s["total"], s["gain"]) == (61.3, 7.1)                       # the chip figure, not a second one
+    assert s["own_total"] == 54.2                                        # 61.3 - 7.1: the line adds up as shown
+    no_gain = chip_planner.free_hit_summary(pick, {"best": 50.04, "own": 52.26, "gain": 0.0}, own)
+    assert (no_gain["total"], no_gain["own_total"], no_gain["gain"]) == (50.0, 52.3, 0.0)
     assert s["left"] == pytest.approx(round(pick.budget - pick.cost, 1))
     assert s["changes"] == 11
     assert s["tight"] == (s["left"] < chip_planner.FH_PRICE_MARGIN)
@@ -143,9 +146,10 @@ def test_use_chips_shows_the_free_hit_entry_list():
     code = "\n".join(str(c.value) for c in at.code)
     assert len([l for l in code.splitlines() if re.match(r"^(Sub \d: )?(GK|DEF|MID|FWD) ", l)]) == 15
     # one figure: the gain above the list = the Free Hit's figure in the chip calls and in "Why this week",
-    # and the two totals differ by it (to the rounding of the shown totals)
+    # and the two totals shown differ by exactly it
     line = re.search(r"Free Hit XI \*\*(\d+\.\d) pts\*\* vs \*\*(\d+\.\d)\*\* for your XI \(\*\*([+-]\d+\.\d)\*\*\)", md)
-    assert line and abs(float(line.group(1)) - float(line.group(2)) - float(line.group(3))) <= 0.11 + 1e-9
+    assert line and (float(line.group(3)) == 0 or
+                     round(float(line.group(1)) - float(line.group(2)), 1) == float(line.group(3)))
     gain = re.search(r"for your XI \(\*\*([+-]\d+\.\d)\*\*\)", md)
     fh = calls[calls["Chip"] == "Free Hit"].iloc[0]
     week = int(at.selectbox(key="uc_fh_gw").value)
