@@ -132,6 +132,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .stApp code {{ font-size: 13px !important; color: var(--fl-text) !important; background: var(--fl-page) !important; }}
 [data-testid="stSliderTickBarMin"], [data-testid="stSliderTickBarMax"], [data-testid="stSliderThumbValue"] {{
   color: var(--fl-text-2) !important; font-size: 13px !important; }}
+/* slider thumbs keep Streamlit's size (their value labels sit above them) with a 44 px tap area around them */
+[data-baseweb="slider"] [role="slider"]::before {{ content: ""; position: absolute; inset: -16px; }}
 [data-testid="stHeaderActionElements"], .stApp h1 a[href^="#"], .stApp h2 a[href^="#"], .stApp h3 a[href^="#"] {{ display: none !important; }}
 [data-testid="stTooltipHoverTarget"] {{ min-width: {TAP_PX}px; min-height: {TAP_PX}px; display: inline-flex !important; align-items: center; justify-content: center; }}
 /* number boxes are typed into (their +/- buttons have no names for screen readers) */
@@ -194,7 +196,9 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
     border-top: 1px solid var(--fl-border); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) !important;
     gap: 0 !important; flex-wrap: nowrap !important; justify-content: space-around !important; }}
   .st-key-fl_bottombar > div {{ flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }}
-  .st-key-fl_bottombar [data-testid="stPageLink"], .st-key-fl_bottombar [data-testid="stPageLink"] a {{ width: 100% !important; }}
+  .st-key-fl_bottombar [class*="st-key-fl_tab_"], .st-key-fl_bottombar [class*="st-key-fl_tab_"] > div,
+  .st-key-fl_bottombar [data-testid="stElementContainer"], .st-key-fl_bottombar [data-testid="stPageLink"],
+  .st-key-fl_bottombar [data-testid="stPageLink"] a {{ width: 100% !important; min-width: {TAP_PX}px !important; }}
   [class*="st-key-fl_wide_"] {{ display: none !important; }}
   .fl-rows {{ display: block; }}
   .st-key-fl_bottombar [data-testid="stPageLink"] a {{ flex-direction: column !important; justify-content: center; align-items: center;
