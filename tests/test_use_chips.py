@@ -23,17 +23,19 @@ def market():
     return pool
 
 
-def test_free_hit_xi_is_legal():
+def test_free_hit_squad_is_legal():
     sq = squad(6)
     pool = market()
     budget = chip_planner.free_hit_budget(sq, 1.0)
-    xi, total = chip_planner.free_hit_pick(pd.concat([sq, pool], ignore_index=True), NEXT, NEXT, budget)
+    pick = chip_planner.free_hit_pick(pd.concat([sq, pool], ignore_index=True), NEXT, NEXT, budget)
+    xi = pick.xi
+    assert len(pick.squad) == 15 and pick.squad["player_id"].is_unique
     assert len(xi) == 11 and xi["player_id"].is_unique
     for pos, (lo, hi) in XI_LIMITS.items():
         assert lo <= (xi["position"] == pos).sum() <= hi
-    assert xi["team_name"].value_counts().max() <= tm.MAX_PER_CLUB
-    assert xi["price"].sum() <= budget + 1e-6
-    assert total == pytest.approx(xi["_p"].sum() + xi["_p"].max())
+    assert pick.squad["team_name"].value_counts().max() <= tm.MAX_PER_CLUB
+    assert pick.squad["price"].sum() <= budget + 1e-6
+    assert pick.points == pytest.approx(xi["_p"].sum() + pick.captain["_p"])
 
 
 def test_wildcard_squad_is_legal():

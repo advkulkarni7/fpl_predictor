@@ -2583,8 +2583,9 @@ def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
 
 @st.cache_data(ttl=300, show_spinner=False)
 def cached_free_hit(my_team_df: pd.DataFrame, others_df: pd.DataFrame, gw: int, next_gw: int,
-                    bank_balance: float) -> tuple:
-    """chip_planner.free_hit_pick for one GW (a ~0.25 s solve over every player), per squad and data."""
+                    bank_balance: float) -> "chip_planner.FreeHitPick":
+    """chip_planner.free_hit_pick for one GW (a ~0.5 s solve over every player), per squad and data:
+    for a GW the chip plan didn't pick a Free Hit squad for."""
     return chip_planner.free_hit_pick(pd.concat([my_team_df, others_df], ignore_index=True), gw, next_gw,
                                       chip_planner.free_hit_budget(my_team_df, bank_balance))
 
@@ -5073,7 +5074,9 @@ elif page == "Use Chips":
             render_section_header("Free Hit squad", compact=True)
             _fh_default = _gws.index(_chip_gw["Free Hit"]) if _chip_gw.get("Free Hit") in _gws else 0
             _fh_gw = st.selectbox("Free Hit week", _gws, index=_fh_default, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
-            _fh_xi, _fh_total = cached_free_hit(my_team, others, int(_fh_gw), int(current_gw) + 1, float(bank_balance))
+            _fh = (((chip_plan or {}).get("free_hit") or {}).get(int(_fh_gw))
+                   or cached_free_hit(my_team, others, int(_fh_gw), int(current_gw) + 1, float(bank_balance)))
+            _fh_xi, _fh_total = _fh.xi, _fh.points
             _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
             _own = _own_sq.assign(_p=chip_planner.project_gw_points(_own_sq, int(_fh_gw), int(current_gw) + 1))
             _own_xi, _own_total = tm.lineup(_own, "_p")
@@ -5087,7 +5090,7 @@ elif page == "Use Chips":
                     st.dataframe(_xi.assign(Pts=_xi["_p"].round(1))[["player_name", "position", "team_name", "price", "Pts"]]
                                  .rename(columns={"player_name": "Player", "position": "Pos", "team_name": "Club",
                                                   "price": "£M"}), hide_index=True, width="stretch")
-            st.caption("The best XI your money buys at today's prices (squad value + bank, less money kept for a cheap bench), "
+            st.caption("The XI of the best 15 your money buys at today's prices (squad value + bank), "
                        "at most 3 per club. Your squad comes back the GW after.")
 
         if "Triple Captain" in _have and _values.get("Triple Captain"):
