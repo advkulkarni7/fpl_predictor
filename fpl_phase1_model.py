@@ -441,10 +441,11 @@ def apply_pending_transfers(squad_ids: list, bank: float, free_transfers: int, t
             "free_transfers": max(0, ft - n), "hit": 4 * max(0, n - ft), "pending": pending}
 
 
-def fetch_gw_points(gw: int) -> dict:
-    """Points of every player in one GW (event/{gw}/live/): {player_id: total_points}."""
+def fetch_gw_live(gw: int) -> dict:
+    """Every player's points and minutes in one GW (event/{gw}/live/): {player_id: {"points", "minutes"}}."""
     data = _request_json(f"{BASE_URL}/event/{gw}/live/", label=f"event/{gw}/live")
-    return {int(e["id"]): int(e["stats"]["total_points"]) for e in data.get("elements", [])}
+    return {int(e["id"]): {"points": int(e["stats"]["total_points"]), "minutes": int(e["stats"].get("minutes", 0) or 0)}
+            for e in data.get("elements", [])}
 
 
 def score_transfers(transfers: list, chips_played: list, gw_points: dict, last_finished_gw: int) -> list:

@@ -7,8 +7,10 @@ start, no chips) the predicted gain of each chip on that squad:
 
   Bench Boost     predicted points of the 4 bench players (best XI by prediction)
   Triple Captain  predicted points of the top XI player (the extra captain multiple)
-  Free Hit        exact best XI within the squad's value + bank minus the bench reserve, 3 per club,
-                  captain counted twice, minus the squad's own best XI with captain
+  Free Hit        chip_planner.free_hit_pick's XI with its captain counted twice, minus the squad's
+                  own best XI with captain (HOLD_VALUE was made with the old XI-only pick, within
+                  the squad's value + bank less a £17M bench reserve; since fh-squad the pick is the
+                  full 15 within the whole value + bank)
 
 Hold value with n unseen weeks left (optimal stopping on those gains, each week a draw from the
 empirical distribution): V_0 = 0, V_n = E[max(X, V_{n-1})]. Play a chip in a visible week only if
@@ -69,9 +71,9 @@ def main():
             bench = squad[~squad.player_id.isin(xi.player_id)]
             cap = float(xi["expected_pts"].max())
             own = float(xi["expected_pts"].sum()) + cap
-            budget = float(squad.price.sum()) + float(r.bank) - cp._FH_BENCH_RESERVE
-            fh = cp.free_hit_xi(P[P.expected_pts > 0.5], "expected_pts", budget=budget, club_cap=3)
-            fh_gain = (float(fh["expected_pts"].sum() + fh["expected_pts"].max()) - own) if len(fh) == 11 else np.nan
+            budget = float(squad.price.sum()) + float(r.bank)
+            fh = cp.free_hit_pick(P, k, k, budget)     # the full 15 since fh-squad (HOLD_VALUE used the XI-only pick)
+            fh_gain = (fh.points - own) if len(fh.xi) == 11 else np.nan
             rows.append({"gw": k, "start": st, "Bench Boost": float(bench["expected_pts"].sum()),
                          "Triple Captain": cap, "Free Hit": max(0.0, fh_gain)})
         print(f"  start GW{st}: {len(rows)} XI-GWs so far", flush=True)
