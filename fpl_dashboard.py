@@ -54,7 +54,7 @@ def _save_last_team_id(team_id: int | str):
     """
     try:
         digits_only = "".join(ch for ch in str(team_id).strip() if ch.isdigit())
-        if digits_only and int(digits_only) > 0:
+        if digits_only and int(digits_only) > 0 and st.query_params.get("team_id") != digits_only:
             st.query_params["team_id"] = digits_only
     except (TypeError, ValueError) as exc:
         logging.getLogger(__name__).debug("team_id not put in the URL: %s", exc)
@@ -77,7 +77,7 @@ for _import_attempt in range(2):
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
-            fixture_difficulty, fixture_swing, team_presets,
+            fixture_difficulty, fixture_swing, team_presets, target_avoid,
         )
         from fpl_phase3_constraints import (
             validate_squad, get_differential_picks,
@@ -85,6 +85,7 @@ for _import_attempt in range(2):
         )
         import transfer_maths as tm
         import fpl_season
+        import ui_html
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, deadline_status, header_html, team_label,
@@ -2598,11 +2599,7 @@ FREE_HIT_TOTAL_HELP = ("The Free Hit figure on Home and My Squad: the Free Hit X
 
 def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
     """The ⓘ line for an XI total that includes autosubs: the XI's own points and what autosubs add."""
-    auto = round(float((xi_result or {}).get("autosub_xpts", 0.0) or 0.0), 1)
-    # the XI's part is the shown total less the shown autosub part, so the parts add up as shown
-    xi_txt = f"{round(float(total), 1) - auto:.1f} from your best XI plus " if total is not None else ""
-    return (f"{xi_txt}{auto:.1f} expected from autosubs: when a starter doesn't play, FPL brings on your "
-            "first bench player who did (bench ordered to get the most).")
+    return ui_html.autosub_help_text((xi_result or {}).get("autosub_xpts", 0.0), total)
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -3080,6 +3077,7 @@ def _use_typed_team_id():
     if digits:
         st.session_state["cfg_team_id"] = int(digits)
         st.session_state["cfg_team_id_text"] = digits
+        _save_last_team_id(digits)
 
 
 try:
@@ -3107,6 +3105,8 @@ except Exception as e:
     _tid_col.text_input("FPL Team ID", value=str(int(team_id_input)), key="retry_team_id")
     _go_col.button("Load team", on_click=_use_typed_team_id, width="stretch", key="retry_team_go")
     st.stop()
+
+_save_last_team_id(team_id_input)   # the URL always carries the team shown, however it was chosen
 
 if data.get("projections_missing"):
     st.info(PROJECTIONS_MISSING_NOTICE)
@@ -3680,7 +3680,7 @@ elif page == "My Squad":
             inspect_col, _ = st.columns([2, 3])
             with inspect_col:
                 selected_player = st.selectbox(
-                    "🔍 Tap a player to inspect",
+                    "🔍 Pick a player to see details",
                     options=["Select a player..."] + all_squad_names,
                     key="squad_player_inspect",
                     label_visibility="visible",
@@ -3847,15 +3847,17 @@ elif page == "My Squad":
             if alt_forms:
                 with st.expander("Formation alternatives", expanded=False):
                     alt_df = pd.DataFrame(alt_forms)[["formation", "xpts"]].head(5).copy()
-                    alt_df["delta_vs_best"] = alt_df["xpts"] - float(alt_df["xpts"].max())
+                    # one decimal, rounded once from the unrounded totals: the XI ⓘ shows the same figure
+                    alt_df["delta_vs_best"] = (alt_df["xpts"] - float(alt_df["xpts"].max())).round(1) + 0.0
+                    alt_df["xpts"] = alt_df["xpts"].round(1)
                     alt_df = alt_df.rename(columns={"formation": "Formation", "xpts": "xPts", "delta_vs_best": "vs Best"})
                     render_insight_table(
                         alt_df,
                         default_sort=("xPts", False),
                         row_density="compact",
                         column_config={
-                            "xPts": st.column_config.NumberColumn(format="%.2f"),
-                            "vs Best": st.column_config.NumberColumn(format="%+.2f"),
+                            "xPts": st.column_config.NumberColumn(format="%.1f"),
+                            "vs Best": st.column_config.NumberColumn(format="%+.1f"),
                         },
                     )
 
@@ -4384,14 +4386,13 @@ elif page == "Fixture Planner":
         )
         # a blank GW counts as the hardest (6.0), as in Next2 Diff
         ranked["Swing"] = [fixture_swing([d if d > 0 else 6.0 for d in row]) for row in matrix]
-        target_now = ranked.nsmallest(3, ["Next2 Diff", "Avg Diff"])
-        avoid_now = ranked.nlargest(3, ["Next2 Diff", "Avg Diff"])
+        target_now, avoid_now = target_avoid(ranked, ["Next2 Diff", "Avg Diff"])
         swing_row = ranked.sort_values("Swing", kind="stable").iloc[0]
         render_decision_banner(
             title="Fixture Decision",
-            primary_action=f"Target now: {', '.join(target_now['Team'].head(2).tolist())}",
+            primary_action=f"Target now: {', '.join(target_now) or 'too few teams to compare'}",
             reasons=[
-                f"Avoid now: {', '.join(avoid_now['Team'].head(2).tolist())}",
+                f"Avoid now: {', '.join(avoid_now) or 'too few teams to compare'}",
                 (f"Fixtures getting easiest over GW{gw_start}\u2013{gw_end}: {swing_row['Team']}"
                  if swing_row["Swing"] < 0 else f"No team's fixtures get easier over GW{gw_start}\u2013{gw_end}; "
                  f"least harder: {swing_row['Team']}")
@@ -5047,11 +5048,7 @@ elif page == "Transfer Planner":
             st.success(f"You have {ft_long.lower()}: up to {int(free_transfers)} moves cost no hit, and each "
                        "one after that costs \u22124. The week-by-week plan above shows the best way to use them.")
         else:
-            _free_desc = (
-                "doing nothing" if int(free_transfers) <= 0
-                else f"your best free move: {_signed(float(_hits.get('free_next', 0)), 1)} pts next GW, "
-                     f"{_signed(float(_hits.get('free_5gw', 0)), 1)} over 5 GWs"
-            )
+            _free_desc = ui_html.free_option_text(_hits, int(free_transfers))
             if _ho.empty:
                 st.info(f"No move worth a hit: none beats {_free_desc}, next GW or over 5 GWs, after the hit.")
             else:
