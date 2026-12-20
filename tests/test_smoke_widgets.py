@@ -199,11 +199,10 @@ def test_fixture_planner_rates_fixtures_by_position(tmp_path, monkeypatch, fresh
     assert not at.exception, [str(e.value) for e in at.exception]
 
     def heat(at):
-        for c in at.get("plotly_chart"):
-            z = json.loads(c.proto.spec)["data"][0].get("z")
-            if z:
-                return [v for row in z for v in row if v]   # 0 = blank
-        return []
+        """Every fixture's difficulty in the fixture grid (each cell says it: 'difficulty 4.2'; blanks have none)."""
+        import re
+        grid = " ".join(str(m.value) for m in at.markdown if "class='fl-fx'" in str(m.value))
+        return [float(v) for v in re.findall(r"difficulty (\d+(?:\.\d+)?)'", grid)]
 
     attack_view = heat(at)
     radio = next(r for r in at.radio if r.key == "fp_rate_for")
