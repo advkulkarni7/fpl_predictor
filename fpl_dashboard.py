@@ -3567,6 +3567,7 @@ if page == "Home":
         _c1, _c2 = st.columns(2)
         if _c1.button("Plan a transfer", key=f"fl_plan_{pid}", type="primary", width="stretch"):
             st.session_state["transfer_focus_player"] = row["player_name"]
+            st.session_state["_scroll_top"] = True     # Transfers opens at its top, the focus panel first
             go_to("transfers")
         _c2.button("Close", key=f"fl_close_{pid}", on_click=_pick, args=(pid,), width="stretch")
 
@@ -3626,8 +3627,7 @@ if page == "Home":
 
     # ── More about my team: My Squad's other sections, moved. A switch, not an expander (they hold expanders),
     # off at first: its sections run only when it's on ───────────────────────────────────────────────────
-    if st.toggle("More about my team", key="fl_more_team",
-                 help="Formation alternatives, the captain chart, bench details, injuries and full squad stats"):
+    if st.toggle("More about my team: formations, captain chart, bench, injuries, full stats", key="fl_more_team"):
         # Check if current GW is actually finished before labelling it "Completed"
         _cur_event = next(
             (e for e in bootstrap.get("events", []) if int(e.get("id", 0)) == int(current_gw)),
@@ -4558,6 +4558,12 @@ elif page == "Transfer Planner":
 
     # ── Focus player mode: triggered from My Squad player inspector ──────────
     _focus_player = st.session_state.get("transfer_focus_player")
+    if st.session_state.pop("_scroll_top", False):
+        # opened from Home's Plan a transfer: the page keeps Home's scroll, so go back to the top, where the
+        # focus panel is (a one-off script in a 0 px frame; the app's own scroll box is stMain)
+        import streamlit.components.v1 as components
+        components.html("<script>const m = window.parent.document.querySelector('[data-testid=\"stMain\"]');"
+                        "if (m) { m.scrollTo(0, 0); }</script>", height=0)
     if _focus_player:
         _focus_row_match = my_team[my_team["player_name"] == _focus_player]
         if not _focus_row_match.empty:
@@ -4575,7 +4581,7 @@ elif page == "Transfer Planner":
             # ── Header banner ─────────────────────────────────────────────────
             _focus_banner = (
                 "<div class='rec-box' style='margin-bottom:0.85rem;'>"
-                "<div class='kpi-label'>FOCUSED TRANSFER \u2014 from My Squad</div>"
+                "<div class='kpi-label'>FOCUSED TRANSFER \u2014 from your team</div>"
                 "<div style='display:flex;align-items:center;gap:0.55rem;margin-top:0.35rem;'>"
                 f"<img alt='' class='player-face-sm' src='{_fp_face}' onerror=\"{_onerr}\" />"
                 f"<img alt='' class='team-badge' src='{_fp_badge}' onerror=\"{_onerr}\" />"
