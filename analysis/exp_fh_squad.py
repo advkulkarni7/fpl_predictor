@@ -70,23 +70,6 @@ def pick(P: pd.DataFrame, k: int) -> dict:
             "proj": p.total, "cost": p.cost, "hit_limit": bool(getattr(p, "hit_time_limit", False))}
 
 
-def actual_score(xi: pd.DataFrame, bench: pd.DataFrame, cap, vice, pts: pd.Series, mins: pd.Series) -> tuple[float, int, bool]:
-    """(points scored, autosubs made, whether the captain played): the XI, FPL's autosubs, the captain
-    once more or the vice-captain if the captain played 0 minutes."""
-    ids, b_ids = xi["player_id"].tolist(), bench["player_id"].tolist()
-    absent = [float(mins.get(i, 0)) <= 0 for i in ids]
-    plays = [float(mins.get(j, 0)) > 0 for j in b_ids]
-    on = tm.autosubs(xi["position"].tolist(), absent, bench["position"].tolist(), plays)
-    total = sum(float(pts.get(i, 0)) for i, a in zip(ids, absent) if not a)
-    total += sum(float(pts.get(j, 0)) for j, o in zip(b_ids, on) if o)
-    cap_played = float(mins.get(cap, 0)) > 0
-    if cap_played:
-        total += float(pts.get(cap, 0))
-    elif float(mins.get(vice, 0)) > 0:
-        total += float(pts.get(vice, 0))
-    return total, int(sum(on)), cap_played
-
-
 def run(label: str, season: str, out_csv: str) -> pd.DataFrame:
     D = sr.season_data(season, v2_path=OUT / f"cand_movers_v2_{season}.csv")
     v2 = pd.read_csv(OUT / f"cand_movers_v2_{season}.csv", usecols=["player_id", "round", "p_60"])
@@ -100,7 +83,10 @@ def run(label: str, season: str, out_csv: str) -> pd.DataFrame:
         t = time.time()
         r = pick(P, k)
         secs = time.time() - t
-        act, n_auto, cap_played = actual_score(r["xi"], r["bench"], r["captain"], r["vice"], D["pts"][k], D["mins"][k])
+        live = {int(i): {"points": float(p), "minutes": float(m)}
+                for i, p, m in zip(D["pts"].index, D["pts"][k].values, D["mins"][k].reindex(D["pts"].index).values)}
+        a = tm.actual_points(r["xi"], r["bench"], r["captain"], r["vice"], live)
+        act, n_auto, cap_played = a["points"], a["autosubs"], a["captain_played"]
         rows.append({"season": season, "gw": k, "method": label, "actual": act, "projected": round(r["proj"], 3),
                      "cost": round(r["cost"], 1), "captain": r["captain"], "vice": r["vice"],
                      "captain_played": cap_played, "autosubs": n_auto, "hit_time_limit": r["hit_limit"],

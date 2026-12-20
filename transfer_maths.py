@@ -84,12 +84,23 @@ def shift_to_next_gw(df: pd.DataFrame, next_gw: int) -> tuple[pd.DataFrame, bool
             out[c] = (new * ratio.fillna(ratio.median() if ratio.notna().any() else 1.0)).round(2)
     out["expected_pts"] = new.round(3)
     if {"pts_low", "pts_high"}.issubset(out.columns):
-        out["captain_ev"] = (2.0 * new + 0.15 * (out["pts_high"] - out["pts_low"])).round(2)
+        out["captain_ev"] = captain_ev(new, out["pts_low"], out["pts_high"])
     else:
-        out["captain_ev"] = (2.0 * new).round(2)
+        out["captain_ev"] = captain_ev(new)
     started = [c for c in out.columns if c.startswith(("proj_gw", "start_gw"))
                and c.split("gw")[-1].isdigit() and int(c.split("gw")[-1]) < int(next_gw)]
     return out.drop(columns=started), True
+
+
+CAP_EV_RANGE = 0.15   # Cap EV's bonus per point of the high-low gap (fpl_phase2_fixtures' captain score)
+
+
+def captain_ev(pts, low=None, high=None) -> pd.Series:
+    """Cap EV, the captain score: 2 x points + CAP_EV_RANGE x the high-low gap (2 x points without one)."""
+    base = 2.0 * pd.to_numeric(pts, errors="coerce")
+    if low is None or high is None:
+        return base.round(2)
+    return (base + CAP_EV_RANGE * (pd.to_numeric(high, errors="coerce") - pd.to_numeric(low, errors="coerce"))).round(2)
 
 
 def point_columns(df: pd.DataFrame) -> list[str]:
@@ -506,6 +517,26 @@ def expected_points(squad: pd.DataFrame, col: str = "expected_pts", xi_ids=None)
     arm = armband_points(r["captain"], r["vice_captain"], col)
     return {**r, "xi_xpts": round(xi_pts, 3), "armband_xpts": arm,
             "expected_total": round(xi_pts + arm + float(r["autosub_xpts"]), 2)}
+
+
+def actual_points(xi: pd.DataFrame, bench: pd.DataFrame, captain_id, vice_id, live: dict) -> dict:
+    """What a line-up scored in a finished GW, as FPL counts it: the XI's points, autosubs (autosubs: a
+    starter with 0 minutes is replaced by the first bench player who played, keeping a legal formation)
+    and the captain's points once more, or the vice-captain's if the captain played 0 minutes. live:
+    {player_id: {"points", "minutes"}}. Returns {"points", "autosubs", "captain_played"}."""
+    def stat(i, key: str) -> float:
+        return float((live.get(int(i)) or {}).get(key, 0) or 0)
+    ids, b_ids = [int(i) for i in xi["player_id"]], [int(i) for i in bench["player_id"]]
+    absent = [stat(i, "minutes") <= 0 for i in ids]
+    on = autosubs(xi["position"].tolist(), absent, bench["position"].tolist(), [stat(j, "minutes") > 0 for j in b_ids])
+    total = (sum(stat(i, "points") for i, a in zip(ids, absent) if not a)
+             + sum(stat(j, "points") for j, o in zip(b_ids, on) if o))
+    cap_played = captain_id is not None and stat(captain_id, "minutes") > 0
+    if cap_played:
+        total += stat(captain_id, "points")
+    elif vice_id is not None and stat(vice_id, "minutes") > 0:
+        total += stat(vice_id, "points")
+    return {"points": round(total, 1), "autosubs": int(sum(on)), "captain_played": bool(cap_played)}
 
 
 def formation_totals(squad: pd.DataFrame, col: str = "expected_pts") -> list[dict]:

@@ -242,3 +242,37 @@ def chip_weeks_html(rows: list[dict], chips: tuple[str, ...] = ("Free Hit", "Ben
         for r in rows)
     return html_one_line(f"<table style='border-collapse:collapse; font-size:0.88rem; margin:0.2rem 0 0.4rem;'>"
                          f"<tr><th style='{cell} text-align:left;'></th>{head}</tr>{body}</table>")
+
+
+def _signed_1(v: float) -> str:
+    """'+6.8' / '\u22121.2', never '-0.0'."""
+    v = round(float(v), 1)
+    return "+0.0" if v == 0 else (f"+{v:.1f}" if v > 0 else f"\u2212{abs(v):.1f}")
+
+
+def free_hit_record_html(rows: list[dict], baseline: float) -> str:
+    """The Free Hit record (Season Tracker): per finished Free Hit GW your points, the squad the app
+    would have suggested and your own squad's XI (both scored afterwards with the actual points) and
+    the gain the projections gave; an average row with two or more, and the backtest's baseline."""
+    cell = "padding:0.25rem 0.5rem; text-align:right; border-bottom:1px solid var(--line);"
+    pts = lambda v: "\u2014" if v is None else (f"{float(v):.0f}" if float(v).is_integer() else f"{float(v):.1f}")
+    def line(label: str, you, sugg, own, gain, muted: bool = False) -> str:
+        tone = "var(--muted)" if muted else "var(--text)"
+        vals = [pts(you), pts(sugg), pts(own), "\u2014" if gain is None else _signed_1(gain)]
+        return (f"<tr><td style='{cell} text-align:left; color:var(--muted);'>{safe_text(label)}</td>"
+                + "".join(f"<td style='{cell} color:{tone};'>{v}</td>" for v in vals) + "</tr>")
+    body = []
+    for r in rows:
+        rv = r.get("review") or {}
+        body.append(line(f"GW{r['gw']}", r.get("yours"), rv.get("suggested"), rv.get("own"), rv.get("predicted_gain")))
+    reviewed = [r for r in rows if r.get("review")]
+    if len(rows) >= 2:
+        avg = lambda vals: (sum(vals) / len(vals)) if vals else None
+        body.append(line("Average", avg([r["yours"] for r in rows if r.get("yours") is not None]),
+                         avg([r["review"]["suggested"] for r in reviewed]), avg([r["review"]["own"] for r in reviewed]),
+                         avg([r["review"]["predicted_gain"] for r in reviewed])))
+    body.append(line("Backtest", None, baseline, None, None, muted=True))
+    head = "".join(f"<th style='{cell} color:var(--muted); font-weight:600;'>{h}</th>"
+                   for h in ("", "You", "Suggested", "Your squad", "Gain predicted"))
+    return html_one_line(f"<table style='border-collapse:collapse; font-size:0.88rem; margin:0.2rem 0 0.4rem;'>"
+                         f"<tr>{head}</tr>{''.join(body)}</table>")
