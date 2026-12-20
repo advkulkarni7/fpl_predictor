@@ -47,13 +47,13 @@ SHOTS = OUT / "screenshots"
 BASE = "https://fplanalytics.streamlit.app"
 TEAM = 5558831
 # The step-B navigation (app_nav.py): page -> (tab in the bar, item under More, view switch label)
-NAV = {"Home": ("Home", None, "This week"), "My team": ("Home", None, "My team"), "Transfers": ("Transfers", None, None),
+NAV = {"Home": ("Home", None, None), "Transfers": ("Transfers", None, None),
        "Chips": ("Chips", None, None), "Players": ("Players", None, "Players"), "Fixtures": ("Players", None, "Fixtures"),
        "Season": ("More", "Season", None), "Settings": ("More", "Settings", None), "More": ("More", None, None),
        "AI Analyst": ("More", "AI Analyst", None)}
 SECTION_PATH = {"Home": "", "Transfers": "transfers", "Chips": "chips", "Players": "players", "More": "more",
                 "Season": "season", "Settings": "settings", "AI Analyst": "analyst"}
-PAGES = ["Home", "My team", "Transfers", "Chips", "Players", "Fixtures", "Season", "Settings", "More", "AI Analyst"]
+PAGES = ["Home", "Transfers", "Chips", "Players", "Fixtures", "Season", "Settings", "More", "AI Analyst"]
 AXE_URL = "https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js"
 
 CONFIGS = {
@@ -687,22 +687,17 @@ def flows(pw, args) -> dict:
             r.setdefault("steps", []).append(rec)
             return rec
 
-        # My Squad inspector -> Plan transfer -> Transfer Planner focus -> Select -> Clear
-        nav_to(page, "My team", mobile)
-        def pick_inspect():
-            inp = page.locator(f'{main} [data-testid="stSelectbox"] input').first   # the inspector is the only selectbox
-            inp.scroll_into_view_if_needed()
-            inp.click(force=True)
-            time.sleep(0.6)
-            page.keyboard.type("Konsa")      # the option list is virtualised: type to filter
-            time.sleep(0.5)
-            page.keyboard.press("Enter")
-        step("My Squad: inspect Konsa", pick_inspect, "my-squad_inspect-konsa")
-        def inspector_full():
-            shot_full(page, SHOTS / f"my-squad_{name}_inspect-konsa_full.png", cfg["viewport"])
-        step("My Squad: inspector full page", inspector_full)
-        step("My Squad: Plan transfer for Konsa", lambda: page.get_by_role("button", name=re.compile("Plan transfer for")).first.click(force=True),
-             "transfer-planner_focus-konsa")
+        # Home's pitch: tap a player -> his details in place -> Plan a transfer -> Transfers with him in focus
+        nav_to(page, "Home", mobile)
+        step("Home: tap a player on the pitch", lambda: page.locator("[class*='st-key-fl_pl_'] button").nth(5).click(),
+             "home_player-details")
+        def details_full():
+            shot_full(page, SHOTS / f"home_{name}_player-details_full.png", cfg["viewport"])
+        step("Home: player details full page", details_full)
+        step("Home: Plan a transfer", lambda: page.get_by_role("button", name="Plan a transfer").first.click(force=True),
+             "transfer-planner_focus")
+        r["focus_panel_top"] = page.evaluate("""() => { const b=[...document.querySelectorAll('.rec-box')][0];
+            return b ? {top: Math.round(b.getBoundingClientRect().top), text: b.innerText.slice(0, 80)} : null; }""")
         r["after_plan_transfer_page"] = page.evaluate("() => (document.querySelector('h1.fl-title')||{}).innerText||''")
         step("Transfer Planner: select first replacement", lambda: page.get_by_role("button", name="Select", exact=True).first.click(force=True),
              "transfer-planner_focus-selected")
