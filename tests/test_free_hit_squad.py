@@ -1,5 +1,5 @@
 """The Free Hit squad (chip_planner.free_hit_pick): the best XI, the best bench the money left buys,
-Home's captain and vice-captain, scored with the armband and autosubs."""
+Home's captain and vice-captain; and its figure, main's: the best XI with its top scorer twice."""
 from __future__ import annotations
 
 import numpy as np
@@ -37,6 +37,14 @@ def market(seed: int = 7, clubs: int = 20) -> pd.DataFrame:
     return df
 
 
+def best_xi_value(pool: pd.DataFrame, budget: float, gw: int = GW) -> float:
+    """Main's Free Hit figure: the best XI within the budget less the bench reserve, top scorer twice."""
+    view = chip_planner.gw_view(pool.reset_index(drop=True), gw, gw)
+    best = chip_planner.free_hit_xi(view[view["_p"] > chip_planner.FH_XI_MIN_PTS], "_p",
+                                    budget=budget - chip_planner.FH_BENCH_RESERVE)
+    return round(float(best["_p"].sum() + best["_p"].max()), 2)
+
+
 def assert_legal(pick: chip_planner.FreeHitPick, budget: float) -> None:
     sq = pick.squad
     assert len(sq) == 15 and sq["player_id"].is_unique
@@ -68,8 +76,10 @@ def test_captain_and_vice_follow_homes_rule():
     assert pick.captain["player_id"] == xi.loc[tm.captain_score(xi, "_p").idxmax(), "player_id"]
     assert pick.vice["player_id"] == tm.vice_captain(xi, pick.captain["player_id"], "_p")["player_id"]
     assert pick.vice["player_id"] != pick.captain["player_id"]
-    # the points count that captain twice
-    assert pick.points == pytest.approx(float(xi["_p"].sum()) + float(pick.captain["_p"]), abs=0.01)
+    # the figure is the best XI's with its top scorer twice (main's); the listed XI when no more money was left
+    assert pick.points == pytest.approx(best_xi_value(pool, 100.0), abs=0.01)
+    if pick.extra_reserve == 0:
+        assert pick.points == pytest.approx(float(xi["_p"].sum()) + float(xi["_p"].max()), abs=0.01)
 
 
 FIXED_BUDGET = 79.0   # goalkeepers 8.5 + defenders 22.5 + midfielders 25.0 = 56.0, so 23.0 for 3 forwards
@@ -117,21 +127,14 @@ def test_a_bigger_reserve_when_no_bench_fits_what_the_xi_leaves(monkeypatch):
     monkeypatch.setattr(chip_planner, "FH_RESERVE_STEP", 4.0)
     pick = chip_planner.free_hit_pick(market(), GW, GW, 100.0)
     assert_legal(pick, 100.0)
+    assert pick.extra_reserve > 0
+    # the figure stays the best XI's (main's), whatever XI the list ends up with
+    view = chip_planner.gw_view(market(), GW, GW)
+    best = chip_planner.free_hit_xi(view[view["_p"] > chip_planner.FH_XI_MIN_PTS], "_p", budget=100.0)
+    assert pick.points == pytest.approx(round(float(best["_p"].sum() + best["_p"].max()), 2))
     # no step large enough: no squad rather than an XI with no bench
     monkeypatch.setattr(chip_planner, "FH_RESERVE_TRIES", 0)
     assert chip_planner.free_hit_pick(market(), GW, GW, 100.0).squad.empty
-
-
-def test_a_given_xi_is_kept_when_scoring():
-    """tm.expected_points with xi_ids scores that XI even when a bench player projects more (the Free
-    Hit's XI is picked within less money than the whole squad has)."""
-    pick = chip_planner.free_hit_pick(market(seed=4), GW, GW, 100.0)
-    sq = pick.squad.copy()
-    best_bench = sq.index[sq["player_id"] == pick.bench.iloc[0]["player_id"]][0]
-    sq.loc[best_bench, "_p"] = 20.0                                    # better than any starter now
-    kept = tm.expected_points(sq, "_p", xi_ids=pick.xi["player_id"])
-    assert set(kept["starting_xi"]["player_id"]) == set(pick.xi["player_id"])
-    assert set(tm.expected_points(sq, "_p")["starting_xi"]["player_id"]) != set(pick.xi["player_id"])
 
 
 def test_no_squad_fits_gives_an_empty_pick():
@@ -144,56 +147,17 @@ def test_the_budget_is_the_squads_selling_value_plus_bank():
     assert chip_planner.free_hit_budget(sq, 1.5) == pytest.approx(15 * 5.0 + 1.5)
 
 
-def _with_minutes(pool: pd.DataFrame, seed: int = 5) -> pd.DataFrame:
-    """Each player's chance of starting (p_plays_full, which tm.start_chance falls back to)."""
-    rng = np.random.default_rng(seed)
-    return pool.assign(p_plays_full=rng.uniform(0.4, 1.0, len(pool)).round(2))
-
-
-def test_the_free_hit_total_is_the_xi_plus_armband_plus_autosubs():
-    pick = chip_planner.free_hit_pick(_with_minutes(market(seed=5)), GW, GW, 100.0)
-    xi, bench, cap, vice = pick.xi, pick.bench, pick.captain, pick.vice
-    play_c = float(tm.play_chance(pd.DataFrame([cap])).iloc[0])
-    armband = float(cap["_p"]) + (1.0 - play_c) * float(vice["_p"])       # the vice doubles if the captain doesn't play
-    auto = tm.autosub_points(xi, bench, "_p")
-    assert play_c < 1.0 and auto > 0
-    assert pick.armband == pytest.approx(armband, abs=1e-3)
-    assert pick.autosub_points == pytest.approx(auto, abs=1e-3)
-    assert pick.total == pytest.approx(float(xi["_p"].sum()) + armband + auto, abs=0.01)
-    # the bench is in autosub order: no other order of the three outfield players adds more
-    import itertools
-    out, gk = bench.iloc[:3], bench.iloc[3:]
-    for perm in itertools.permutations(range(3)):
-        assert tm.autosub_points(xi, pd.concat([out.iloc[list(perm)], gk]), "_p") <= auto + 1e-9
-
-
-def _row(pts: float, start: float, blank: bool = False) -> pd.Series:
-    return pd.Series({"player_id": 1, "position": "Forward", "expected_pts": pts, "p_plays_full": start,
-                      "is_blank_next_gw": blank})
-
-
-def test_armband_points_follow_fpls_vice_captain_rule():
-    # a captain sure to start: only his points once more
-    assert tm.armband_points(_row(6.0, 1.0), _row(5.0, 1.0)) == pytest.approx(6.0)
-    # a 50% starter plays 1 - 0.5 x 0.58 = 71% of the time; the other 29% the vice's points double
-    assert tm.armband_points(_row(6.0, 0.5), _row(5.0, 1.0)) == pytest.approx(6.0 + 0.29 * 5.0)
-    # a captain with no fixture: the vice's points
-    assert tm.armband_points(_row(6.0, 1.0, blank=True), _row(5.0, 1.0)) == pytest.approx(5.0)
-    assert tm.armband_points(_row(6.0, 0.5), None) == pytest.approx(6.0)
-    assert tm.armband_points(None, _row(5.0, 1.0)) == 0.0
-
-
-def test_the_free_hit_gain_compares_like_for_like():
-    pool = _with_minutes(market(seed=9))
+def test_the_free_hit_figure_is_the_best_xi_against_yours_captain_twice():
+    """Main's Free Hit figure, the one Home, My Squad and Use Chips show: the best XI the money buys with
+    its top scorer twice, against your own best XI scored the same way (tm.lineup), never below 0."""
+    pool = market(seed=9)
     own = chip_planner.free_hit_pick(pool, GW, GW, 80.0).squad.drop(columns="_p")   # a legal 15 of your own
     pick = chip_planner.free_hit_pick(pool, GW, GW, 100.0)
-    mine = tm.expected_points(chip_planner.gw_view(own, GW, GW), "_p")
-    assert mine["expected_total"] == pytest.approx(mine["xi_xpts"] + mine["armband_xpts"] + mine["autosub_xpts"], abs=0.01)
-    fh = chip_planner.gw_chip_values(own, GW, GW, pick.total)["Free Hit"]
-    gain = fh["gain"]
-    assert gain == pytest.approx(round(max(0.0, pick.total - mine["expected_total"]), 1))
-    assert fh["own"] == pytest.approx(mine["expected_total"])                  # Use Chips shows this one
-    assert gain > 0
+    fh = chip_planner.gw_chip_values(own, GW, GW, pick.points)["Free Hit"]
+    _, mine = tm.lineup(own.assign(_p=own["expected_pts"]), "_p")
+    assert fh["best"] == pytest.approx(pick.points) and fh["own"] == pytest.approx(mine)
+    assert fh["gain"] == pytest.approx(round(max(0.0, pick.points - mine), 1)) and fh["gain"] > 0
+    assert chip_planner.gw_chip_values(pick.squad.drop(columns="_p"), GW, GW, 0.0)["Free Hit"]["gain"] == 0.0
 
 
 def test_a_later_gw_uses_that_gws_points_start_chance_and_blanks():

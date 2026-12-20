@@ -22,7 +22,9 @@ pts/GW (95% interval -2.49 to +1.81; 2025/26 -0.29, 2026/27 -0.50; joint better 
 17); the control (pick vs pick) 0 in every GW. The joint solve's XI scored ~0.7 less, its autosubs
 ~0.3 more, so the app keeps "pick". (The first run, -0.32 (-2.44 to +1.81), had one illegal "pick"
 week: 2025/26 GW5's bench went over budget, £104.5M, because no bench fit the £17.0M the XI left and
-the solver's status wasn't checked; free_hit_pick now leaves £0.5M more until one fits.)
+the solver's status wasn't checked; free_hit_pick now leaves £0.5M more until one fits.) Its
+"projected" column was XI + armband + autosubs; since the app went back to main's Free Hit figure it
+is FreeHitPick.points, the best XI with its top scorer twice (actual points are unchanged).
 
   .venv\\Scripts\\python analysis\\exp_fh_squad.py LABEL SEASON OUT_CSV [--code DIR]
   .venv\\Scripts\\python analysis\\exp_fh_squad.py compare A.csv B.csv     (B - A per GW, 95% interval)
@@ -67,7 +69,7 @@ def pick(P: pd.DataFrame, k: int) -> dict:
     """chip_planner.free_hit_pick (whichever chip_planner was imported) for GW k with £100.0M."""
     p = cp.free_hit_pick(P, k, k, BUDGET)
     return {"xi": p.xi, "bench": p.bench, "captain": p.captain["player_id"], "vice": p.vice["player_id"],
-            "proj": p.total, "cost": p.cost, "hit_limit": bool(getattr(p, "hit_time_limit", False))}
+            "proj": p.points, "cost": p.cost, "hit_limit": bool(getattr(p, "hit_time_limit", False))}
 
 
 def run(label: str, season: str, out_csv: str) -> pd.DataFrame:

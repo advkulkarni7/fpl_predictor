@@ -2591,9 +2591,9 @@ def cached_transfer_options(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
 
 
 AUTOSUB_LABEL = "incl. autosubs"
-FREE_HIT_TOTAL_HELP = ("Both totals count the starting XI, the captain's points once more (the vice-captain's "
-                       "if the captain doesn't play) and the points autosubs are expected to add, with the bench "
-                       "in its best order. Your own XI is {whose}.")
+FREE_HIT_TOTAL_HELP = ("The Free Hit figure on Home and My Squad: the Free Hit XI against your best XI, each "
+                       "the starting XI's projected points with its top scorer counted twice as captain (benches "
+                       "and autosubs aren't counted). Your XI is {whose}.")
 
 
 def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
@@ -3913,8 +3913,7 @@ elif page == "My Squad":
                     f"{planner.chip_basis_text(chip_plan)}"
                     + (" (its transfers up to that GW)" if chip_plan.get("basis") == "plan" else "") + ". "
                     "Each GW uses the model's own weekly projections (fixtures, returning players, "
-                    "doubles and blanks); Free Hit is the best squad your money buys minus your own, both with "
-                    "the captain and autosubs. "
+                    "doubles and blanks); Free Hit is the best XI your money buys minus your own. "
                     "Later weeks are less certain: re-check each week as projections update. "
                     "A chip that doesn't expire in these weeks is held unless a week beats what it "
                     "typically gains later in the half (e.g. a double)."
@@ -5111,22 +5110,22 @@ elif page == "Use Chips":
             _fh = (((chip_plan or {}).get("free_hit") or {}).get(int(_fh_gw))
                    or cached_free_hit(my_team, others, int(_fh_gw), _fh_next, float(bank_balance)))
             _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
-            # your own total as the chip plan scored it (the same squad: the plan's that GW), else scored here
-            _own_total = ((_values.get("Free Hit") or {}).get(int(_fh_gw)) or {}).get("own")
-            if _own_total is None:
-                _own_total = tm.expected_points(chip_planner.gw_view(_own_sq, int(_fh_gw), _fh_next), "_p")["expected_total"]
+            # that GW's Free Hit figure as the chip plan has it (the same squad: the plan's that GW), so the
+            # totals and gain here are the figure Home and My Squad show; worked out here for a GW it lacks
+            _fhv = ((_values.get("Free Hit") or {}).get(int(_fh_gw))
+                    or chip_planner.gw_chip_values(_own_sq, int(_fh_gw), _fh_next, _fh.points)["Free Hit"])
             if _fh.squad.empty:
                 st.info(f"No Free Hit squad of 15 fits your money in GW{_fh_gw}.")
             else:
                 _own_ids = set(_own_sq["player_id"])
-                _fh_sum = chip_planner.free_hit_summary(_fh, _own_total, _own_ids)
+                _fh_sum = chip_planner.free_hit_summary(_fh, _fhv, _own_ids)
                 # FPL's flag is about the next GW only, so it shows for a Free Hit next GW
                 _fh_rows = chip_planner.free_hit_rows(_fh, _own_ids, team_short_map,
                                                       chance_map if int(_fh_gw) == _fh_next else None, ownership_map)
                 _whose = "the plan's squad that GW" if _plan is not None else "today's squad"
                 st.markdown(
-                    f"GW{_fh_gw}: **{_fh_sum['total']:.1f} pts** projected vs **{_fh_sum['own_total']:.1f}** for your own "
-                    f"XI (**{_signed(_fh_sum['gain'], 1)}**) "
+                    f"GW{_fh_gw}: Free Hit XI **{_fh_sum['total']:.1f} pts** vs **{_fh_sum['own_total']:.1f}** for your XI "
+                    f"(**{_signed(_fh_sum['gain'], 1)}**) "
                     f"<span title='{_safe_text(FREE_HIT_TOTAL_HELP.format(whose=_whose))}' style='cursor:help;'>&#9432;</span>",
                     unsafe_allow_html=True)
                 st.markdown(f"Costs **£{_fh_sum['cost']:.1f}M** of £{_fh_sum['budget']:.1f}M · "
@@ -5139,6 +5138,9 @@ elif page == "Use Chips":
                 st.caption(_fh_price_note + "." + (
                     f" Less than £{chip_planner.FH_PRICE_MARGIN:.1f}M left: an overnight price rise could push "
                     "this squad over budget." if _fh_sum["tight"] else ""))
+                if _fh.extra_reserve > 0:
+                    st.caption(f"No legal bench fits what the best XI leaves, so this XI leaves "
+                               f"£{_fh.extra_reserve:.1f}M more for the bench; the figure above is the best XI's.")
                 st.markdown(free_hit_list_html(_fh_rows, START_HELP.format(gw=_fh_gw)), unsafe_allow_html=True)
                 with st.expander("Copy the list"):
                     st.code(free_hit_copy_text(_fh_rows, int(_fh_gw), _fh_sum), language=None, wrap_lines=True)

@@ -35,7 +35,8 @@ def test_free_hit_squad_is_legal():
         assert lo <= (xi["position"] == pos).sum() <= hi
     assert pick.squad["team_name"].value_counts().max() <= tm.MAX_PER_CLUB
     assert pick.squad["price"].sum() <= budget + 1e-6
-    assert pick.points == pytest.approx(xi["_p"].sum() + pick.captain["_p"])
+    from test_free_hit_squad import best_xi_value
+    assert pick.points == pytest.approx(best_xi_value(pd.concat([sq, pool], ignore_index=True), budget, NEXT))
 
 
 def test_wildcard_squad_is_legal():

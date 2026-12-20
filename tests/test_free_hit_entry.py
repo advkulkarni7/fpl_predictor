@@ -66,18 +66,19 @@ def test_ownership_reads_like_fpl_without_a_trailing_zero():
     assert ui_html.owned_text(None) == "" and ui_html.owned_text(float("nan")) == ""
 
 
-def test_the_figures_above_the_list():
+def test_the_figures_above_the_list_are_the_free_hit_figure():
     pick, _ = _pick()
     own = set(pick.squad["player_id"].head(4))
-    s = chip_planner.free_hit_summary(pick, 50.0, own)
-    assert s["gain"] == pytest.approx(round(pick.total - 50.0, 1))
+    fh = {"best": 61.26, "own": 54.14, "gain": 7.1}                  # gw_chip_values' Free Hit entry
+    s = chip_planner.free_hit_summary(pick, fh, own)
+    assert (s["total"], s["own_total"], s["gain"]) == (61.3, 54.1, 7.1)   # the chip figure, not a second one
     assert s["left"] == pytest.approx(round(pick.budget - pick.cost, 1))
     assert s["changes"] == 11
     assert s["tight"] == (s["left"] < chip_planner.FH_PRICE_MARGIN)
     pick.budget = pick.cost + 0.2
-    assert chip_planner.free_hit_summary(pick, 50.0, own)["tight"]
+    assert chip_planner.free_hit_summary(pick, fh, own)["tight"]
     pick.budget = pick.cost + 0.3
-    assert not chip_planner.free_hit_summary(pick, 50.0, own)["tight"]
+    assert not chip_planner.free_hit_summary(pick, fh, own)["tight"]
 
 
 def test_the_html_list_fits_a_phone_and_says_the_risks_in_words():
@@ -96,7 +97,8 @@ def test_the_html_list_fits_a_phone_and_says_the_risks_in_words():
 def test_the_copy_text_lists_all_15_in_order():
     pick, _ = _pick()
     rows = chip_planner.free_hit_rows(pick, {int(pick.captain["player_id"])})
-    text = ui_html.free_hit_copy_text(rows, GW, chip_planner.free_hit_summary(pick, 50.0, set()))
+    fh = {"best": pick.points, "own": 50.0, "gain": round(pick.points - 50.0, 1)}
+    text = ui_html.free_hit_copy_text(rows, GW, chip_planner.free_hit_summary(pick, fh, set()))
     lines = [l for l in text.splitlines() if re.match(r"^(Sub \d: )?(GK|DEF|MID|FWD) ", l)]
     assert len(lines) == 15
     assert sum("(C)" in l for l in lines) == 1 and sum("(V)" in l for l in lines) == 1
@@ -140,8 +142,11 @@ def test_use_chips_shows_the_free_hit_entry_list():
     assert any("Prices as of the last FPL update" in str(c.value) for c in at.caption)
     code = "\n".join(str(c.value) for c in at.code)
     assert len([l for l in code.splitlines() if re.match(r"^(Sub \d: )?(GK|DEF|MID|FWD) ", l)]) == 15
-    # one result: the gain above the list = the Free Hit's figure in the chip calls and in "Why this week"
-    gain = re.search(r"for your own XI \(\*\*([+-]\d+\.\d)\*\*\)", md)
+    # one figure: the gain above the list = the Free Hit's figure in the chip calls and in "Why this week",
+    # and the two totals differ by it (to the rounding of the shown totals)
+    line = re.search(r"Free Hit XI \*\*(\d+\.\d) pts\*\* vs \*\*(\d+\.\d)\*\* for your XI \(\*\*([+-]\d+\.\d)\*\*\)", md)
+    assert line and abs(float(line.group(1)) - float(line.group(2)) - float(line.group(3))) <= 0.11 + 1e-9
+    gain = re.search(r"for your XI \(\*\*([+-]\d+\.\d)\*\*\)", md)
     fh = calls[calls["Chip"] == "Free Hit"].iloc[0]
     week = int(at.selectbox(key="uc_fh_gw").value)
     if fh["Call"] == f"Play GW{week}":

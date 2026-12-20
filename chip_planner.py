@@ -10,9 +10,10 @@ that week's fixture difficulty (gw{n}_difficulty), 0 for a blank and x2 for a do
 Chip value in a gameweek (points gained over not playing the chip):
   Bench Boost    -> projected points of the 4 bench players
   Triple Captain -> projected points of the best captain in the XI
-  Free Hit       -> the best one-week squad of 15 from all players within the squad budget
-                    (max 3 per club) minus the squad's own, both scored the same way: the
-                    XI, the captain once more (the vice if he doesn't play) and autosubs
+  Free Hit       -> best one-week XI from all players within the squad budget less the bench
+                    reserve (max 3 per club) minus the squad's own best XI, captains (top
+                    scorers) included on both sides; Use Chips lists it with the best bench
+                    the rest of the money buys
 
 The plan picks one chip per gameweek to maximise total gain over the projected weeks (8 with v2's
 columns). Chips whose window ends inside those weeks must be played (an unplayed chip is lost).
@@ -226,10 +227,10 @@ class FreeHitPick:
     bench: pd.DataFrame          # in autosub order, goalkeeper last
     captain: pd.Series | None
     vice: pd.Series | None
-    points: float                # the XI's points with the captain counted twice (the planner's basis)
-    armband: float               # tm.armband_points: the captain once more, the vice if he doesn't play
-    autosub_points: float        # expected points from autosubs, the bench in its order
-    total: float                 # tm.expected_points: XI + armband + autosubs (the Free Hit gain's basis)
+    points: float                # the Free Hit figure's basis: the best XI within the budget less
+                                 # FH_BENCH_RESERVE with its top scorer counted twice (main's)
+    extra_reserve: float         # £M more the listed XI leaves when no bench fits what the best XI
+                                 # leaves (then the list's XI isn't the one points is for); 0 normally
     cost: float                  # what the 15 cost at today's prices
     budget: float
 
@@ -244,13 +245,16 @@ def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: floa
     """The Free Hit squad for one GW: the best XI by projected points (free_hit_xi: players over
     FH_XI_MIN_PTS, within the budget less FH_BENCH_RESERVE, more if no bench fits what's left), the
     best bench the money left buys (free_hit_bench), and Home's captain, vice-captain and bench order
-    for that XI, scored by tm.expected_points (XI, armband, autosubs)."""
-    pool = gw_view(all_players.drop_duplicates("player_id"), gw, next_gw)
+    for that XI. points is the Free Hit figure's basis, as main has it: the best XI, top scorer twice."""
+    pool = gw_view(all_players.drop_duplicates("player_id").reset_index(drop=True), gw, next_gw)
     stars = pool[pool["_p"] > FH_XI_MIN_PTS]
-    xi, bench = pool.head(0), pool.head(0)
+    best = free_hit_xi(stars, "_p", budget=float(budget) - FH_BENCH_RESERVE, club_cap=tm.MAX_PER_CLUB)
+    points = float(best["_p"].sum()) + (float(best["_p"].max()) if not best.empty else 0.0)
+    xi, bench, extra = best, pool.head(0), 0.0
     for step in range(FH_RESERVE_TRIES + 1):
-        xi = free_hit_xi(stars, "_p", budget=float(budget) - FH_BENCH_RESERVE - step * FH_RESERVE_STEP,
-                         club_cap=tm.MAX_PER_CLUB)
+        if step:
+            extra = step * FH_RESERVE_STEP
+            xi = free_hit_xi(stars, "_p", budget=float(budget) - FH_BENCH_RESERVE - extra, club_cap=tm.MAX_PER_CLUB)
         if len(xi) < 11:
             break
         bench = free_hit_bench(pool, xi, float(budget) - float(xi["price"].sum()))
@@ -258,22 +262,20 @@ def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: floa
             break
     if len(xi) < 11 or len(bench) < 4:
         xi, bench = pool.head(0), pool.head(0)          # no legal 15 fits the money
+    xi = xi.assign(_o=xi["position"].map(lambda p: tm.POS.index(p) if p in tm.POS else 9))
+    xi = xi.sort_values(["_o", "_p"], ascending=[True, False], kind="stable").drop(columns="_o")
+    r = tm.set_xi(xi, bench, "_p")
     squad = pd.concat([xi, bench], ignore_index=True)
-    r = tm.expected_points(squad, "_p", xi_ids=xi["player_id"])
-    xi, cap = r["starting_xi"], r["captain"]
-    points = float(xi["_p"].sum()) + (float(cap["_p"]) if cap is not None else 0.0)
-    return FreeHitPick(gw=int(gw), squad=squad, xi=xi, bench=r["bench"], captain=cap, vice=r["vice_captain"],
-                       points=round(points, 2),
-                       armband=r["armband_xpts"], autosub_points=round(float(r["autosub_xpts"]), 3),
-                       total=r["expected_total"],
+    return FreeHitPick(gw=int(gw), squad=squad, xi=r["starting_xi"], bench=r["bench"], captain=r["captain"],
+                       vice=r["vice_captain"], points=round(points, 2), extra_reserve=round(extra, 1),
                        cost=round(float(pd.to_numeric(squad["price"], errors="coerce").sum()), 1),
                        budget=round(float(budget), 1))
 
 
 def free_hit_gain(my_team: pd.DataFrame, all_players: pd.DataFrame, gw: int, next_gw: int, budget: float) -> float:
-    """What a Free Hit adds in one GW: the best squad the money buys minus the squad's own, both
-    scored by tm.expected_points (XI, armband, autosubs), never below 0."""
-    best = free_hit_pick(all_players, gw, next_gw, budget).total
+    """What a Free Hit adds in one GW: the best XI the money buys minus the squad's own best XI
+    (captain twice on both sides), never below 0."""
+    best = free_hit_pick(all_players, gw, next_gw, budget).points
     return gw_chip_values(my_team, gw, next_gw, best)["Free Hit"]["gain"]
 
 
@@ -323,14 +325,15 @@ def free_hit_rows(pick: FreeHitPick, own_ids: set, club_short: dict | None = Non
     return rows
 
 
-def free_hit_summary(pick: FreeHitPick, own_total: float, own_ids: set) -> dict:
-    """The figures above the Free Hit list: total (the squad with its captain and autosubs) and
-    own_total (your own XI scored the same way) with the gain, cost, budget and money left, changes
-    from your squad, and tight (money left under FH_PRICE_MARGIN)."""
+def free_hit_summary(pick: FreeHitPick, fh: dict, own_ids: set) -> dict:
+    """The figures above the Free Hit list, from that GW's Free Hit figure (fh: gw_chip_values'
+    "Free Hit": best, own, gain), so they are the figure Home and My Squad show: total (the Free Hit
+    XI) and own_total (your best XI), each with its top scorer counted twice, the gain, cost, budget
+    and money left, changes from your squad, and tight (money left under FH_PRICE_MARGIN)."""
     left = round(pick.budget - pick.cost, 1)
     keeps = int(pick.squad["player_id"].isin(own_ids).sum())
-    return {"total": round(pick.total, 1), "own_total": round(float(own_total), 1),
-            "gain": round(pick.total - float(own_total), 1), "cost": pick.cost, "budget": pick.budget,
+    return {"total": round(float(fh["best"]), 1), "own_total": round(float(fh["own"]), 1),
+            "gain": float(fh["gain"]), "cost": pick.cost, "budget": pick.budget,
             "left": left, "changes": len(pick.squad) - keeps, "tight": left < FH_PRICE_MARGIN}
 
 
@@ -372,33 +375,35 @@ def free_hit_review(snapshot: pd.DataFrame, prices: dict, budget: float, gw: int
     """A finished Free Hit GW looked back on, from the projections saved before its deadline (snapshot)
     with the prices then and your money (budget): the squad the app would have suggested
     (free_hit_pick) and your own squad's XI (own_ids: the squad the Free Hit stood in for), each set
-    up as Home sets it and scored with that GW's actual points (live, tm.actual_points). {"gw",
-    "suggested", "suggested_projected", "own", "own_projected", "predicted_gain"}; None without prices."""
+    up as Home sets it and scored with that GW's actual points (live, tm.actual_points), and the Free
+    Hit figure the app gave (gw_chip_values: projected XIs and gain). {"gw", "suggested",
+    "suggested_projected", "own", "own_projected", "predicted_gain"}; None without prices."""
     pool = snapshot.assign(price=snapshot["player_id"].map(prices)).dropna(subset=["price"])
     if pool.empty:
         return None
     if {"pts_low", "pts_high"} <= set(pool.columns):          # the Cap EV the app ranked captains by
         pool = pool.assign(captain_ev=tm.captain_ev(pool["expected_pts"], pool["pts_low"], pool["pts_high"]))
     pick = free_hit_pick(pool, gw, gw, budget)
-    own = tm.expected_points(gw_view(pool[pool["player_id"].isin(own_ids)], gw, gw), "_p")
+    own_squad = pool[pool["player_id"].isin(own_ids)]
+    own = tm.pick_xi(gw_view(own_squad, gw, gw), "_p")
     if pick.squad.empty or own["starting_xi"].empty:
         return None
+    fh = gw_chip_values(own_squad, gw, gw, pick.points)["Free Hit"]
     pid = lambda r: None if r is None else r["player_id"]
     sugg = tm.actual_points(pick.xi, pick.bench, pid(pick.captain), pid(pick.vice), live)
     mine = tm.actual_points(own["starting_xi"], own["bench"], pid(own["captain"]), pid(own["vice_captain"]), live)
-    return {"gw": int(gw), "suggested": sugg["points"], "suggested_projected": round(pick.total, 1),
-            "own": mine["points"], "own_projected": round(float(own["expected_total"]), 1),
-            "predicted_gain": round(pick.total - float(own["expected_total"]), 1)}
+    return {"gw": int(gw), "suggested": sugg["points"], "suggested_projected": round(fh["best"], 1),
+            "own": mine["points"], "own_projected": round(fh["own"], 1), "predicted_gain": fh["gain"]}
 
 
 def gw_chip_values(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float,
                    captain: int | None = None) -> dict:
     """{chip: {"gain", "detail"}} in one GW for this squad: Bench Boost its bench, Triple Captain its
-    captain (the given player, else the best XI's top scorer), Free Hit fh_best (the Free Hit
-    squad's FreeHitPick.total) less the squad's own, scored the same way (tm.expected_points)."""
-    sq = gw_view(squad, gw, next_gw)
-    xi, _ = tm.lineup(sq, "_p")
-    own = tm.expected_points(sq, "_p")["expected_total"]
+    captain (the given player, else the best XI's top scorer), Free Hit fh_best (the best XI the
+    money buys, captain twice: FreeHitPick.points) less its own best XI ("own", captain twice)."""
+    sq = squad.copy()
+    sq["_p"] = project_gw_points(sq, gw, next_gw)
+    xi, own = tm.lineup(sq, "_p")
     bench = sq[~sq["player_id"].isin(xi["player_id"])]
     chosen = sq[sq["player_id"] == captain]
     cap = chosen.iloc[0] if not chosen.empty else xi[xi["captain"]].iloc[0] if not xi.empty else None
@@ -417,7 +422,7 @@ def gw_chip_values(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float,
             "gain": round(max(0.0, float(fh_best) - own) * _FH_SHRINK, 1),
             "detail": f"{n_blank} of your XI blank" if n_blank else "vs your best XI",
             "best": float(fh_best),
-            "own": float(own),          # the squad's own total, scored the same way (Use Chips shows it)
+            "own": float(own),          # the squad's own best XI, captain twice (Use Chips shows it)
         },
     }
 
@@ -432,7 +437,7 @@ def chip_values_by_gw(my_team: pd.DataFrame, all_players: pd.DataFrame,
     fh_budget = free_hit_budget(my_team, bank)
     for gw in gws:
         picks[gw] = free_hit_pick(all_players, gw, next_gw, fh_budget)
-        week = gw_chip_values(my_team, gw, next_gw, picks[gw].total)
+        week = gw_chip_values(my_team, gw, next_gw, picks[gw].points)
         for c in PLANNABLE_CHIPS:
             values[c][gw] = week[c]
     return values, picks
