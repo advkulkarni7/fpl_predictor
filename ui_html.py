@@ -7,6 +7,7 @@ Every multi-line HTML string goes through html_one_line() before it reaches st.m
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -48,6 +49,16 @@ def safe_text(text) -> str:
         .replace('"', "&quot;")
         .replace("'", "&#39;")
     )
+
+
+UNIT_WORDS = ("pts", "pt", "GWs", "GW", "owned", "xPts", "left")   # a number is never split from these
+_NUMBER_UNIT = re.compile(r"(?<![\w.])([+\-\u2212]?\u00a3?\d[\d,.]*%?M?) (?=(?:" + "|".join(UNIT_WORDS) + r")\b)")
+
+
+def nowrap_units(text: str) -> str:
+    """The space between a number and its unit made non-breaking ('79%\u00a0owned', '+1.1\u00a0pts', '6\u00a0GWs'),
+    so a line never ends between them (layout check A5)."""
+    return _NUMBER_UNIT.sub(lambda m: m.group(1) + "\u00a0", str(text))
 
 
 def html_one_line(html: str) -> str:
@@ -194,14 +205,15 @@ def decision_banner_html(title: str, primary_action: str, reasons: list | None) 
     confidence or risk figure: I-HO-6, 19 Dec 2026). A reason may be (text, help): an ⓘ shows the help."""
     def item(r) -> str:
         text, help_txt = r if isinstance(r, tuple) else (r, "")
+        text = nowrap_units(text)
         info = (f" <span title='{safe_text(help_txt)}' style='cursor:help;'>&#9432;</span>" if help_txt else "")
-        return f"<li style='margin:0.15rem 0; color:var(--muted); font-size:0.82rem;'>{safe_text(text)}{info}</li>"
+        return f"<li style='margin:4px 0; color:var(--fl-text-2); font-size:16px; line-height:22px;'>{safe_text(text)}{info}</li>"
 
     reasons_html = "".join(item(r) for r in (reasons or []))
     return html_one_line(f"""
         <div class='rec-box'>
             <div class='kpi-label'>{safe_text(title)}</div>
-            <div style='font-size:1.15rem; font-weight:800; color:var(--text);'>{safe_text(primary_action)}</div>
+            <div style='font-size:22px; font-weight:800; color:var(--text);'>{safe_text(primary_action)}</div>
             <ul style='margin:0.55rem 0 0 1.0rem; padding:0;'>{reasons_html}</ul>
         </div>
         """)
@@ -221,7 +233,7 @@ def owned_text(owned: float | None) -> str:
     if v != v:
         return ""
     txt = f"{v:.1f}"
-    return f"{txt[:-2] if txt.endswith('.0') else txt}% owned"
+    return f"{txt[:-2] if txt.endswith('.0') else txt}%\u00a0owned"
 
 
 def free_hit_list_html(rows: list[dict], start_help: str) -> str:
@@ -230,14 +242,14 @@ def free_hit_list_html(rows: list[dict], start_help: str) -> str:
     club, price, projected points, start chance, rotation risk and FPL's flag in words, ownership."""
     def badge(text: str, tone: str) -> str:
         return (f"<span style='display:inline-block; margin-left:0.35rem; padding:0 0.35rem; border-radius:0.4rem; "
-                f"font-size:0.8125rem; font-weight:700; border:1px solid var(--{tone}); color:var(--{tone});'>"
+                f"font-size:13px; font-weight:700; border:1px solid var(--{tone}); color:var(--{tone});'>"
                 f"{safe_text(text)}</span>")
 
     def row(r: dict) -> str:
         slot = "" if r["slot"] == "XI" else f"{r['slot']} \u00b7 "
         role = {"C": badge("C captain", "primary"), "V": badge("V vice", "accent")}.get(r["role"], "")
         keep = badge("keep", "muted") if r["keep"] else ""
-        facts = [safe_text(r["club"]), f"\u00a3{r['price']:.1f}M", f"{r['pts']:.1f} pts",
+        facts = [safe_text(r["club"]), f"\u00a3{r['price']:.1f}M", f"{r['pts']:.1f}\u00a0pts",
                  f"<span title='{safe_text(start_help)}' style='cursor:help;'>{safe_text(start_text(r['start']))} &#9432;</span>"]
         if r["rotation"]:
             facts.append(f"<span style='color:var(--warning);'>{ROTATION_TEXT}</span>")
@@ -249,11 +261,10 @@ def free_hit_list_html(rows: list[dict], start_help: str) -> str:
                 f"<div style='color:var(--text); font-weight:700; overflow-wrap:anywhere;'>"
                 f"<span style='color:var(--muted); font-weight:600; display:inline-block; min-width:2.4rem;'>{safe_text(r['pos'])}</span>"
                 f"{safe_text(slot)}{safe_text(r['name'])}{role}{keep}</div>"
-                f"<div style='color:var(--muted); font-size:0.82rem; padding-left:2.4rem; overflow-wrap:anywhere;'>"
+                f"<div style='color:var(--muted); font-size:13px; padding-left:2.4rem; overflow-wrap:anywhere;'>"
                 f"{DOT.join(facts)}</div></div>")
 
-    head = lambda t: (f"<div style='color:var(--muted); font-size:0.8125rem; font-weight:700; letter-spacing:0.06em; "
-                      f"text-transform:uppercase; margin:0.6rem 0 0.1rem;'>{t}</div>")
+    head = lambda t: f"<div class='fl-card-title' style='margin:12px 0 4px;'>{t}</div>"   # sentence case, no spacing
     xi = "".join(row(r) for r in rows if r["slot"] == "XI")
     bench = "".join(row(r) for r in rows if r["slot"] != "XI")
     return html_one_line(f"<div class='fh-list' style='max-width:100%;'>{head('Starting XI')}{xi}"
@@ -282,7 +293,7 @@ def chip_weeks_html(rows: list[dict], chips: tuple[str, ...] = ("Free Hit", "Ben
         + "".join(f"<td style='{cell} color:var(--text);{' font-weight:800;' if c in r['planned'] else ''}'>"
                   f"{PLANNED_MARK if c in r['planned'] else ''}+{r[c]:.1f}</td>" for c in chips) + "</tr>"
         for r in rows)
-    return html_one_line(f"<table style='border-collapse:collapse; font-size:0.88rem; margin:0.2rem 0 0.4rem;'>"
+    return html_one_line(f"<table style='border-collapse:collapse; font-size:13px; margin:0.2rem 0 0.4rem;'>"
                          f"<tr><th style='{cell} text-align:left;'></th>{head}</tr>{body}</table>")
 
 
@@ -345,7 +356,7 @@ def free_hit_record_html(rows: list[dict], baseline: float) -> str:
     body.append(line("Backtest", None, baseline, None, None, muted=True))
     head = "".join(f"<th style='{cell} color:var(--muted); font-weight:600;'>{h}</th>"
                    for h in ("", "You", "Suggested", "Your squad", "Gain predicted"))
-    return html_one_line(f"<table style='border-collapse:collapse; font-size:0.88rem; margin:0.2rem 0 0.4rem;'>"
+    return html_one_line(f"<table style='border-collapse:collapse; font-size:13px; margin:0.2rem 0 0.4rem;'>"
                          f"<tr>{head}</tr>{''.join(body)}</table>")
 
 
@@ -449,6 +460,23 @@ def fixture_grid_html(rows: list[dict], gws: list[int], colours: dict) -> str:
             f"<div class='fl-small fl-fx-legend'>Difficulty {key} easy to hard \u00b7 \u2013 no game</div></div>")
 
 
+STAT_TONES = {"positive": "var(--fl-accent)", "warning": "var(--fl-warn)", "danger": "var(--fl-warn)",
+              "neutral": "var(--fl-text)"}   # a stat card's figure colour by its tone
+
+
+def stat_cards_html(cards: list[dict]) -> str:
+    """Stat cards ({"label", "value", "delta", "tone", "help"}) in one grid that fits as many a row as the width
+    allows (floodlit.CSS .fl-kpis); a card with help gets an ⓘ; numbers never split from their units."""
+    def one(c: dict) -> str:
+        info = " <span style='cursor:help;'>&#9432;</span>" if c.get("help") else ""
+        colour = STAT_TONES.get(c.get("tone", "neutral"), STAT_TONES["neutral"])
+        return (f"<div class='kpi-block' title='{safe_text(c.get('help', ''))}'>"
+                f"<div class='kpi-label'>{safe_text(c.get('label', ''))}{info}</div>"
+                f"<div class='kpi-value' style='color:{colour};'>{safe_text(nowrap_units(c.get('value', '')))}</div>"
+                f"<div class='kpi-delta'>{safe_text(nowrap_units(c.get('delta', '')))}</div></div>")
+    return "<div class='fl-kpis'>" + "".join(one(c) for c in cards) + "</div>"
+
+
 # ── Transfers (step D, 20 Dec 2026) ─────────────────────────────────────────────────────────────────
 
 def plan_card_html(title: str, first_line: str, total: float, gap: float, chosen: bool, note: str = "") -> str:
@@ -524,7 +552,7 @@ def identity_html(shirt: str, name: str, club: str, subtitle: str = "") -> str:
     """A player's name with his club's shirt (shirts.shirt_svg), his club under it and an optional line."""
     return (f"<div class='entity-line'>{shirt}<div class='fl-side-text'>"
             f"<span class='fl-pname-sm'>{safe_text(name)}</span><span class='fl-small'>{safe_text(club)}</span>"
-            + (f"<span class='fl-small'>{safe_text(subtitle)}</span>" if subtitle else "") + "</div></div>")
+            + (f"<span class='fl-small'>{safe_text(nowrap_units(subtitle))}</span>" if subtitle else "") + "</div></div>")
 
 
 # ── Home (step C, 20 Dec 2026) ───────────────────────────────────────────────────────────────────────
@@ -554,6 +582,7 @@ def call_card_html(title: str, call: str, lines: list, extra_html: str = "", val
     kpi-label, home-decision-value, home-decision-sub."""
     def line(x, first: bool) -> str:
         text, help_txt = x if isinstance(x, tuple) else (x, "")
+        text = nowrap_units(text)
         cls = ("fl-move-text " if first and extra_html else "") + "home-decision-sub"
         if help_txt:
             return f"<div class='{cls}' title='{safe_text(help_txt)}'>{safe_text(text)} &#9432;</div>"
