@@ -2,7 +2,7 @@
 turns each into a short fact about one player or club, and the app shows the facts where decisions are made.
 
 Standard library only: the news-only path of the GitHub workflow runs it without installing anything, and
-the app will import it for its display helpers. News never changes a projection or a call.
+the app imports it for the display helpers at the bottom. News never changes a projection or a call.
 
 data/news.json (written only by jobs/collect_news.py, one item per line so git diffs stay small):
     {"version", "updated", "sources": {feed: "ok" | "failed" | ...}, "facts": {last AI run},
@@ -29,11 +29,16 @@ NEWS_FILE = "news.json"
 KEEP_DAYS = 7               # items older than a week are dropped (the brief: the last 7 days)
 MAX_ITEMS = 600             # at most 600 items in the file (the brief)
 PENDING_MAX_HOURS = 48      # an item not yet sent to the AI is retried for 2 days, then kept without a fact
+RECENT_HOURS = 48           # Home's lines (Worth a look, the captain card) show news from the last 48 hours
+PANEL_FACTS = 3             # a player's details show his latest 3 facts
 FACT_MAX_CHARS = 120        # a fact is one short line (the prompt asks for under 90)
 FPL_FEED = "fpl"            # FPL's own news: the most trusted source, worded by FPL, no AI needed
 
 TYPES = ("injury", "suspension", "return", "rotation", "transfer", "other")
 STATUSES = ("out", "doubtful", "back in training", "fit")
+WORRYING = ("out", "doubtful")       # a status FPL should be flagging
+# the facts Home shows (Worth a look, the captain card): availability, not "scores twice"
+HOME_TYPES = ("injury", "suspension", "return", "rotation", "transfer")
 FPL_NO_FLAG = 100                    # FPL's chance of playing for a player with no news
 
 # Other names the press uses for each club, by FPL's name (FPL's own names are matched too). The odds
@@ -534,3 +539,111 @@ def to_send(items: list[dict], now: datetime) -> list[dict]:
 def same_items(a: list[dict], b: list[dict]) -> bool:
     """Two item lists hold the same items (the file is rewritten only when they don't)."""
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+# ── What the app shows ──────────────────────────────────────────────────────────────────────────
+
+def ago_text(published: str | None, now: datetime) -> str:
+    """How long ago: 'just now', '45m ago', '2h ago', '3d ago'."""
+    when = parse_time(published)
+    if when is None:
+        return ""
+    mins = max(0, int((now - when).total_seconds() // 60))
+    if mins < 5:
+        return "just now"
+    if mins < 60:
+        return f"{mins}m ago"
+    return f"{mins // 60}h ago" if mins < 48 * 60 else f"{mins // (24 * 60)}d ago"
+
+
+def fpl_flags(chance) -> bool:
+    """FPL flags the player: a chance of playing under 100%."""
+    try:
+        return float(chance) < FPL_NO_FLAG
+    except (TypeError, ValueError):
+        return False
+
+
+def disagrees(item: dict, fpl_chance) -> bool:
+    """The news says out or doubtful, but FPL shows no flag for him."""
+    return item.get("status") in WORRYING and not fpl_flags(fpl_chance)
+
+
+def facts(data: dict, now: datetime, hours: float = KEEP_DAYS * 24, with_fpl: bool = False) -> list[dict]:
+    """Checked facts from the last `hours`, newest first (FPL's own items only when asked for)."""
+    since = now - timedelta(hours=hours)
+    return sorted((it for it in data.get("items", []) or []
+                   if it.get("state") == "fact" and (with_fpl or it.get("feed") != FPL_FEED)
+                   and (parse_time(it.get("published")) or since) > since),
+                  key=lambda it: str(it.get("published")), reverse=True)
+
+
+def news_row(item: dict, now: datetime, fpl_chance=None) -> dict:
+    """One fact as a line: {fact, source, ago, flag}; flag is the line for news FPL hasn't caught up with."""
+    flag = f"News may not be in FPL's flag yet ({item.get('source', '')})" if disagrees(item, fpl_chance) else ""
+    return {"player_id": item.get("player_id"), "fact": item.get("fact") or "", "source": item.get("source") or "",
+            "ago": ago_text(item.get("published"), now), "flag": flag}
+
+
+def player_news(data: dict, player_id: int, now: datetime, fpl_chance=None, limit: int = PANEL_FACTS) -> list[dict]:
+    """A player's latest facts (last KEEP_DAYS, FPL's own news aside: the panel shows it already)."""
+    rows = [it for it in facts(data, now) if it.get("player_id") == int(player_id)]
+    return [news_row(it, now, fpl_chance) for it in rows[:limit]]
+
+
+def ahead_of_fpl(data: dict, squad_ids, elements: list[dict], now: datetime) -> list[dict]:
+    """For Worth a look: each squad player's latest availability fact (HOME_TYPES) from the last
+    RECENT_HOURS that is newer than FPL's last update for him (bootstrap's news_added), most recent first."""
+    by_id = {int(e["id"]): e for e in elements or []}
+    mine = {int(x) for x in squad_ids}
+    out, done = [], set()
+    for it in facts(data, now, RECENT_HOURS):
+        pid = it.get("player_id")
+        if it.get("type") not in HOME_TYPES or pid is None or pid in done or int(pid) not in mine:
+            continue
+        e = by_id.get(int(pid), {})
+        fpl_time = parse_time(e.get("news_added"))
+        if fpl_time is not None and parse_time(it["published"]) <= fpl_time:
+            continue
+        done.add(pid)
+        out.append(news_row(it, now, e.get("chance_of_playing_next_round")))
+    return out
+
+
+def view_rows(data: dict, now: datetime, elements: list[dict], teams: list[dict], squad_ids=None,
+              club_id: int | None = None) -> list[dict]:
+    """The News view's rows, newest first: every fact from the last KEEP_DAYS (FPL's own news aside: it shows
+    with each player already), only the squad's players when squad_ids is given, one club's when club_id is.
+    Each row: player (or the club, for club news), club, fact, FPL's flag now, source, how long ago, link and
+    the line for news FPL's flag doesn't show yet."""
+    by_id = {int(e["id"]): e for e in elements or []}
+    club_name = {int(t["id"]): t.get("name", "") for t in teams or []}
+    mine = {int(x) for x in squad_ids} if squad_ids is not None else None
+    rows = []
+    for it in facts(data, now):
+        pid, tid = it.get("player_id"), it.get("team_id")
+        if mine is not None and (pid is None or int(pid) not in mine):
+            continue
+        if club_id is not None and tid != int(club_id):
+            continue
+        e = by_id.get(int(pid)) if pid is not None else None
+        chance = e.get("chance_of_playing_next_round") if e else None
+        row = news_row(it, now, chance)
+        row.update({"player": e.get("web_name", "") if e else club_name.get(tid, ""),
+                    "club": club_name.get(tid, "") if e else "Club news", "link": it.get("link") or "",
+                    "fpl": (f"{round(float(chance)):.0f}% chance" if fpl_flags(chance) else "No flag") if e else "\u2014"})
+        rows.append(row)
+    return rows
+
+
+def captain_news(data: dict, captain_id, vice_id, elements: list[dict], now: datetime) -> str:
+    """One line for the captain card: the latest availability fact on the captain or vice-captain from the
+    last RECENT_HOURS ('Saka: hamstring, out 2-3 weeks · BBC · 2h ago'), or ''."""
+    ids = {int(x) for x in (captain_id, vice_id) if x is not None}
+    chance = {int(e["id"]): e.get("chance_of_playing_next_round") for e in elements or []}
+    for it in facts(data, now, RECENT_HOURS):
+        if it.get("player_id") in ids and it.get("type") in HOME_TYPES:
+            row = news_row(it, now, chance.get(int(it["player_id"])))
+            return " \u00b7 ".join(x for x in (row["fact"], row["source"], row["ago"]) if x) + (
+                f". {row['flag']}" if row["flag"] else "")
+    return ""

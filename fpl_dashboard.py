@@ -71,6 +71,7 @@ import app_nav     # noqa: E402  pure modules (no other local imports): the sect
 import floodlit    # noqa: E402
 import shirts      # noqa: E402
 import team_view   # noqa: E402
+import news        # noqa: E402  the news facts (display only: no figure or call uses them)
 
 for _import_attempt in range(2):
     try:
@@ -1444,6 +1445,23 @@ def render_settings_page(money_md: str, data_status: str) -> None:
     st.link_button("Report a problem", issue)
 
 
+def render_news_view() -> None:
+    """Players · News: the data job's latest facts, each with its source, time and link; my team's players
+    unless the switch shows everyone, and a club filter (display only: nothing here changes a call)."""
+    clubs = {t["name"]: int(t["id"]) for t in sorted(bootstrap.get("teams", []), key=lambda t: t["name"])}
+    _l, _r = st.columns([1, 1])
+    everyone = _l.toggle("All players", key="fl_news_all")
+    club = _r.selectbox("Club", ["All clubs", *clubs], key="fl_news_club")
+    rows = news.view_rows(NEWS, NEWS_NOW, players_raw, bootstrap.get("teams", []),
+                          None if everyone else my_team["player_id"], clubs.get(club))
+    if not rows:
+        st.markdown("<div class='fl-small'>No news facts here from the last 7 days.</div>", unsafe_allow_html=True)
+        return
+    with st.container(key="fl_wide_news"):          # the table on laptops; phones get the rows below
+        st.markdown(ui_html.news_table_html(rows), unsafe_allow_html=True)
+    st.markdown(ui_html.news_rows_html(rows), unsafe_allow_html=True)
+
+
 def render_more_page() -> None:
     """More (the phone's fifth tab): Season, Settings and, with its key set, the AI Analyst."""
     for k in app_nav.more_items(ANALYST_READY):
@@ -1701,6 +1719,19 @@ def load_team_difficulty() -> dict:
     """The current data files' team ratings, or {} (then FPL's own difficulty is used)."""
     p = PRECOMPUTE_TEAM_DIFFICULTY_PATH
     return _team_difficulty(str(p), p.stat().st_mtime) if p.exists() else {}
+
+
+@st.cache_data(show_spinner=False)
+def _news_file(path: str, mtime: float) -> dict:
+    """data/news.json, keyed on the file's time so an hourly news commit is picked up."""
+    return news.load(path)
+
+
+def load_news() -> dict:
+    """The data job's news facts, or an empty file's contents (then no page shows news)."""
+    p = PRECOMPUTE_DIR / news.NEWS_FILE
+    return _news_file(str(p), p.stat().st_mtime) if p.exists() else news.empty()
+
 
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
     if not data_path.exists():
@@ -3317,6 +3348,7 @@ except Exception:
 players_raw = bootstrap["elements"]
 news_map = {p["id"]: p.get("news", "") for p in players_raw}
 chance_map = {p["id"]: p.get("chance_of_playing_next_round") for p in players_raw}
+NEWS, NEWS_NOW = load_news(), datetime.now(timezone.utc)     # the data job's news facts (display only)
 ownership_map = {p["id"]: float(p.get("selected_by_percent", 0)) for p in players_raw}
 
 teams_df = pd.DataFrame(bootstrap["teams"])
@@ -3516,8 +3548,11 @@ if page == "Home":
                                  query_params=qp_team)
     with _top_r:
         with st.container(key="fl_home_captain"):
-            st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick),
-                                               [(captain_sub, CAP_EV_HELP), _vice_line]), unsafe_allow_html=True)
+            st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick), [
+                (captain_sub, CAP_EV_HELP), _vice_line,
+                news.captain_news(NEWS, top_cap_home["player_id"] if top_cap_home is not None else None,
+                                  _vice["player_id"] if _vice is not None else None, players_raw, NEWS_NOW)]),
+                        unsafe_allow_html=True)
         with st.container(key="fl_home_chip"):
             st.markdown(ui_html.call_card_html(_chip_label, _chip_action, [_chip_sub], value_color=_chip_color),
                         unsafe_allow_html=True)
@@ -3562,8 +3597,8 @@ if page == "Home":
             PLAYER_NAMES.get(pid, str(row["player_name"])), shirts.shirt_svg(_elem_club.get(pid), 44),
             str(row.get("team_name", "")), str(row.get("position", "")), float(row.get("price", 0) or 0),
             float(sell) if sell is not None else None, ui_html.start_text(start_chance(row)),
-            ui_html.fpl_flag_text(chance_map.get(pid)), str(news_map.get(pid) or ""), fixtures, points),
-            unsafe_allow_html=True)
+            ui_html.fpl_flag_text(chance_map.get(pid)), str(news_map.get(pid) or ""), fixtures, points,
+            news.player_news(NEWS, pid, NEWS_NOW, chance_map.get(pid))), unsafe_allow_html=True)
         _c1, _c2 = st.columns(2)
         if _c1.button("Plan a transfer", key=f"fl_plan_{pid}", type="primary", width="stretch"):
             st.session_state["transfer_focus_player"] = row["player_name"]
@@ -3597,8 +3632,9 @@ if page == "Home":
                 _details(int(_picked))
     with _mid_r:
         _start_map = {int(r["player_id"]): start_chance(r) for _, r in my_team.iterrows()}
-        st.markdown(ui_html.worth_a_look_html(team_view.worth_a_look(my_team, _start_map, chance_map,
-                                                                     tm.VALUE_MIN_START)), unsafe_allow_html=True)
+        st.markdown(ui_html.worth_a_look_html(
+            team_view.worth_a_look(my_team, _start_map, chance_map, tm.VALUE_MIN_START),
+            news.ahead_of_fpl(NEWS, my_team["player_id"], players_raw, NEWS_NOW)), unsafe_allow_html=True)
         _value_now = (track_squad_value(transfer_info.get("value_history", [])) or {}).get("current_value")
         st.markdown(ui_html.money_card_html(bank_balance, _value_now, money_available, MONEY_AVAILABLE_HELP,
                                             free_transfers), unsafe_allow_html=True)
@@ -6052,6 +6088,9 @@ elif page == "Settings":
 
 elif page == "More":
     render_more_page()
+
+elif page == "News":
+    render_news_view()
 
 elif page == "AI Analyst":
     if not ANALYST_AVAILABLE:
