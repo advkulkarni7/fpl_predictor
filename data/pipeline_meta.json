@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T12:53:47.536890+00:00",
+  "generated_at": "2026-12-20T18:36:56.732515+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -44,6 +44,11 @@
         "player": "Timber",
         "news": "Ankle injury - Expected back 2 Jan",
         "return_gw": 19
+      },
+      {
+        "player": "Garner",
+        "news": "Suspended until 29 Dec",
+        "return_gw": 18
       },
       {
         "player": "Robinson",
