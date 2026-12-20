@@ -106,11 +106,13 @@ jobs:
       # Every run: the news (stdlib only, so nothing to install when the projections didn't run). It
       # rewrites data/news.json only when the news changed, at most once an hour unless forced, and copies
       # its sources' status into pipeline_meta.json. A failing source is recorded, not an error; a crash
-      # here never stops the commit below.
+      # here never stops the commit below. The AI turns new headlines into facts (Groq, at most half of
+      # the facts model's daily limit); without the key or when Groq fails, news_facts says "skipped".
       - name: Collect football news
         continue-on-error: true
         env:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}           # optional: without them Reddit is skipped
           REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
         run: python3 jobs/collect_news.py

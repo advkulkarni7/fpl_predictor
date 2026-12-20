@@ -18,6 +18,7 @@ import base64
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+import ai_client  # noqa: E402
 import news  # noqa: E402
 
 DATA_DIR = ROOT / "data"
@@ -55,6 +57,18 @@ REDDIT_SEARCH_URL = "https://oauth.reddit.com/r/FantasyPL/search?"
 REDDIT_QUERY = 'title:"team news" OR title:"press conference" OR title:"injury news"'
 REDDIT_LIMIT = 50               # posts per search (Reddit's page size)
 FETCH_ERRORS = (urllib.error.URLError, TimeoutError, OSError, ET.ParseError, ValueError, KeyError, TypeError)
+
+# The AI's facts (Groq, ai_client.FACTS_MODEL). The data job keeps to half of the model's daily limits over
+# any 24 hours, so the rest is there for anything else on the key; the analyst uses another model, whose
+# limits are its own.
+FACTS_BUDGET_TOKENS = ai_client.GROQ_DAY_TOKENS // 2       # 100,000 tokens in 24 hours
+FACTS_BUDGET_REQUESTS = ai_client.GROQ_DAY_REQUESTS // 2   # 50 calls in 24 hours
+MAX_CALLS_PER_RUN = 2           # 24 hourly runs x 2 = 48 calls a day at most, under the 50
+BATCH_ITEMS = 20                # headlines per call
+CALL_MAX_TOKENS = 3000          # a call's answer, the model's reasoning included
+CALL_TOKENS_GUESS = 4500        # a call's tokens before it's made (prompt ~1,000-1,500 + the answer's cap)
+REASONING = "low"               # gpt-oss reasons before answering; "low" keeps that short
+RETRY_WAIT_MAX_S = 30           # after a 429 asking for a wait this short, wait and try once more
 
 
 def http_get(url: str, headers: dict | None = None, data: bytes | None = None) -> bytes:
@@ -114,6 +128,70 @@ def collect(bootstrap: dict, now: datetime, env: dict, fetch=http_get) -> tuple[
     return items, sources
 
 
+def _ask(key: str, batch: list[dict], call, sleep) -> ai_client.Reply:
+    """One batch's answer; after a 429 that asks for a short wait, one more try."""
+    args = (key, ai_client.FACTS_MODEL, news.facts_messages(batch), CALL_MAX_TOKENS)
+    kwargs = {"json_schema": news.FACTS_SCHEMA, "reasoning_effort": REASONING}
+    try:
+        return call(*args, **kwargs)
+    except ai_client.AIBusy as exc:
+        if exc.retry_after is None or exc.retry_after > RETRY_WAIT_MAX_S:
+            raise
+        sleep(exc.retry_after)
+        return call(*args, **kwargs)
+
+
+def add_facts(items: list[dict], index: news.NameIndex, key: str, usage: dict, now: datetime,
+              call=ai_client.chat, sleep=time.sleep) -> tuple[list[dict], dict | None, dict]:
+    """(items with the AI's checked facts, this run's facts summary or None when there was nothing to send,
+    the AI usage). New items only, newest first, in batches, within the 24-hour budget. Without a key or
+    when Groq fails, the items wait for the next run and the summary says "skipped"."""
+    items = news.expire_pending(items, now)
+    waiting = news.to_send(items, now)
+    if not waiting:
+        return items, None, usage
+    tokens_24h, requests_24h, runs = news.usage_24h(usage, now)
+    info = {"status": "ok", "model": ai_client.FACTS_MODEL, "sent": 0, "tokens": 0, "requests": 0,
+            "budget_tokens_24h": FACTS_BUDGET_TOKENS, "budget_requests_24h": FACTS_BUDGET_REQUESTS}
+    if not key:
+        info["status"] = "skipped (no GROQ_API_KEY)"
+    for start in range(0, len(waiting), BATCH_ITEMS):
+        if not key or info["requests"] >= MAX_CALLS_PER_RUN:
+            break
+        if (tokens_24h + info["tokens"] + CALL_TOKENS_GUESS > FACTS_BUDGET_TOKENS
+                or requests_24h + info["requests"] + 1 > FACTS_BUDGET_REQUESTS):
+            info["status"] = "ok (daily budget reached; the rest waits)"
+            break
+        batch = waiting[start:start + BATCH_ITEMS]
+        try:
+            reply = _ask(key, batch, call, sleep)
+        except (ai_client.AIBusy, ai_client.AIError) as exc:
+            print(f"News facts: Groq failed ({type(exc).__name__}: {str(exc)[:200]}); the items wait for the next run")
+            info["status"] = f"skipped (Groq: {type(exc).__name__})"
+            break
+        info["requests"] += 1
+        info["tokens"] += reply.tokens
+        info["sent"] += len(batch)
+        dropped: list[str] = []
+        items = news.apply_answers(items, batch, news.read_answer(reply.text, batch, index, dropped))
+        for why in dropped:
+            print(f"News fact dropped: {why}")
+    if not info["requests"]:
+        # nothing asked: a summary that stays the same from run to run, so an unchanged file isn't rewritten
+        info = {"status": info["status"], "model": info["model"], "pending": len(news.to_send(items, now))}
+        print(f"News facts: {json.dumps(info)}")
+        return items, info, usage
+    runs = runs + [[news.iso(now), info["tokens"], info["requests"]]]
+    sent_ids = {it["id"] for it in waiting[:info["sent"]]}
+    states = [it["state"] for it in items if it["id"] in sent_ids]
+    info.update({"facts": states.count("fact"), "no_fact": states.count("no_fact"),
+                 "irrelevant": states.count("irrelevant"), "pending": len(news.to_send(items, now)),
+                 "tokens_24h": tokens_24h + info["tokens"], "requests_24h": requests_24h + info["requests"],
+                 "at": news.iso(now)})
+    print(f"News facts: {json.dumps(info)}")
+    return items, info, {"runs": runs}
+
+
 def minutes_since(stamp: str | None, now: datetime) -> float | None:
     """Minutes since an ISO time, or None."""
     when = news.parse_time(stamp)
@@ -148,8 +226,9 @@ def write_if_changed(old: dict, new: dict, now: datetime, path: Path = NEWS_PATH
 
 
 def run(now: datetime, force: bool, env: dict, fetch=http_get, news_path: Path = NEWS_PATH,
-        meta_path: Path = META_PATH) -> dict:
-    """One news run: collect, merge, write if changed, sync pipeline_meta.json. Returns a summary."""
+        meta_path: Path = META_PATH, call=ai_client.chat, sleep=time.sleep) -> dict:
+    """One news run: collect, merge, the AI's facts, write if changed, sync pipeline_meta.json. Returns a
+    summary."""
     old = news.load(news_path)
     gap = minutes_since(old.get("updated"), now)
     if not force and gap is not None and gap < MIN_GAP_MINUTES:
@@ -163,7 +242,10 @@ def run(now: datetime, force: bool, env: dict, fetch=http_get, news_path: Path =
     index = news.name_index(bootstrap)
     collected, sources = collect(bootstrap, now, env, fetch)
     items = news.merge(old.get("items", []), collected, index, now)
-    new = {**old, "sources": sources, "items": items}
+    items, facts_info, usage = add_facts(items, index, env.get("GROQ_API_KEY", ""), old.get("ai_usage") or {},
+                                         now, call, sleep)
+    new = {**old, "sources": sources, "items": items, "ai_usage": usage,
+           "facts": facts_info if facts_info is not None else old.get("facts") or {}}
     written = write_if_changed(old, new, now, news_path)
     summary = {"skipped": False, "written": written, "collected": len(collected), "items": len(items),
                "pending": sum(it.get("state") == "pending" for it in items), "sources": sources,
