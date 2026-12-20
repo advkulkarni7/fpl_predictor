@@ -153,10 +153,17 @@ def shot_full(page, path: Path, vp: dict):
     time.sleep(0.4)
 
 
+SIDEBAR_OPEN_JS = """() => { const s=document.querySelector('[data-testid="stSidebar"]');
+    if(!s) return false; const r=s.getBoundingClientRect(); return r.width>50 && r.right>40; }"""
+
+
+def sidebar_open(page) -> bool:
+    """Whether the sidebar is on screen (it starts closed on phones since track 1 step 2)."""
+    return bool(page.evaluate(SIDEBAR_OPEN_JS))
+
+
 def open_sidebar(page):
-    vis = page.evaluate("""() => { const s=document.querySelector('[data-testid="stSidebar"]');
-        if(!s) return false; const r=s.getBoundingClientRect(); return r.width>50 && r.right>40; }""")
-    if vis:
+    if sidebar_open(page):
         return True
     for sel in ['[data-testid="stExpandSidebarButton"]', '[data-testid="stSidebarCollapsedControl"] button',
                 'button[aria-label="Open sidebar"]', '[data-testid="collapsedControl"] button']:
@@ -169,7 +176,7 @@ def open_sidebar(page):
 
 
 def close_sidebar_if_overlay(page, mobile: bool):
-    if not mobile:
+    if not mobile or not sidebar_open(page):
         return
     for sel in ['[data-testid="stSidebarCollapseButton"] button', '[data-testid="stSidebarCollapseButton"]',
                 'button[aria-label="Close sidebar"]']:
@@ -183,8 +190,7 @@ def close_sidebar_if_overlay(page, mobile: bool):
 def nav_to(page, name: str, mobile: bool) -> dict:
     """Click a page in the sidebar menu; returns taps needed and seconds to idle."""
     taps = 0
-    if not page.evaluate("""() => { const s=document.querySelector('[data-testid="stSidebar"]');
-          if(!s) return false; const r=s.getBoundingClientRect(); return r.width>50 && r.right>40; }"""):
+    if not sidebar_open(page):
         open_sidebar(page)
         taps += 1
     labels = page.query_selector_all('[data-testid="stSidebar"] [data-testid="stRadio"] label')

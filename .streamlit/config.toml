@@ -1,0 +1,15 @@
+# Theme (track 1 step 2, 19 Dec 2026): dark for everyone, whatever the device's mode, until track 1 step 3
+# brings light mode back once every label reads at 4.5:1 in both themes (docs/PLAN.md, step 3 lists the
+# light colours). One [theme] table (no [theme.light]/[theme.dark]) means Streamlit doesn't follow the device.
+# Colours are the app's dark design tokens (fpl_dashboard.get_theme_tokens("dark")).
+
+[theme]
+base = "dark"
+primaryColor = "#27e8a7"
+backgroundColor = "#090e1a"
+secondaryBackgroundColor = "#111a2e"
+textColor = "#eaf2ff"
+borderColor = "#1f3459"
+linkColor = "#37b6ff"
+font = "sans-serif"
+baseRadius = "0.6rem"

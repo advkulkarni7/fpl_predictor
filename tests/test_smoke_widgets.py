@@ -20,13 +20,18 @@ def page_text(at):
     return re.sub(r"<[^>]+>", " ", " ".join(str(m.value) for m in at.markdown))
 
 
+def header_for(at, team_id) -> bool:
+    """The page's header line is for this team (its name shows, its ID is the name's hover text)."""
+    return f"class='hdr-team' title='Team {team_id}'" in " ".join(str(m.value) for m in at.markdown)
+
+
 @pytest.mark.smoke
 def test_refresh_data_reloads_without_crashing():
     at = app()
     at.button(key="sidebar_refresh_data").click()
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    assert f"Team {TEAM_ID}" in page_text(at)
+    assert header_for(at, TEAM_ID)
 
 
 @pytest.mark.smoke
@@ -112,7 +117,7 @@ def test_wrong_team_id_says_so_and_offers_the_box():
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert at.session_state["cfg_team_id"] == TEAM_ID
-    assert f"Team {TEAM_ID}" in page_text(at)
+    assert header_for(at, TEAM_ID)
 
 
 @pytest.mark.smoke

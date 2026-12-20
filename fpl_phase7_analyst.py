@@ -1479,12 +1479,9 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict,
             for _, row in xi.assign(_x=xi.apply(_xpts, axis=1)).sort_values("_x", ascending=False).iterrows():
                 blank = " [BLANK]" if row.get("is_blank_next_gw") else ""
                 dgw   = " [DGW]"   if row.get("double_gws", 0) > 0 else ""
-                rel_txt = ""
-                if "p_plays_full" in row.index:
-                    try:
-                        rel_txt = f"  Full:{float(row.get('p_plays_full', 1.0)):.0%}"
-                    except Exception:
-                        rel_txt = ""
+                # the app's one minutes figure: the start chance next GW ("—" when missing, never 100%)
+                start = pd.to_numeric(row.get(f"start_gw{current_gw + 1}"), errors="coerce")
+                rel_txt = f"  Starts:{start:.0%}" if pd.notna(start) else "  Starts:\u2014"
                 lines.append(
                     f"  {row['player_name']:24s} {row['position']:3s} "
                     f"£{row['price']:.1f}  xPts:{_xpts(row):.2f}  "
