@@ -155,7 +155,8 @@ def main_scroller(page):
 def shot_full(page, path: Path, vp: dict):
     """Full-page screenshot: grow the viewport to the main container's height (Streamlit scrolls an
     inner element, so Playwright's full_page alone misses it)."""
-    h = min(int(main_scroller(page)["h"]) + 120, 16000)
+    dpr = float(page.evaluate("() => window.devicePixelRatio") or 1)
+    h = min(int(main_scroller(page)["h"]) + 120, 16000, int(32000 / dpr))   # Playwright's limit: 32767 px
     page.set_viewport_size({"width": vp["width"], "height": max(vp["height"], h)})
     time.sleep(0.8)
     page.screenshot(path=str(path), full_page=True)
@@ -493,7 +494,7 @@ def settings_inputs(page, cfg: str, mobile: bool) -> list:
         page.screenshot(path=str(SHOTS / f"settings_{cfg}_open.png"))
     except PWError as e:
         log.append({"control": "screenshot settings", "fail": str(e)[:120]})
-    timed(page, lambda: page.locator(f'{main} .st-key-sidebar_refresh_data button').first.click(),
+    timed(page, lambda: page.locator(f'{main} .st-key-sidebar_refresh_data button:visible').first.click(),
           "settings Refresh Data", log, cfg, "Settings")
     return log
 
