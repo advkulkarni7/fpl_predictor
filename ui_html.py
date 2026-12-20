@@ -503,6 +503,38 @@ def news_rows_html(rows: list[dict]) -> str:
     return NEWS_STYLE + "<div class='fl-rows'>" + "".join(out) + "</div>"
 
 
+# ── The AI Analyst (Floodlit look) ───────────────────────────────────────────────────────────────
+
+def alerts_html(alerts: list[dict]) -> str:
+    """The analyst's alerts as one Floodlit card: a dot (orange for critical and warning) and the words."""
+    dot = "<span class='fl-dot' aria-hidden='true'></span>"
+    items = "".join(
+        f"<li>{dot if a.get('level') in ('critical', 'warning') else ''}"
+        f"<b>{safe_text(a.get('title', ''))}</b>: {safe_text(a.get('message', ''))}</li>" for a in alerts)
+    return f"<div class='fpl-card fl-card'><div class='fl-card-title'>Worth knowing</div><ul class='fl-list'>{items}</ul></div>"
+
+
+def sources_html(sources: list[dict]) -> str:
+    """'Sources used: The app's figures (data 20 Dec 12:53 UTC) · BBC (2h ago) · FPL (3h ago)' under an answer."""
+    parts = [f"{safe_text(s.get('name', ''))} ({safe_text(s.get('when', ''))})" if s.get("when")
+             else safe_text(s.get("name", "")) for s in sources]
+    return f"<div class='fl-small'>Sources used: {' &middot; '.join(parts)}</div>" if parts else ""
+
+
+QUESTIONS_HELP = ("The AI runs on a free allowance shared by everyone: each visit gets up to {cap} questions, "
+                  "fewer when the day's allowance runs low. A busy answer doesn't count.")
+
+
+def questions_left_html(left: int, cap: int) -> str:
+    """How many questions this visit has left, with an ⓘ on why there's a number."""
+    help_txt = safe_text(QUESTIONS_HELP.format(cap=int(cap)))
+    if left <= 0:
+        text = "No questions left for now: the free AI allowance is shared. Try again later."
+    else:
+        text = f"{int(left)} question{'s' if left != 1 else ''} left on this visit"
+    return f"<div class='fl-small' title='{help_txt}' style='cursor:help;'>{safe_text(text)} &#9432;</div>"
+
+
 def player_details_html(name: str, shirt: str, club: str, position: str, price: float, sell: float | None,
                         start: str, flag: str, news: str, fixtures: list[tuple[str, str, str]],
                         points: list[tuple[str, str]], news_rows: list[dict] | None = None) -> str:

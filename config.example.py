@@ -37,7 +37,6 @@ POSITION_LIMITS = {
 MAX_DOUBLE_TRANSFER_CANDIDATES = 40
 
 # ── Phase 3 constants ─────────────────────────────────────────────
-TRANSFER_LOG_FILE   = "transfer_history.json"
 HIT_COST_PTS        = 4
 DIFFERENTIAL_THRESH = 15
 
@@ -72,13 +71,10 @@ CAPTAIN_DGW_MULTIPLIER = 1.5
 # ── Logging ───────────────────────────────────────────────────────
 LOG_FILE = "fpl_assistant.log"
 
-# ── Phase 7 — AI Analyst API keys ────────────────────────────────
-# Get your keys from:
-#   Groq:         https://console.groq.com          (free)
-#   NewsAPI:      https://newsapi.org               (free — 100 req/day)
-#   API-Football: https://rapidapi.com              (free — 100 req/day)
-#   Odds API:     https://theoddsapi.com            (free — 500 req/month)
+# ── AI Analyst and news facts ─────────────────────────────────────
+# Groq: https://console.groq.com (free). The app's AI Analyst reads it from here locally or from
+# Streamlit secrets; the data job's news facts read it from GitHub Actions secrets.
+# Optional: GEMINI_API_KEY with ANALYST_PROVIDER = "gemini".
+# The data job's other keys live only in GitHub Actions secrets: ODDS_API_KEY (The Odds API, free plan)
+# and, optionally, REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET.
 GROQ_API_KEY     = "your_groq_api_key_here"
-NEWSAPI_KEY      = "your_newsapi_key_here"
-API_FOOTBALL_KEY = "your_rapidapi_key_here"
-ODDS_API_KEY     = "your_odds_api_key_here"
