@@ -267,7 +267,7 @@ def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: floa
     r = tm.set_xi(xi, bench, "_p")
     squad = pd.concat([xi, bench], ignore_index=True)
     return FreeHitPick(gw=int(gw), squad=squad, xi=r["starting_xi"], bench=r["bench"], captain=r["captain"],
-                       vice=r["vice_captain"], points=round(points, 2), extra_reserve=round(extra, 1),
+                       vice=r["vice_captain"], points=points, extra_reserve=round(extra, 1),   # unrounded, as main: the chip weeks compare it
                        cost=round(float(pd.to_numeric(squad["price"], errors="coerce").sum()), 1),
                        budget=round(float(budget), 1))
 
@@ -329,11 +329,15 @@ def free_hit_summary(pick: FreeHitPick, fh: dict, own_ids: set) -> dict:
     """The figures above the Free Hit list, from that GW's Free Hit figure (fh: gw_chip_values'
     "Free Hit": best, own, gain), so they are the figure Home and My Squad show: total (the Free Hit
     XI) and own_total (your best XI), each with its top scorer counted twice, the gain, cost, budget
-    and money left, changes from your squad, and tight (money left under FH_PRICE_MARGIN)."""
+    and money left, changes from your squad, and tight (money left under FH_PRICE_MARGIN). With a
+    gain, own_total is shown as total less the gain, so the line adds up as shown (each rounded on its
+    own could differ by 0.1, e.g. 58.2 vs 51.0 for a +7.1 gain)."""
     left = round(pick.budget - pick.cost, 1)
     keeps = int(pick.squad["player_id"].isin(own_ids).sum())
-    return {"total": round(float(fh["best"]), 1), "own_total": round(float(fh["own"]), 1),
-            "gain": float(fh["gain"]), "cost": pick.cost, "budget": pick.budget,
+    total, gain = round(float(fh["best"]), 1), float(fh["gain"])
+    own_total = round(total - gain, 1) if gain > 0 else round(float(fh["own"]), 1)
+    return {"total": total, "own_total": own_total,
+            "gain": gain, "cost": pick.cost, "budget": pick.budget,
             "left": left, "changes": len(pick.squad) - keeps, "tight": left < FH_PRICE_MARGIN}
 
 

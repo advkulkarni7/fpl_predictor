@@ -137,6 +137,19 @@ def test_a_bigger_reserve_when_no_bench_fits_what_the_xi_leaves(monkeypatch):
     assert chip_planner.free_hit_pick(market(), GW, GW, 100.0).squad.empty
 
 
+def test_the_figure_is_not_rounded():
+    """The chip weeks compare Free Hit figures to a tenth: rounding the figure first (59.5008 -> 59.5) moved
+    a replayed Free Hit week (2026/27 from GW10). It is main's exact sum, as main's planner has it."""
+    pool = _fixed_pool()
+    pool.loc[pool["player_id"] == 32, "expected_pts"] = 7.0004
+    pick = chip_planner.free_hit_pick(pool, GW, GW, FIXED_BUDGET)
+    view = chip_planner.gw_view(pool, GW, GW)
+    best = chip_planner.free_hit_xi(view[view["_p"] > chip_planner.FH_XI_MIN_PTS], "_p",
+                                    budget=FIXED_BUDGET - chip_planner.FH_BENCH_RESERVE)
+    assert pick.points == float(best["_p"].sum()) + float(best["_p"].max())   # exactly
+    assert pick.points != round(pick.points, 2)
+
+
 def test_no_squad_fits_gives_an_empty_pick():
     pick = chip_planner.free_hit_pick(_fixed_pool(), GW, GW, 30.0)
     assert pick.squad.empty and pick.captain is None and pick.points == 0.0
