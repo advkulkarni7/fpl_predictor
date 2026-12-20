@@ -49,6 +49,8 @@ import requests
 import pandas as pd
 import numpy as np
 
+from transfer_maths import HORIZON_GWS   # the plan's weeks: every multi-week figure covers them
+
 try:
     import feedparser
     FEEDPARSER_OK = True
@@ -257,7 +259,7 @@ Rules:
 - Always ground answers in the data given. Say so honestly if data is missing.
 - Use FPL-specific language (GW, xPts, DGW, FT, hit, clean sheet, etc.)
 - When recommending a captain, state expected points and risk factors.
-- When recommending a transfer, state 5GW gain and next GW gain.
+- When recommending a transfer, state the 6-GW gain and next GW gain.
 - When sources conflict, acknowledge the uncertainty explicitly.
 - When odds have moved significantly, treat this as a strong team news signal.
 - When deadline is close (<3hrs), prioritise confirmed lineup data over predictions.
@@ -1508,23 +1510,23 @@ def build_transfer_context(transfers: dict | None) -> str:
 
     def _move(m):
         return (f"OUT {m['out_name']} → IN {m['in_name']} | Next GW {float(m['gain_next']):+.2f} pts | "
-                f"5 GWs {float(m['gain_5gw']):+.1f} pts | Cost {float(m['cost']):+.1f}M")
+                f"{HORIZON_GWS} GWs {float(m['gain_horizon']):+.1f} pts | Cost {float(m['cost']):+.1f}M")
 
     if t.get("best_next"):
         lines.append("Best single move (next GW): " + _move(t["best_next"]))
-    if t.get("best_5gw") and t.get("best_5gw") != t.get("best_next"):
-        lines.append("Best single move over 5 GWs: " + _move(t["best_5gw"]))
+    if t.get("best_horizon") and t.get("best_horizon") != t.get("best_next"):
+        lines.append(f"Best single move over {HORIZON_GWS} GWs: " + _move(t["best_horizon"]))
     p = t.get("best_pair")
     if p:
         hit_txt = f"after a -{int(p['hit'])} hit" if int(p["hit"]) else "no hit"
         lines.append(f"Best 2 moves: {p['moves']} | Next GW {float(p['net_next']):+.2f} pts | "
-                     f"5 GWs {float(p['net_5gw']):+.1f} pts | {hit_txt}")
+                     f"{HORIZON_GWS} GWs {float(p['net_horizon']):+.1f} pts | {hit_txt}")
     hits = t.get("hits") or []
     if hits:
         for h in hits[:3]:
             lines.append(
                 f"Hit option: {h['moves']} (-{int(h['hit'])}) | Next GW after hit {float(h['net_next']):+.2f} | "
-                f"5 GWs after hit {float(h['net_5gw']):+.1f}"
+                f"{HORIZON_GWS} GWs after hit {float(h['net_horizon']):+.1f}"
             )
     elif int(t.get("free_transfers", 1) or 0) < 2:
         lines.append("No move beats the best free option after a hit.")
@@ -1552,10 +1554,10 @@ def build_player_context(player_name: str, enriched_df: pd.DataFrame,
         f"Team: {row.get('team_name','?')} | {row['position']} | "
         f"£{row['price']:.1f}M | Owned: {row.get('selected_pct','?')}%"
     )
-    pts5 = row.get("pts_5gw")
+    pts5 = row.get("pts_horizon")
     lines.append(
         f"GW{current_gw+1} xPts: {_xpts(row):.2f} | "
-        f"Next 5 GWs: {float(pts5):.1f} pts" if pts5 is not None and not pd.isna(pts5)
+        f"Next {HORIZON_GWS} GWs: {float(pts5):.1f} pts" if pts5 is not None and not pd.isna(pts5)
         else f"GW{current_gw+1} xPts: {_xpts(row):.2f}"
     )
 
@@ -1641,9 +1643,9 @@ def build_comparison_context(player_names: list[str],
 
     metrics = [
         ("xPts next GW",  lambda r: f"{_xpts(r):.2f}"),
-        ("Pts 5 GWs",     lambda r: f"{float(r.get('pts_5gw', 0) or 0):.1f}"),
+        (f"Pts {HORIZON_GWS} GWs",     lambda r: f"{float(r.get('pts_horizon', 0) or 0):.1f}"),
         ("Price",         lambda r: f"£{r['price']:.1f}M"),
-        ("Pts/£M 5 GWs",  lambda r: f"{float(r.get('value_5gw', 0) or 0):.2f}"),
+        (f"Pts/£M {HORIZON_GWS} GWs",  lambda r: f"{float(r.get('value_horizon', 0) or 0):.2f}"),
         ("Run",           lambda r: str(r.get('fixture_run_label','?'))),
         ("Blank GWs",     lambda r: str(r.get('blank_gws',0))),
         ("DGWs",          lambda r: str(r.get('double_gws',0))),
@@ -1664,9 +1666,9 @@ def build_comparison_context(player_names: list[str],
 
     # Verdict
     if len(player_rows) >= 2:
-        best = max(player_rows.items(), key=lambda x: float(x[1].get("pts_5gw", 0) or 0))
-        lines.append(f"\nModel verdict: {best[0]} leads on points over the next 5 GWs "
-                     f"({float(best[1].get('pts_5gw', 0) or 0):.1f})")
+        best = max(player_rows.items(), key=lambda x: float(x[1].get("pts_horizon", 0) or 0))
+        lines.append(f"\nModel verdict: {best[0]} leads on points over the next {HORIZON_GWS} GWs "
+                     f"({float(best[1].get('pts_horizon', 0) or 0):.1f})")
 
     return "\n".join(lines)
 
@@ -1805,7 +1807,7 @@ def assemble_context(question: str, my_team, others, enriched_df,
                 _want(row)
 
     if intent["about_differential"] and not others.empty:
-        rank = "pts_5gw" if "pts_5gw" in others.columns else "expected_pts"
+        rank = "pts_horizon" if "pts_horizon" in others.columns else "expected_pts"
         for _, row in others.nlargest(3, rank).iterrows():
             _want(row)
 

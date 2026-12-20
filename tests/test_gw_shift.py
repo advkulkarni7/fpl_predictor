@@ -21,7 +21,7 @@ def test_files_for_the_started_week_shift_to_the_live_next_gw():
     assert shifted
     assert np.allclose(df["expected_pts"], [6.0, 3.0, 2.0])            # = proj_gw17
     assert "proj_gw16" not in df.columns and "start_gw16" not in df.columns
-    assert tm.point_columns(df) == ["expected_pts", "proj_gw18", "proj_gw19", "proj_gw20", "proj_gw21"]
+    assert tm.point_columns(df) == ["expected_pts", "proj_gw18", "proj_gw19", "proj_gw20", "proj_gw21", "proj_gw22"]
     # range scaled by the same ratio: 6/4 for player 1, 3/2 for player 2
     assert np.allclose(df.loc[0, ["pts_low", "pts_high"]], [1.5, 13.5])
     assert np.allclose(df.loc[1, ["pts_low", "pts_high"]], [0.75, 7.5])

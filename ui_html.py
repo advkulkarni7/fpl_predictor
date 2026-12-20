@@ -10,6 +10,8 @@ import math
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from transfer_maths import HORIZON_GWS
+
 
 def age_text(minutes: float) -> str:
     """A data age in hours and minutes: '47m', '5h 47m'."""
@@ -308,12 +310,12 @@ def autosub_help_text(auto: float, total: float | None = None) -> str:
 
 def free_option_text(hits: dict, free_transfers: int) -> str:
     """What a hit has to beat, each figure beside the move it belongs to (tm.hit_options): the best free
-    move, or the two best when the best next GW and the best over 5 GWs are different moves."""
-    nxt, five = hits.get("free_next_move"), hits.get("free_5gw_move")
+    move, or the two best when the best next GW and the best over the horizon are different moves."""
+    nxt, five = hits.get("free_next_move"), hits.get("free_horizon_move")
     if int(free_transfers) <= 0 or not (nxt or five):
         return "doing nothing"
     g_next = f"{_signed_1(hits.get('free_next', 0))} pts next GW"
-    g_five = f"{_signed_1(hits.get('free_5gw', 0))} over 5 GWs"
+    g_five = f"{_signed_1(hits.get('free_horizon', 0))} over {HORIZON_GWS} GWs"
     if nxt == five:
         return f"your best free move, {nxt}: {g_next}, {g_five}"
     return f"your best free moves: {nxt}, {g_next}; {five}, {g_five}"
@@ -402,7 +404,8 @@ def rows_html(rows: list[dict], columns: list[str], labels: dict | None = None, 
     for r in rows[:max_rows]:
         title = safe_text(cell_text(r.get(title_col), formats.get(title_col))) if title_col else ""
         kv = "".join(f"<span class='fl-kv'><span class='k'>{safe_text(labels.get(c, c))}</span> "
-                     f"{safe_text(cell_text(r.get(c), formats.get(c)))}</span>" for c in rest)
+                     f"{safe_text(cell_text(r.get(c), formats.get(c)))}</span>" for c in rest
+                     if str(r.get(c) if r.get(c) is not None else "-").strip())   # an empty cell: no label alone
         out.append(f"<div class='fl-row'><div class='fl-row-title'>{title}</div>{kv}</div>")
     more = len(rows) - max_rows
     note = (f"<div class='fl-small'>The first {max_rows} of {len(rows)} rows; a laptop shows them all.</div>"
@@ -444,6 +447,77 @@ def fixture_grid_html(rows: list[dict], gws: list[int], colours: dict) -> str:
     return (f"<div class='fl-fx'><table><thead><tr><th scope='col'><span class='fl-small'>Team</span></th>{head}"
             f"</tr></thead><tbody>{''.join(body)}</tbody></table>"
             f"<div class='fl-small fl-fx-legend'>Difficulty {key} easy to hard \u00b7 \u2013 no game</div></div>")
+
+
+# ── Transfers (step D, 20 Dec 2026) ─────────────────────────────────────────────────────────────────
+
+def plan_card_html(title: str, first_line: str, total: float, gap: float, chosen: bool, note: str = "") -> str:
+    """One plan the planner solved: its name, its total over the horizon (hits taken off), what it does next GW, and
+    'Chosen' or its gap to the chosen plan (an ⓘ says why a plan with more points wasn't chosen)."""
+    vs = "level with the chosen plan" if round(float(gap), 1) == 0 else f"{_signed_1(gap)}\u00a0pts vs the chosen plan"
+    tag = ("<span class='fl-pill fl-chosen'>Chosen</span>" if chosen else
+           f"<span class='fl-gap'>{vs}"
+           + (f" <span title='{safe_text(note)}' style='cursor:help;'>&#9432;</span>" if note else "") + "</span>")
+    return (f"<div class='fpl-card fl-card fl-plan{' fl-plan-chosen' if chosen else ''}'><div class='fl-plan-head'>"
+            f"<span class='fl-card-title'>{safe_text(title)}</span>{tag}</div>"
+            f"<div class='fl-big'>{float(total):.1f}\u00a0pts</div>"
+            f"<div class='fl-small'>over {HORIZON_GWS}\u00a0GWs, hits taken off</div>"
+            f"<div class='fl-line'>{safe_text(first_line)}</div></div>")
+
+
+WEEK_FIELDS = ("Chip", "Moves", "Free transfers", "Hit", "Points", "Captain")   # planner.week_rows' columns after GW
+
+
+def week_plan_html(rows: list[dict]) -> str:
+    """The plan week by week (planner.week_rows): a table on laptops whose moves wrap (a Wildcard week lists all its
+    changes), one card per GW on phones (floodlit.CSS); empty fields are left out of a phone's card."""
+    def cell(r, k):
+        v = r.get(k)
+        txt = f"{float(v):.1f}" if k == "Points" and v not in (None, "") else ("" if v is None else str(v))
+        empty = " class='fl-empty'" if not txt.strip() else ""
+        return f"<td data-k='{safe_text(k)}'{empty}>{safe_text(txt)}</td>"
+    head = "".join(f"<th scope='col'>{safe_text(k)}</th>" for k in ("GW",) + WEEK_FIELDS)
+    body = "".join(f"<tr><th scope='row'>GW{int(r['GW'])}</th>" + "".join(cell(r, k) for k in WEEK_FIELDS) + "</tr>"
+                   for r in rows)
+    return f"<div class='fl-weeks'><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
+
+
+SAME_POINTS = 0.05     # a gap that rounds to 0.0 reads "the same projected points"
+SAME_PRICE = 0.05      # a price gap under £0.05M reads "the same price" (FPL prices step by £0.1M)
+
+
+def close_call_text(chosen: str, alt: str, pts_gap: float, price_gap: float) -> str:
+    """'Jackson or Calvert-Lewin: the same projected points over 6 GWs; Calvert-Lewin is £0.7M cheaper.' The gaps
+    are the alternative's less the chosen player's (points over the horizon, price in £m)."""
+    if abs(pts_gap) < SAME_POINTS:
+        pts = f"the same projected points over {HORIZON_GWS} GWs"
+    else:
+        pts = f"{alt} {abs(pts_gap):.1f}\u00a0pts {'ahead' if pts_gap > 0 else 'behind'} over {HORIZON_GWS}\u00a0GWs"
+    if abs(price_gap) < SAME_PRICE:
+        price = "the same price"
+    else:
+        price = f"{alt} is \u00a3{abs(price_gap):.1f}M {'cheaper' if price_gap < 0 else 'more expensive'}"
+    return f"{chosen} or {alt}: {pts}; {price}."
+
+
+def why_html(out_side: tuple[str, str, str], in_side: tuple[str, str, str], out_rows: list[dict],
+             in_rows: list[dict]) -> str:
+    """'Why this transfer': the player out and the player in, each (shirt, name, start chance), and per GW of the
+    horizon each one's fixture and projected points, with the totals."""
+    def head(side, tag):
+        shirt, name, start = side
+        return (f"<div class='fl-why-who'>{shirt}<span class='fl-side-text'><span class='fl-tag'>{tag}</span>"
+                f"<span class='fl-pname-sm'>{safe_text(name)}</span><span class='fl-small'>{safe_text(start)}</span></span></div>")
+    body = "".join(
+        f"<tr><th scope='row'>GW{int(o['gw'])}</th><td>{safe_text(o['fixture'])} <b>{float(o['pts']):.1f}</b></td>"
+        f"<td>{safe_text(i['fixture'])} <b>{float(i['pts']):.1f}</b></td></tr>" for o, i in zip(out_rows, in_rows))
+    tot = lambda rows: sum(float(r["pts"]) for r in rows)   # noqa: E731
+    return (f"<div class='fpl-card fl-card fl-why'><div class='fl-why-heads'>{head(out_side, 'Out')}"
+            f"<span class='fl-arrow' aria-hidden='true'>\u2192</span>{head(in_side, 'In')}</div>"
+            f"<table><thead><tr><th scope='col'>GW</th><th scope='col'>{safe_text(out_side[1])}</th>"
+            f"<th scope='col'>{safe_text(in_side[1])}</th></tr></thead><tbody>{body}</tbody>"
+            f"<tfoot><tr><th scope='row'>{len(out_rows)}\u00a0GWs</th><td><b>{tot(out_rows):.1f}</b></td>"
+            f"<td><b>{tot(in_rows):.1f}</b></td></tr></tfoot></table></div>")
 
 
 def identity_html(shirt: str, name: str, club: str, subtitle: str = "") -> str:
