@@ -250,6 +250,35 @@ def _signed_1(v: float) -> str:
     return "+0.0" if v == 0 else (f"+{v:.1f}" if v > 0 else f"\u2212{abs(v):.1f}")
 
 
+AUTOSUB_RULE_TEXT = ("expected from autosubs: when a starter doesn't play, FPL brings on your first bench "
+                     "player who did (bench ordered to get the most).")
+
+
+def autosub_help_text(auto: float, total: float | None = None) -> str:
+    """The ⓘ line for an XI total that includes autosubs (tm.xi_total_and_range, unrounded): the XI's own
+    points rounded once, as the formation table shows them, and the rest of the shown total from autosubs,
+    so the two add up to the total as shown."""
+    auto = float(auto or 0.0)
+    if total is None:
+        return f"{round(auto, 1):.1f} {AUTOSUB_RULE_TEXT}"
+    xi_pts = round(float(total) - auto, 1)
+    rest = round(round(float(total), 1) - xi_pts, 1) + 0.0     # + 0.0: never -0.0
+    return f"{xi_pts:.1f} from your best XI plus {rest:.1f} {AUTOSUB_RULE_TEXT}"
+
+
+def free_option_text(hits: dict, free_transfers: int) -> str:
+    """What a hit has to beat, each figure beside the move it belongs to (tm.hit_options): the best free
+    move, or the two best when the best next GW and the best over 5 GWs are different moves."""
+    nxt, five = hits.get("free_next_move"), hits.get("free_5gw_move")
+    if int(free_transfers) <= 0 or not (nxt or five):
+        return "doing nothing"
+    g_next = f"{_signed_1(hits.get('free_next', 0))} pts next GW"
+    g_five = f"{_signed_1(hits.get('free_5gw', 0))} over 5 GWs"
+    if nxt == five:
+        return f"your best free move, {nxt}: {g_next}, {g_five}"
+    return f"your best free moves: {nxt}, {g_next}; {five}, {g_five}"
+
+
 def free_hit_record_html(rows: list[dict], baseline: float) -> str:
     """The Free Hit record (Season Tracker): per finished Free Hit GW your points, the squad the app
     would have suggested and your own squad's XI (both scored afterwards with the actual points) and
