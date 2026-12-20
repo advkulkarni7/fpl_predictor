@@ -103,6 +103,20 @@ def test_the_copy_text_lists_all_15_in_order():
     assert "(C) keep" in text and "-0.0" not in text
 
 
+def test_chip_week_rows_show_each_chips_gain_and_its_planned_week():
+    plan = {"horizon": [17, 18, 19, 20], "expires_gw": 19,
+            "values": {"Free Hit": {17: {"gain": 6.8}, 18: {"gain": 3.1}, 19: {"gain": 3.5}},
+                       "Bench Boost": {17: {"gain": 11.3}, 18: {"gain": 11.2}, 19: {"gain": 14.1}}},
+            "plan": [{"chip": "Free Hit", "gw": 17}, {"chip": "Bench Boost", "gw": 19}]}
+    rows = chip_planner.chip_week_rows(plan)
+    assert [r["gw"] for r in rows] == [17, 18, 19]                     # up to the expiry
+    assert rows[0]["Free Hit"] == 6.8 and rows[0]["planned"] == ["Free Hit"]
+    assert rows[2]["Bench Boost"] == 14.1 and rows[2]["planned"] == ["Bench Boost"]
+    out = ui_html.chip_weeks_html(rows)
+    assert "\u25b6 +6.8" in out and "\u25b6 +14.1" in out and "+3.1" in out
+    assert chip_planner.chip_week_rows(None) == []
+
+
 @pytest.mark.smoke
 def test_use_chips_shows_the_free_hit_entry_list():
     from streamlit.testing.v1 import AppTest
@@ -126,10 +140,11 @@ def test_use_chips_shows_the_free_hit_entry_list():
     assert any("Prices as of the last FPL update" in str(c.value) for c in at.caption)
     code = "\n".join(str(c.value) for c in at.code)
     assert len([l for l in code.splitlines() if re.match(r"^(Sub \d: )?(GK|DEF|MID|FWD) ", l)]) == 15
-    # one result: the gain above the list = the Free Hit's figure in the chip calls
+    # one result: the gain above the list = the Free Hit's figure in the chip calls and in "Why this week"
     gain = re.search(r"for your own XI \(\*\*([+-]\d+\.\d)\*\*\)", md)
     fh = calls[calls["Chip"] == "Free Hit"].iloc[0]
     week = int(at.selectbox(key="uc_fh_gw").value)
     if fh["Call"] == f"Play GW{week}":
         assert gain and fh["Why"].startswith(gain.group(1)), (gain, fh["Why"])
+        assert f"\u25b6 {gain.group(1)}" in md
     assert not re.search(r"(?<![\d.])-0\.0+(?!\d)", md + code)

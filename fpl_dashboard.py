@@ -88,7 +88,7 @@ for _import_attempt in range(2):
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, deadline_status, header_html, team_label,
                              captain_gap_text, safety_left_out_text, free_hit_list_html, free_hit_copy_text,
-                             age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text)
+                             chip_weeks_html, age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -5114,6 +5114,14 @@ elif page == "Use Chips":
                            "then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; "
                            f"the bench in autosub order. {ui_rotation_text.capitalize()}: a start chance under "
                            f"{tm.VALUE_MIN_START:.0%}. Your squad comes back the GW after.")
+            # Why this week: each chip's gain per GW until they expire, the same figures as My Squad and Home
+            _wk_chips = tuple(c for c in ("Free Hit", "Bench Boost") if c in _have)
+            _wk_rows = chip_planner.chip_week_rows(chip_plan, _wk_chips)
+            if _wk_rows and not ON_BACKUP_MODEL:
+                st.markdown("**Why this week**")
+                st.markdown(chip_weeks_html(_wk_rows, _wk_chips), unsafe_allow_html=True)
+                st.caption(f"Points each chip adds, {_basis} (the same figures as My Squad and Home); "
+                           "\u25b6 = the week it's planned for.")
 
         if "Triple Captain" in _have and _values.get("Triple Captain"):
             render_section_header("Triple Captain", compact=True)

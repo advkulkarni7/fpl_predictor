@@ -167,6 +167,7 @@ def decision_banner_html(title: str, primary_action: str, reasons: list | None) 
 
 ROTATION_TEXT = "rotation risk"     # a start chance under the app's likely-starter line (tm.VALUE_MIN_START)
 DOT = " \u00b7 "                    # the separator between facts on a line
+PLANNED_MARK = "\u25b6 "            # the planned week in a chip table
 
 
 def owned_text(owned: float | None) -> str:
@@ -229,3 +230,15 @@ def free_hit_copy_text(rows: list[dict], gw: int, summary: dict) -> str:
     out += [line(r) if r["slot"] == "Bench GK" else f"{r['slot']}: {line(r)}" for r in rows if r["slot"] != "XI"]
     return "\n".join(out)
 
+
+def chip_weeks_html(rows: list[dict], chips: tuple[str, ...] = ("Free Hit", "Bench Boost")) -> str:
+    """A small table of each chip's gain per GW (chip_planner.chip_week_rows), ▶ on the planned week."""
+    cell = "padding:0.25rem 0.6rem; text-align:right; border-bottom:1px solid var(--line);"
+    head = "".join(f"<th style='{cell} color:var(--muted); font-weight:600;'>{safe_text(c)}</th>" for c in chips)
+    body = "".join(
+        f"<tr><td style='{cell} text-align:left; color:var(--muted);'>GW{r['gw']}</td>"
+        + "".join(f"<td style='{cell} color:var(--text);{' font-weight:800;' if c in r['planned'] else ''}'>"
+                  f"{PLANNED_MARK if c in r['planned'] else ''}+{r[c]:.1f}</td>" for c in chips) + "</tr>"
+        for r in rows)
+    return html_one_line(f"<table style='border-collapse:collapse; font-size:0.88rem; margin:0.2rem 0 0.4rem;'>"
+                         f"<tr><th style='{cell} text-align:left;'></th>{head}</tr>{body}</table>")

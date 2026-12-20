@@ -333,6 +333,19 @@ def free_hit_summary(pick: FreeHitPick, own_total: float, own_ids: set) -> dict:
             "left": left, "changes": len(pick.squad) - keeps, "tight": left < FH_PRICE_MARGIN}
 
 
+def chip_week_rows(chip_plan: dict | None, chips: tuple[str, ...] = ("Free Hit", "Bench Boost")) -> list[dict]:
+    """One row per GW of the chip plan's horizon, up to the chips' expiry: {"gw", chip: its gain, "planned":
+    the chips planned that GW}: the same figures and basis as My Squad's chip plan and Home."""
+    if not chip_plan:
+        return []
+    values = chip_plan.get("values") or {}
+    planned = {r["chip"]: r.get("gw") for r in chip_plan.get("plan", [])}
+    last = int(chip_plan.get("expires_gw") or 38)
+    return [{"gw": g, **{c: float(values.get(c, {}).get(g, {}).get("gain", 0.0)) for c in chips},
+             "planned": [c for c in chips if planned.get(c) == g]}
+            for g in chip_plan.get("horizon", []) if g <= last]
+
+
 def gw_chip_values(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float,
                    captain: int | None = None) -> dict:
     """{chip: {"gain", "detail"}} in one GW for this squad: Bench Boost its bench, Triple Captain its
