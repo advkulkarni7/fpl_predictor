@@ -385,3 +385,93 @@ def rows_html(rows: list[dict], columns: list[str], labels: dict | None = None, 
     note = (f"<div class='fl-small'>The first {max_rows} of {len(rows)} rows; a laptop shows them all.</div>"
             if more > 0 else "")
     return "<div class='fl-rows'>" + "".join(out) + note + "</div>"
+
+
+# ── Home (step C, 20 Dec 2026) ───────────────────────────────────────────────────────────────────────
+
+def deadline_long_text(deadline: datetime, tz_name: str | None) -> str:
+    """'Deadline Saturday 26 December at 06:00' in the viewer's time zone (UTC, and said so, when unknown)."""
+    try:
+        local, zone = deadline.astimezone(ZoneInfo(str(tz_name))), ""
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        local, zone = deadline.astimezone(timezone.utc), " UTC"
+    return f"Deadline {local:%A} {local.day} {local:%B} at {local:%H:%M}{zone}"
+
+
+def move_row_html(out_shirt: str, out_name: str, out_start: str, in_shirt: str, in_name: str, in_start: str) -> str:
+    """One planned move on Home's transfer card: Out → In, each with its shirt and start chance."""
+    def side(shirt, name, start, tag):
+        return (f"<span class='fl-side'>{shirt}<span class='fl-side-text'><span class='fl-tag'>{tag}</span>"
+                f"<span class='fl-pname'>{safe_text(name)}</span><span class='fl-small'>{safe_text(start)}</span></span></span>")
+    return (f"<span class='fl-move'>{side(out_shirt, out_name, out_start, 'Out')}"
+            f"<span class='fl-arrow' aria-hidden='true'>\u2192</span>{side(in_shirt, in_name, in_start, 'In')}</span>")
+
+
+def call_card_html(title: str, call: str, lines: list, extra_html: str = "", value_color: str = "") -> str:
+    """A Home call card: its title, the call, then its lines (text, or (text, help) for an ⓘ), then any extra
+    HTML (the moves). The markup Home's tests read: kpi-label, home-decision-value, home-decision-sub."""
+    def line(x) -> str:
+        text, help_txt = x if isinstance(x, tuple) else (x, "")
+        if help_txt:
+            return (f"<div class='home-decision-sub' title='{safe_text(help_txt)}'>{safe_text(text)} &#9432;</div>")
+        return f"<div class='home-decision-sub'>{safe_text(text)}</div>"
+    return (f"<div class='fpl-card home-decision-card'><div class='kpi-label'>{safe_text(title)}</div>"
+            f"<div class='home-decision-value'"
+            + (f" style='color:{safe_text(value_color)};'" if value_color else "") + f">{safe_text(call)}</div>"
+            + "".join(line(x) for x in lines if x and (x[0] if isinstance(x, tuple) else x))
+            + (f"<div class='fl-moves'>{extra_html}</div>" if extra_html else "") + "</div>")
+
+
+def money_card_html(bank: float, team_value: float | None, available: float, available_help: str,
+                    free_transfers: int) -> str:
+    """Home's Money card: bank, team value, money available (its ⓘ) and free transfers."""
+    ft = int(free_transfers)
+    items = [("Bank", f"\u00a3{float(bank):.1f}M", ""),
+             ("Team value", f"\u00a3{float(team_value):.1f}M" if team_value else "\u2014",
+              "FPL's team value: every player at today's price, plus the bank."),
+             ("Money available", f"\u00a3{float(available):.1f}M", available_help),
+             ("Free transfers", str(ft), "")]
+    cells = "".join(
+        f"<div class='fl-stat'><div class='fl-small'>{safe_text(k)}"
+        + (f" <span title='{safe_text(h)}' style='cursor:help;'>&#9432;</span>" if h else "")
+        + f"</div><div class='fl-big'>{safe_text(v)}</div></div>" for k, v, h in items)
+    return f"<div class='fpl-card fl-card'><div class='fl-card-title'>Money</div><div class='fl-stats'>{cells}</div></div>"
+
+
+def worth_a_look_html(rows: list[tuple[str, str]]) -> str:
+    """Home's 'Worth a look': each player with a plain reason, or a line saying there is nobody."""
+    body = ("".join(f"<li><span class='fl-dot' aria-hidden='true'></span><b>{safe_text(n)}</b>: {safe_text(why)}</li>"
+                    for n, why in rows)
+            if rows else "<li>Nobody below the likely-starter line or flagged by FPL.</li>")
+    return (f"<div class='fpl-card fl-card'><div class='fl-card-title'>Worth a look</div>"
+            f"<ul class='fl-list'>{body}</ul></div>")
+
+
+def player_details_html(name: str, shirt: str, club: str, position: str, price: float, sell: float | None,
+                        start: str, flag: str, news: str, fixtures: list[tuple[str, str, str]],
+                        points: list[tuple[str, str]]) -> str:
+    """A player's details on Home's pitch: club and position, price now and selling price, start chance and
+    FPL's flag, the next 3 fixtures with FPL's difficulty in words, and projected points for the next 3 GWs."""
+    fx = "".join(f"<li><span class='fl-small'>{safe_text(g)}</span> {safe_text(opp)} "
+                 f"<span class='fl-fdr'>{safe_text(d)}</span></li>" for g, opp, d in fixtures)
+    pts = "".join(f"<li><span class='fl-small'>{safe_text(g)}</span> <b>{safe_text(p)}</b></li>" for g, p in points)
+    money = f"Price now \u00a3{float(price):.1f}M" + (f" \u00b7 Sells for \u00a3{float(sell):.1f}M" if sell else "")
+    return ("<div class='fpl-card fl-card fl-details'>"
+            f"<div class='fl-details-head'>{shirt}<div><div class='fl-pname-big'>{safe_text(name)}</div>"
+            f"<div class='fl-small'>{safe_text(club)} \u00b7 {safe_text(position)}</div></div></div>"
+            f"<div class='fl-line'>{safe_text(money)}</div>"
+            f"<div class='fl-line'>{safe_text(start)}"
+            + (f" \u00b7 <span class='fl-warn'>{safe_text(flag)}</span>" if flag else "") + "</div>"
+            + (f"<div class='fl-small'>{safe_text(news)}</div>" if news else "")
+            + f"<div class='fl-cols'><div><div class='fl-card-title'>Next 3 fixtures</div><ul class='fl-list'>{fx}</ul></div>"
+            f"<div><div class='fl-card-title'>Projected points</div><ul class='fl-list'>{pts}</ul></div></div></div>")
+
+
+def plan_wait_html(horizon: int) -> str:
+    """The placeholder while the week-by-week plan is made (5-10 s the first time): the three call cards,
+    empty, and one line saying what's happening."""
+    card = ("<div class='fpl-card fl-card fl-wait'><div class='kpi-label'>{t}</div><div class='fl-skel'></div>"
+            "<div class='fl-skel fl-skel-short'></div></div>")
+    return ("<div class='fl-wait-wrap' role='status'><div class='fl-small'>Working out your plan for the next "
+            f"{int(horizon)} GWs (a few seconds the first time)\u2026</div>"
+            + "".join(card.format(t=t) for t in ("Transfer", "Captain", "Chips")) + "</div>")
