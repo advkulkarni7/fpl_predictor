@@ -268,10 +268,14 @@ def test_transfer_call_shows_both_totals_and_the_moves():
     names = {4: "Konsa", 100: "Gabriel", 9: "Kostoulas", 101: "Mateta"}
     label, reasons = planner.transfer_call(_result(120.0, 110.0), 1, names)
     assert label == "USE NOW"
-    assert reasons[0] == "Use now: 100.0 pts over 2 GWs \u00b7 Roll and make 2 next GW: 99.0 pts over 2 GWs"
-    assert reasons[1] == "GW16: Konsa \u2192 Gabriel."
+    assert reasons[0] == "Beats rolling by 1.0 pts over 2 GWs."                       # the call's margin first
+    assert reasons[1] == "Use now: 100.0 pts over 2 GWs \u00b7 Roll and make 2 next GW: 99.0 pts over 2 GWs"
+    assert reasons[2] == "GW16: Konsa \u2192 Gabriel."
     label, reasons = planner.transfer_call(_result(110.0, 120.0), 1, names)
-    assert label == "ROLL" and reasons[0].startswith("Roll and make 2 next GW: 99.0")
+    # rolling scores fewer points but keeps a free transfer: the margin is on the planner's objective
+    assert reasons[0] == ("Beats using a transfer now by 10.0 pts over 2 GWs, counting the free transfers "
+                          "and chips it keeps for later.")
+    assert label == "ROLL" and reasons[1].startswith("Roll and make 2 next GW: 99.0")
     assert planner.transfer_call(_result(110.0, 120.0), 0, names)[0] == "NO FREE TRANSFERS"
     label, reasons = planner.transfer_call(_result(120.0, 119.9, close=True), 1, names)
     assert label == "BORDERLINE" and "your call" in reasons[-1]
@@ -337,7 +341,8 @@ def test_a_hit_must_clear_the_margin_or_the_call_goes_to_the_best_plan_without_o
     assert r["hit"].first.hit == 4 and r["use"].first.hit == 0       # "Use now" shows the free plan
     label, reasons = planner.transfer_call(r, 1, {})
     assert label == "ROLL"
-    assert "With a \u22124 hit: 358.0 pts over 1 GWs" in reasons[0]
+    assert reasons[0] == "Beats using a transfer now by 0.8 pts over 1 GWs."     # roll 356.32 vs the free 355.5
+    assert "With a \u22124 hit: 358.0 pts over 1 GWs" in reasons[1]
     assert any(x.startswith("Close: the \u22124 hit gains 1.7 pts, under the 4 pts a hit must gain") for x in reasons)
     # the free transfer beats rolling: the call uses it, without the hit
     _stub_plans(monkeypatch, use=(357.98, 358.1, 4), free=(357.0, 357.1), roll=(356.32, 356.4))
