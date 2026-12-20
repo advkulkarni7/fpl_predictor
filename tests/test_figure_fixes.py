@@ -1,5 +1,6 @@
 """Step A (20 Dec 2026 overnight): five figures that were wrong or contradicted each other.
 Each test fails on the code before the fix."""
+from conftest import goto
 import html
 import re
 
@@ -74,7 +75,7 @@ def test_fixture_planner_promoted_preset_names_each_team_once():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Fixture Planner"
+    goto(at, "Fixture Planner")
     at.run()
     next(s for s in at.selectbox if s.label == "Team preset").set_value("Promoted")
     for rate in ("Attackers", "Goalkeepers"):
@@ -119,7 +120,7 @@ def test_my_squad_player_picker_does_not_promise_tapping():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "My Squad"
+    goto(at, "My Squad")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     picker = at.selectbox(key="squad_player_inspect")
@@ -151,7 +152,7 @@ def test_my_squad_formation_table_and_xi_help_show_one_figure():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "My Squad"
+    goto(at, "My Squad")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     raw = html.unescape(" ".join(str(m.value) for m in at.markdown))

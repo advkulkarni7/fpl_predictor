@@ -1,4 +1,5 @@
 """Season Tracker "Last 5 vs the 5 before" from FPL's own per-GW history, finished GWs only (I-ST-1)."""
+from conftest import goto
 import pytest
 
 from fpl_phase3_constraints import last_vs_prior
@@ -45,7 +46,7 @@ def test_season_tracker_shows_real_results_not_fixture_difficulty():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Season Tracker"
+    goto(at, "Season Tracker")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     text = " ".join(str(m.value) for m in at.markdown)

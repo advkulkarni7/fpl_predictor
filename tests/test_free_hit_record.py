@@ -3,6 +3,8 @@ at a deadline (chip_planner.prices_at), the season's name (fpl_season), and the 
 Hit GW (chip_planner.free_hit_review)."""
 from __future__ import annotations
 
+from conftest import goto
+
 import pandas as pd
 import pytest
 
@@ -122,7 +124,7 @@ def test_season_tracker_has_the_free_hit_record():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Season Tracker"
+    goto(at, "Season Tracker")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     text = " ".join(str(m.value) for m in at.markdown) + " ".join(str(i.value) for i in at.info)

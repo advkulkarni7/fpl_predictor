@@ -2,6 +2,8 @@
 from the result its call comes from."""
 import re
 
+from conftest import goto
+
 import pandas as pd
 import pytest
 
@@ -104,7 +106,7 @@ def test_no_page_shows_a_confidence_or_risk_figure(team):
     at.session_state["entry_gate_done"] = True
     for state in ("before the plan", "after the plan"):
         for page in (["Home", "My Squad"] + ["Transfer Planner"] if state == "after the plan" else []) + PAGES:
-            at.session_state["nav_page_radio"] = page
+            goto(at, page)
             at.run()
             assert not at.exception, (team, page, [str(e.value) for e in at.exception])
             found = MADE_UP.search(_page_text(at))
@@ -122,7 +124,7 @@ def test_my_squads_captain_lead_is_in_plain_words_with_an_info_mark():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "My Squad"
+    goto(at, "My Squad")
     at.run()
     assert not at.exception
     text = html.unescape(" ".join(str(m.value) for m in at.markdown))
@@ -139,13 +141,13 @@ def test_my_squads_bench_boost_box_matches_use_chips():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Use Chips"
+    goto(at, "Use Chips")
     at.run()
     calls = next((f.value for f in at.dataframe if "Call" in f.value.columns), None)
     if calls is None or "Bench Boost" not in set(calls["Chip"]):
         pytest.skip("the live team has no Bench Boost")
     bb = calls[calls["Chip"] == "Bench Boost"].iloc[0]
-    at.session_state["nav_page_radio"] = "My Squad"
+    goto(at, "My Squad")
     at.run()
     assert not at.exception
     import html

@@ -1,7 +1,8 @@
 """
 FPL AI Assistant: the Streamlit app (deployed on Streamlit Cloud from main).
 
-Pages: Home, My Squad, Fixture Planner, Transfer Planner, Scout, Season Tracker, AI Analyst.
+Sections (app_nav.py): Home, Transfers, Chips, Players, More (Season, Settings, AI Analyst), each with its
+own URL; the look is floodlit.py.
 Team data comes live from the FPL API; projections from the data/ files that precompute.py writes
 in GitHub Actions. Transfer, XI and value maths: transfer_maths.py; chips: chip_planner.py.
 
@@ -65,6 +66,9 @@ def _save_last_team_id(team_id: int | str):
 from backend_reload import reload_stale as reload_backend_modules
 
 reload_backend_modules()
+
+import app_nav     # noqa: E402  pure modules (no other local imports): the sections and the look
+import floodlit    # noqa: E402
 
 for _import_attempt in range(2):
     try:
@@ -131,40 +135,39 @@ st.set_page_config(
     page_title="FPL AI Assistant",
     page_icon="⚽",
     layout="wide",
-    initial_sidebar_state="auto",    # phones open on the content, laptops keep the menu
+    initial_sidebar_state="collapsed",   # no sidebar: the tab bars (app_nav) replace it
 )
 
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap');
 
 :root {
-    --bg: #090e1a;
-    --surface: #111a2e;
-    --surface-soft: #0f1730;
-    --primary: #27e8a7;
-    --accent: #37b6ff;
-    --warning: #ffb547;
-    --danger: #ff5d73;
-    --text: #eaf2ff;
-    --muted: #90a2be;
-    --line: #1f3459;
+    --bg: #0F1B33;
+    --surface: #17284D;
+    --surface-soft: #17284D;
+    --primary: #FFD45C;
+    --accent: #A9B6CF;
+    --warning: #FF9F5A;
+    --danger: #FFB98A;
+    --text: #F3F6FB;
+    --muted: #A9B6CF;
+    --line: #2B3D66;
     --radius-md: 12px;
     --radius-sm: 10px;
     --shadow: 0 10px 28px rgba(4, 9, 20, 0.55);
 }
 
 html, body {
-    font-family: 'Syne', sans-serif;
-    background: radial-gradient(1200px 600px at 5% -10%, #142243 0%, var(--bg) 45%),
-                radial-gradient(900px 500px at 95% 0%, #0f2342 0%, var(--bg) 40%),
+    font-family: var(--fl-font);
+    background: radial-gradient(1200px 600px at 5% -10%, #0F1B33 0%, var(--bg) 45%),
+                radial-gradient(900px 500px at 95% 0%, #0F1B33 0%, var(--bg) 40%),
                 var(--bg);
     color: var(--text);
 }
 
 .main .block-container {
-    font-family: 'Syne', sans-serif;
+    font-family: var(--fl-font);
 }
 
 
@@ -173,11 +176,11 @@ html, body {
 }
 
 [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #0b1224 0%, #090e1a 100%);
+    background: linear-gradient(180deg, #0F1B33 0%, #0F1B33 100%);
     border-right: 1px solid var(--line);
 }
 [data-testid="stSidebar"] * {
-    color: #cfdcf6 !important;
+    color: #F3F6FB !important;
 }
 
 
@@ -199,12 +202,12 @@ html, body {
 }
 .fpl-card:hover {
     transform: translateY(-2px);
-    border-color: #2b4f87;
+    border-color: #2B3D66;
     box-shadow: 0 12px 30px rgba(10, 18, 36, 0.65);
 }
 
 .kpi-block {
-    background: linear-gradient(155deg, #122140 0%, #0f1a33 100%);
+    background: linear-gradient(155deg, #17284D 0%, #17284D 100%);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     padding: 0.9rem 1rem;
@@ -212,8 +215,8 @@ html, body {
     animation: cardIn 320ms ease both;
 }
 .kpi-label {
-    font-family: 'Space Mono', monospace;
-    font-size: 0.64rem;
+    font-family: var(--fl-font);
+    font-size: 0.8125rem;
     text-transform: uppercase;
     letter-spacing: 0.15em;
     color: var(--accent);
@@ -226,15 +229,15 @@ html, body {
     line-height: 1;
 }
 .kpi-delta {
-    font-family: 'Space Mono', monospace;
-    font-size: 0.7rem;
+    font-family: var(--fl-font);
+    font-size: 0.8125rem;
     color: var(--muted);
     margin-top: 0.2rem;
 }
 
 .section-header {
-    font-size: 0.66rem;
-    font-family: 'Space Mono', monospace;
+    font-size: 0.8125rem;
+    font-family: var(--fl-font);
     text-transform: uppercase;
     letter-spacing: 0.18em;
     color: var(--accent);
@@ -244,7 +247,7 @@ html, body {
 }
 
 .transfer-card {
-    background: linear-gradient(160deg, #122140 0%, #0d1a30 100%);
+    background: linear-gradient(160deg, #17284D 0%, #17284D 100%);
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     padding: 1rem 1.1rem;
@@ -259,17 +262,17 @@ html, body {
 .transfer-out { color: var(--danger); font-weight: 700; }
 .transfer-in  { color: var(--primary); font-weight: 700; }
 .transfer-gain {
-    font-family: 'Space Mono', monospace;
+    font-family: var(--fl-font);
     font-size: 1.02rem;
     color: var(--primary);
 }
 
-.badge-low  { color: var(--danger); font-weight: 700; font-size: 0.7rem; }
-.badge-med  { color: var(--warning); font-weight: 700; font-size: 0.7rem; }
-.badge-ok   { color: var(--primary); font-weight: 700; font-size: 0.7rem; }
+.badge-low  { color: var(--danger); font-weight: 700; font-size: 0.8125rem; }
+.badge-med  { color: var(--warning); font-weight: 700; font-size: 0.8125rem; }
+.badge-ok   { color: var(--primary); font-weight: 700; font-size: 0.8125rem; }
 
 .rec-box {
-    background: linear-gradient(160deg, #102a21 0%, #091810 100%);
+    background: linear-gradient(160deg, #17284D 0%, #17284D 100%);
     border: 1px solid var(--primary);
     border-radius: var(--radius-md);
     padding: 1.05rem 1.2rem;
@@ -278,11 +281,11 @@ html, body {
     animation: cardIn 360ms ease both;
 }
 .rec-box.warning {
-    background: linear-gradient(160deg, #2f2310 0%, #1a1308 100%);
+    background: linear-gradient(160deg, #17284D 0%, #17284D 100%);
     border-color: var(--warning);
 }
 .rec-box.danger {
-    background: linear-gradient(160deg, #32141d 0%, #1a0d13 100%);
+    background: linear-gradient(160deg, #17284D 0%, #17284D 100%);
     border-color: var(--danger);
 }
 
@@ -301,18 +304,12 @@ html, body {
 }
 .lineup-board {
     position: relative;
-    border: 1px solid #1f4d2f;
+    border: 1px solid #3A4E7C;
     border-radius: 14px;
     padding: 1rem 0.9rem 0.9rem;
-    background:
-        linear-gradient(180deg, rgba(5, 39, 26, 0.94), rgba(2, 26, 17, 0.96)),
-        repeating-linear-gradient(
-            0deg,
-            rgba(255,255,255,0.0) 0,
-            rgba(255,255,255,0.0) 59px,
-            rgba(95, 169, 118, 0.08) 60px
-        );
-    box-shadow: 0 10px 28px rgba(2, 14, 8, 0.6);
+    background: var(--fl-card);        /* Floodlit: the card colour, dashed pitch lines */
+    border-style: dashed !important;
+    box-shadow: none;
 }
 .lineup-row {
     display: flex;
@@ -323,25 +320,25 @@ html, body {
 }
 .lineup-label {
     text-align: center;
-    font-family: 'Space Mono', monospace;
-    font-size: 0.62rem;
+    font-family: var(--fl-font);
+    font-size: 0.8125rem;
     letter-spacing: 0.16em;
-    color: #7fd7ff;
+    color: #A9B6CF;
     margin-top: 0.35rem;
 }
 .xi-tile {
     width: clamp(122px, 24vw, 150px);
     min-width: 118px;
     max-width: 100%;
-    border: 1px solid #24543c;
-    background: linear-gradient(160deg, rgba(11, 34, 23, 0.9), rgba(10, 26, 20, 0.92));
+    border: 1px solid #3A4E7C;
+    background: var(--fl-page);
     border-radius: 11px;
     padding: 0.45rem 0.5rem;
     transition: transform 160ms ease, border-color 160ms ease;
 }
 .xi-tile:hover {
     transform: translateY(-2px);
-    border-color: #2cae7f;
+    border-color: #3A4E7C;
 }
 .xi-top {
     display: flex;
@@ -350,20 +347,20 @@ html, body {
     margin-bottom: 0.26rem;
 }
 .xi-pts {
-    font-family: 'Space Mono', monospace;
-    font-size: 0.7rem;
+    font-family: var(--fl-font);
+    font-size: 0.8125rem;
     font-weight: 700;
     border-radius: 999px;
     padding: 0.1rem 0.42rem;
     border: 1px solid transparent;
 }
-.xi-pts.elite { color: #27e8a7; border-color: rgba(39,232,167,0.45); background: rgba(39,232,167,0.08); }
-.xi-pts.good  { color: #37b6ff; border-color: rgba(55,182,255,0.45); background: rgba(55,182,255,0.08); }
-.xi-pts.mid   { color: #ffb547; border-color: rgba(255,181,71,0.45); background: rgba(255,181,71,0.08); }
-.xi-pts.low   { color: #ff5d73; border-color: rgba(255,93,115,0.45); background: rgba(255,93,115,0.08); }
+.xi-pts.elite { color: #FFD45C; border-color: rgba(255,212,92,0.45); background: rgba(255,212,92,0.08); }
+.xi-pts.good  { color: #A9B6CF; border-color: rgba(169,182,207,0.45); background: rgba(169,182,207,0.08); }
+.xi-pts.mid   { color: #FF9F5A; border-color: rgba(255,159,90,0.45); background: rgba(255,159,90,0.08); }
+.xi-pts.low   { color: #FFB98A; border-color: rgba(255,185,138,0.45); background: rgba(255,185,138,0.08); }
 .xi-name {
-    color: #eaf2ff;            /* the pitch is dark green in both themes */
-    font-size: 0.79rem;
+    color: #F3F6FB;            /* the pitch is dark green in both themes */
+    font-size: 0.8125rem;
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
@@ -373,45 +370,45 @@ html, body {
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    color: #9dc2e8;
-    font-size: 0.68rem;
+    color: #A9B6CF;
+    font-size: 0.8125rem;
     margin-top: 0.2rem;
 }
 .xi-role {
-    font-family: 'Space Mono', monospace;
-    font-size: 0.58rem;
+    font-family: var(--fl-font);
+    font-size: 0.8125rem;
     border-radius: 999px;
     padding: 0.09rem 0.36rem;
-    border: 1px solid #2d5a8f;
-    color: #a9d9ff;
+    border: 1px solid #2B3D66;
+    color: #A9B6CF;
 }
-.xi-role.cap { border-color: #ffb547; color: #ffcf88; }
-.xi-role.vc { border-color: #37b6ff; color: #9adfff; }
-.xi-role.blank { border-color: #ff5d73; color: #ff9eac; }
-.xi-role.dgw { border-color: #27e8a7; color: #8dffd9; }
+.xi-role.cap { border-color: #FF9F5A; color: #FFB98A; }
+.xi-role.vc { border-color: #A9B6CF; color: #A9B6CF; }
+.xi-role.blank { border-color: #FFB98A; color: #FFB98A; }
+.xi-role.dgw { border-color: #FFD45C; color: #FFE48F; }
 .player-face {
     width: 44px;
     height: 44px;
     border-radius: 50%;
     object-fit: cover;
-    border: 1px solid #33588d;
+    border: 1px solid #2B3D66;
     box-shadow: 0 0 0 1px rgba(13, 22, 40, 0.8), 0 8px 18px rgba(4, 10, 23, 0.6);
-    background: #0b1224;
+    background: #0F1B33;
 }
 .player-face-sm {
     width: 34px;
     height: 34px;
     border-radius: 50%;
     object-fit: cover;
-    border: 1px solid #2b4e84;
-    background: #0b1224;
+    border: 1px solid #2B3D66;
+    background: #0F1B33;
 }
 
 [data-testid="stTabs"] button {
-    font-family: 'Syne', sans-serif;
+    font-family: var(--fl-font);
     font-weight: 700;
     font-size: 0.84rem;
-    color: #8ea4c2;
+    color: #A9B6CF;
     transition: color 180ms ease, transform 180ms ease;
 }
 [data-testid="stTabs"] button:hover {
@@ -424,8 +421,8 @@ html, body {
 }
 
 .dataframe {
-    font-family: 'Space Mono', monospace;
-    font-size: 0.75rem;
+    font-family: var(--fl-font);
+    font-size: 0.8125rem;
 }
 
 .js-plotly-plot {
@@ -438,7 +435,7 @@ html, body {
 }
 
 [data-testid="stMetric"] {
-    background: linear-gradient(160deg, #122140 0%, #0f1a32 100%);
+    background: linear-gradient(160deg, #17284D 0%, #17284D 100%);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     padding: 0.72rem 0.95rem;
@@ -447,11 +444,11 @@ html, body {
 }
 [data-testid="stMetric"]:hover {
     transform: translateY(-2px);
-    border-color: #2e538d;
+    border-color: #2B3D66;
 }
 [data-testid="stMetricLabel"] {
     color: var(--accent) !important;
-    font-size: 0.7rem !important;
+    font-size: 0.8125rem !important;
 }
 [data-testid="stMetricValue"] {
     color: var(--primary) !important;
@@ -462,13 +459,13 @@ html, body {
 }
 
 [data-testid="stDivider"] {
-    border-color: #1a2f54;
+    border-color: #2B3D66;
 }
 
 .skeleton-card {
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: linear-gradient(90deg, #0f1730 25%, #152443 50%, #0f1730 75%);
+    background: linear-gradient(90deg, #17284D 25%, #2B3D66 50%, #17284D 75%);
     background-size: 200% 100%;
     animation: shimmer 1.25s ease-in-out infinite;
 }
@@ -503,8 +500,8 @@ html, body {
         width: clamp(114px, 40vw, 138px);
         padding: 0.4rem 0.45rem;
     }
-    .xi-name { font-size: 0.74rem; }
-    .xi-meta { font-size: 0.62rem; }
+    .xi-name { font-size: 0.8125rem; }
+    .xi-meta { font-size: 0.8125rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -548,56 +545,14 @@ def get_theme_tokens(theme_name: str) -> dict:
             "chip_bg": "rgba(10,115,84,0.08)",
             "topbar_bg": "rgba(251, 249, 244, 0.92)",
         },
-        "dark": {
-            "name": "dark",
-            "bg": "#090e1a",
-            "bg_alt": "#0f1730",
-            "surface": "#111a2e",
-            "surface_soft": "#0f1730",
-            "panel": "#1f3459",
-            "sidebar": "#0b1224",
-            "sidebar_2": "#090e1a",
-            "primary": "#27e8a7",
-            "accent": "#37b6ff",
-            "warning": "#ffb547",
-            "danger": "#ff5d73",
-            "text": "#eaf2ff",
-            "muted": "#90a2be",
-            "line": "#1f3459",
-            "line_strong": "#2b4f87",
-            "shadow": "0 10px 28px rgba(4, 9, 20, 0.55)",
-            "input_bg": "#111a2e",
-            "input_text": "#eaf2ff",
-            "chip_bg": "rgba(39,232,167,0.08)",
-            "topbar_bg": "rgba(9, 14, 26, 0.92)",
-        },
+        "dark": floodlit.theme_tokens(),     # concept A, "Floodlit" (floodlit.py)
     }
     return themes.get(str(theme_name).lower(), themes["light"])
 
 
 def build_plotly_theme(tokens: dict) -> dict:
-    """Build Plotly theme from current UI tokens."""
-    bg = tokens["bg"]
-    surface = tokens["surface"]
-    text = tokens["text"]
-    line = tokens["line"]
-    accent = tokens["accent"]
-    return dict(
-        paper_bgcolor=bg,
-        plot_bgcolor=surface,
-        font=dict(family="Manrope, Syne, sans-serif", color=text, size=12),
-        xaxis=dict(gridcolor=line, linecolor=line, tickcolor=accent, zerolinecolor=line),
-        yaxis=dict(gridcolor=line, linecolor=line, tickcolor=accent, zerolinecolor=line),
-        colorway=[
-            tokens["primary"],
-            "#3E7E8A" if tokens["name"] == "light" else "#6FAAB5",
-            "#BFB48F",
-            tokens["warning"],
-            tokens["danger"],
-            "#8B98A6",
-        ],
-        transition=dict(duration=320, easing="cubic-in-out"),
-    )
+    """The charts' layout: the Floodlit colours and font (floodlit.plotly_layout)."""
+    return floodlit.plotly_layout()
 
 
 def _hex_to_rgba(hex_color: str, alpha: float) -> str:
@@ -616,23 +571,22 @@ def inject_global_styles(tokens: dict):
     is_light = tokens.get("name") == "light"
     sidebar_text = "#F2EFE9" if is_light else tokens["text"]
     sidebar_hover = "rgba(242,239,233,0.08)" if is_light else "rgba(255,255,255,0.05)"
-    active_bg = "rgba(191,180,143,0.16)" if is_light else "rgba(191,180,143,0.12)"
+    active_bg = "rgba(255,212,92,0.16)" if is_light else "rgba(255,212,92,0.12)"
     active_border = tokens["panel"] if is_light else tokens["primary"]
-    card_hover = "rgba(10,115,84,0.22)" if is_light else "rgba(191,180,143,0.22)"
+    card_hover = "rgba(10,115,84,0.22)" if is_light else "rgba(255,212,92,0.22)"
     rec_warning_bg = "rgba(195,139,79,0.10)" if is_light else "rgba(213,164,106,0.10)"
     rec_danger_bg = "rgba(183,77,84,0.10)" if is_light else "rgba(211,108,115,0.11)"
     table_header_bg = "rgba(86,78,88,0.06)" if is_light else "rgba(255,255,255,0.03)"
-    table_row_hover = "rgba(10,115,84,0.05)" if is_light else "rgba(191,180,143,0.05)"
+    table_row_hover = "rgba(10,115,84,0.05)" if is_light else "rgba(255,212,92,0.05)"
     dropdown_bg     = "#F4F1EB" if is_light else tokens["surface"]
     dropdown_text   = "#2F3038" if is_light else tokens["text"]
-    dropdown_hover  = "rgba(10,115,84,0.14)" if is_light else "#1a2d4f"  # dark: visible navy highlight
-    dropdown_hover2 = "rgba(10,115,84,0.22)" if is_light else "#1e3560"  # stronger for selected
+    dropdown_hover  = "rgba(10,115,84,0.14)" if is_light else "#2B3D66"  # dark: visible navy highlight
+    dropdown_hover2 = "rgba(10,115,84,0.22)" if is_light else "#3A4E7C"  # stronger for selected
     nav_radio_key = "Navigation"
 
     st.markdown(
         f"""
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=IBM+Plex+Mono:wght@400;500;700&display=swap');
 
         :root {{
             --bg: {tokens["bg"]};
@@ -653,12 +607,12 @@ def inject_global_styles(tokens: dict):
             background:
                 radial-gradient(900px 400px at 0% 0%, {tokens["bg_alt"]} 0%, {tokens["bg"]} 55%),
                 {tokens["bg"]} !important;
-            font-family: 'Manrope', 'Syne', sans-serif !important;
+            font-family: var(--fl-font) !important;
             scrollbar-color: {tokens["primary"]} {tokens["surface"]};
         }}
         h1, h2, h3, h4, h5, h6 {{
             color: {tokens["text"]};
-            font-family: 'Manrope', 'Syne', sans-serif !important;
+            font-family: var(--fl-font) !important;
             letter-spacing: -0.015em;
         }}
         p, li {{
@@ -671,7 +625,7 @@ def inject_global_styles(tokens: dict):
             color: {tokens["accent"]};
         }}
         code, pre {{
-            font-family: 'IBM Plex Mono', 'Space Mono', monospace !important;
+            font-family: var(--fl-font) !important;
         }}
         code {{
             background: rgba(0,0,0,0.04);
@@ -715,7 +669,7 @@ def inject_global_styles(tokens: dict):
         [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] a,
         [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] strong,
         [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] em {{
-            font-family: 'Manrope', 'Syne', sans-serif !important;
+            font-family: var(--fl-font) !important;
         }}
         /* Preserve icon fonts used by Streamlit expanders/material icons */
         [data-testid="stSidebar"] [class*="material"],
@@ -781,7 +735,7 @@ def inject_global_styles(tokens: dict):
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stNumberInput label,
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stSelectbox label,
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stToggle label {{
-            font-size: 0.78rem !important;
+            font-size: 0.8125rem !important;
             margin-bottom: 0.06rem !important;
         }}
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stToggle label p {{
@@ -935,7 +889,7 @@ def inject_global_styles(tokens: dict):
             text-overflow: ellipsis;
         }}
         .home-decision-sub {{
-            font-size: clamp(0.72rem, 1.95vw, 0.8rem);
+            font-size: clamp(0.8125rem, 1.95vw, 0.8rem);
             color: {tokens["muted"]};
             margin-top: 0.24rem;
             line-height: 1.3;
@@ -950,7 +904,7 @@ def inject_global_styles(tokens: dict):
             border-radius: 10px;
             padding: 0.42rem 0.58rem;
             margin: 0.2rem 0;
-            font-size: 0.8rem;
+            font-size: 0.8125rem;
             color: {tokens["text"]};
             background: linear-gradient(180deg, {tokens["surface"]} 0%, {tokens["surface_soft"]} 100%);
         }}
@@ -986,7 +940,7 @@ def inject_global_styles(tokens: dict):
         .rec-box.danger::before {{ background: {tokens["danger"]}; }}
         .kpi-label, [data-testid="stMetricLabel"] {{
             color: {tokens["muted"]} !important;
-            font-family: 'IBM Plex Mono', 'Space Mono', monospace !important;
+            font-family: var(--fl-font) !important;
         }}
         .kpi-value, [data-testid="stMetricValue"] {{
             color: {tokens["text"]} !important;
@@ -998,7 +952,7 @@ def inject_global_styles(tokens: dict):
         .section-header {{
             color: {tokens["primary"]} !important;
             border-bottom-color: {tokens["line"]} !important;
-            font-family: 'IBM Plex Mono', 'Space Mono', monospace !important;
+            font-family: var(--fl-font) !important;
         }}
 
         [data-testid="stMetric"] {{
@@ -1390,7 +1344,7 @@ def inject_global_styles(tokens: dict):
                 font-size: 1.15rem !important;
             }}
             [data-testid="stTabs"] button {{
-                font-size: 0.78rem !important;
+                font-size: 0.8125rem !important;
             }}
             .home-decision-card {{
                 min-height: 104px;
@@ -1403,7 +1357,7 @@ def inject_global_styles(tokens: dict):
                 -webkit-line-clamp: 2;
             }}
             .home-risk-line {{
-                font-size: 0.78rem;
+                font-size: 0.8125rem;
                 padding: 0.45rem 0.55rem;
             }}
         }}
@@ -1413,70 +1367,89 @@ def inject_global_styles(tokens: dict):
     )
 
 
-def render_sidebar_settings():
-    """Condensed left-sidebar settings panel. Returns a slot for the data-age caption,
-    filled once the data has loaded."""
-    with st.expander("Settings", expanded=bool(st.session_state.get("ui_settings_expanded", False))):
-        team_row = st.container(key="team_id_row")
-        team_cols = team_row.columns([3.9, 1.45], gap="small")
-        team_id_error_msg = ""
-        with team_cols[0]:
-            st.text_input(
-                "Team ID",
-                key="cfg_team_id_text",
-                placeholder="Enter your FPL Team ID",
-                help="Enter digits and click GO to apply.",
-                label_visibility="collapsed",
-            )
-        with team_cols[1]:
-            if st.button("GO", width="stretch", key="apply_team_id_btn"):
-                raw_team_id = str(st.session_state.get("cfg_team_id_text", "")).strip()
-                digits_only = "".join(ch for ch in raw_team_id if ch.isdigit())
-                if digits_only and int(digits_only) > 0:
-                    st.session_state["cfg_team_id"] = int(digits_only)
-                    _save_last_team_id(digits_only)
-                    st.session_state["run"] = True
-                    st.rerun()
-                else:
-                    team_id_error_msg = "Enter a valid numeric Team ID, then click GO."
-        if team_id_error_msg:
-            st.warning(team_id_error_msg)
-        if st.button("Find your ID?", width="stretch", key="open_team_id_help"):
-            st.session_state["show_team_id_help"] = True
-        st.number_input(
-            "Bank override (leave at 0 to use your FPL bank)",
-            key="cfg_bank_override",
-            step=0.1,
-            min_value=0.0,
-        )
-        money_slot = st.empty()   # "Money available", filled once the team has loaded
-        st.number_input(
-            "Free transfers",
-            key="cfg_free_transfers",
-            min_value=0,
-            max_value=5,
-            step=1,
-            help=(
-                "Free transfers for the next deadline. Pre-filled from your FPL history "
-                "(+1 per GW, max 5; Wildcard and Free Hit weeks keep your bank but add none). "
-                "A number you type is kept until you change team or the gameweek moves on; "
-                "lower it if you have already made transfers for the upcoming gameweek."
-            ),
-        )
-        st.caption("Always check your bank in the FPL app before confirming transfers.")
-        if st.button(
-            "Refresh Data", width="stretch", type="primary", key="sidebar_refresh_data",
-            help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
-                 "Projections come from the scheduled GitHub workflow.",
-        ):
-            # Team data only: a new key for this user's team caches (picks, bank, chips, transfers,
-            # the FT estimate; a typed FT number is kept), so other users' cached data is left alone.
-            # Projections are re-read from data/; full rebuilds happen only in the GitHub workflow.
-            st.session_state["team_refresh_n"] = team_refresh_n() + 1
-            st.session_state["run"] = True
-            st.rerun()
-        data_age_slot = st.empty()
-    return data_age_slot, money_slot
+FT_MIN, FT_MAX = 0, 5     # FPL's free transfers: none up to 5 banked
+
+
+def _check_free_transfers() -> None:
+    """Settings' free transfers: 0 to 5; anything else keeps the last number and says why in one line."""
+    v = st.session_state.get("cfg_free_transfers")
+    if isinstance(v, (int, float)) and FT_MIN <= v <= FT_MAX:
+        st.session_state["cfg_free_transfers"] = int(v)
+        st.session_state["_ft_last_ok"] = int(v)
+        st.session_state.pop("_ft_message", None)
+        return
+    keep = int(st.session_state.get("_ft_last_ok", st.session_state.get("cfg_free_transfers_est", 1)) or 0)
+    st.session_state["cfg_free_transfers"] = keep
+    st.session_state["_ft_message"] = (f"Free transfers go from {FT_MIN} to {FT_MAX}, so it stays at {keep}.")
+
+
+def _apply_team_id() -> None:
+    """Settings' GO: a team ID or a pasted FPL link (app_nav.team_id_from_text)."""
+    tid = app_nav.team_id_from_text(st.session_state.get("cfg_team_id_text", ""))
+    if tid:
+        st.session_state["cfg_team_id"] = tid
+        st.session_state["cfg_team_id_text"] = str(tid)
+        _save_last_team_id(tid)
+        st.session_state["run"] = True
+        st.session_state.pop("_team_id_message", None)
+    else:
+        st.session_state["_team_id_message"] = "Enter your team ID (a number) or paste your FPL team link, then GO."
+
+
+def render_settings_page(money_md: str, data_status: str) -> None:
+    """Settings (under More): team ID, finding it, bank override and the money available, free transfers,
+    the bank reminder, Refresh, the data status and Report a problem (the old sidebar's contents)."""
+    st.markdown("<div class='fl-card-title'>Your team</div>", unsafe_allow_html=True)
+    team_cols = st.columns([3, 1], gap="small", vertical_alignment="bottom")
+    team_cols[0].text_input("FPL team ID or link", key="cfg_team_id_text", placeholder="e.g. 5558831",
+                            help="The number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), "
+                                 "or the whole link.")
+    team_cols[1].button("GO", width="stretch", key="apply_team_id_btn", type="primary", on_click=_apply_team_id)
+    if st.session_state.get("_team_id_message"):
+        st.warning(st.session_state["_team_id_message"])
+    if st.button("Find your ID", key="open_team_id_help"):
+        st.session_state["show_team_id_help"] = True
+        st.rerun()
+    st.markdown("<div class='fl-card-title'>Money and transfers</div>", unsafe_allow_html=True)
+    st.number_input("Bank override (leave at 0 to use your FPL bank)", key="cfg_bank_override", step=0.1,
+                    min_value=0.0)
+    st.markdown(money_md, unsafe_allow_html=True)
+    st.number_input(
+        f"Free transfers ({FT_MIN}\u2013{FT_MAX})", key="cfg_free_transfers", step=1, on_change=_check_free_transfers,
+        help=("Free transfers for the next deadline. Pre-filled from your FPL history (+1 per GW, max 5; "
+              "Wildcard and Free Hit weeks keep your bank but add none). A number you type is kept until you "
+              "change team or the gameweek moves on; lower it if you have already made transfers for the "
+              "upcoming gameweek."),
+    )
+    if st.session_state.get("_ft_message"):
+        st.warning(st.session_state["_ft_message"])
+    st.caption("Always check your bank in the FPL app before confirming transfers.")
+    if st.button(
+        "Refresh Data", width="stretch", type="primary", key="sidebar_refresh_data",
+        help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
+             "Projections come from the scheduled GitHub workflow.",
+    ):
+        # Team data only: a new key for this user's team caches (picks, bank, chips, transfers, the FT
+        # estimate; a typed FT number is kept), so other users' cached data is left alone. Projections are
+        # re-read from data/; full rebuilds happen only in the GitHub workflow.
+        st.session_state["team_refresh_n"] = team_refresh_n() + 1
+        st.session_state["run"] = True
+        st.rerun()
+    st.caption(data_status)
+    # Report a problem: a new GitHub issue (no team ID: issues are public)
+    from urllib.parse import quote as _q
+    issue = ("https://github.com/advkulkarni7/fpl_predictor/issues/new?title=" + _q("Problem in the app")
+             + "&body=" + _q("Page:\nWhat happened:\n\nWhat I expected:\n"))
+    st.link_button("Report a problem", issue)
+
+
+def render_more_page() -> None:
+    """More (the phone's fifth tab): Season, Settings and, with its key set, the AI Analyst."""
+    for k in app_nav.more_items(ANALYST_READY):
+        sec = app_nav.SECTION[k]
+        with st.container(key=f"fl_more_{k}"):
+            st.page_link(NAV_PAGES[k], label=sec.title, icon=sec.icon, query_params=team_link_params(),
+                         width="stretch")
 
 
 def render_team_id_help_dialog():
@@ -1557,7 +1530,7 @@ def render_entry_gate():
             max-width: 660px !important;
         }
         .entry-kicker {
-            font-size: 0.72rem;
+            font-size: 0.8125rem;
             letter-spacing: 0.14em;
             text-transform: uppercase;
             color: var(--muted);
@@ -1597,7 +1570,7 @@ def render_entry_gate():
             background: var(--primary);
             color: var(--bg);
             font-weight: 800;
-            font-size: 0.68rem;
+            font-size: 0.8125rem;
             border-radius: 999px;
             min-width: 1.35rem;
             height: 1.35rem;
@@ -1608,10 +1581,10 @@ def render_entry_gate():
             margin-top: 0.05rem;
         }
         .entry-url {
-            font-family: 'Space Mono', monospace;
-            font-size: 0.75rem;
+            font-family: var(--fl-font);
+            font-size: 0.8125rem;
             color: var(--primary);
-            background: rgba(39,232,167,0.07);
+            background: rgba(255,212,92,0.07);
             border-radius: 5px;
             padding: 0.1rem 0.35rem;
         }
@@ -1644,7 +1617,7 @@ def render_entry_gate():
             st.markdown(html_one_line(
                 """
                 <div class='entry-steps'>
-                    <div style='font-size:0.7rem; letter-spacing:0.12em; text-transform:uppercase;
+                    <div style='font-size:0.8125rem; letter-spacing:0.12em; text-transform:uppercase;
                                 color:var(--muted); margin-bottom:0.55rem;'>How to find your Team ID</div>
                     <div class='entry-step'>
                         <div class='entry-step-num'>1</div>
@@ -1670,22 +1643,22 @@ def render_entry_gate():
             gate_input = st.text_input(
                 "Your FPL Team ID",
                 key="entry_gate_team_id",
-                placeholder="e.g. 123456",
-                help="The number from the URL on fantasy.premierleague.com",
+                placeholder="e.g. 123456, or paste your FPL team link",
+                help="The number from the URL on fantasy.premierleague.com, or the whole link",
             )
             go_col, link_col = st.columns([1.45, 1.0])
             with go_col:
                 if st.button("Enter Dashboard →", width="stretch", type="primary", key="entry_gate_go"):
-                    digits_only = "".join(ch for ch in str(gate_input or "").strip() if ch.isdigit())
-                    if digits_only and int(digits_only) > 0:
-                        st.session_state["cfg_team_id"] = int(digits_only)
-                        st.session_state["cfg_team_id_text"] = digits_only
-                        _save_last_team_id(digits_only)
+                    tid = app_nav.team_id_from_text(gate_input)
+                    if tid:
+                        st.session_state["cfg_team_id"] = tid
+                        st.session_state["cfg_team_id_text"] = str(tid)
+                        _save_last_team_id(tid)
                         st.session_state["entry_gate_done"] = True
                         st.session_state["run"] = True
                         st.rerun()
                     else:
-                        st.warning("Please enter a valid numeric Team ID.")
+                        st.warning("Enter your team ID (a number) or paste your FPL team link.")
             with link_col:
                 st.link_button(
                     "Open FPL Website ↗",
@@ -2157,16 +2130,16 @@ def player_identity_html(
         "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'>"
         "<circle cx='20' cy='20' r='19' fill='%23111a2e' stroke='%232e4f84' stroke-width='2'/>"
         "<text x='50%' y='56%' text-anchor='middle' fill='%2337b6ff' "
-        "font-family='Space Mono' font-size='15'>FC</text></svg>"
+        "font-family='Archivo, Arial, sans-serif' font-size='15'>FC</text></svg>"
     )
     subtitle_html = (
-        f"<div style='font-size:0.74rem; color:var(--muted); margin-top:0.1rem;'>{subtitle_safe}</div>"
+        f"<div style='font-size:0.8125rem; color:var(--muted); margin-top:0.1rem;'>{subtitle_safe}</div>"
         if subtitle_safe else ""
     )
 
     return (
         f"<div class='entity-line'>"
-        f"<img class='{face_class}' src='{face_final}' "
+        f"<img alt='' class='{face_class}' src='{face_final}' "
         "onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" />"
         f"<div class='{face_class}' style='display:none; align-items:center; justify-content:center;"
         " color:var(--text); font-weight:700; background:linear-gradient(145deg,var(--surface-soft),var(--bg));'>"
@@ -2174,8 +2147,8 @@ def player_identity_html(
         "<div style='min-width:0;'>"
         f"<div style='font-weight:700; font-size:0.96rem; line-height:1.1;'>{pname}</div>"
         "<div class='entity-line' style='margin-top:0.16rem; gap:0.35rem;'>"
-        f"<img class='team-badge' src='{badge_final}' onerror=\"this.onerror=null;this.style.display='none';\" />"
-        f"<span style='font-size:0.75rem; color:var(--muted);'>{tname}</span>"
+        f"<img alt='' class='team-badge' src='{badge_final}' onerror=\"this.onerror=null;this.style.display='none';\" />"
+        f"<span style='font-size:0.8125rem; color:var(--muted);'>{tname}</span>"
         "</div>"
         f"{subtitle_html}"
         "</div>"
@@ -2233,7 +2206,7 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
             tile = (
                 "<div class='xi-tile'>"
                 "<div class='xi-top'>"
-                f"<img class='player-face-sm' src='{face}' "
+                f"<img alt='' class='player-face-sm' src='{face}' "
                 "onerror=\"this.style.display='none'; this.nextElementSibling.style.display='flex';\" />"
                 "<div class='player-face-sm' style='display:none; align-items:center; justify-content:center;"
                 " color:var(--text); font-weight:700; background:linear-gradient(145deg,var(--surface-soft),var(--bg));'>?</div>"
@@ -2241,11 +2214,11 @@ def build_lineup_board_html(xi_df: pd.DataFrame, cap_id: int, vc_id: int) -> str
                 "</div>"
                 f"<div class='xi-name'>{pname}</div>"
                 "<div class='xi-meta'>"
-                f"<img class='team-badge' src='{badge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
+                f"<img alt='' class='team-badge' src='{badge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
                 f"<span>{team} · £{price:.1f}</span>"
                 "</div>"
                 "<div class='xi-meta'>"
-                f"<span style='font-family:Space Mono;'>Run: {run}</span>"
+                f"<span style='font-family:var(--fl-font);'>Run: {run}</span>"
                 f"{roles_html}"
                 "</div>"
                 "</div>"
@@ -2306,6 +2279,38 @@ def render_stat_cards(cards: list[dict], compact: bool | None = None):
 
 
 
+_TABLES = [0]   # tables drawn this run: each gets its own keyed container (reset as the script reruns)
+
+
+def _column_formats(column_config: dict | None) -> tuple[dict, dict]:
+    """(labels, printf formats) per column from st.dataframe's column_config."""
+    labels, formats = {}, {}
+    for col, cfg in (column_config or {}).items():
+        if isinstance(cfg, dict):
+            if cfg.get("label"):
+                labels[col] = cfg["label"]
+            fmt = (cfg.get("type_config") or {}).get("format")
+            if isinstance(fmt, str) and "%" in fmt:
+                formats[col] = fmt
+        elif isinstance(cfg, str):
+            labels[col] = cfg
+    return labels, formats
+
+
+def show_table(data, column_config: dict | None = None, **kwargs) -> None:
+    """A table: st.dataframe on laptops; on phones (under 640 px, floodlit.CSS) the same rows as stacked cards
+    that wrap (ui_html.rows_html), so nothing hides behind a sideways scroll."""
+    df = data if isinstance(data, pd.DataFrame) else pd.DataFrame(data)
+    _TABLES[0] += 1
+    with st.container(key=f"fl_wide_{_TABLES[0]}"):
+        st.dataframe(df, column_config=column_config, **kwargs)
+    shown = df if kwargs.get("hide_index") else df.reset_index()
+    labels, formats = _column_formats(column_config)
+    cols = [str(c) for c in shown.columns if (column_config or {}).get(c, True) is not None]
+    rows = shown.rename(columns=str).to_dict("records")
+    st.markdown(ui_html.rows_html(rows, cols, labels, formats), unsafe_allow_html=True)
+
+
 def render_insight_table(
     df: pd.DataFrame,
     column_config: dict | None = None,
@@ -2318,7 +2323,7 @@ def render_insight_table(
     table_df = df.copy()
     if default_sort and default_sort[0] in table_df.columns:
         table_df = table_df.sort_values(default_sort[0], ascending=default_sort[1])
-    st.dataframe(
+    show_table(
         table_df,
         width="stretch",
         hide_index=True,
@@ -2644,7 +2649,7 @@ def render_week_plan(result: dict | None, chip_plan_now: dict | None) -> None:
     pick = st.radio("Plan", [PLAN_VIEWS[k] for k in shown], index=shown.index(result["call"]),
                     horizontal=True, key="tp_week_plan", label_visibility="collapsed")
     plan = result[next(k for k in shown if PLAN_VIEWS[k] == pick)]
-    st.dataframe(pd.DataFrame(planner.week_rows(plan, PLAYER_NAMES)), hide_index=True, width="stretch",
+    show_table(pd.DataFrame(planner.week_rows(plan, PLAYER_NAMES)), hide_index=True, width="stretch",
                  column_config={"Points": st.column_config.NumberColumn(format="%.1f")})
     notes = ["Free transfers are before that GW's moves; you get one more each GW (up to 5), "
              "none in a Wildcard or Free Hit week. Points are your best XI with the captain."]
@@ -2689,8 +2694,7 @@ def render_ask_ai_bar(page: str) -> None:
         _ask_pressed = st.button("Ask AI ◇", width="stretch", key=f"ask_ai_{page}")
     if _ask_pressed and _inline_question:
         st.session_state["_pending_ai_question"] = _inline_question
-        st.session_state["_pending_nav"] = "AI Analyst"
-        st.rerun()
+        go_to("analyst")
 
 
 def _move_text(m: dict | None) -> str:
@@ -2723,8 +2727,8 @@ def inject_dropdown_overrides(tokens: dict):
     bg       = "#F4F1EB" if is_light else tokens["surface"]
     text     = "#2F3038" if is_light else tokens["text"]
     # Chip colour from the screenshot — solid enough to fully hide BaseWeb default
-    chip_bg  = "#DFC5C8" if is_light else "#1a2d4f"   # light: solid warm pink matching chips
-    chip_bg2 = "#D4B0B4" if is_light else "#1e3560"   # selected: slightly deeper
+    chip_bg  = "#DFC5C8" if is_light else "#2B3D66"   # light: solid warm pink matching chips
+    chip_bg2 = "#D4B0B4" if is_light else "#3A4E7C"   # selected: slightly deeper
     border   = tokens["line"]
     primary  = tokens["primary"]
 
@@ -2881,8 +2885,6 @@ if _ft_team > 0 and _ft_error is None:
         st.session_state["cfg_free_transfers_gw"] = _ft_gw
 if "cfg_free_transfers" not in st.session_state:
     st.session_state["cfg_free_transfers"] = 1
-if "ui_settings_expanded" not in st.session_state:
-    st.session_state["ui_settings_expanded"] = False
 if "show_team_id_help" not in st.session_state:
     st.session_state["show_team_id_help"] = False
 if "entry_gate_done" not in st.session_state:
@@ -2894,8 +2896,49 @@ if "entry_gate_done" not in st.session_state:
 # so its first screen is themed too.
 ui_tokens = get_theme_tokens(APP_THEME)
 PLOTLY_THEME = build_plotly_theme(ui_tokens)
+# every chart's defaults (legend and hover text too): the Floodlit colours and font, nothing under 13 px
+import plotly.io as pio   # noqa: E402
+pio.templates["floodlit"] = go.layout.Template(layout={**PLOTLY_THEME, "legend": {"font": {"size": 13}},
+                                                       "hoverlabel": {"font": {"size": 13}}})
+pio.templates.default = "plotly_dark+floodlit"
 inject_global_styles(ui_tokens)
 inject_dropdown_overrides(ui_tokens)
+st.markdown(floodlit.CSS, unsafe_allow_html=True)
+
+# Settings' values live in its widgets' keys; saved again here so they survive while Settings isn't open
+# (Streamlit drops a widget's value on a run that doesn't draw it).
+for _k in ("cfg_free_transfers", "cfg_bank_override"):
+    if _k in st.session_state:
+        st.session_state[_k] = st.session_state[_k]
+
+
+# ── Navigation (app_nav.py): a URL per section, five tabs; Season, Settings and the AI Analyst under More ──
+def _run_page() -> None:
+    """Each section's code runs further down this script (app_nav.PAGE_OF names it); st.navigation only
+    picks which, from the URL."""
+
+
+ANALYST_READY = bool(analyst_status().get("llm_ready", False))
+# every section has its page (a link to /analyst works); More lists the AI Analyst only with its key set
+NAV_PAGES = {s.key: st.Page(_run_page, title=s.title, icon=s.icon, url_path=s.key, default=(s.key == "home"))
+             for s in app_nav.SECTIONS}
+_nav_page = st.navigation(list(NAV_PAGES.values()), position="hidden")
+section = next(k for k, p in NAV_PAGES.items() if p is _nav_page)
+nav_view = app_nav.view_of(section, st.query_params.get("view"))
+page = app_nav.page_of(section, nav_view)
+_nav_page.run()
+
+
+def team_link_params(team_id: int | None = None) -> dict:
+    """The query string every link carries: the team shown, so reload, Back and a shared link keep it."""
+    tid = int(team_id if team_id is not None else st.session_state.get("cfg_team_id", 0) or 0)
+    return {"team_id": str(tid)} if tid > 0 else {}
+
+
+def go_to(section_key: str) -> None:
+    """Open a section from code (a button), keeping the team in the URL."""
+    st.switch_page(NAV_PAGES[section_key], query_params=team_link_params())
+
 
 if not bool(st.session_state.get("entry_gate_done", False)):
     render_entry_gate()
@@ -2915,44 +2958,57 @@ PLOTLY_TEXT = ui_tokens["text"]
 PLOTLY_SURFACE = ui_tokens["surface"]
 PLOTLY_XPTS_SCALE = [[0, ui_tokens["line_strong"]], [0.5, ui_tokens["accent"]], [1, ui_tokens["primary"]]]
 
-PAGE_OPTIONS = [
-    "Home", "My Squad", "Fixture Planner", "Transfer Planner", "Use Chips",
-    "Scout", "Season Tracker", "AI Analyst",
-]
-PAGE_ICONS = {
-    "Home": "⌂",
-    "My Squad": "◍",
-    "Fixture Planner": "▦",
-    "Transfer Planner": "↔",
-    "Use Chips": "◆",
-    "Scout": "◎",
-    "Season Tracker": "◔",
-    "AI Analyst": "◇",
-}
+def _entry_or_empty(team_id: int) -> dict:
+    """FPL's entry/{id}/ (name, overall points and rank), or {} when FPL doesn't answer."""
+    try:
+        return _cached_entry(int(team_id)) or {}
+    except (requests.RequestException, ValueError, AttributeError) as exc:
+        logging.getLogger(__name__).warning("Entry for %s unavailable: %s", team_id, exc)
+        return {}
 
-with st.sidebar:
-    st.markdown("### FPL AI Assistant")
-    st.caption("Decision-first FPL workflow")
-    sidebar_data_age_slot, sidebar_money_slot = render_sidebar_settings()
-    st.divider()
-    # Apply pending navigation before widget instantiation to avoid StreamlitAPIException
-    _pending_nav = st.session_state.pop("_pending_nav", None)
-    if _pending_nav and _pending_nav in PAGE_OPTIONS:
-        st.session_state["nav_page_radio"] = _pending_nav
-    page = st.radio(
-        "Navigation",
-        PAGE_OPTIONS,
-        key="nav_page_radio",
-        label_visibility="collapsed",
-        format_func=lambda p: f"{PAGE_ICONS.get(p, '•')}  {p}",
-    )
-    st.caption("Planning • Analysis • Tracking")
-    # Report a problem: a new GitHub issue with the page filled in (no team ID: issues are public)
-    from urllib.parse import quote as _q
-    _issue = ("https://github.com/advkulkarni7/fpl_predictor/issues/new?title="
-              + _q(f"Problem on {page}") + "&body=" + _q(
-                  f"Page: {page}\nWhat happened:\n\nWhat I expected:\n"))
-    st.markdown(f"[Report a problem]({_issue})")
+
+def team_header(team_id: int) -> str:
+    """The team's header (ui_html.team_header_html): name, FPL's overall points and rank, the countdown
+    to the next deadline in the viewer's time."""
+    entry = _entry_or_empty(team_id)
+    try:
+        events = cached_bootstrap().get("events", [])
+    except (requests.RequestException, ValueError) as exc:
+        logging.getLogger(__name__).warning("Deadline for the header unavailable: %s", exc)
+        events = []
+    nxt = next((e for e in events if e.get("is_next")), None)
+    gw, countdown, deadline_txt, tone = int((nxt or {}).get("id") or 0), "", "", "ok"
+    deadline = (_coerce_snapshot_datetime(str(nxt["deadline_time"]).replace("Z", "+00:00"))
+                if nxt and nxt.get("deadline_time") else None)
+    if deadline:
+        now = datetime.now(timezone.utc)
+        deadline_txt, tone = deadline_status(deadline, now, st.context.timezone)
+        left = (deadline - now).total_seconds() / 60.0
+        countdown = "deadline passed" if left < 0 else ui_html.countdown_text(left)
+    name = str(entry.get("name") or "").strip() or None
+    return ui_html.team_header_html(team_label(name, team_id), team_id, entry.get("summary_overall_points"),
+                                    entry.get("summary_overall_rank"), gw, countdown, deadline_txt, tone)
+
+
+def render_nav_bars(active_section: str, team_id: int) -> None:
+    """The top tab bar (laptop: the app's name, the tabs with More's pages as tabs of their own, the team's
+    header on the right; phone: the team's header only) and the phone's bottom tab bar (the five tabs). Every
+    link keeps the team in the URL."""
+    qp = team_link_params(team_id)
+    st.markdown(floodlit.active_tab_css(app_nav.bar_tab(active_section), active_section), unsafe_allow_html=True)
+    with st.container(key="fl_topbar", horizontal=True):
+        st.markdown("<div class='fl-brand'>FPL <b>AI Assistant</b></div>", unsafe_allow_html=True)
+        # laptops show More's pages as their own tabs (Streamlit's popover menu fails an accessibility check)
+        for k in app_nav.laptop_tabs(ANALYST_READY):
+            with st.container(key=f"fl_nav_{k}"):
+                st.page_link(NAV_PAGES[k], label=app_nav.SECTION[k].title, query_params=qp)
+        st.markdown(team_header(team_id), unsafe_allow_html=True)
+    with st.container(key="fl_bottombar", horizontal=True):
+        for s in app_nav.SECTIONS:
+            if s.in_bar:
+                with st.container(key=f"fl_tab_{s.key}"):
+                    st.page_link(NAV_PAGES[s.key], label=s.title, icon=s.icon, query_params=qp)
+
 
 if st.session_state.get("show_team_id_help", False):
     st.session_state["show_team_id_help"] = False
@@ -2964,6 +3020,8 @@ bank_override = float(st.session_state["cfg_bank_override"])
 if team_id_input <= 0:
     st.warning("Team ID is not set. Enter your FPL Team ID in Settings and click GO.")
     st.stop()
+
+render_nav_bars(section, team_id_input)
 
 
 
@@ -3067,7 +3125,7 @@ def _render_team_without_projections(data: dict):
     except Exception:
         logging.getLogger(__name__).warning("Chip availability failed", exc_info=True)
     render_section_header("Your squad")
-    st.dataframe(squad, hide_index=True, width="stretch",
+    show_table(squad, hide_index=True, width="stretch",
                  column_config={"£": st.column_config.NumberColumn(format="£%.1f"),
                                 "Sells for": st.column_config.NumberColumn(format="£%.1f")})
 
@@ -3119,18 +3177,19 @@ data_warnings = list(data.get("data_warnings", []) or [])
 runtime_freshness = get_snapshot_freshness_status(snapshot_meta, (data.get("bootstrap") or {}).get("events"))
 if runtime_freshness:
     ui_freshness_label = str(runtime_freshness["label"])
-    sidebar_data_age_slot.caption(
-        f"Data as of {runtime_freshness['created_at'].strftime('%Y-%m-%d %H:%M')} UTC · {ui_freshness_label}"
-    )
+    data_as_of = (f"Data as of {runtime_freshness['created_at'].strftime('%Y-%m-%d %H:%M')} UTC "
+                  f"\u00b7 {ui_freshness_label}")
 else:
     ui_freshness_label = "Data age unknown"
+    data_as_of = ui_freshness_label
 
 bank_balance_top = float(
     bank_override if bank_override > 0 else float(data.get("transfer_info", {}).get("bank_balance", 0.0))
 )
 
-# One header line on every page: team, GW, the deadline countdown in the viewer's time, bank, free
-# transfers and the data status (replaces the page hero cards and the top bar's chips).
+# The section's title; under it on Home the status line (GW, the deadline in the viewer's time, bank, free
+# transfers, the data status) and on Transfers bank and free transfers. The other pages give the data status
+# at their foot. The team's own header is in the tab bar (render_nav_bars).
 _team_id_hdr = int(st.session_state["cfg_team_id"])
 _next_event = next((e for e in (data.get("bootstrap") or {}).get("events", [])
                     if e.get("id") == int(data["current_gw"]) + 1), None)
@@ -3138,11 +3197,35 @@ _deadline_at = (_coerce_snapshot_datetime(str(_next_event["deadline_time"]).repl
                 if _next_event and _next_event.get("deadline_time") else None)
 _deadline_txt, _deadline_tone = (deadline_status(_deadline_at, datetime.now(timezone.utc), st.context.timezone)
                                  if _deadline_at else ("", "ok"))
-st.markdown(header_html(page, team_label(team_name(_team_id_hdr), _team_id_hdr), _team_id_hdr,
-                        int(data["current_gw"]) + 1,
-                        _deadline_txt, _deadline_tone, bank_balance_top,
-                        int(st.session_state.get("cfg_free_transfers", 1)), ui_freshness_label,
-                        (runtime_freshness or {}).get("tone") or "unknown"), unsafe_allow_html=True)
+st.markdown(f"<h1 class='fl-title'>{_safe_text(app_nav.SECTION[section].title)}</h1>", unsafe_allow_html=True)
+if section == "home":
+    st.markdown(header_html(page, team_label(team_name(_team_id_hdr), _team_id_hdr), _team_id_hdr,
+                            int(data["current_gw"]) + 1,
+                            _deadline_txt, _deadline_tone, bank_balance_top,
+                            int(st.session_state.get("cfg_free_transfers", 1)), ui_freshness_label,
+                            (runtime_freshness or {}).get("tone") or "unknown"), unsafe_allow_html=True)
+elif section == "transfers":
+    st.markdown(ui_html.money_line_html(bank_balance_top, int(st.session_state.get("cfg_free_transfers", 1))),
+                unsafe_allow_html=True)
+
+
+def render_view_switch(section_key: str, current: str | None) -> None:
+    """Home's and Players' two views as a switch; the choice goes in the URL (?view=) and only the chosen
+    view's code runs."""
+    views = dict(app_nav.VIEWS.get(section_key, ()))
+    if not views:
+        return
+    # a radio drawn as a switch (AppTest can't rerun st.segmented_control in Streamlit 1.53); keyed by the
+    # view shown, so Back or a link that changes ?view= shows the right one selected
+    keys = list(views)
+    choice = st.radio("View", keys, index=keys.index(current) if current in keys else 0, format_func=views.get,
+                      horizontal=True, key=f"view_{section_key}_{current}", label_visibility="collapsed")
+    if choice and choice != current:
+        st.query_params["view"] = choice
+        st.rerun()
+
+
+render_view_switch(section, nav_view)
 if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
 if data.get("gw_notice"):
@@ -3255,13 +3338,12 @@ MONEY_AVAILABLE_HELP = (
     "available is usually below Team Value, which counts everyone at today's price. "
     "My Squad lists each player's selling price."
 )
-sidebar_money_slot.markdown(
+MONEY_AVAILABLE_MD = (   # Settings shows it under the bank override
     f"**Money available £{money_available:.1f}M** "
-    f"<span title='{_safe_text(MONEY_AVAILABLE_HELP)}' style='opacity:0.6;cursor:help;'>&#9432;</span>  \n"
-    f"<span style='font-size:0.78rem;opacity:0.8;'>squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M"
+    f"<span title='{_safe_text(MONEY_AVAILABLE_HELP)}' style='cursor:help;'>&#9432;</span>  \n"
+    f"<span class='fl-small'>squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M"
     + ("" if transfer_info.get("selling_exact") else " · selling prices approximate")
-    + "</span>",
-    unsafe_allow_html=True,
+    + "</span>"
 )
 free_transfers = int(st.session_state.get("cfg_free_transfers", 1))
 ft_short = f"{free_transfers} FT"
@@ -3434,13 +3516,13 @@ if page == "Home":
     _chip_label  = "Chip"
     _chip_action = "No chips left"
     _chip_sub    = "All chips used this half"
-    _chip_color  = "#C4BCB5"  # muted
+    _chip_color  = "#A9B6CF"  # muted
 
     if chip_plan and chip_plan.get("backup"):
         _chip_label  = f"Chips (expire after GW{chip_plan['expires_gw']})"
         _chip_action = "CHECK AFTER UPDATE"
         _chip_sub    = "Today's projections are from the backup model; the chip plan returns with the next update"
-        _chip_color  = "#D5A46A"
+        _chip_color  = "#FFB98A"
     elif chip_plan and chip_plan.get("plan"):
         # Plan FH / BB / TC across the GWs left before they expire (one per GW).
         _cp_now  = chip_plan.get("this_gw")
@@ -3452,21 +3534,21 @@ if page == "Home":
             _chip_action = f"{CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])} GW{_cp_now['gw']}"
             _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} pts {planner.chip_basis_text(chip_plan)} · scheduled; "
                             f"the plan on the Transfer Planner decides play or hold · {chip_plan_summary(chip_plan)}")
-            _chip_color  = "#D5A46A"
+            _chip_color  = "#FFB98A"
         elif _cp_now:
             _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
             _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} pts {planner.chip_basis_text(chip_plan)} "
                             f"· plan {chip_plan_summary(chip_plan)}")
-            _chip_color  = "#BFB48F"
+            _chip_color  = "#FFD45C"
         elif _cp_next:
             _chip_action = f"{CHIP_SHORT.get(_cp_next['chip'], _cp_next['chip'])} GW{_cp_next['gw']}"
             _chip_sub    = (f"No chip this GW · {_signed(float(_cp_next.get('gain', 0.0)), 1)} pts then "
                             f"{planner.chip_basis_text(chip_plan)} · plan {chip_plan_summary(chip_plan)}")
-            _chip_color  = "#D5A46A"
+            _chip_color  = "#FFB98A"
         else:
             _chip_action = "HOLD CHIPS"
             _chip_sub    = chip_plan_summary(chip_plan) or _cp_exp
-            _chip_color  = "#D5A46A"
+            _chip_color  = "#FFB98A"
 
     elif bench_boost:
         # BB: worth using if bench has strong xPts and no blanks
@@ -3483,7 +3565,7 @@ if page == "Home":
         if _bench_ev_home >= 10.0 and _bb_blanks_home == 0:
             _chip_action = "ACTIVATE BB"
             _chip_sub    = f"Bench xPts {_bench_ev_home:.1f} · No blanks"
-            _chip_color  = "#BFB48F"
+            _chip_color  = "#FFD45C"
         else:
             _chip_action = "HOLD BB"
             _chip_sub    = (
@@ -3491,7 +3573,7 @@ if page == "Home":
                 if _bb_blanks_home > 0
                 else f"Bench xPts {_bench_ev_home:.1f} · save for better week"
             )
-            _chip_color  = "#D5A46A"
+            _chip_color  = "#FFB98A"
         _chip_label = "Bench Boost"
 
     elif triple_captain:
@@ -3505,11 +3587,11 @@ if page == "Home":
         if _tc_has_dgw or _tc_cap_ev >= 14.0:
             _chip_action = "USE TC"
             _chip_sub    = f"{_display_name(captain_pick)} · {'DGW' if _tc_has_dgw else f'EV {_tc_cap_ev:.1f}'}"
-            _chip_color  = "#BFB48F"
+            _chip_color  = "#FFD45C"
         else:
             _chip_action = "HOLD TC"
             _chip_sub    = f"EV {_tc_cap_ev:.1f} · wait for DGW"
-            _chip_color  = "#D5A46A"
+            _chip_color  = "#FFB98A"
         _chip_label = "Triple Captain"
 
     elif any("Free Hit" in ac for ac in available_chips):
@@ -3518,22 +3600,22 @@ if page == "Home":
         if _fh_gw:
             _chip_action = f"PLAN FH GW{_fh_gw}"
             _chip_sub    = "Blank gameweek coming"
-            _chip_color  = "#BFB48F"
+            _chip_color  = "#FFD45C"
         else:
             _chip_action = "HOLD FH"
             _chip_sub    = "No blank gameweek yet"
-            _chip_color  = "#D5A46A"
+            _chip_color  = "#FFB98A"
         _chip_label = "Free Hit"
 
     elif any("Wildcard" in ac for ac in available_chips):
         # WC on its own: the week-by-week plan's call (a planned Wildcard week shows above, in the plan)
         _wc_call, _wc_why = planner.wildcard_call(week_plan, planner.team_chips(chip_info).get("Wildcard", 38))
         if _wc_call == "Hold":
-            _chip_action, _chip_sub, _chip_color = "HOLD WC", _wc_why, "#C4BCB5"
+            _chip_action, _chip_sub, _chip_color = "HOLD WC", _wc_why, "#A9B6CF"
         else:
             _chip_action = _wc_call.replace("Play GW", "WC GW")
             _chip_sub    = f"{_signed(planner.wildcard_gain(week_plan), 1)} pts over keeping it · {_wc_why}"
-            _chip_color  = "#BFB48F"
+            _chip_color  = "#FFD45C"
         _chip_label = "Wildcard"
 
     render_home_decision_cards(
@@ -3598,21 +3680,21 @@ elif page == "My Squad":
     # ── Compact squad info strip ──────────────────────────────────────────────
     if xi_result:
         _formation_str  = str(xi_result.get("formation", "Best XI"))
-        _risk_color     = "#D36C73" if risk_players > 4 else "#D5A46A" if risk_players > 2 else "#BFB48F"
+        _risk_color     = "#FFB98A" if risk_players > 4 else "#FFB98A" if risk_players > 2 else "#FFD45C"
         _range_str      = f"{lo:.0f}–{hi:.0f}" if lo is not None else "N/A"
         _ft_chip        = ft_short
         st.markdown(
             "<div class='fpl-card' style='padding:0.55rem 0.9rem;margin-bottom:0.6rem;'>"
             "<div style='display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;'>"
             f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_formation_str)}</span>"
-            f"<span style='font-size:0.82rem;color:#BFB48F;font-weight:700;' title='{_safe_text(autosub_help(xi_result, pred_total))}'>"
+            f"<span style='font-size:0.82rem;color:#FFD45C;font-weight:700;' title='{_safe_text(autosub_help(xi_result, pred_total))}'>"
             f"{pred_total:.1f} xPts {AUTOSUB_LABEL} &#9432;</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;'>Likely {_safe_text(_range_str)}</span>"
-            f"<span style='font-size:0.78rem;color:{_risk_color};font-weight:700;'>"
+            f"<span style='font-size:0.8125rem;color:#A9B6CF;'>Likely {_safe_text(_range_str)}</span>"
+            f"<span style='font-size:0.8125rem;color:{_risk_color};font-weight:700;'>"
             f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;'>Bench {bench_cover:.1f} xPts</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;'>£{bank_balance:.1f}M bank · {_ft_chip}</span>"
-            f"<span style='font-size:0.78rem;color:#C4BCB5;' title='{_safe_text(MONEY_AVAILABLE_HELP)}'>"
+            f"<span style='font-size:0.8125rem;color:#A9B6CF;'>Bench {bench_cover:.1f} xPts</span>"
+            f"<span style='font-size:0.8125rem;color:#A9B6CF;'>£{bank_balance:.1f}M bank · {_ft_chip}</span>"
+            f"<span style='font-size:0.8125rem;color:#A9B6CF;' title='{_safe_text(MONEY_AVAILABLE_HELP)}'>"
             f"£{money_available:.1f}M money available &#9432;</span>"
             "</div></div>",
             unsafe_allow_html=True,
@@ -3630,7 +3712,7 @@ elif page == "My Squad":
                  "Lost to rule": round(v["now"] - v["sell"], 1)}
                 for pid, v in _sd.items()
             ]).sort_values("Sells for", ascending=False)
-            st.dataframe(_sd_df, hide_index=True, width="stretch")
+            show_table(_sd_df, hide_index=True, width="stretch")
             st.caption(
                 f"Squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M = "
                 f"£{money_available:.1f}M. FPL keeps half of any rise (rounded down to £0.1M); "
@@ -3700,9 +3782,9 @@ elif page == "My Squad":
 
                     # availability colour — use hex not var(--x) to avoid markdown parser issues
                     avail_color = (
-                        "#D36C73" if chance is not None and chance < 75
-                        else "#D5A46A" if chance is not None and chance < 100
-                        else "#BFB48F"
+                        "#FFB98A" if chance is not None and chance < 75
+                        else "#FFB98A" if chance is not None and chance < 100
+                        else "#FFD45C"
                     )
                     avail_text = (
                         f"⚠ {chance}% chance of playing"
@@ -3718,7 +3800,7 @@ elif page == "My Squad":
                         badge = _safe_text(pr.get("team_badge", ""))
                         role_tag = "Starting XI" if is_in_xi else "Bench"
                         # Use inline hex/token colours to avoid var(--x) breaking markdown
-                        role_color_val = "#BFB48F" if is_in_xi else "#C4BCB5"
+                        role_color_val = "#FFD45C" if is_in_xi else "#A9B6CF"
                         cap_tag = ""
                         if pid == int(cap["player_id"]):
                             cap_tag = "<span class='xi-role cap' style='margin-left:0.4rem;'>C</span>"
@@ -3739,20 +3821,20 @@ elif page == "My Squad":
                         _status_html = (
                             "<div class='fpl-card' style='min-height:160px;'>"
                             "<div style='display:flex;align-items:center;gap:0.55rem;margin-bottom:0.5rem;'>"
-                            f"<img class='player-face' src='{face}' onerror=\"this.onerror=null;this.style.display='none';\" />"
+                            f"<img alt='' class='player-face' src='{face}' onerror=\"this.onerror=null;this.style.display='none';\" />"
                             "<div>"
                             f"<div style='font-weight:800;font-size:0.95rem;line-height:1.1;'>{player_str}{cap_tag}</div>"
                             "<div style='display:flex;align-items:center;gap:0.3rem;margin-top:0.2rem;'>"
-                            f"<img class='team-badge' src='{badge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
-                            f"<span style='font-size:0.75rem;color:#C4BCB5;'>{team_str} · {pos_str}</span>"
+                            f"<img alt='' class='team-badge' src='{badge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
+                            f"<span style='font-size:0.8125rem;color:#A9B6CF;'>{team_str} · {pos_str}</span>"
                             "</div></div></div>"
                             f"<div style='font-size:0.82rem;margin-bottom:0.3rem;'>"
                             f"<span style='color:{role_color_val};font-weight:700;'>{role_tag}</span>"
-                            f" · {price_str} · <span style='color:#C9BDC3;'>{xpts_str}</span>{pchg_str}"
+                            f" · {price_str} · <span style='color:#A9B6CF;'>{xpts_str}</span>{pchg_str}"
                             "</div>"
-                            f"<div style='font-size:0.8rem;color:{avail_color};font-weight:700;margin-bottom:0.25rem;'>{avail_text}</div>"
-                            f"<div style='font-size:0.75rem;color:#C4BCB5;line-height:1.4;'>{news_display}</div>"
-                            f"<div style='font-size:0.72rem;color:#C4BCB5;margin-top:0.35rem;'>{own_str} · Run: {run_str}</div>"
+                            f"<div style='font-size:0.8125rem;color:{avail_color};font-weight:700;margin-bottom:0.25rem;'>{avail_text}</div>"
+                            f"<div style='font-size:0.8125rem;color:#A9B6CF;line-height:1.4;'>{news_display}</div>"
+                            f"<div style='font-size:0.8125rem;color:#A9B6CF;margin-top:0.35rem;'>{own_str} · Run: {run_str}</div>"
                             "</div>"
                         )
                         st.markdown(_status_html, unsafe_allow_html=True)
@@ -3775,19 +3857,19 @@ elif page == "My Squad":
                                 venue_display = "—"
                             else:
                                 diff_color = (
-                                    "#27e8a7" if diff_f <= 2
-                                    else "#7fd7ff" if diff_f == 3
-                                    else "#ffb547" if diff_f == 4
-                                    else "#ff5d73"
+                                    "#FFD45C" if diff_f <= 2
+                                    else "#A9B6CF" if diff_f == 3
+                                    else "#FF9F5A" if diff_f == 4
+                                    else "#FFB98A"
                                 )
                                 opp_display = opp
                                 venue_display = "H" if home else "A"
                             fix_html += (
                                 f"<div style='display:flex; justify-content:space-between; align-items:center;"
                                 f"padding:0.3rem 0; border-bottom:1px solid var(--line);'>"
-                                f"<span style='font-family:Space Mono; font-size:0.7rem; color:var(--muted);'>GW{gw}</span>"
+                                f"<span style='font-family:var(--fl-font); font-size:0.8125rem; color:var(--muted);'>GW{gw}</span>"
                                 f"<span style='font-size:0.82rem; font-weight:700;'>{_safe_text(opp_display)}</span>"
-                                f"<span style='font-family:Space Mono; font-size:0.7rem; color:{diff_color}; font-weight:700;'>"
+                                f"<span style='font-family:var(--fl-font); font-size:0.8125rem; color:{diff_color}; font-weight:700;'>"
                                 f"{venue_display} D{int(diff_f)}</span>"
                                 f"</div>"
                             )
@@ -3805,9 +3887,9 @@ elif page == "My Squad":
                         top_reps["_cost"] = _sq_moves["cost"].to_numpy()
 
                         rep_html = ("<div class='fpl-card' style='min-height:160px;'><div class='kpi-label'>Best Replacements</div>"
-                                    "<div style='font-size:0.68rem; color:var(--muted);'>gain = your best XI next GW</div>")
+                                    "<div style='font-size:0.8125rem; color:var(--muted);'>gain = your best XI next GW</div>")
                         if top_reps.empty:
-                            rep_html += "<div style='font-size:0.8rem; color:var(--muted); margin-top:0.5rem;'>No affordable alternatives found.</div>"
+                            rep_html += "<div style='font-size:0.8125rem; color:var(--muted); margin-top:0.5rem;'>No affordable alternatives found.</div>"
                         else:
                             for _, rep in top_reps.iterrows():
                                 gain = float(rep["_gain"])
@@ -3818,14 +3900,14 @@ elif page == "My Squad":
                                     f"<div style='display:flex; justify-content:space-between; align-items:center;"
                                     f"padding:0.28rem 0; border-bottom:1px solid var(--line);'>"
                                     f"<div style='display:flex; align-items:center; gap:0.3rem; min-width:0;'>"
-                                    f"<img class='player-face-sm' src='{rep_face}' style='width:22px;height:22px;'"
+                                    f"<img alt='' class='player-face-sm' src='{rep_face}' style='width:22px;height:22px;'"
                                     f"onerror=\"this.onerror=null;this.style.display='none';\" />"
-                                    f"<span style='font-size:0.78rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100px;'>"
+                                    f"<span style='font-size:0.8125rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100px;'>"
                                     f"{_safe_text(rep['player_name'])}</span>"
                                     f"</div>"
                                     f"<div style='text-align:right; flex-shrink:0;'>"
-                                    f"<span style='font-size:0.72rem; color:{gain_color}; font-weight:700;'>{_signed(gain, 1)}pts</span>"
-                                    f"<span style='font-size:0.68rem; color:var(--muted); margin-left:0.3rem;'>{_money_delta(cost_diff)}</span>"
+                                    f"<span style='font-size:0.8125rem; color:{gain_color}; font-weight:700;'>{_signed(gain, 1)}pts</span>"
+                                    f"<span style='font-size:0.8125rem; color:var(--muted); margin-left:0.3rem;'>{_money_delta(cost_diff)}</span>"
                                     f"</div>"
                                     f"</div>"
                                 )
@@ -3840,8 +3922,7 @@ elif page == "My Squad":
                             type="primary",
                         ):
                             st.session_state["transfer_focus_player"] = selected_player
-                            st.session_state["_pending_nav"] = "Transfer Planner"
-                            st.rerun()
+                            go_to("transfers")
 
             alt_forms = cached_score_all_formations(my_team)
             if alt_forms:
@@ -3872,7 +3953,7 @@ elif page == "My Squad":
             _chip_cols = st.columns(4)
             for _ci, (_chip, _chip_key) in enumerate(_chips_list):
                 _avail = any(_chip in ac for ac in available_chips)
-                _avail_color = "#BFB48F" if _avail else "#D36C73"
+                _avail_color = "#FFD45C" if _avail else "#FFB98A"
                 _used_gws = sorted(_chips_used_map.get(_chip_key, []) or [])
                 _used_txt = "Used" + (f" (GW{', GW'.join(str(g) for g in _used_gws)})" if _used_gws else "")
                 _chip_cols[_ci].markdown(
@@ -3909,7 +3990,7 @@ elif page == "My Squad":
                 if chip_plan.get("backup"):
                     st.warning("These numbers use the backup model (model v2 failed on the last update), "
                                "which overstates chip gains. Don't play a chip on them: check again after the next update.")
-                st.dataframe(pd.DataFrame(_rows), hide_index=True, width="stretch")
+                show_table(pd.DataFrame(_rows), hide_index=True, width="stretch")
                 st.caption(
                     f"Projected points gained by playing each chip in each GW (▶ = planned), "
                     f"{planner.chip_basis_text(chip_plan)}"
@@ -3947,7 +4028,7 @@ elif page == "My Squad":
                 _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
                               for _, r in _bb_bench.iterrows()]
                 if _bb_starts:
-                    st.markdown(f"<div style='font-size:0.78rem;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
+                    st.markdown(f"<div style='font-size:0.8125rem;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
                                 + "".join(_bb_starts) + "</div>", unsafe_allow_html=True)
 
             st.divider()
@@ -4022,19 +4103,19 @@ elif page == "My Squad":
                         _prun   = _safe_text(_prow.get("fixture_run_label", "?"))
                         _pface  = _safe_text(_prow.get("player_face", ""))
                         _pbadge = _safe_text(_prow.get("team_badge", ""))
-                        _pborder = "#D5A46A" if _pi == 0 else "#45474C"
+                        _pborder = "#FFB98A" if _pi == 0 else "#2B3D66"
                         _ppchg = _price_tag(float(_prow.get("predicted_price_change", 0) or 0))
                         _phtml = (
                             f"<div class='fpl-card' style='border-color:{_pborder};text-align:center;'>"
                             f"<div style='font-size:1.4rem;margin-bottom:0.35rem;'>{_medals_list[_pi]}</div>"
                             f"<div style='display:flex;justify-content:center;margin-bottom:0.3rem;'>"
-                            f"<img class='player-face' src='{_pface}' onerror=\"this.onerror=null;this.style.display='none';\" /></div>"
+                            f"<img alt='' class='player-face' src='{_pface}' onerror=\"this.onerror=null;this.style.display='none';\" /></div>"
                             f"<div style='display:flex;justify-content:center;align-items:center;gap:0.3rem;'>"
-                            f"<img class='team-badge' src='{_pbadge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
+                            f"<img alt='' class='team-badge' src='{_pbadge}' onerror=\"this.onerror=null;this.style.display='none';\" />"
                             f"<div style='font-weight:800;font-size:0.98rem;'>{_pname}</div></div>"
-                            f"<div style='color:#C4BCB5;font-size:0.76rem;margin-top:0.22rem;'>{_pteam} | {_prun}{_ppchg}</div>"
-                            f"<div style='font-family:Space Mono;font-size:1.25rem;color:#BFB48F;margin-top:0.45rem;'>{_xpts(_prow):.2f} xPts</div>"
-                            f"<div style='font-size:0.7rem;color:#C9BDC3;margin-top:0.15rem;'>{_safe_text(_psubline)}</div>"
+                            f"<div style='color:#A9B6CF;font-size:0.8125rem;margin-top:0.22rem;'>{_pteam} | {_prun}{_ppchg}</div>"
+                            f"<div style='font-family:var(--fl-font);font-size:1.25rem;color:#FFD45C;margin-top:0.45rem;'>{_xpts(_prow):.2f} xPts</div>"
+                            f"<div style='font-size:0.8125rem;color:#A9B6CF;margin-top:0.15rem;'>{_safe_text(_psubline)}</div>"
                             f"<div style='display:flex;justify-content:center;gap:0.28rem;flex-wrap:wrap;margin-top:0.25rem;'>"
                             f"{start_badge_html(_prow)}"
                             f"</div></div>"
@@ -4049,7 +4130,7 @@ elif page == "My Squad":
                         f"<div class='kpi-label'>VICE CAPTAIN</div>"
                         f"<div style='font-weight:800;font-size:0.98rem;margin-top:0.18rem;'>"
                         f"{_safe_text(_vc_row2['player_name'])}</div>"
-                        f"<div style='font-size:0.8rem;color:#C4BCB5;margin-top:0.18rem;'>"
+                        f"<div style='font-size:0.8125rem;color:#A9B6CF;margin-top:0.18rem;'>"
                         f"{_xpts(_vc_row2):.2f} xPts"
                         f" · {_safe_text(_vc_row2.get('fixture_run_label','?'))}"
                         f" · if the captain misses: {CAP_MULT} \u00d7 {_xpts(_vc_row2):.2f} = {_xpts(_vc_row2) * CAP_MULT:.1f} pts"
@@ -4075,7 +4156,7 @@ elif page == "My Squad":
                 xaxis_title="Captain EV" if has_cap_ev else "xPts Captain Score",
                 margin=dict(l=10, r=10, t=20, b=30),
             )
-            st.plotly_chart(_fig_cap, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_cap, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
 
             render_section_header("Captain options: projected points vs start chance")
             _fig_matrix = px.scatter(
@@ -4089,7 +4170,7 @@ elif page == "My Squad":
             )
             _fig_matrix.update_layout(**PLOTLY_THEME, height=360, margin=dict(l=10, r=10, t=20, b=30))
             _fig_matrix.update_xaxes(tickformat=".0%")
-            st.plotly_chart(_fig_matrix, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_matrix, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
     st.divider()
 
     if xi_result and not xi_result["bench"].empty:
@@ -4102,8 +4183,8 @@ elif page == "My Squad":
                     subtitle = f"{row['position']} · £{row['price']:.1f}M · {_xpts(row):.2f} xPts{_price_tag(pchg)}"
                     st.markdown(html_one_line(f"""
                     <div class='fpl-card'>
-                        <div style='font-size:0.7rem; color:var(--accent);
-                                    font-family: Space Mono; margin-bottom:0.3rem;'>
+                        <div style='font-size:0.8125rem; color:var(--accent);
+                                    font-family: var(--fl-font); margin-bottom:0.3rem;'>
                             #{i+1} {'Emergency GK' if row['position']=='Goalkeeper'
                                    else 'First Sub' if i==0 else ''}
                         </div>
@@ -4177,7 +4258,7 @@ elif page == "My Squad":
             "ownership": "Owned%"
         }).sort_values("xPts" if "expected_pts" in my_team.columns else "5GW pts", ascending=False)
 
-        st.dataframe(disp, width="stretch", hide_index=True,
+        show_table(disp, width="stretch", hide_index=True,
                      column_config={
                          "Face": st.column_config.ImageColumn("Face", width="small"),
                          "Badge": st.column_config.ImageColumn("Badge", width="small"),
@@ -4419,7 +4500,7 @@ elif page == "Fixture Planner":
             text=cell_labels,
             customdata=hover_meta,
             texttemplate="%{text}",
-            textfont=dict(size=10, color=PLOTLY_TEXT, family="Space Mono"),
+            textfont=dict(size=13, color=PLOTLY_TEXT, family=floodlit.FONT),
             hovertemplate=(
                 "<b>%{y}</b><br>"
                 "%{x}: %{customdata[0]} (%{customdata[2]})<br>"
@@ -4446,7 +4527,7 @@ elif page == "Fixture Planner":
             margin=dict(l=10, r=10, t=52, b=30),
             title=dict(
                 text=f"Fixture Radar · GW{gws[0]} to GW{gws[-1]}",
-                font=dict(color=PLOTLY_ACCENT, size=13, family="Space Mono"),
+                font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT),
             ),
             dragmode=False,
         )
@@ -4454,6 +4535,7 @@ elif page == "Fixture Planner":
         fig.update_xaxes(fixedrange=True)
         st.plotly_chart(
             fig,
+            theme=None,
             width="stretch",
             config={
                 "displayModeBar": False,
@@ -4522,7 +4604,7 @@ elif page == "Fixture Planner":
                 lambda i: f"{_pct(ownership_map.get(int(others.loc[i,'player_id']),0))}"
                 if i in others.index else "?"
             )
-            st.dataframe(top.rename(columns={
+            show_table(top.rename(columns={
                 "player_face":"Face",
                 "team_badge":"Badge",
                 "player_name":"Player","team_name":"Team","price":"£",
@@ -4565,14 +4647,14 @@ elif page == "Transfer Planner":
                 "<div class='rec-box' style='margin-bottom:0.85rem;'>"
                 "<div class='kpi-label'>FOCUSED TRANSFER \u2014 from My Squad</div>"
                 "<div style='display:flex;align-items:center;gap:0.55rem;margin-top:0.35rem;'>"
-                f"<img class='player-face-sm' src='{_fp_face}' onerror=\"{_onerr}\" />"
-                f"<img class='team-badge' src='{_fp_badge}' onerror=\"{_onerr}\" />"
+                f"<img alt='' class='player-face-sm' src='{_fp_face}' onerror=\"{_onerr}\" />"
+                f"<img alt='' class='team-badge' src='{_fp_badge}' onerror=\"{_onerr}\" />"
                 "<div>"
                 f"<div style='font-weight:800;font-size:1rem;'>{_safe_text(_focus_player)}</div>"
-                f"<div style='font-size:0.78rem;color:#C4BCB5;'>"
+                f"<div style='font-size:0.8125rem;color:#A9B6CF;'>"
                 f"{_fp_team} \u00b7 \u00a3{_fp_price:.1f}M \u00b7 {_fp_xpts:.2f} xPts \u00b7 Run: {_fp_run}"
                 "</div>"
-                f"<div style='font-size:0.72rem;color:#BFB48F;margin-top:0.12rem;'>"
+                f"<div style='font-size:0.8125rem;color:#FFD45C;margin-top:0.12rem;'>"
                 f"Budget for replacement: \u00a3{_fp_budget:.1f}M"
                 "</div>"
                 "</div></div></div>"
@@ -4589,21 +4671,21 @@ elif page == "Transfer Planner":
                 _cg = _tsingles[(_tsingles["out_name"] == _focus_player) & (_tsingles["in_name"] == _confirmed_in)]
                 _conf_gain = float(_cg["gain_next"].iloc[0]) if len(_cg) else _in_xpts - _fp_xpts
                 _conf_cost = _in_price - _fp_price
-                _conf_col  = "#BFB48F" if _conf_gain >= 0 else "#D36C73"
+                _conf_col  = "#FFD45C" if _conf_gain >= 0 else "#FFB98A"
                 st.markdown(
-                    "<div class='fpl-card' style='border-color:#BFB48F;padding:0.75rem 0.95rem;margin-bottom:0.75rem;'>"
+                    "<div class='fpl-card' style='border-color:#FFD45C;padding:0.75rem 0.95rem;margin-bottom:0.75rem;'>"
                     "<div class='kpi-label'>PLANNED TRANSFER</div>"
                     f"<div style='font-size:0.95rem;font-weight:800;margin-top:0.2rem;'>"
                     f"{_safe_text(_focus_player)}"
-                    f" <span style='color:#C4BCB5;font-weight:400;'>OUT</span>"
+                    f" <span style='color:#A9B6CF;font-weight:400;'>OUT</span>"
                     f" \u00a0\u2192\u00a0 "
                     f"{_safe_text(_confirmed_in)}"
-                    f" <span style='color:#C4BCB5;font-weight:400;'>IN</span>"
+                    f" <span style='color:#A9B6CF;font-weight:400;'>IN</span>"
                     "</div>"
-                    f"<div style='font-size:0.78rem;color:{_conf_col};margin-top:0.2rem;font-weight:700;'>"
+                    f"<div style='font-size:0.8125rem;color:{_conf_col};margin-top:0.2rem;font-weight:700;'>"
                     f"{_signed(_conf_gain, 2)} xPts \u00a0\u00b7\u00a0 {_money_delta(_conf_cost)}"
                     "</div>"
-                    "<div style='font-size:0.72rem;color:#C4BCB5;margin-top:0.12rem;'>"
+                    "<div style='font-size:0.8125rem;color:#A9B6CF;margin-top:0.12rem;'>"
                     "Scroll down to the transfer tabs for the before/after XI."
                     "</div></div>",
                     unsafe_allow_html=True,
@@ -4624,20 +4706,20 @@ elif page == "Transfer Planner":
                 # Column headers
                 _hc1, _hc2, _hc3, _hc4, _hc5 = st.columns([2.8, 0.55, 2.8, 1.3, 0.9])
                 _hc1.markdown(
-                    "<div style='font-size:0.62rem;font-family:Space Mono;"
-                    "color:#C4BCB5;letter-spacing:0.1em;padding-bottom:0.25rem;'>"
+                    "<div style='font-size:0.8125rem;font-family:var(--fl-font);"
+                    "color:#A9B6CF;letter-spacing:0.1em;padding-bottom:0.25rem;'>"
                     "OUT (CURRENT)</div>",
                     unsafe_allow_html=True,
                 )
                 _hc3.markdown(
-                    "<div style='font-size:0.62rem;font-family:Space Mono;"
-                    "color:#BFB48F;letter-spacing:0.1em;padding-bottom:0.25rem;'>"
+                    "<div style='font-size:0.8125rem;font-family:var(--fl-font);"
+                    "color:#FFD45C;letter-spacing:0.1em;padding-bottom:0.25rem;'>"
                     "IN (REPLACEMENT)</div>",
                     unsafe_allow_html=True,
                 )
                 _hc4.markdown(
-                    "<div style='font-size:0.62rem;font-family:Space Mono;"
-                    "color:#C4BCB5;letter-spacing:0.1em;padding-bottom:0.25rem;'>"
+                    "<div style='font-size:0.8125rem;font-family:var(--fl-font);"
+                    "color:#A9B6CF;letter-spacing:0.1em;padding-bottom:0.25rem;'>"
                     "NEXT 3 GWs</div>",
                     unsafe_allow_html=True,
                 )
@@ -4645,7 +4727,7 @@ elif page == "Transfer Planner":
                 for _ri, (_, _rep) in enumerate(_top_reps.iterrows()):
                     _gain      = float(_rep["_gain"])
                     _cost_d    = float(_rep["price"]) - _fp_price
-                    _gain_hex  = "#BFB48F" if _gain >= 0 else "#D36C73"
+                    _gain_hex  = "#FFD45C" if _gain >= 0 else "#FFB98A"
                     _arrow_sym = "\u2191" if _gain >= 0 else "\u2193"
                     _rep_face  = _safe_text(_rep.get("player_face", ""))
                     _rep_badge = _safe_text(_rep.get("team_badge", ""))
@@ -4657,7 +4739,7 @@ elif page == "Transfer Planner":
                     _rep_own   = float(ownership_map.get(int(_rep.get("player_id", 0) or 0), 0))
                     _rep_pchg  = _price_tag(float(_rep.get("predicted_price_change", 0) or 0))
                     _is_sel    = (_confirmed_in == _rep.get("player_name", ""))
-                    _row_bdr   = "border-color:#BFB48F;" if _is_sel else ""
+                    _row_bdr   = "border-color:#FFD45C;" if _is_sel else ""
 
                     _c1, _c2, _c3, _c4, _c5 = st.columns([2.8, 0.55, 2.8, 1.3, 0.9])
 
@@ -4666,13 +4748,13 @@ elif page == "Transfer Planner":
                         st.markdown(
                             "<div class='transfer-card' style='padding:0.5rem 0.65rem;margin-bottom:0.3rem;'>"
                             "<div style='display:flex;align-items:center;gap:0.38rem;'>"
-                            f"<img class='player-face-sm' src='{_fp_face}' onerror=\"{_onerr}\" />"
-                            f"<img class='team-badge' src='{_fp_badge}' onerror=\"{_onerr}\" />"
+                            f"<img alt='' class='player-face-sm' src='{_fp_face}' onerror=\"{_onerr}\" />"
+                            f"<img alt='' class='team-badge' src='{_fp_badge}' onerror=\"{_onerr}\" />"
                             "<div style='min-width:0;'>"
-                            f"<div style='font-weight:700;font-size:0.8rem;white-space:nowrap;"
+                            f"<div style='font-weight:700;font-size:0.8125rem;white-space:nowrap;"
                             f"overflow:hidden;text-overflow:ellipsis;'>{_safe_text(_focus_player)}</div>"
-                            f"<div style='font-size:0.66rem;color:#C4BCB5;'>{_fp_team} \u00b7 \u00a3{_fp_price:.1f}M</div>"
-                            f"<div style='font-size:0.66rem;color:#C4BCB5;'>{_fp_xpts:.2f} xPts</div>"
+                            f"<div style='font-size:0.8125rem;color:#A9B6CF;'>{_fp_team} \u00b7 \u00a3{_fp_price:.1f}M</div>"
+                            f"<div style='font-size:0.8125rem;color:#A9B6CF;'>{_fp_xpts:.2f} xPts</div>"
                             "</div></div></div>",
                             unsafe_allow_html=True,
                         )
@@ -4683,9 +4765,9 @@ elif page == "Transfer Planner":
                             f"<div style='text-align:center;padding-top:0.55rem;'>"
                             f"<div style='font-size:1.05rem;color:{_gain_hex};font-weight:800;'>"
                             f"{_arrow_sym}</div>"
-                            f"<div style='font-size:0.62rem;color:{_gain_hex};font-weight:700;'>"
+                            f"<div style='font-size:0.8125rem;color:{_gain_hex};font-weight:700;'>"
                             f"{_signed(_gain, 1)}</div>"
-                            f"<div style='font-size:0.58rem;color:#C4BCB5;'>{_money_delta(_cost_d)}</div>"
+                            f"<div style='font-size:0.8125rem;color:#A9B6CF;'>{_money_delta(_cost_d)}</div>"
                             "</div>",
                             unsafe_allow_html=True,
                         )
@@ -4696,15 +4778,15 @@ elif page == "Transfer Planner":
                             f"<div class='transfer-card' style='padding:0.5rem 0.65rem;"
                             f"margin-bottom:0.3rem;{_row_bdr}'>"
                             "<div style='display:flex;align-items:center;gap:0.38rem;'>"
-                            f"<img class='player-face-sm' src='{_rep_face}' onerror=\"{_onerr}\" />"
-                            f"<img class='team-badge' src='{_rep_badge}' onerror=\"{_onerr}\" />"
+                            f"<img alt='' class='player-face-sm' src='{_rep_face}' onerror=\"{_onerr}\" />"
+                            f"<img alt='' class='team-badge' src='{_rep_badge}' onerror=\"{_onerr}\" />"
                             "<div style='min-width:0;'>"
-                            f"<div style='font-weight:700;font-size:0.8rem;white-space:nowrap;"
+                            f"<div style='font-weight:700;font-size:0.8125rem;white-space:nowrap;"
                             f"overflow:hidden;text-overflow:ellipsis;'>"
                             f"{_rep_name}{_rep_pchg}</div>"
-                            f"<div style='font-size:0.66rem;color:#C4BCB5;'>"
+                            f"<div style='font-size:0.8125rem;color:#A9B6CF;'>"
                             f"{_rep_team} \u00b7 \u00a3{_rep_price:.1f}M</div>"
-                            f"<div style='font-size:0.66rem;color:#BFB48F;font-weight:700;'>"
+                            f"<div style='font-size:0.8125rem;color:#FFD45C;font-weight:700;'>"
                             f"{_rep_xpts:.2f} xPts \u00b7 {_pct(_rep_own)} owned</div>"
                             "</div></div></div>",
                             unsafe_allow_html=True,
@@ -4724,18 +4806,18 @@ elif page == "Transfer Planner":
                                 _diff_f = 3.0
                             _home_raw = _rep.get(f"gw{_gw}_home", 0)
                             if _opp_str.upper() in {"BLANK", "B", "", "NAN"}:
-                                _pill_col = "#C4BCB5"
+                                _pill_col = "#A9B6CF"
                                 _pill_txt = "BLK"
                             else:
                                 _pill_col = (
-                                    "#BFB48F" if _diff_f <= 2
-                                    else "#D5A46A" if _diff_f <= 3
-                                    else "#D36C73"
+                                    "#FFD45C" if _diff_f <= 2
+                                    else "#FFB98A" if _diff_f <= 3
+                                    else "#FFB98A"
                                 )
                                 _venue = "H" if _home_raw else "A"
                                 _pill_txt = f"{_opp_str[:3].upper()}({_venue})"
                             _pills.append(
-                                f"<div style='font-size:0.6rem;color:{_pill_col};"
+                                f"<div style='font-size:0.8125rem;color:{_pill_col};"
                                 f"font-weight:700;line-height:1.6;'>{_pill_txt}</div>"
                             )
                         st.markdown(
@@ -4770,12 +4852,6 @@ elif page == "Transfer Planner":
                 st.rerun()
 
         st.divider()
-
-    render_section_header(
-        f"Bank: £{bank_balance:.1f}M | "
-        f"{ft_long}"
-        f"{' | Hit analysis available' if free_transfers < 2 else ''}"
-    )
 
     rec, rec_reasons = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
                                          week_plan, PLAYER_NAMES)
@@ -4829,15 +4905,15 @@ elif page == "Transfer Planner":
                 chips.append(
                     "<div style='display:flex; align-items:center; gap:0.32rem; padding:0.26rem 0.45rem; "
                     f"border:1px solid {border}; border-radius:999px; background:var(--surface-soft);'>"
-                    f"<img class='player-face-sm' src='{_safe_text(transfer_face_map.get(nm, ''))}' "
+                    f"<img alt='' class='player-face-sm' src='{_safe_text(transfer_face_map.get(nm, ''))}' "
                     "onerror=\"this.onerror=null;this.style.display='none';\" />"
-                    f"<span style='font-size:0.72rem; font-weight:700; color:var(--text);'>{_safe_text(nm)}{cap}</span>"
-                    f"<span style='font-size:0.66rem; color:var(--muted);'>{pts:.1f}</span>"
+                    f"<span style='font-size:0.8125rem; font-weight:700; color:var(--text);'>{_safe_text(nm)}{cap}</span>"
+                    f"<span style='font-size:0.8125rem; color:var(--muted);'>{pts:.1f}</span>"
                     "</div>"
                 )
             lines.append(
                 "<div style='display:flex; align-items:center; gap:0.34rem; flex-wrap:wrap; margin-bottom:0.3rem;'>"
-                f"<span style='font-family:Space Mono; font-size:0.6rem; color:var(--muted); width:2.2rem;'>{short}</span>"
+                f"<span style='font-family:var(--fl-font); font-size:0.8125rem; color:var(--muted); width:2.2rem;'>{short}</span>"
                 + "".join(chips) + "</div>"
             )
         return "".join(lines)
@@ -4931,8 +5007,8 @@ elif page == "Transfer Planner":
     if best_pair_5:
         _alt_parts.append(("2 moves", best_pair_5["moves"], _pair_txt(best_pair_5)))
     _alt_html = " &nbsp;\u00b7&nbsp; ".join(
-        f"<span style='color:#C4BCB5;'>{_safe_text(lbl)}:</span> <span style='font-weight:700;'>{_safe_text(hl)}</span> "
-        f"<span style='color:#BFB48F;'>({_safe_text(nums)})</span>"
+        f"<span style='color:#A9B6CF;'>{_safe_text(lbl)}:</span> <span style='font-weight:700;'>{_safe_text(hl)}</span> "
+        f"<span style='color:#FFD45C;'>({_safe_text(nums)})</span>"
         for lbl, hl, nums in _alt_parts
     )
     _diff_df = cached_differential_picks(others, bootstrap, top_n=1)
@@ -4948,28 +5024,28 @@ elif page == "Transfer Planner":
         else:
             _d_txt = "no swap fits your budget and club limits"
         _diff_pill_html = (
-            "<div style='margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid #45474C;"
+            "<div style='margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid #2B3D66;"
             "display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;'>"
-            "<span style='font-family:Space Mono;font-size:0.6rem;color:#C4BCB5;letter-spacing:0.1em;'>DIFFERENTIAL</span>"
+            "<span style='font-family:var(--fl-font);font-size:0.8125rem;color:#A9B6CF;letter-spacing:0.1em;'>DIFFERENTIAL</span>"
             f"<span style='font-weight:700;font-size:0.82rem;'>{_safe_text(_d['player_name'])} "
             f"({_pct(float(_d.get('ownership_pct', 0)))} owned)</span>"
-            f"<span style='font-size:0.75rem;color:#C4BCB5;'>Run: {_safe_text(_d.get('fixture_run_label', '?'))}</span>"
-            f"<span style='font-size:0.75rem;color:#BFB48F;'>{_safe_text(_d_txt)}</span>"
+            f"<span style='font-size:0.8125rem;color:#A9B6CF;'>Run: {_safe_text(_d.get('fixture_run_label', '?'))}</span>"
+            f"<span style='font-size:0.8125rem;color:#FFD45C;'>{_safe_text(_d_txt)}</span>"
             "</div>"
         )
     st.markdown(
         "<div class='fpl-card' style='padding:0.7rem 0.95rem;margin-bottom:0.6rem;'>"
         "<div style='display:flex;align-items:baseline;gap:0.55rem;flex-wrap:wrap;'>"
-        "<span style='font-family:Space Mono;font-size:0.62rem;color:#C4BCB5;letter-spacing:0.1em;'>RECOMMENDED</span>"
+        "<span style='font-family:var(--fl-font);font-size:0.8125rem;color:#A9B6CF;letter-spacing:0.1em;'>RECOMMENDED</span>"
         f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_prim_label)}: {_safe_text(_prim_hl)}</span>"
-        + (f"<span style='font-size:0.78rem;color:#BFB48F;font-weight:700;'>({_safe_text(_prim_nums)})</span>" if _prim_nums else "")
-        + (f"<span style='font-size:0.75rem;color:#C4BCB5;'>{_money_delta(_prim_cost)}</span>" if abs(_prim_cost) > 0.0001 else "")
+        + (f"<span style='font-size:0.8125rem;color:#FFD45C;font-weight:700;'>({_safe_text(_prim_nums)})</span>" if _prim_nums else "")
+        + (f"<span style='font-size:0.8125rem;color:#A9B6CF;'>{_money_delta(_prim_cost)}</span>" if abs(_prim_cost) > 0.0001 else "")
         + "</div>"
-        + ("<div style='margin-top:0.28rem;font-size:0.78rem;color:#C4BCB5;'>"
-           "<span style='font-family:Space Mono;font-size:0.6rem;letter-spacing:0.1em;'>ALT &nbsp;</span>"
+        + ("<div style='margin-top:0.28rem;font-size:0.8125rem;color:#A9B6CF;'>"
+           "<span style='font-family:var(--fl-font);font-size:0.8125rem;letter-spacing:0.1em;'>ALT &nbsp;</span>"
            f"{_alt_html}</div>" if _alt_html else "")
         + _diff_pill_html
-        + "<div style='margin-top:0.35rem;font-size:0.7rem;color:#C4BCB5;'>Gains are the change in your best XI's "
+        + "<div style='margin-top:0.35rem;font-size:0.8125rem;color:#A9B6CF;'>Gains are the change in your best XI's "
           "points, re-picked after the move with the captain counted twice.</div>"
         + "</div>",
         unsafe_allow_html=True,
@@ -4987,9 +5063,9 @@ elif page == "Transfer Planner":
             _move_cards(
                 t, "TRANSFER ",
                 f"<div class='transfer-gain'>{_signed(float(t['gain_next']), 2)}</div>"
-                "<div style='font-size:0.65rem; color:var(--accent); font-family:Space Mono; letter-spacing:0.1em;'>PTS NEXT GW</div>"
-                f"<div style='font-size:0.8rem; color:var(--muted); margin-top:0.4rem;'>{_signed(float(t['gain_5gw']), 1)} over 5 GWs</div>"
-                f"<div style='font-size:0.8rem; color:var(--muted);'>Cost: {_money_delta(float(t['cost']))}</div>",
+                "<div style='font-size:0.8125rem; color:var(--accent); font-family:var(--fl-font); letter-spacing:0.1em;'>PTS NEXT GW</div>"
+                f"<div style='font-size:0.8125rem; color:var(--muted); margin-top:0.4rem;'>{_signed(float(t['gain_5gw']), 1)} over 5 GWs</div>"
+                f"<div style='font-size:0.8125rem; color:var(--muted);'>Cost: {_money_delta(float(t['cost']))}</div>",
             )
             if best_5 and not same_5:
                 st.markdown(
@@ -5014,7 +5090,7 @@ elif page == "Transfer Planner":
             for i, t in enumerate(p["transfers"], 1):
                 _move_cards(
                     t, f"T{i} - ",
-                    f"<div style='font-size:0.8rem; color:var(--muted);'>Cost: {_money_delta(float(t['cost']))}</div>",
+                    f"<div style='font-size:0.8125rem; color:var(--muted);'>Cost: {_money_delta(float(t['cost']))}</div>",
                 )
             if best_pair_5 and best_pair_5["moves"] != p["moves"]:
                 st.markdown(f"**Best over 5 GWs** (different moves): {best_pair_5['moves']} \u2014 {_pair_txt(best_pair_5)}.")
@@ -5029,7 +5105,7 @@ elif page == "Transfer Planner":
             )
             _before_after(p["transfers"], "Before vs After XI (2 Transfers)", float(p["gain_5gw"]))
             with st.expander("Other 2-move options", expanded=False):
-                st.dataframe(
+                show_table(
                     pairs_df.head(8).assign(hit=lambda d: -d["hit"])[
                         ["moves", "cost", "gain_next", "hit", "net_next", "gain_5gw", "net_5gw"]
                     ].rename(columns={
@@ -5053,7 +5129,7 @@ elif page == "Transfer Planner":
                 st.info(f"No move worth a hit: none beats {_free_desc}, next GW or over 5 GWs, after the hit.")
             else:
                 st.markdown(f"Moves that beat {_free_desc}, after the hit (\u22124 per move beyond your free transfers):")
-                st.dataframe(
+                show_table(
                     _ho.assign(hit=lambda d: -d["hit"])[
                         ["moves", "hit", "gain_next", "net_next", "gain_5gw", "net_5gw", "cost"]
                     ].rename(columns={
@@ -5088,7 +5164,7 @@ elif page == "Use Chips":
             st.warning("These numbers use the backup model (model v2 failed on the last update), which "
                        "overstates chip gains: no chip calls until the next update brings v2 back.")
         else:
-            st.dataframe(pd.DataFrame(planner.chip_calls(week_plan, chip_plan, _have))
+            show_table(pd.DataFrame(planner.chip_calls(week_plan, chip_plan, _have))
                          .rename(columns={"chip": "Chip", "call": "Call", "reason": "Why"}),
                          hide_index=True, width="stretch")
         _basis = planner.chip_basis_text(chip_plan)
@@ -5159,7 +5235,7 @@ elif page == "Use Chips":
             _tc = [{"GW": g, "Captain": v["detail"], "TC adds": v["gain"],
                     "Planned": "\u25b6" if _chip_gw.get("Triple Captain") == g else ""}
                    for g, v in sorted(_values["Triple Captain"].items())]
-            st.dataframe(pd.DataFrame(_tc), hide_index=True, width="stretch",
+            show_table(pd.DataFrame(_tc), hide_index=True, width="stretch",
                          column_config={"TC adds": st.column_config.NumberColumn(format="+%.1f")})
             st.caption(f"The captain each GW, {_basis} (next GW the same pick as Home): a Triple Captain "
                        "adds his points once more.")
@@ -5182,7 +5258,7 @@ elif page == "Use Chips":
                             f"<span title='{_safe_text(WILDCARD_HELP)}'>&#9432;</span>", unsafe_allow_html=True)
                 _pool_all = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id").set_index("player_id")
                 _sq = _pool_all.loc[sorted(_new, key=lambda i: (tm.POS.index(_pool_all.at[i, "position"]), i))]
-                st.dataframe(pd.DataFrame({"Player": _sq["player_name"], "Pos": _sq["position"], "Club": _sq["team_name"],
+                show_table(pd.DataFrame({"Player": _sq["player_name"], "Pos": _sq["position"], "Club": _sq["team_name"],
                                            "£M": _sq["price"], "New": ["✓" if i not in _old else "" for i in _sq.index]}),
                              hide_index=True, width="stretch")
                 if _old - _new:
@@ -5190,7 +5266,7 @@ elif page == "Use Chips":
 
         if "Bench Boost" in _have and _values.get("Bench Boost"):
             render_section_header("Bench Boost", compact=True)
-            st.dataframe(pd.DataFrame([{"GW": g, "Bench pts": v["gain"], "Bench": v["detail"],
+            show_table(pd.DataFrame([{"GW": g, "Bench pts": v["gain"], "Bench": v["detail"],
                                         "Planned": "\u25b6" if _chip_gw.get("Bench Boost") == g else ""}
                                        for g, v in sorted(_values["Bench Boost"].items())]),
                          hide_index=True, width="stretch",
@@ -5358,12 +5434,12 @@ elif page == "Scout":
             fig.add_hline(
                 y=y_med, line_dash="dot", line_color=PLOTLY_ACCENT, line_width=1,
                 annotation_text=f"Median xPts ({y_med:.1f})", annotation_position="top left",
-                annotation_font=dict(size=10, color=PLOTLY_ACCENT),
+                annotation_font=dict(size=13, color=PLOTLY_ACCENT),
             )
             fig.add_vline(
                 x=x_med, line_dash="dot", line_color=PLOTLY_ACCENT, line_width=1,
                 annotation_text=f"Median Price (£{x_med:.1f}M)", annotation_position="top right",
-                annotation_font=dict(size=10, color=PLOTLY_ACCENT),
+                annotation_font=dict(size=13, color=PLOTLY_ACCENT),
             )
 
             # Top picks — 5 labels, staggered positions to reduce overlap
@@ -5374,7 +5450,7 @@ elif page == "Scout":
                 mode="markers+text",
                 text=top_value["player_name"],
                 textposition=[label_positions[i % len(label_positions)] for i in range(len(top_value))],
-                textfont=dict(size=11, color=PLOTLY_PRIMARY, family="Space Mono"),
+                textfont=dict(size=13, color=PLOTLY_PRIMARY, family=floodlit.FONT),
                 marker=dict(
                     size=14,
                     symbol="diamond",
@@ -5394,7 +5470,7 @@ elif page == "Scout":
                     mode="markers+text",
                     text=squad_pool["player_name"],
                     textposition="bottom center",
-                    textfont=dict(size=9, color=PLOTLY_WARNING),
+                    textfont=dict(size=13, color=PLOTLY_WARNING),
                     marker=dict(
                         size=14,
                         color=PLOTLY_WARNING,
@@ -5414,11 +5490,11 @@ elif page == "Scout":
                 legend=dict(
                     orientation="v",
                     x=1.01, y=1,
-                    font=dict(size=11),
+                    font=dict(size=13),
                 ),
             )
             st.plotly_chart(
-                fig, width="stretch",
+                fig, width="stretch", theme=None,
                 config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True},
             )
 
@@ -5461,7 +5537,7 @@ elif page == "Scout":
                                 subtitle,
                                 'player-face-sm'
                             )}
-                            <div style='font-size:0.72rem; color:var(--muted); margin-top:0.35rem;'>
+                            <div style='font-size:0.8125rem; color:var(--muted); margin-top:0.35rem;'>
                                 Run: {_safe_text(row.get('fixture_run_label', '?'))}
                             </div>
                         </div>
@@ -5482,7 +5558,7 @@ elif page == "Scout":
                 })
             )
             with st.expander("View shortlist table"):
-                st.dataframe(
+                show_table(
                     shortlist, width="stretch", hide_index=True,
                     column_config={
                         "Face": st.column_config.ImageColumn("Face", width="small"),
@@ -5512,7 +5588,7 @@ elif page == "Scout":
             fig.update_layout(**PLOTLY_THEME, height=450,
                       margin=dict(l=10, r=10, t=30, b=30))
             fig.update_yaxes(categoryorder="total ascending")
-            st.plotly_chart(fig, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(fig, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
             st.caption("Differential score = projected points over the next 5 GWs x a low-ownership bonus. "
                        f"Only players owned by <15% and likely to start are shown.")
 
@@ -5551,7 +5627,7 @@ elif page == "Scout":
             # Side by side, each figure in its own units; ✓ marks the better one (tm.compare_players)
             _cmp_rows, _cmp_facts = tm.compare_players(p1, p2)
             _mark = lambda r, side: r[side] + (" \u2713" if r["better"] == side else "")
-            st.dataframe(pd.DataFrame([{"": r["label"], p1_name: _mark(r, "a"), p2_name: _mark(r, "b")}
+            show_table(pd.DataFrame([{"": r["label"], p1_name: _mark(r, "a"), p2_name: _mark(r, "b")}
                                        for r in _cmp_rows]), hide_index=True, width="stretch")
             st.caption("\u2713 = better on that row: more points, a lower price, easier fixtures, fewer blanks. "
                        "Avg fixture difficulty is over the next 5 GWs' fixtures, blanks left out (Blank GWs counts them).")
@@ -5571,7 +5647,7 @@ elif page == "Scout":
                     f"{p2_name} Diff":
                         p2.get(f"gw{gw}_difficulty", "?"),
                 })
-            st.dataframe(pd.DataFrame(gw_data), width="stretch",
+            show_table(pd.DataFrame(gw_data), width="stretch",
                          hide_index=True)
 
             if _cmp_facts:
@@ -5594,7 +5670,7 @@ elif page == "Scout":
             "value_5gw":"Pts/£M","start_5gw":"Starts","fixture_run_label":"Run",
             "blank_gws":"Blanks","double_gws":"DGWs","predicted_price_change":"Price Δ",
         }).sort_values("xPts" if "expected_pts" in pool.columns else "5GW pts", ascending=False)
-        st.dataframe(
+        show_table(
             disp_pool, width="stretch", hide_index=True,
             column_config={
                 "Face": st.column_config.ImageColumn("Face", width="small"),
@@ -5697,7 +5773,7 @@ elif page == "Season Tracker":
                            lambda v: "waiting" if pd.isna(v) else f"{int(v):+d}"),
                        "Wildcard": _tr_df["wildcard"].map({True: "yes", False: ""})},
                 )[["GW", "Out", "In", "Gain (GW)", "Gain (3 GWs)", "Wildcard"]].sort_values("GW", ascending=False)
-                st.dataframe(_show, hide_index=True, width="stretch")
+                show_table(_show, hide_index=True, width="stretch")
         elif _tr_error:
             logging.getLogger(__name__).warning(f"Transfer history unavailable: {_tr_error}")
             st.caption("Your transfer history isn't available right now.")
@@ -5747,7 +5823,7 @@ elif page == "Season Tracker":
             )
             _fig_val.update_layout(
                 **PLOTLY_THEME, height=300,
-                title=dict(text="Team Value and Bank by Gameweek", font=dict(color=PLOTLY_ACCENT, size=13, family="Space Mono")),
+                title=dict(text="Team Value and Bank by Gameweek", font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT)),
                 yaxis_title="Team value (\u00a3M)",
                 yaxis_range=[min(_vals_hist) - 0.5, max(_vals_hist) + 0.5],
                 yaxis2=dict(title="Bank (\u00a3M)", overlaying="y", side="right", showgrid=False,
@@ -5755,7 +5831,7 @@ elif page == "Season Tracker":
                 legend=dict(orientation="h", y=-0.2),
                 margin=dict(l=10, r=10, t=50, b=30),
             )
-            st.plotly_chart(_fig_val, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_val, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
             st.info("The value trend appears once your team has played two gameweeks.")
 
@@ -5812,7 +5888,7 @@ elif page == "Season Tracker":
                 _fig_mov.update_xaxes(title_text="Price change (\u00a3M)", row=1, col=2)
                 _fig_mov.update_yaxes(autorange="reversed", row=1, col=1)
                 _fig_mov.update_yaxes(autorange="reversed", row=1, col=2)
-                st.plotly_chart(_fig_mov, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+                st.plotly_chart(_fig_mov, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
                 render_stat_cards([
                     {"label": "Strongest Rise",
                      "value": f"{_top_risers.iloc[0]['player_name']} {_money_delta(float(_top_risers.iloc[0]['predicted_price_change']), 2)}" if not _top_risers.empty else "None",
@@ -5860,7 +5936,7 @@ elif page == "Season Tracker":
             _fig_own.add_vline(x=_pool_own_avg,  line_dash="dot", line_color=PLOTLY_ACCENT,
                                annotation_text="Pool avg",  annotation_position="top left")
             _fig_own.update_layout(**PLOTLY_THEME, height=390, margin=dict(l=10,r=10,t=26,b=30))
-            st.plotly_chart(_fig_own, width="stretch", config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
+            st.plotly_chart(_fig_own, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
             st.caption("Ownership positioning unavailable (`player_id` missing).")
 
@@ -5902,20 +5978,20 @@ elif page == "Season Tracker":
                     if _sell_w.empty:
                         st.caption("No immediate sell-pressure flags.")
                     else:
-                        st.dataframe(_sell_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
+                        show_table(_sell_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
                 with _ww2:
                     st.markdown("**Buy Watch (Not Owned)**")
                     if _buy_w.empty:
                         st.caption("No high-conviction buy candidates.")
                     else:
-                        st.dataframe(_buy_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
+                        show_table(_buy_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
 
             if not _shield.empty:
                 with st.expander("Effective Ownership Shield (High-owned threats outside your squad)", expanded=False):
                     _sh_cols = ["player_name","position","team_name","xpts_val","ownership_pct"]
                     _sh_rename = {"player_name":"Player","position":"Pos","team_name":"Team","xpts_val":"xPts","ownership_pct":"Owned%"}
                     _sh_cfg  = {"xPts": st.column_config.NumberColumn(format="%.2f"), "Owned%": st.column_config.NumberColumn(format="%.1f")}
-                    st.dataframe(_shield[_sh_cols].rename(columns=_sh_rename), width="stretch", hide_index=True, column_config=_sh_cfg)
+                    show_table(_shield[_sh_cols].rename(columns=_sh_rename), width="stretch", hide_index=True, column_config=_sh_cfg)
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 3 — MODEL
@@ -5957,14 +6033,14 @@ elif page == "Season Tracker":
             _fig_tr.update_layout(
                 **PLOTLY_THEME, height=320,
                 title=dict(text="Ranking accuracy by GW (dashed = two-season average)",
-                           font=dict(color=PLOTLY_ACCENT, size=13, family="Space Mono")),
+                           font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT)),
                 yaxis_title="Rank correlation (active players)", margin=dict(l=10, r=10, t=50, b=30),
                 legend=dict(orientation="h", y=-0.2),
             )
-            st.plotly_chart(_fig_tr, width="stretch", config={"displayModeBar": False})
+            st.plotly_chart(_fig_tr, width="stretch", theme=None, config={"displayModeBar": False})
             _last_gw = int(_track.gw.max())
             _lt = _track[_track.gw == _last_gw].set_index("position").reindex(_pos_order).reset_index()
-            st.dataframe(pd.DataFrame({
+            show_table(pd.DataFrame({
                 "Position": _lt.position,
                 "Ranking": _lt.rank_final.round(2),
                 "Two-season avg": _lt.two_season_avg,
@@ -6034,6 +6110,12 @@ elif page == "Season Tracker":
             if _fh_failed:
                 st.caption("FPL didn't answer for " + ", ".join(f"GW{g}" for g in _fh_failed) + ": try again later.")
 
+
+elif page == "Settings":
+    render_settings_page(MONEY_AVAILABLE_MD, data_as_of)
+
+elif page == "More":
+    render_more_page()
 
 elif page == "AI Analyst":
     if not ANALYST_AVAILABLE:
@@ -6206,6 +6288,9 @@ elif page == "AI Analyst":
         "Always verify before deadline"
     )
 
+
+if section != "home":     # Home gives the data status under the deadline
+    st.markdown(f"<div class='fl-foot'>{_safe_text(data_as_of)}</div>", unsafe_allow_html=True)
 
 # Re-inject at end of page too for cascade victory (early call covers st.stop() pages)
 inject_dropdown_overrides(ui_tokens)
