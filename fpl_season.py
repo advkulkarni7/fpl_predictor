@@ -19,3 +19,14 @@ def prior_season(first_deadline: str) -> str:
 def prior_season_of(events: list) -> str:
     """prior_season() from bootstrap-static's events (FPL lists GW1 first)."""
     return prior_season(events[0]["deadline_time"])
+
+
+def season_name(first_deadline: str) -> str:
+    """'2026-27' for a season whose GW1 deadline is in 2026."""
+    y = datetime.fromisoformat(str(first_deadline).replace("Z", "+00:00")).year
+    return f"{y}-{str(y + 1)[2:]}"
+
+
+def season_of(events: list) -> str:
+    """season_name() from bootstrap-static's events (FPL lists GW1 first): the season they belong to."""
+    return season_name(events[0]["deadline_time"])

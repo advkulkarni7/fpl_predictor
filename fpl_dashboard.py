@@ -73,7 +73,7 @@ for _import_attempt in range(2):
             fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted, fetch_entry,
             compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
             configure_logging,
-            fetch_gw_points, score_transfers,
+            fetch_gw_live, score_transfers,
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
@@ -84,10 +84,13 @@ for _import_attempt in range(2):
             track_squad_value, last_vs_prior, PERIOD_GWS,
         )
         import transfer_maths as tm
+        import fpl_season
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, deadline_status, header_html, team_label,
-                             captain_gap_text, safety_left_out_text)
+                             captain_gap_text, safety_left_out_text, free_hit_list_html, free_hit_copy_text,
+                             chip_weeks_html, age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text,
+                             free_hit_record_html)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -2445,9 +2448,27 @@ def verify_runtime_schema(my_team_df: pd.DataFrame, others_df: pd.DataFrame, fix
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _cached_gw_live(gw: int) -> dict:
+    """Every player's points and minutes in a finished GW (they don't change once FPL has checked the data)."""
+    return fetch_gw_live(int(gw))
+
+
 def _cached_gw_points(gw: int) -> dict:
-    """Every player's points in a finished GW (they don't change once FPL has checked the data)."""
-    return fetch_gw_points(int(gw))
+    """Every player's points in a finished GW (_cached_gw_live: one fetch a GW)."""
+    return {pid: v["points"] for pid, v in _cached_gw_live(int(gw)).items()}
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _cached_past_picks(team_id: int, gw: int) -> list[int]:
+    """The 15 players a team picked for a finished GW (entry/{id}/event/{gw}/picks/)."""
+    return [int(p["element"]) for p in fetch_my_team(int(team_id), int(gw))["picks"]]
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_price_history() -> pd.DataFrame | None:
+    """data/price_changes.csv (precompute's log of FPL's prices), None before it exists."""
+    path = PRECOMPUTE_DIR / "price_changes.csv"
+    return pd.read_csv(path, usecols=["run", "player_id", "cost"]) if path.exists() else None
 
 
 CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC", "Wildcard": "WC"}
@@ -2570,6 +2591,9 @@ def cached_transfer_options(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
 
 
 AUTOSUB_LABEL = "incl. autosubs"
+FREE_HIT_TOTAL_HELP = ("The Free Hit figure on Home and My Squad: the Free Hit XI against your best XI, each "
+                       "the starting XI's projected points with its top scorer counted twice as captain (benches "
+                       "and autosubs aren't counted). Your XI is {whose}.")
 
 
 def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
@@ -2583,8 +2607,9 @@ def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
 
 @st.cache_data(ttl=300, show_spinner=False)
 def cached_free_hit(my_team_df: pd.DataFrame, others_df: pd.DataFrame, gw: int, next_gw: int,
-                    bank_balance: float) -> tuple:
-    """chip_planner.free_hit_pick for one GW (a ~0.25 s solve over every player), per squad and data."""
+                    bank_balance: float) -> "chip_planner.FreeHitPick":
+    """chip_planner.free_hit_pick for one GW (a ~0.5 s solve over every player), per squad and data:
+    for a GW the chip plan didn't pick a Free Hit squad for."""
     return chip_planner.free_hit_pick(pd.concat([my_team_df, others_df], ignore_index=True), gw, next_gw,
                                       chip_planner.free_hit_budget(my_team_df, bank_balance))
 
@@ -3280,7 +3305,16 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
         while len(store) > PLAN_STORE_SIZE:
             store.popitem(last=False)
     result = store.get(key)
-    after = schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result, my_team, others, float(bank_balance))
+    if ON_BACKUP_MODEL or result is None:
+        after = schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result)
+    else:
+        # the chip figures restated on the plan's squad (~0.5 s): once per plan, not on every rerun
+        chips_key = key + ":chips"
+        if chips_key not in store:
+            store[chips_key] = planner.chip_plan_after(schedule, result, my_team, others, float(bank_balance))
+            while len(store) > PLAN_STORE_SIZE:
+                store.popitem(last=False)
+        after = store[chips_key]
     return result, after, key in store
 
 
@@ -3590,7 +3624,7 @@ elif page == "My Squad":
             _pos_sd = dict(zip(my_team["player_id"], my_team["position"]))
             _sd_df = pd.DataFrame([
                 {"Player": _names_sd.get(pid, str(pid)),
-                 "Pos": {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}.get(_pos_sd.get(pid), ""),
+                 "Pos": tm.POS_SHORT.get(_pos_sd.get(pid), ""),
                  "Bought": v["purchase"], "Now": v["now"], "Sells for": v["sell"],
                  "Kept from rise": round(v["sell"] - v["purchase"], 1) if v["now"] > v["purchase"] else 0.0,
                  "Lost to rule": round(v["now"] - v["sell"], 1)}
@@ -4780,12 +4814,11 @@ elif page == "Transfer Planner":
         .to_dict()
     )
     _pts_col = (topts.get("cols") or ["expected_pts"])[0]
-    _POS_SHORT = {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}
 
     def _xi_by_position_html(xi: pd.DataFrame, highlight: set) -> str:
         """The XI as one line per position: face, name, next-GW points, (C) for the captain."""
         lines = []
-        for pos_name, short in _POS_SHORT.items():
+        for pos_name, short in tm.POS_SHORT.items():
             chips = []
             for _, r in xi[xi["position"] == pos_name].iterrows():
                 nm = str(r["player_name"])
@@ -5073,22 +5106,56 @@ elif page == "Use Chips":
             render_section_header("Free Hit squad", compact=True)
             _fh_default = _gws.index(_chip_gw["Free Hit"]) if _chip_gw.get("Free Hit") in _gws else 0
             _fh_gw = st.selectbox("Free Hit week", _gws, index=_fh_default, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
-            _fh_xi, _fh_total = cached_free_hit(my_team, others, int(_fh_gw), int(current_gw) + 1, float(bank_balance))
+            _fh_next = int(current_gw) + 1
+            _fh = (((chip_plan or {}).get("free_hit") or {}).get(int(_fh_gw))
+                   or cached_free_hit(my_team, others, int(_fh_gw), _fh_next, float(bank_balance)))
             _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
-            _own = _own_sq.assign(_p=chip_planner.project_gw_points(_own_sq, int(_fh_gw), int(current_gw) + 1))
-            _own_xi, _own_total = tm.lineup(_own, "_p")
-            st.markdown(f"Free Hit XI **{_fh_total:.1f} pts** vs your XI **{_own_total:.1f} pts** in GW{_fh_gw} "
-                        f"({_signed(_fh_total - _own_total, 1)}), captain counted twice; your XI is "
-                        f"{'the plan' if _plan is not None else 'today'}'s squad.")
-            _c1, _c2 = st.columns(2)
-            for _col, _xi, _title in ((_c1, _fh_xi, "Free Hit XI"), (_c2, _own_xi, "Your XI")):
-                with _col:
-                    st.markdown(f"**{_title}**")
-                    st.dataframe(_xi.assign(Pts=_xi["_p"].round(1))[["player_name", "position", "team_name", "price", "Pts"]]
-                                 .rename(columns={"player_name": "Player", "position": "Pos", "team_name": "Club",
-                                                  "price": "£M"}), hide_index=True, width="stretch")
-            st.caption("The best XI your money buys at today's prices (squad value + bank, less money kept for a cheap bench), "
-                       "at most 3 per club. Your squad comes back the GW after.")
+            # that GW's Free Hit figure as the chip plan has it (the same squad: the plan's that GW), so the
+            # totals and gain here are the figure Home and My Squad show; worked out here for a GW it lacks
+            _fhv = ((_values.get("Free Hit") or {}).get(int(_fh_gw))
+                    or chip_planner.gw_chip_values(_own_sq, int(_fh_gw), _fh_next, _fh.points)["Free Hit"])
+            if _fh.squad.empty:
+                st.info(f"No Free Hit squad of 15 fits your money in GW{_fh_gw}.")
+            else:
+                _own_ids = set(_own_sq["player_id"])
+                _fh_sum = chip_planner.free_hit_summary(_fh, _fhv, _own_ids)
+                # FPL's flag is about the next GW only, so it shows for a Free Hit next GW
+                _fh_rows = chip_planner.free_hit_rows(_fh, _own_ids, team_short_map,
+                                                      chance_map if int(_fh_gw) == _fh_next else None, ownership_map)
+                _whose = "the plan's squad that GW" if _plan is not None else "today's squad"
+                st.markdown(
+                    f"GW{_fh_gw}: Free Hit XI **{_fh_sum['total']:.1f} pts** vs **{_fh_sum['own_total']:.1f}** for your XI "
+                    f"(**{_signed(_fh_sum['gain'], 1)}**) "
+                    f"<span title='{_safe_text(FREE_HIT_TOTAL_HELP.format(whose=_whose))}' style='cursor:help;'>&#9432;</span>",
+                    unsafe_allow_html=True)
+                st.markdown(f"Costs **£{_fh_sum['cost']:.1f}M** of £{_fh_sum['budget']:.1f}M · "
+                            f"**£{_fh_sum['left']:.1f}M left** · {_fh_sum['changes']} change"
+                            f"{'s' if _fh_sum['changes'] != 1 else ''} from your squad")
+                _fh_price_note = "Prices as of the last FPL update"
+                if runtime_freshness and runtime_freshness.get("created_at") is not None:
+                    _fh_age = (datetime.now(timezone.utc) - runtime_freshness["created_at"]).total_seconds() / 60.0
+                    _fh_price_note += f" ({ui_age_text(_fh_age)} ago)"
+                st.caption(_fh_price_note + "." + (
+                    f" Less than £{chip_planner.FH_PRICE_MARGIN:.1f}M left: an overnight price rise could push "
+                    "this squad over budget." if _fh_sum["tight"] else ""))
+                if _fh.extra_reserve > 0:
+                    st.caption(f"No legal bench fits what the best XI leaves, so this XI leaves "
+                               f"£{_fh.extra_reserve:.1f}M more for the bench; the figure above is the best XI's.")
+                st.markdown(free_hit_list_html(_fh_rows, START_HELP.format(gw=_fh_gw)), unsafe_allow_html=True)
+                with st.expander("Copy the list"):
+                    st.code(free_hit_copy_text(_fh_rows, int(_fh_gw), _fh_sum), language=None, wrap_lines=True)
+                st.caption(f"The best XI by projected points within your money less £{chip_planner.FH_BENCH_RESERVE:.1f}M, "
+                           "then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; "
+                           f"the bench in autosub order. {ui_rotation_text.capitalize()}: a start chance under "
+                           f"{tm.VALUE_MIN_START:.0%}. Your squad comes back the GW after.")
+            # Why this week: each chip's gain per GW until they expire, the same figures as My Squad and Home
+            _wk_chips = tuple(c for c in ("Free Hit", "Bench Boost") if c in _have)
+            _wk_rows = chip_planner.chip_week_rows(chip_plan, _wk_chips)
+            if _wk_rows and not ON_BACKUP_MODEL:
+                st.markdown("**Why this week**")
+                st.markdown(chip_weeks_html(_wk_rows, _wk_chips), unsafe_allow_html=True)
+                st.caption(f"Points each chip adds, {_basis} (the same figures as My Squad and Home); "
+                           "\u25b6 = the week it's planned for.")
 
         if "Triple Captain" in _have and _values.get("Triple Captain"):
             render_section_header("Triple Captain", compact=True)
@@ -5925,6 +5992,50 @@ elif page == "Season Tracker":
                     + ", ".join(f"{p} {v:.2f} (avg {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
                     + ". These feed the 5-GW transfer gains."
                 )
+
+        # ── Free Hit record: each Free Hit you played, looked back on ─────────
+        render_section_header("Free Hit record")
+        _fh_played = sorted({int(c.get("event") or 0) for c in (transfer_info.get("chips_played") or [])
+                             if c.get("name") == "freehit"})
+        _fh_checked = {int(e["id"]) for e in bootstrap.get("events", []) if e.get("finished") and e.get("data_checked")}
+        _fh_done = [g for g in _fh_played if g in _fh_checked]
+        if not _fh_done:
+            st.info("Your first Free Hit score appears here after you play one and that GW has finished.")
+        else:
+            _fh_season = fpl_season.season_of(bootstrap["events"])
+            _fh_hist = {int(r["event"]): r for r in (cached_entry_history(team_id_input, team_refresh_n()).get("current") or [])}
+            _fh_record, _fh_failed, _fh_unsaved = [], [], []
+            for _g in _fh_done:
+                _h = _fh_hist.get(_g) or {}
+                _row = {"gw": _g, "yours": _h.get("points"), "review": None}
+                _snap_path = PRECOMPUTE_DIR / "projections" / _fh_season / f"gw{_g}.csv"
+                if not _snap_path.exists() or not _h:
+                    _fh_unsaved.append(_g)
+                else:
+                    try:
+                        _snap = pd.read_csv(_snap_path)
+                        _row["review"] = chip_planner.free_hit_review(
+                            _snap, chip_planner.prices_at(_cached_price_history(), _snap["generated_at"].iloc[0]),
+                            (float(_h["value"]) + float(_h["bank"])) / 10.0, _g,
+                            set(_cached_past_picks(team_id_input, _g - 1)), _cached_gw_live(_g))
+                    except (requests.RequestException, KeyError, ValueError) as _e:
+                        logging.getLogger(__name__).warning(f"Free Hit record GW{_g}: {_e}")
+                        _fh_failed.append(_g)
+                    if _row["review"] is None and _g not in _fh_failed:
+                        _fh_unsaved.append(_g)
+                _fh_record.append(_row)
+            st.markdown(free_hit_record_html(_fh_record, chip_planner.FH_BACKTEST_PTS_PER_GW), unsafe_allow_html=True)
+            st.caption("You: your points that GW. Suggested: the squad the app would have suggested, rebuilt from the "
+                       "projections saved at the deadline with the prices then and your money. Your squad: the best XI "
+                       "of the squad the Free Hit stood in for. Both scored with FPL's actual points, autosubs and the "
+                       "vice-captain when the captain didn't play. Gain predicted: suggested minus your squad, as projected "
+                       "at the deadline. Backtest: the app's Free Hit squad averaged "
+                       f"{chip_planner.FH_BACKTEST_PTS_PER_GW:.1f} pts a GW over 47 past GWs.")
+            if _fh_unsaved:
+                st.caption("No saved projections or prices for " + ", ".join(f"GW{g}" for g in _fh_unsaved)
+                           + " (they're saved from 2026/27 GW16 on), so only your score shows.")
+            if _fh_failed:
+                st.caption("FPL didn't answer for " + ", ".join(f"GW{g}" for g in _fh_failed) + ": try again later.")
 
 
 elif page == "AI Analyst":
