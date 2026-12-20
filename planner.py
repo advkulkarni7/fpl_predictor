@@ -6,7 +6,8 @@ transfers (0 = roll), any hits and at most one chip; free transfers bank +1 a we
 the +1, and every paid transfer costs 4. Budgets use selling prices plus the bank; the squad is
 2/5/5/3 with at most 3 per club; every week scores its best XI with the captain counted twice.
 
-  Free Hit        that week scores the best Free Hit XI (chip_planner's exact solver, today's money);
+  Free Hit        that week scores the Free Hit squad (chip_planner's exact pick of all 15, today's
+                  money): its XI with the captain twice, its bench at the bench weight as other weeks;
                   the permanent squad is unchanged that week
   Wildcard        that week's transfers are free and no hits are allowed
   Bench Boost     the bench counts
@@ -41,7 +42,6 @@ log = logging.getLogger(__name__)
 HORIZON = 6               # GWs planned together (the data has 8 proj_gw weeks)
 SHORTLIST_PER_POS = 5     # best players per position you don't own, by points over the horizon
 SHORTLIST_CHEAP = 1       # plus the cheapest one per position who scores (a downgrade that funds upgrades)
-BENCH_WEIGHT = 0.1        # bench points outside Bench Boost weeks: the season replay's squad rule
 FT_END_VALUE = 1.0        # points per free transfer left after the horizon: the best of 0 / 1 / 2 in the replay (MODEL_CHECK.md)
 TIME_LIMIT_S = 20.0       # per solve, a safety net: team 5558831's solves take ~5-7 s each to GAP_ABS; at
                           # the limit the best plan found so far is used (logged, and a close call if the
@@ -140,10 +140,12 @@ def shortlist(squad: pd.DataFrame, pool: pd.DataFrame, cols: list[str]) -> pd.Da
 def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
                chips: dict[str, int], next_gw: int, horizon: int = HORIZON, week1: str | None = None,
                ft_end_value: float = FT_END_VALUE, time_limit: float = TIME_LIMIT_S,
-               chip_weeks: dict[str, int] | None = None, precise: bool = True) -> Plan | None:
+               chip_weeks: dict[str, int] | None = None, precise: bool = True,
+               free_hit: dict[int, chip_planner.FreeHitPick] | None = None) -> Plan | None:
     """The best plan for the next `horizon` GWs. chips: {chip: last GW it can be played} for the chips
     you have; chip_weeks: {chip: the one GW it may be played} (play it then or hold it; a GW outside
-    the horizon holds it). week1: None (free), "use" (at least one transfer next GW), "free" (at
+    the horizon holds it); free_hit: {GW: the Free Hit squad} from chip_planner's schedule (made here
+    for a GW it lacks). week1: None (free), "use" (at least one transfer next GW), "free" (at
     least one, no hit), "roll" (none), "wildcard" (the Wildcard next GW) or "wc_later" (the Wildcard
     in the one later week chip_weeks allows). precise: stop within
     GAP_ABS points of the best plan, else within FAST_GAP (the plan's bound says how far it can be).
@@ -194,9 +196,9 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     bq = pulp.LpVariable.dicts("bq", (P, T), cat=B) if fh_possible else None
     chip = {c: {t: pulp.LpVariable(f"chip_{c[:2]}_{t}", cat=B) for t in can[c]} for c in have}
     use = lambda c, t: chip[c][t] if c in chip and t in chip[c] else 0
-    fh_total = ({t: chip_planner.free_hit_pick(pd.concat([squad, pool], ignore_index=True), gws[t], next_gw,
-                                                chip_planner.free_hit_budget(squad, bank))[1] for t in can["Free Hit"]}
-                if "Free Hit" in chip else {})
+    fh_pick = ({t: (free_hit or {}).get(gws[t]) or chip_planner.free_hit_pick(
+                    pd.concat([squad, pool], ignore_index=True), gws[t], next_gw, chip_planner.free_hit_budget(squad, bank))
+                for t in can["Free Hit"]} if "Free Hit" in chip else {})
     x3 = pulp.LpVariable.dicts("x3", (P, T), cat=B) if "Triple Captain" in chip else None
     bbx = pulp.LpVariable.dicts("bb", (P, T), cat=B) if "Bench Boost" in chip else None
     ft = pulp.LpVariable.dicts("ft", range(len(gws) + 1), lowBound=0, upBound=tm.MAX_FREE_TRANSFERS, cat="Integer")
@@ -271,11 +273,12 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     week_pts = {t: pulp.lpSum(pts[t][i] * (lin[i][t] + cap[i][t]
                                            + (x3[i][t] if x3 is not None else 0)
                                            + (bbx[i][t] if bbx is not None else 0)) for i in P)
-                   + fh_total.get(t, 0.0) * use("Free Hit", t) for t in T}
+                   + (fh_pick[t].points * use("Free Hit", t) if t in fh_pick else 0.0) for t in T}
     m += (pulp.lpSum(week_pts.values())
-          + BENCH_WEIGHT * pulp.lpSum(pts[t][i] * (bq[i][t] if bq is not None else s[i][t] - lin[i][t]
+          + tm.BENCH_WEIGHT * pulp.lpSum(pts[t][i] * (bq[i][t] if bq is not None else s[i][t] - lin[i][t]
                                                    - (bbx[i][t] if bbx is not None else 0))
                                        for i in P for t in T)
+          + tm.BENCH_WEIGHT * pulp.lpSum(fh_pick[t].bench_points * use("Free Hit", t) for t in fh_pick)
           - tm.HIT * pulp.lpSum(e.values())
           + pulp.lpSum(hold[c] * (1 - pulp.lpSum(chip[c].values())) for c in chip)
           + ft_end_value * ft[len(gws)])
@@ -491,7 +494,8 @@ def plan_team(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfe
         blocked = {g for c, g in weeks.items() if c != "Wildcard"}
         later = wildcard_later_week(squad, pool, bank, next_gw, have["Wildcard"], blocked, chip_plan)
         weeks["Wildcard"] = weeks["Wildcard"] + ([later] if later is not None else [])
-    return roll_or_use(squad, pool, bank, free_transfers, {c: have[c] for c in weeks}, next_gw, chip_weeks=weeks)
+    return roll_or_use(squad, pool, bank, free_transfers, {c: have[c] for c in weeks}, next_gw, chip_weeks=weeks,
+                       free_hit=(chip_plan or {}).get("free_hit"))
 
 
 def best_plan(result: dict | None) -> Plan | None:

@@ -89,7 +89,7 @@ def test_free_hit_week_keeps_free_transfers_without_the_plus_one_and_reverts():
     assert w2.squad == w1.squad                             # permanent squad unchanged that week (week 3 ties)
     assert w3.free_transfers == w2.free_transfers           # no +1 in a Free Hit week
     budget = chip_planner.free_hit_budget(sq, 0.0)
-    assert w2.points == pytest.approx(chip_planner.free_hit_pick(pd.concat([sq, pool]), NEXT + 1, NEXT, budget)[1], abs=0.01)
+    assert w2.points == pytest.approx(chip_planner.free_hit_pick(pd.concat([sq, pool]), NEXT + 1, NEXT, budget).points, abs=0.01)
 
 
 def test_wildcard_week_has_no_hits_and_no_plus_one():
@@ -224,7 +224,7 @@ def _brute(sq, pool, ft, weeks, bank):
     def week_value(ids, col):
         s = allp.loc[ids].reset_index()
         xi, total = tm.lineup(s, col)
-        return total + planner.BENCH_WEIGHT * (s[col].sum() - xi[col].sum())
+        return total + tm.BENCH_WEIGHT * (s[col].sum() - xi[col].sum())
 
     def rec(t, ids, money, f, acc):
         nonlocal best

@@ -8,7 +8,7 @@ import pytest
 
 from fpl_phase1_model import estimate_free_transfers
 from fpl_phase2_fixtures import compute_chip_availability
-from chip_planner import free_hit_xi, plan_chips
+from chip_planner import free_hit_pick, plan_chips
 
 # bootstrap-static "chips" as served for 2026/27 (checked 2026-12-17)
 BOOTSTRAP_CHIPS = [
@@ -144,21 +144,23 @@ def synthetic_squad(gws=(16, 17, 18, 19, 20)):
     return pd.DataFrame(rows)
 
 
-def test_free_hit_xi_respects_budget_formation_and_club_cap():
+def test_free_hit_squad_respects_budget_formation_and_club_cap():
+    pytest.importorskip("highspy")
     pool = synthetic_squad()
     # Same players again under one club (tests the cap), plus £4.0M fillers in
     # every position, as the real pool always has.
     fillers = pool.assign(player_id=pool.player_id + 200, team_name=[f"Cheap{i}" for i in range(len(pool))],
                           price=4.0, expected_pts=0.5)
     pool = pd.concat([pool, pool.assign(player_id=pool.player_id + 100, team_name="Club0"), fillers])
-    pool["_p"] = pool["expected_pts"]
-    xi = free_hit_xi(pool, "_p", budget=70.0, club_cap=3)
-    assert len(xi) == 11
-    assert xi["price"].sum() <= 70.0
+    pick = free_hit_pick(pool, 16, 16, 85.0)
+    sq, xi = pick.squad, pick.xi
+    assert len(sq) == 15 and len(xi) == 11
+    assert sq["price"].sum() <= 85.0
+    assert sq["position"].value_counts().to_dict() == {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
     counts = xi["position"].value_counts()
     assert counts.get("Goalkeeper") == 1
     assert counts.get("Defender", 0) >= 3 and counts.get("Midfielder", 0) >= 2 and counts.get("Forward", 0) >= 1
-    assert xi["team_name"].value_counts().max() <= 3
+    assert sq["team_name"].value_counts().max() <= 3
 
 
 def test_chip_plan_uses_one_chip_per_gw_and_none_after_expiry():
