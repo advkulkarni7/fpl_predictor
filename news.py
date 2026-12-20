@@ -29,6 +29,7 @@ NEWS_FILE = "news.json"
 KEEP_DAYS = 7               # items older than a week are dropped (the brief: the last 7 days)
 MAX_ITEMS = 600             # at most 600 items in the file (the brief)
 PENDING_MAX_HOURS = 48      # an item not yet sent to the AI is retried for 2 days, then kept without a fact
+FACT_MAX_CHARS = 120        # a fact is one short line (the prompt asks for under 90)
 FPL_FEED = "fpl"            # FPL's own news: the most trusted source, worded by FPL, no AI needed
 
 TYPES = ("injury", "suspension", "return", "rotation", "transfer", "other")
@@ -67,6 +68,13 @@ NEWS_WORDS = (
     "press conference", "update", "latest", "limps", "limped", "withdrawn", "concussion", "training",
     "leaves", "joins", "signs", "loan", "transfer", "sold", "exit",
 )
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+          "january", "february", "march", "april", "june", "july", "august", "september", "october",
+          "november", "december")
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+# capitalised words a fact may use without the headline having them (not names of anyone)
+PLAIN_CAPS = {"fpl", "gw", "premier", "league", "i"}
 
 
 # ── Text ─────────────────────────────────────────────────────────────────────────────────────────
@@ -282,6 +290,178 @@ def worth_sending(headline: str, index: NameIndex) -> bool:
     """A headline the AI should read: it names a player and says something about availability or team news."""
     t = norm(headline)
     return mentions_player(headline, index) and any(has_phrase(t, w) for w in NEWS_WORDS)
+
+
+# ── Asking the AI ────────────────────────────────────────────────────────────────────────────────
+
+FACTS_PROMPT = """You turn football news headlines into facts for Fantasy Premier League managers.
+For each numbered headline return one entry, using only what that headline says:
+- i: the headline's number.
+- about: "player" when it is about a named Premier League player's fitness, availability, suspension, return or place in the team; "club" for a club's team news without one clear player; "none" for anything else (results, opinion, other leagues, rumours).
+- player: the player's name exactly as the headline writes it, else null.
+- club: the Premier League club exactly as the headline writes it, else null.
+- type: injury, suspension, return, rotation, transfer or other.
+- status: only what the headline says about the next game: out (will miss it), doubtful (may miss it), back in training, or fit (available); else null. A player named to start or dropped is type rotation with status null.
+- expected_return: when he is due back, copied word for word from the headline (e.g. "three weeks", "27 Dec"); null if the headline gives none. Never work out a date.
+- fact: one plain line under 90 characters that starts with the player's or club's name as the headline writes it, e.g. "Saka: hamstring injury, out for three weeks". Name nobody the headline doesn't name and add no number or date it doesn't give. null when about is "none"."""
+
+FACTS_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["items"],
+    "properties": {"items": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False,
+        "required": ["i", "about", "player", "club", "type", "status", "expected_return", "fact"],
+        "properties": {
+            "i": {"type": "integer"},
+            "about": {"type": "string", "enum": ["player", "club", "none"]},
+            "player": {"type": ["string", "null"]},
+            "club": {"type": ["string", "null"]},
+            "type": {"type": "string", "enum": list(TYPES)},
+            "status": {"type": ["string", "null"], "enum": [*STATUSES, None]},
+            "expected_return": {"type": ["string", "null"]},
+            "fact": {"type": ["string", "null"]},
+        }}}},
+}
+
+
+def facts_messages(batch: list[dict]) -> list[dict]:
+    """The chat messages for one batch: the rules, then the headlines numbered from 1 (nothing else is sent)."""
+    lines = "\n".join(f"{k}. {it['headline']}" for k, it in enumerate(batch, 1))
+    return [{"role": "system", "content": FACTS_PROMPT}, {"role": "user", "content": lines}]
+
+
+def usage_24h(usage: dict, now: datetime) -> tuple[int, int, list]:
+    """(tokens, requests, runs) the data job used in the 24 hours to now, from the file's ai_usage
+    {"runs": [[time, tokens, requests], ...]}; older runs are dropped."""
+    since = now - timedelta(hours=24)
+    runs = [r for r in (usage or {}).get("runs", []) or []
+            if isinstance(r, list) and len(r) == 3 and (parse_time(r[0]) or since) > since]
+    return sum(int(r[1]) for r in runs), sum(int(r[2]) for r in runs), runs
+
+
+def apply_answers(items: list[dict], batch: list[dict], answers: list[dict]) -> list[dict]:
+    """The items with each batch item's checked fields set."""
+    by_id = {it["id"]: ans for it, ans in zip(batch, answers)}
+    return [{**it, **by_id[it["id"]]} if it["id"] in by_id else it for it in items]
+
+
+def expire_pending(items: list[dict], now: datetime) -> list[dict]:
+    """Items that waited longer than PENDING_MAX_HOURS for the AI are kept without a fact."""
+    since = now - timedelta(hours=PENDING_MAX_HOURS)
+    return [{**it, "state": "no_fact"} if it.get("state") == "pending"
+            and (parse_time(it.get("published")) or since) <= since else it for it in items]
+
+
+# ── Checking the AI's answer ─────────────────────────────────────────────────────────────────────
+
+def _caps_tokens(text: str) -> list[str]:
+    """Capitalised words in a fact, except a sentence's first word ('Out for...', 'Saka: Hamstring...')."""
+    out = []
+    for m in re.finditer(r"[A-Za-zÀ-ÿ][\w'’.-]*", text):
+        word = m.group(0)
+        before = text[: m.start()].rstrip()
+        sentence_start = not before or before[-1] in ":.;!?-–—"
+        if word[0].isupper() and not sentence_start:
+            out.append(word)
+    return out
+
+
+def _dates_and_numbers(text: str) -> list[str]:
+    """The digits, months and weekdays a text uses (a date must come from the headline)."""
+    words = norm(text).split()
+    return [w for w in words if any(ch.isdigit() for ch in w) or w in MONTHS or w in WEEKDAYS]
+
+
+# words that say when (an expected return without one, 'when he is expected to return', isn't kept)
+TIME_WORDS = {"day", "days", "week", "weeks", "month", "months", "season", "fortnight", "christmas", "boxing",
+              "new", "year", "january", "weekend", "midweek", "next", "one", "two", "three", "four", "five",
+              "six", "seven", "eight", "ten", "few", "couple"}
+NO_FACT = {"player_id": None, "team_id": None, "type": None, "status": None, "expected_return": None,
+           "fact": None, "state": "no_fact"}
+# A status is kept only when the headline says it in one of these words ("worrying injury" says neither
+# out nor doubtful); else it's cleared and the fact kept. "out" and "doubtful" raise the app's
+# "News may not be in FPL's flag yet", so they must come from the headline.
+STATUS_WORDS = {
+    "out": ("out", "ruled out", "miss", "misses", "missing", "sidelined", "banned", "suspended", "absent",
+            "unavailable", "surgery", "will not play", "won t play", "set to miss"),
+    "doubtful": ("doubt", "doubts", "doubtful", "fear", "fears", "concern", "worry", "late test", "fitness test",
+                 "race against time", "touch and go", "assessed", "struggling", "struggle"),
+    "back in training": ("training",),
+    "fit": ("fit", "available", "return", "returns", "returned", "back", "boost", "recovered", "cleared",
+            "starts", "start", "fully fit"),
+}
+
+
+def check_answer(entry: dict, item: dict, index: NameIndex) -> dict:
+    """The fields an item gets from one AI entry, after the checks: the player must be named in the
+    headline, the fact may name no one the headline doesn't and use no date or number it doesn't, the
+    expected return must be the headline's own words. A failed check keeps the headline without a fact."""
+    return _check(entry, item, index)[0]
+
+
+def _check(entry: dict, item: dict, index: NameIndex) -> tuple[dict, str]:
+    """check_answer's fields and, for a dropped fact, why (for the data job's log)."""
+    if not isinstance(entry, dict):
+        return NO_FACT, "no entry for it"
+    if entry.get("about") == "none":
+        return {**NO_FACT, "state": "irrelevant"}, ""
+    head = norm(item.get("headline"))
+    kind, status = entry.get("type"), entry.get("status")
+    fact = " ".join(str(entry.get("fact") or "").split())
+    ret = entry.get("expected_return")
+    ret = " ".join(str(ret).split()) if ret not in (None, "") else None
+    if kind not in TYPES or (status is not None and status not in STATUSES):
+        return NO_FACT, f"type {kind!r} or status {status!r} not allowed"
+    if not fact or len(fact) > FACT_MAX_CHARS:
+        return NO_FACT, "no fact, or too long"
+    player = entry.get("player") or None
+    if player and not has_phrase(head, player):
+        return NO_FACT, f"player {player!r} not in the headline"
+    if player and not has_phrase(norm(fact.split(":")[0]), player.split()[-1]):
+        return NO_FACT, f"fact isn't about {player!r}"    # 'Burn: updates on Botman & Dedic' as Dedic's
+    if status and not any(has_phrase(head, w) for w in STATUS_WORDS[status]):
+        status = None                                    # the headline doesn't say it
+    club = entry.get("club") or None
+    # the club field is only used to match the player, and only when the headline names it
+    club_id = club_of(club, index) if club and has_phrase(head, club) else None
+    for word in _caps_tokens(fact):                       # every name in the fact is in the headline
+        if norm(word) not in PLAIN_CAPS and not has_phrase(head, word):
+            return NO_FACT, f"fact names {word!r}"
+    for named in clubs_named(fact, index):                # a club named in lower case too ('man city')
+        if not any(has_phrase(head, n) for n in index.clubs[named]):
+            return NO_FACT, "fact names a club not in the headline"
+    for w in _dates_and_numbers(fact):
+        if not has_phrase(head, w):
+            return NO_FACT, f"fact gives {w!r}"
+    if ret and any(not has_phrase(head, w) for w in norm(ret).split()):
+        return NO_FACT, f"expected return {ret!r} not in the headline"
+    if ret and not (_dates_and_numbers(ret) or TIME_WORDS & set(norm(ret).split())):
+        ret = None                                       # words from the headline, but no time in them
+    if club_id is None:
+        named = clubs_named(item.get("headline", ""), index)
+        club_id = named[0] if len(named) == 1 else None
+    pid, tid = match_player(player, club_id, index) if player else (None, club_id)
+    if pid is None and tid is None:
+        return NO_FACT, f"no player or club matched for {player!r}"
+    return {"player_id": pid, "team_id": tid, "type": kind, "status": status, "expected_return": ret,
+            "fact": fact, "state": "fact"}, ""
+
+
+def read_answer(text: str, batch: list[dict], index: NameIndex, reasons: list | None = None) -> list[dict]:
+    """The checked fields for each item of a batch from the AI's JSON ({"items": [{"i": 1, ...}]}, numbered
+    from 1). Bad JSON, or an item the answer leaves out, keeps its headline without a fact. Why each fact
+    was dropped is added to `reasons` when given."""
+    try:
+        data = json.loads(text)
+        entries = {int(e["i"]): e for e in data["items"] if isinstance(e, dict) and "i" in e}
+    except (ValueError, TypeError, KeyError, AttributeError):
+        entries = {}
+    out = []
+    for k, item in enumerate(batch, 1):
+        fields, why = _check(entries.get(k), item, index)
+        out.append(fields)
+        if why and reasons is not None:
+            reasons.append(f"{item['headline'][:80]!r}: {why}")
+    return out
 
 
 # ── The file ─────────────────────────────────────────────────────────────────────────────────────
