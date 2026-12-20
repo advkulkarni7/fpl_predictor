@@ -48,7 +48,7 @@ def test_typed_free_transfers_are_used_and_survive_refresh():
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert at.session_state["cfg_free_transfers"] == typed
-    goto(at, "Home")          # Home's status line shows the free transfers
+    goto(at, "My Squad")      # its strip (Home's More about my team, step C) shows the free transfers
     at.run()
     assert f"{typed} FT" in page_text(at)
     goto(at, "Settings")
@@ -61,9 +61,9 @@ def test_typed_free_transfers_are_used_and_survive_refresh():
 
 @pytest.mark.smoke
 def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
-    """Dec 18 item 2: only the Transfer Planner and Use Chips make the week-by-week plan (5-10 s).
-    Home and My Squad show the one-week call with a pointer until then; afterwards Home names the same
-    plan as the Transfer Planner's top card (the same moves and use-vs-roll totals), without re-planning."""
+    """Step C (20 Dec 2026, replacing Dec 18 item 2's quick check): Home makes the week-by-week plan on the
+    first visit, with no quicker answer first, and the Transfer Planner shows the same stored plan; Home names
+    the same plan as the Transfer Planner's top card (the same moves and use-vs-roll totals)."""
     import html
 
     import streamlit as st
@@ -74,19 +74,13 @@ def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
     orig = planner.plan_team
     monkeypatch.setattr(planner, "plan_team", lambda *a, **k: calls.append(1) or orig(*a, **k))
     captions = lambda at: " ".join(str(c.value) for c in at.caption)
-    at = app()   # Home
-    assert not calls and "Quick check, this week only: the best move for next GW alone. The 6-GW plan" in captions(at)
-    home = " ".join(str(m.value) for m in at.markdown)
-    assert "Transfer \u00b7 Quick check, this week only" in home
-    # no roll-or-use verdict and no chip played before the plan decides (Phase 3 audit)
-    card = re.search(r"kpi-label'>Transfer.*?</div>\s*</div>", home, re.S).group(0)
-    assert "QUICK CHECK" in card and not re.search(r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS", card)
-    assert "PLAY " not in home and "(Triple Captain)" not in home
+    at = app()   # Home: the plan is made here on the first visit, and no quick check shows first
+    assert calls == [1]
+    assert "Quick check" not in captions(at) and "QUICK CHECK" not in " ".join(str(m.value) for m in at.markdown)
     goto(at, "My Squad")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    if "Chip plan GW" in " ".join(str(m.value) for m in at.markdown):
-        assert not calls and "Chip weeks on their own. The 6-GW plan" in captions(at)
+    assert calls == [1] and "Chip weeks on their own" not in captions(at)
     goto(at, "Transfer Planner")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
