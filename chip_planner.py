@@ -345,6 +345,50 @@ def chip_week_rows(chip_plan: dict | None, chips: tuple[str, ...] = ("Free Hit",
             for g in chip_plan.get("horizon", []) if g <= last]
 
 
+FH_BACKTEST_PTS_PER_GW = 64.21   # the Free Hit squad's actual points a GW over 47 replay weeks with £100.0M
+                                 # (analysis/exp_fh_squad.py, 20 Dec 2026): the baseline beside your Free Hits
+
+
+def prices_at(history: pd.DataFrame | None, when) -> dict[int, float]:
+    """Every player's price (£m) at time when (UTC), from data/price_changes.csv's history (run is
+    YYMMDDHHMM UTC, cost in tenths, blank when unchanged): his last cost logged at or before it; {}
+    with no history before then."""
+    if history is None or history.empty:
+        return {}
+    t = pd.Timestamp(when)
+    t = t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+    h = history[pd.to_numeric(history["run"], errors="coerce") <= int(t.strftime("%y%m%d%H%M"))]
+    h = h.dropna(subset=["cost"])
+    if h.empty:
+        return {}
+    last = h.sort_values("run", kind="stable").groupby("player_id")["cost"].last()
+    return {int(pid): round(float(c) / 10.0, 1) for pid, c in last.items()}
+
+
+def free_hit_review(snapshot: pd.DataFrame, prices: dict, budget: float, gw: int, own_ids: set,
+                    live: dict) -> dict | None:
+    """A finished Free Hit GW looked back on, from the projections saved before its deadline (snapshot)
+    with the prices then and your money (budget): the squad the app would have suggested
+    (free_hit_pick) and your own squad's XI (own_ids: the squad the Free Hit stood in for), each set
+    up as Home sets it and scored with that GW's actual points (live, tm.actual_points). {"gw",
+    "suggested", "suggested_projected", "own", "own_projected", "predicted_gain"}; None without prices."""
+    pool = snapshot.assign(price=snapshot["player_id"].map(prices)).dropna(subset=["price"])
+    if pool.empty:
+        return None
+    if {"pts_low", "pts_high"} <= set(pool.columns):          # the Cap EV the app ranked captains by
+        pool = pool.assign(captain_ev=tm.captain_ev(pool["expected_pts"], pool["pts_low"], pool["pts_high"]))
+    pick = free_hit_pick(pool, gw, gw, budget)
+    own = tm.expected_points(gw_view(pool[pool["player_id"].isin(own_ids)], gw, gw), "_p")
+    if pick.squad.empty or own["starting_xi"].empty:
+        return None
+    pid = lambda r: None if r is None else r["player_id"]
+    sugg = tm.actual_points(pick.xi, pick.bench, pid(pick.captain), pid(pick.vice), live)
+    mine = tm.actual_points(own["starting_xi"], own["bench"], pid(own["captain"]), pid(own["vice_captain"]), live)
+    return {"gw": int(gw), "suggested": sugg["points"], "suggested_projected": round(pick.total, 1),
+            "own": mine["points"], "own_projected": round(float(own["expected_total"]), 1),
+            "predicted_gain": round(pick.total - float(own["expected_total"]), 1)}
+
+
 def gw_chip_values(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float,
                    captain: int | None = None) -> dict:
     """{chip: {"gain", "detail"}} in one GW for this squad: Bench Boost its bench, Triple Captain its

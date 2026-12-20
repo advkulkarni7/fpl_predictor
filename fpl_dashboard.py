@@ -73,7 +73,7 @@ for _import_attempt in range(2):
             fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted, fetch_entry,
             compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
             configure_logging,
-            fetch_gw_points, score_transfers,
+            fetch_gw_live, score_transfers,
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
@@ -84,11 +84,13 @@ for _import_attempt in range(2):
             track_squad_value, last_vs_prior, PERIOD_GWS,
         )
         import transfer_maths as tm
+        import fpl_season
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, deadline_status, header_html, team_label,
                              captain_gap_text, safety_left_out_text, free_hit_list_html, free_hit_copy_text,
-                             chip_weeks_html, age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text)
+                             chip_weeks_html, age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text,
+                             free_hit_record_html)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -2446,9 +2448,27 @@ def verify_runtime_schema(my_team_df: pd.DataFrame, others_df: pd.DataFrame, fix
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _cached_gw_live(gw: int) -> dict:
+    """Every player's points and minutes in a finished GW (they don't change once FPL has checked the data)."""
+    return fetch_gw_live(int(gw))
+
+
 def _cached_gw_points(gw: int) -> dict:
-    """Every player's points in a finished GW (they don't change once FPL has checked the data)."""
-    return fetch_gw_points(int(gw))
+    """Every player's points in a finished GW (_cached_gw_live: one fetch a GW)."""
+    return {pid: v["points"] for pid, v in _cached_gw_live(int(gw)).items()}
+
+
+@st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _cached_past_picks(team_id: int, gw: int) -> list[int]:
+    """The 15 players a team picked for a finished GW (entry/{id}/event/{gw}/picks/)."""
+    return [int(p["element"]) for p in fetch_my_team(int(team_id), int(gw))["picks"]]
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def _cached_price_history() -> pd.DataFrame | None:
+    """data/price_changes.csv (precompute's log of FPL's prices), None before it exists."""
+    path = PRECOMPUTE_DIR / "price_changes.csv"
+    return pd.read_csv(path, usecols=["run", "player_id", "cost"]) if path.exists() else None
 
 
 CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC", "Wildcard": "WC"}
@@ -5958,6 +5978,50 @@ elif page == "Season Tracker":
                     + ", ".join(f"{p} {v:.2f} (avg {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
                     + ". These feed the 5-GW transfer gains."
                 )
+
+        # ── Free Hit record: each Free Hit you played, looked back on ─────────
+        render_section_header("Free Hit record")
+        _fh_played = sorted({int(c.get("event") or 0) for c in (transfer_info.get("chips_played") or [])
+                             if c.get("name") == "freehit"})
+        _fh_checked = {int(e["id"]) for e in bootstrap.get("events", []) if e.get("finished") and e.get("data_checked")}
+        _fh_done = [g for g in _fh_played if g in _fh_checked]
+        if not _fh_done:
+            st.info("Your first Free Hit score appears here after you play one and that GW has finished.")
+        else:
+            _fh_season = fpl_season.season_of(bootstrap["events"])
+            _fh_hist = {int(r["event"]): r for r in (cached_entry_history(team_id_input, team_refresh_n()).get("current") or [])}
+            _fh_record, _fh_failed, _fh_unsaved = [], [], []
+            for _g in _fh_done:
+                _h = _fh_hist.get(_g) or {}
+                _row = {"gw": _g, "yours": _h.get("points"), "review": None}
+                _snap_path = PRECOMPUTE_DIR / "projections" / _fh_season / f"gw{_g}.csv"
+                if not _snap_path.exists() or not _h:
+                    _fh_unsaved.append(_g)
+                else:
+                    try:
+                        _snap = pd.read_csv(_snap_path)
+                        _row["review"] = chip_planner.free_hit_review(
+                            _snap, chip_planner.prices_at(_cached_price_history(), _snap["generated_at"].iloc[0]),
+                            (float(_h["value"]) + float(_h["bank"])) / 10.0, _g,
+                            set(_cached_past_picks(team_id_input, _g - 1)), _cached_gw_live(_g))
+                    except (requests.RequestException, KeyError, ValueError) as _e:
+                        logging.getLogger(__name__).warning(f"Free Hit record GW{_g}: {_e}")
+                        _fh_failed.append(_g)
+                    if _row["review"] is None and _g not in _fh_failed:
+                        _fh_unsaved.append(_g)
+                _fh_record.append(_row)
+            st.markdown(free_hit_record_html(_fh_record, chip_planner.FH_BACKTEST_PTS_PER_GW), unsafe_allow_html=True)
+            st.caption("You: your points that GW. Suggested: the squad the app would have suggested, rebuilt from the "
+                       "projections saved at the deadline with the prices then and your money. Your squad: the best XI "
+                       "of the squad the Free Hit stood in for. Both scored with FPL's actual points, autosubs and the "
+                       "vice-captain when the captain didn't play. Gain predicted: suggested minus your squad, as projected "
+                       "at the deadline. Backtest: the app's Free Hit squad averaged "
+                       f"{chip_planner.FH_BACKTEST_PTS_PER_GW:.1f} pts a GW over 47 past GWs.")
+            if _fh_unsaved:
+                st.caption("No saved projections or prices for " + ", ".join(f"GW{g}" for g in _fh_unsaved)
+                           + " (they're saved from 2026/27 GW16 on), so only your score shows.")
+            if _fh_failed:
+                st.caption("FPL didn't answer for " + ", ".join(f"GW{g}" for g in _fh_failed) + ": try again later.")
 
 
 elif page == "AI Analyst":
