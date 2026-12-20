@@ -87,7 +87,8 @@ for _import_attempt in range(2):
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, deadline_status, header_html, team_label,
-                             captain_gap_text, safety_left_out_text)
+                             captain_gap_text, safety_left_out_text, free_hit_list_html, free_hit_copy_text,
+                             age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text)
         BACKEND_AVAILABLE = True
         break
     except ImportError as e:
@@ -2570,6 +2571,9 @@ def cached_transfer_options(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
 
 
 AUTOSUB_LABEL = "incl. autosubs"
+FREE_HIT_TOTAL_HELP = ("Both totals count the starting XI, the captain's points once more (the vice-captain's "
+                       "if the captain doesn't play) and the points autosubs are expected to add, with the bench "
+                       "in its best order. Your own XI is {whose}.")
 
 
 def autosub_help(xi_result: dict | None, total: float | None = None) -> str:
@@ -3591,7 +3595,7 @@ elif page == "My Squad":
             _pos_sd = dict(zip(my_team["player_id"], my_team["position"]))
             _sd_df = pd.DataFrame([
                 {"Player": _names_sd.get(pid, str(pid)),
-                 "Pos": {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}.get(_pos_sd.get(pid), ""),
+                 "Pos": tm.POS_SHORT.get(_pos_sd.get(pid), ""),
                  "Bought": v["purchase"], "Now": v["now"], "Sells for": v["sell"],
                  "Kept from rise": round(v["sell"] - v["purchase"], 1) if v["now"] > v["purchase"] else 0.0,
                  "Lost to rule": round(v["now"] - v["sell"], 1)}
@@ -3880,7 +3884,8 @@ elif page == "My Squad":
                     f"{planner.chip_basis_text(chip_plan)}"
                     + (" (its transfers up to that GW)" if chip_plan.get("basis") == "plan" else "") + ". "
                     "Each GW uses the model's own weekly projections (fixtures, returning players, "
-                    "doubles and blanks); Free Hit is the best XI your money buys minus your own. "
+                    "doubles and blanks); Free Hit is the best squad your money buys minus your own, both with "
+                    "the captain and autosubs. "
                     "Later weeks are less certain: re-check each week as projections update. "
                     "A chip that doesn't expire in these weeks is held unless a week beats what it "
                     "typically gains later in the half (e.g. a double)."
@@ -4781,12 +4786,11 @@ elif page == "Transfer Planner":
         .to_dict()
     )
     _pts_col = (topts.get("cols") or ["expected_pts"])[0]
-    _POS_SHORT = {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}
 
     def _xi_by_position_html(xi: pd.DataFrame, highlight: set) -> str:
         """The XI as one line per position: face, name, next-GW points, (C) for the captain."""
         lines = []
-        for pos_name, short in _POS_SHORT.items():
+        for pos_name, short in tm.POS_SHORT.items():
             chips = []
             for _, r in xi[xi["position"] == pos_name].iterrows():
                 nm = str(r["player_name"])
@@ -5074,24 +5078,42 @@ elif page == "Use Chips":
             render_section_header("Free Hit squad", compact=True)
             _fh_default = _gws.index(_chip_gw["Free Hit"]) if _chip_gw.get("Free Hit") in _gws else 0
             _fh_gw = st.selectbox("Free Hit week", _gws, index=_fh_default, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
+            _fh_next = int(current_gw) + 1
             _fh = (((chip_plan or {}).get("free_hit") or {}).get(int(_fh_gw))
-                   or cached_free_hit(my_team, others, int(_fh_gw), int(current_gw) + 1, float(bank_balance)))
-            _fh_xi, _fh_total = _fh.xi, _fh.total
+                   or cached_free_hit(my_team, others, int(_fh_gw), _fh_next, float(bank_balance)))
             _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
-            _own_r = tm.expected_points(chip_planner.gw_view(_own_sq, int(_fh_gw), int(current_gw) + 1), "_p")
-            _own_xi, _own_total = _own_r["starting_xi"], _own_r["expected_total"]
-            st.markdown(f"Free Hit **{_fh_total:.1f} pts** vs your XI **{_own_total:.1f} pts** in GW{_fh_gw} "
-                        f"({_signed(_fh_total - _own_total, 1)}), captain and autosubs counted on both; your XI is "
-                        f"{'the plan' if _plan is not None else 'today'}'s squad.")
-            _c1, _c2 = st.columns(2)
-            for _col, _xi, _title in ((_c1, _fh_xi, "Free Hit XI"), (_c2, _own_xi, "Your XI")):
-                with _col:
-                    st.markdown(f"**{_title}**")
-                    st.dataframe(_xi.assign(Pts=_xi["_p"].round(1))[["player_name", "position", "team_name", "price", "Pts"]]
-                                 .rename(columns={"player_name": "Player", "position": "Pos", "team_name": "Club",
-                                                  "price": "£M"}), hide_index=True, width="stretch")
-            st.caption("The XI of the best 15 your money buys at today's prices (squad value + bank), "
-                       "at most 3 per club. Your squad comes back the GW after.")
+            _own_r = tm.expected_points(chip_planner.gw_view(_own_sq, int(_fh_gw), _fh_next), "_p")
+            if _fh.squad.empty:
+                st.info(f"No Free Hit squad of 15 fits your money in GW{_fh_gw}.")
+            else:
+                _own_ids = set(_own_sq["player_id"])
+                _fh_sum = chip_planner.free_hit_summary(_fh, _own_r["expected_total"], _own_ids)
+                # FPL's flag is about the next GW only, so it shows for a Free Hit next GW
+                _fh_rows = chip_planner.free_hit_rows(_fh, _own_ids, team_short_map,
+                                                      chance_map if int(_fh_gw) == _fh_next else None, ownership_map)
+                _whose = "the plan's squad that GW" if _plan is not None else "today's squad"
+                st.markdown(
+                    f"GW{_fh_gw}: **{_fh_sum['total']:.1f} pts** projected vs **{_fh_sum['own_total']:.1f}** for your own "
+                    f"XI (**{_signed(_fh_sum['gain'], 1)}**) "
+                    f"<span title='{_safe_text(FREE_HIT_TOTAL_HELP.format(whose=_whose))}' style='cursor:help;'>&#9432;</span>",
+                    unsafe_allow_html=True)
+                st.markdown(f"Costs **£{_fh_sum['cost']:.1f}M** of £{_fh_sum['budget']:.1f}M · "
+                            f"**£{_fh_sum['left']:.1f}M left** · {_fh_sum['changes']} change"
+                            f"{'s' if _fh_sum['changes'] != 1 else ''} from your squad")
+                _fh_price_note = "Prices as of the last FPL update"
+                if runtime_freshness and runtime_freshness.get("created_at") is not None:
+                    _fh_age = (datetime.now(timezone.utc) - runtime_freshness["created_at"]).total_seconds() / 60.0
+                    _fh_price_note += f" ({ui_age_text(_fh_age)} ago)"
+                st.caption(_fh_price_note + "." + (
+                    f" Less than £{chip_planner.FH_PRICE_MARGIN:.1f}M left: an overnight price rise could push "
+                    "this squad over budget." if _fh_sum["tight"] else ""))
+                st.markdown(free_hit_list_html(_fh_rows, START_HELP.format(gw=_fh_gw)), unsafe_allow_html=True)
+                with st.expander("Copy the list"):
+                    st.code(free_hit_copy_text(_fh_rows, int(_fh_gw), _fh_sum), language=None, wrap_lines=True)
+                st.caption(f"The best XI by projected points within your money less £{chip_planner.FH_BENCH_RESERVE:.1f}M, "
+                           "then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; "
+                           f"the bench in autosub order. {ui_rotation_text.capitalize()}: a start chance under "
+                           f"{tm.VALUE_MIN_START:.0%}. Your squad comes back the GW after.")
 
         if "Triple Captain" in _have and _values.get("Triple Captain"):
             render_section_header("Triple Captain", compact=True)

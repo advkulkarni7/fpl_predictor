@@ -276,6 +276,63 @@ def free_hit_gain(my_team: pd.DataFrame, all_players: pd.DataFrame, gw: int, nex
     return gw_chip_values(my_team, gw, next_gw, best)["Free Hit"]["gain"]
 
 
+FH_PRICE_MARGIN = 0.3     # £M: with less than this left, an overnight price rise (FPL moves a price
+                          # £0.1M at a time, overnight) could push the Free Hit squad over budget
+
+
+def _num_or_none(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if math.isnan(f) else f
+
+
+def free_hit_rows(pick: FreeHitPick, own_ids: set, club_short: dict | None = None,
+                  fpl_flags: dict | None = None, owned: dict | None = None) -> list[dict]:
+    """The Free Hit squad as you'd enter it in FPL: the XI (GK, DEF, MID, FWD), then the bench
+    (goalkeeper, then the outfield in autosub order). Each row: player_id, name, club (FPL's short
+    name when club_short maps team_id), pos (GK/DEF/MID/FWD), price, pts (projected that GW), start
+    (that GW's start chance, None if unknown), rotation (start under tm.VALUE_MIN_START, the app's
+    likely-starter line), flag (FPL's chance of playing from fpl_flags, live; None when not flagged),
+    owned (FPL's selected-by %, from owned, else the data's), role ("C", "V" or ""), keep (in own_ids),
+    slot ("XI", "Bench GK", "Sub 1".."Sub 3")."""
+    cap = pick.captain["player_id"] if pick.captain is not None else None
+    vice = pick.vice["player_id"] if pick.vice is not None else None
+    bench = pick.bench
+    bench_order = ([r for _, r in bench[bench["position"] == "Goalkeeper"].iterrows()]
+                   + [r for _, r in bench[bench["position"] != "Goalkeeper"].iterrows()])
+    rows = []
+    for slot, r in [("XI", r) for _, r in pick.xi.iterrows()] + [
+            ("Bench GK" if r["position"] == "Goalkeeper" else f"Sub {k}", r)
+            for k, r in enumerate(bench_order)]:
+        pid = int(r["player_id"])
+        start = _num_or_none(r.get(f"start_gw{pick.gw}"))
+        flag = _num_or_none((fpl_flags or {}).get(pid))
+        own_pct = _num_or_none((owned or {}).get(pid, r.get("selected_pct")))
+        rows.append({
+            "player_id": pid, "name": str(r.get("player_name", pid)),
+            "club": str((club_short or {}).get(r.get("team_id"), r.get("team_name", ""))),
+            "pos": tm.POS_SHORT.get(r["position"], ""), "price": round(float(r["price"]), 1),
+            "pts": round(float(r["_p"]), 2), "start": start,
+            "rotation": start is not None and start < tm.VALUE_MIN_START,
+            "flag": flag if flag is not None and flag < 100 else None, "owned": own_pct,
+            "role": "C" if pid == cap else "V" if pid == vice else "", "keep": pid in own_ids, "slot": slot,
+        })
+    return rows
+
+
+def free_hit_summary(pick: FreeHitPick, own_total: float, own_ids: set) -> dict:
+    """The figures above the Free Hit list: total (the squad with its captain and autosubs) and
+    own_total (your own XI scored the same way) with the gain, cost, budget and money left, changes
+    from your squad, and tight (money left under FH_PRICE_MARGIN)."""
+    left = round(pick.budget - pick.cost, 1)
+    keeps = int(pick.squad["player_id"].isin(own_ids).sum())
+    return {"total": round(pick.total, 1), "own_total": round(float(own_total), 1),
+            "gain": round(pick.total - float(own_total), 1), "cost": pick.cost, "budget": pick.budget,
+            "left": left, "changes": len(pick.squad) - keeps, "tight": left < FH_PRICE_MARGIN}
+
+
 def gw_chip_values(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float,
                    captain: int | None = None) -> dict:
     """{chip: {"gain", "detail"}} in one GW for this squad: Bench Boost its bench, Triple Captain its

@@ -163,3 +163,69 @@ def decision_banner_html(title: str, primary_action: str, reasons: list | None) 
             <ul style='margin:0.55rem 0 0 1.0rem; padding:0;'>{reasons_html}</ul>
         </div>
         """)
+
+
+ROTATION_TEXT = "rotation risk"     # a start chance under the app's likely-starter line (tm.VALUE_MIN_START)
+DOT = " \u00b7 "                    # the separator between facts on a line
+
+
+def owned_text(owned: float | None) -> str:
+    """FPL's selected-by %, e.g. '12.3% owned', '42% owned' (no '.0'); '' when unknown."""
+    try:
+        v = float(owned)
+    except (TypeError, ValueError):
+        return ""
+    if v != v:
+        return ""
+    txt = f"{v:.1f}"
+    return f"{txt[:-2] if txt.endswith('.0') else txt}% owned"
+
+
+def free_hit_list_html(rows: list[dict], start_help: str) -> str:
+    """The Free Hit squad as a list to enter in FPL (chip_planner.free_hit_rows): two short lines a
+    player, so it fits a phone with no sideways scrolling. Line 1: position, name, C / V, keep; line 2:
+    club, price, projected points, start chance, rotation risk and FPL's flag in words, ownership."""
+    def badge(text: str, tone: str) -> str:
+        return (f"<span style='display:inline-block; margin-left:0.35rem; padding:0 0.35rem; border-radius:0.4rem; "
+                f"font-size:0.72rem; font-weight:700; border:1px solid var(--{tone}); color:var(--{tone});'>"
+                f"{safe_text(text)}</span>")
+
+    def row(r: dict) -> str:
+        slot = "" if r["slot"] == "XI" else f"{r['slot']} \u00b7 "
+        role = {"C": badge("C captain", "primary"), "V": badge("V vice", "accent")}.get(r["role"], "")
+        keep = badge("keep", "muted") if r["keep"] else ""
+        facts = [safe_text(r["club"]), f"\u00a3{r['price']:.1f}M", f"{r['pts']:.1f} pts",
+                 f"<span title='{safe_text(start_help)}' style='cursor:help;'>{safe_text(start_text(r['start']))} &#9432;</span>"]
+        if r["rotation"]:
+            facts.append(f"<span style='color:var(--warning);'>{ROTATION_TEXT}</span>")
+        if r["flag"] is not None:
+            facts.append(f"<span style='color:var(--warning);'>{safe_text(fpl_flag_text(r['flag']))}</span>")
+        if owned_text(r["owned"]):
+            facts.append(safe_text(owned_text(r["owned"])))
+        return (f"<div style='padding:0.38rem 0; border-bottom:1px solid var(--line);'>"
+                f"<div style='color:var(--text); font-weight:700; overflow-wrap:anywhere;'>"
+                f"<span style='color:var(--muted); font-weight:600; display:inline-block; min-width:2.4rem;'>{safe_text(r['pos'])}</span>"
+                f"{safe_text(slot)}{safe_text(r['name'])}{role}{keep}</div>"
+                f"<div style='color:var(--muted); font-size:0.82rem; padding-left:2.4rem; overflow-wrap:anywhere;'>"
+                f"{DOT.join(facts)}</div></div>")
+
+    head = lambda t: (f"<div style='color:var(--muted); font-size:0.75rem; font-weight:700; letter-spacing:0.06em; "
+                      f"text-transform:uppercase; margin:0.6rem 0 0.1rem;'>{t}</div>")
+    xi = "".join(row(r) for r in rows if r["slot"] == "XI")
+    bench = "".join(row(r) for r in rows if r["slot"] != "XI")
+    return html_one_line(f"<div class='fh-list' style='max-width:100%;'>{head('Starting XI')}{xi}"
+                         f"{head('Bench, in autosub order')}{bench}</div>")
+
+
+def free_hit_copy_text(rows: list[dict], gw: int, summary: dict) -> str:
+    """A plain-text copy of the Free Hit list to paste, or to follow on the FPL app."""
+    def line(r: dict) -> str:
+        tag = {"C": " (C)", "V": " (V)"}.get(r["role"], "") + (" keep" if r["keep"] else "")
+        return f"{r['pos']:<3} {r['name']} ({r['club']}) \u00a3{r['price']:.1f}M{tag}"
+    out = [f"Free Hit GW{gw}: {summary['total']:.1f} pts projected, \u00a3{summary['cost']:.1f}M of "
+           f"\u00a3{summary['budget']:.1f}M", ""]
+    out += [line(r) for r in rows if r["slot"] == "XI"]
+    out += ["", "Bench (goalkeeper, then subs in order):"]
+    out += [line(r) if r["slot"] == "Bench GK" else f"{r['slot']}: {line(r)}" for r in rows if r["slot"] != "XI"]
+    return "\n".join(out)
+

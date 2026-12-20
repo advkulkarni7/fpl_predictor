@@ -36,6 +36,7 @@ BENCH_WEIGHT = 0.1        # bench points outside Bench Boost weeks: the season r
 MAX_PER_CLUB = 3
 MAX_FREE_TRANSFERS = 5
 POS = ("Goalkeeper", "Defender", "Midfielder", "Forward")
+POS_SHORT = {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}   # FPL's short names
 # (GK, DEF, MID, FWD) for every legal FPL formation
 FORMATIONS = [(1, d, m, 10 - d - m) for d in range(3, 6) for m in range(2, 6) if 1 <= 10 - d - m <= 3]
 
