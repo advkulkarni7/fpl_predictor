@@ -42,6 +42,7 @@ SELECT_PX = 72              # a select box with its label (measured)
 INPUT_PX = 68               # a text or number box, or a slider, with its label (measured)
 INPUT_TWO_LINE_PX = 88      # a number box whose label takes two lines on a phone (measured)
 RADIO_PHONE_PX = 96         # Fixtures' two-option radio on a phone (measured)
+PLAN_CARD_PX = 240          # a Transfers plan card's narrowest width: four fit a laptop's row, one a phone's
 CONTENT_MAX_PX = 1200       # laptop content at most 1200 px wide, centred (the design brief)
 SIDE_PX = 24                # space beside the content on a laptop or tablet
 PHONE_SIDE_PX = 20          # and on a phone (the design brief's 20 px phone padding)
@@ -161,17 +162,20 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-pname {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
 .fl-arrow {{ font-size: 20px; color: var(--fl-accent); padding: 0 4px; }}
 .fl-hit {{ align-self: flex-start; padding: 2px 12px; border: 1px solid var(--fl-warn-dot); color: var(--fl-warn); font-size: 13px; font-weight: 700; }}
-[class*="st-key-fl_home_"] [data-testid="stPageLink"] a {{ padding: 0 12px !important; border-radius: 999px !important; }}
-[class*="st-key-fl_home_"] [data-testid="stPageLink"] a p {{ color: var(--fl-accent) !important; font-weight: 700 !important; }}
+[class*="st-key-fl_home_"] [data-testid="stPageLink"] a, .st-key-fl_tp_call [data-testid="stPageLink"] a {{
+  padding: 0 12px !important; border-radius: 999px !important; }}
+[class*="st-key-fl_home_"] [data-testid="stPageLink"] a p, .st-key-fl_tp_call [data-testid="stPageLink"] a p {{
+  color: var(--fl-accent) !important; font-weight: 700 !important; }}
 .fl-card-title {{ margin: 8px 0 6px; }}
 /* Home's three calls: the card is the keyed container, so its link sits inside it (layout check H5) */
-.st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip {{
+.st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip, .st-key-fl_tp_call, .st-key-fl_tp_focus {{
   background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 28px; padding: 18px 20px 10px !important;
   gap: 4px !important; animation: fl-rise {RISE_MS}ms cubic-bezier(.2,.7,.2,1) both; }}
 .st-key-fl_home_transfer .home-decision-card, .st-key-fl_home_captain .home-decision-card,
-.st-key-fl_home_chip .home-decision-card {{ background: none !important; border: 0 !important; border-radius: 0 !important;
+.st-key-fl_home_chip .home-decision-card, .st-key-fl_tp_call .home-decision-card {{ background: none !important; border: 0 !important; border-radius: 0 !important;
   padding: 0 !important; animation: none !important; }}
-.st-key-fl_home_transfer [data-testid="stPageLink"], .st-key-fl_home_chip [data-testid="stPageLink"] {{ margin-left: -12px; }}
+.st-key-fl_home_transfer [data-testid="stPageLink"], .st-key-fl_home_chip [data-testid="stPageLink"],
+.st-key-fl_tp_call [data-testid="stPageLink"] {{ margin-left: -12px; }}
 /* Home: one pair of columns (laptop: transfer card and pitch | captain, chip, Worth a look, Money) */
 .st-key-fl_home_grid [data-testid="stHorizontalBlock"] {{ align-items: flex-start !important; gap: 16px !important; }}
 .st-key-fl_home_grid [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{ gap: 16px !important; }}
@@ -181,7 +185,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .st-key-fl_details .fl-details {{ margin: 0 !important; }}
 .st-key-fl_details .fl-details-head {{ padding-right: 112px; }}
 @media (max-width: {PHONE_MAX_PX}px) {{
-  .st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip {{ padding: 14px 16px 6px !important; }}
+  .st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip, .st-key-fl_tp_call, .st-key-fl_tp_focus {{
+    padding: 14px 16px 6px !important; }}
   .fl-move-text {{ display: none !important; }}       /* the Out -> In rows say the same */
   .fl-moves {{ margin-top: 8px; gap: 6px; }}
   /* the three calls first, in order, then the pitch and the rest: the columns' wrappers step aside */
@@ -256,6 +261,61 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 @media (max-width: {PHONE_MAX_PX}px) {{
   .st-key-cfg_bank_override, .st-key-cfg_free_transfers {{ min-height: {INPUT_TWO_LINE_PX}px; }}
   .st-key-fp_rate_for {{ min-height: {RADIO_PHONE_PX}px; }}
+}}
+/* Transfers (step D): Plan a transfer's replacements, the plan cards, close calls and why this transfer */
+.st-key-fl_tp_focus {{ padding-bottom: 14px !important; gap: 12px !important; }}
+.st-key-fl_tp_focus .kpi-label {{ margin-bottom: 6px; }}
+[class*="st-key-fl_tp_rep_"] {{ align-items: center !important; gap: 12px !important; border-top: 1px solid var(--fl-border);
+  padding-top: 12px !important; flex-wrap: nowrap !important; }}
+[class*="st-key-fl_tp_rep_"] > div:first-child {{ flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; }}
+[class*="st-key-fl_tp_rep_"] > div:last-child {{ flex: 0 0 auto !important; width: auto !important; }}
+.st-key-fl_tp_plans {{ flex-wrap: wrap !important; gap: 16px !important; align-items: stretch !important; }}
+.st-key-fl_tp_plans > div {{ flex: 1 1 {PLAN_CARD_PX}px !important; min-width: 0 !important; width: auto !important; }}
+[class*="st-key-fl_tp_plan_"] {{ gap: 8px !important; height: 100%; }}
+[class*="st-key-fl_tp_plan_"] .fl-plan {{ flex: 1 1 auto; }}
+.fl-plan {{ border-radius: 20px !important; padding: 16px 18px !important; height: 100%; box-sizing: border-box; }}
+.fl-plan-chosen {{ border-color: var(--fl-accent) !important; }}
+.fl-plan-head {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }}
+.fl-plan-head .fl-card-title {{ margin: 0; color: var(--fl-text) !important; }}
+.fl-chosen {{ padding: 2px 12px; background: var(--fl-accent); color: var(--fl-on-accent); font-size: 13px; line-height: 18px;
+  font-weight: 700; white-space: nowrap; }}
+.fl-gap {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); font-weight: 600; white-space: nowrap; }}
+.fl-plan .fl-big {{ margin-top: 8px; }}
+.fl-why {{ margin: 0 0 4px; }}
+/* the plan week by week (ui_html.week_plan_html): a table whose moves wrap; on a phone one card per GW */
+.fl-weeks table {{ width: 100%; border-collapse: separate; border-spacing: 0; background: var(--fl-card);
+  border: 1px solid var(--fl-border); border-radius: 20px; overflow: hidden; }}
+.fl-weeks th, .fl-weeks td {{ border: 0 !important; border-bottom: 1px solid var(--fl-border) !important; padding: 10px 12px !important;
+  font-size: 16px; line-height: 22px; text-align: left; vertical-align: top; color: var(--fl-text); background: none !important; }}
+.fl-weeks thead th {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); font-weight: 600; }}
+.fl-weeks tbody th {{ font-weight: 700; white-space: nowrap; }}
+.fl-weeks tbody tr:last-child th, .fl-weeks tbody tr:last-child td {{ border-bottom: 0 !important; }}
+.fl-weeks td[data-k="Moves"] {{ width: 45%; }}
+.fl-weeks td[data-k="Free transfers"], .fl-weeks td[data-k="Points"], .fl-weeks td[data-k="Hit"] {{ text-align: right; white-space: nowrap; }}
+.fl-why-heads {{ display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
+  margin-bottom: 8px; }}
+.fl-why-who {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; }}
+.fl-why table {{ width: 100%; border-collapse: collapse; table-layout: fixed; }}
+.fl-why th, .fl-why td {{ border: 0 !important; border-bottom: 1px solid var(--fl-border) !important; padding: 8px 6px !important;
+  font-size: 13px; line-height: 18px; text-align: left; color: var(--fl-text); background: none !important; }}
+.fl-why thead th {{ color: var(--fl-text-2); font-weight: 600; }}
+.fl-why th[scope="row"] {{ width: 56px; color: var(--fl-text-2); font-weight: 600; }}
+.fl-why tfoot th, .fl-why tfoot td {{ border-bottom: 0 !important; }}
+.fl-why td b {{ font-size: 15px; margin-left: 4px; }}
+@media (max-width: {PHONE_MAX_PX}px) {{
+  [class*="st-key-fl_tp_rep_"] {{ flex-wrap: wrap !important; }}
+  [class*="st-key-fl_tp_rep_"] > div:first-child, [class*="st-key-fl_tp_rep_"] > div:last-child {{ flex: 1 1 100% !important; }}
+  .st-key-fl_tp_plans > div {{ flex: 1 1 100% !important; }}
+  .fl-weeks table {{ background: none; border: 0; border-radius: 0; }}
+  .fl-weeks thead {{ display: none; }}
+  .fl-weeks tbody tr {{ display: block; background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 14px;
+    padding: 10px 14px; margin: 0 0 8px; }}
+  .fl-weeks tbody th, .fl-weeks tbody td {{ display: inline-block; border: 0 !important; padding: 2px 16px 0 0 !important; width: auto !important;
+    text-align: left !important; white-space: normal !important; font-size: 13px; line-height: 18px; }}
+  .fl-weeks tbody th {{ display: block; font-size: 16px; line-height: 22px; }}
+  .fl-weeks tbody td::before {{ content: attr(data-k) " "; color: var(--fl-text-2); }}
+  .fl-weeks tbody td[data-k="Moves"] {{ display: block; }}
+  .fl-weeks tbody td.fl-empty {{ display: none; }}
 }}
 /* a player's name with his club's shirt (ui_html.identity_html) */
 .entity-line {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}

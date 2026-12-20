@@ -18,7 +18,7 @@ def test_analyst_gets_the_transfer_planner_numbers():
     hits = tm.hit_options(singles, pairs, 1)["options"]
     txt = analyst.build_transfer_context({
         "recommendation": "USE NOW", "reasons": ["Strong gain"], "free_transfers": 1,
-        "best_next": nxt, "best_5gw": five, "best_pair": pairs.iloc[0].to_dict(),
+        "best_next": nxt, "best_horizon": five, "best_pair": pairs.iloc[0].to_dict(),
         "hits": hits.to_dict("records"),
     })
     assert "best-XI points" in txt

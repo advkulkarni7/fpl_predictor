@@ -2,20 +2,20 @@
 
 "Player in minus player out" is wrong whenever the player sold was on the bench or the player
 bought would not start. What counts is how many points the best XI gains, re-picked after the swap
-with the captain's double points included. Everything here works on five weeks of points:
-next GW (expected_pts) and the four proj_gw weeks after it; a move's 5-GW gain sums the weekly
-best-XI changes.
+with the captain's double points included. Everything here works on the plan's horizon, HORIZON_GWS
+weeks of points: next GW (expected_pts) and the proj_gw weeks after it; a move's gain over the horizon
+sums the weekly best-XI changes.
 
-  point_columns(df)            the five weekly points columns
+  point_columns(df)            the weekly points columns over the horizon
   shift_to_next_gw(df, gw)     after a deadline, before new data: make proj_gw{gw} the next-GW points
-  add_value_columns(df)        value picks: 5-GW points, points per £m, start chance, likely starter
+  add_value_columns(df)        value picks: points over the horizon, per £m, start chance, likely starter
   xi_points(squad)             best-XI points per week (captain included)
   lineup(squad)                the best XI for next GW, by position, with the captain flagged
   pick_xi(squad)               My Squad's XI: lineup + captain (Cap EV), vice-captain, bench order
   autosub_points(...)          expected points from FPL autosubs (exact); best_bench(...) the order with the most
   captain_picks(xi)            a safe (high-ownership) and a differential (low-ownership) captain
   formation_totals(squad)      XI points for every legal formation
-  single_moves(...)            every legal one-for-one swap, with next-GW and 5-GW XI gains
+  single_moves(...)            every legal one-for-one swap, with next-GW and horizon XI gains
   pair_moves(...)              two-move options, with -4 per move beyond the free transfers
   hit_options(...)             options that need a hit and beat the best free option
   recommendation(...)          USE NOW / BORDERLINE / ROLL from the best next-GW gain (the fallback when
@@ -30,6 +30,10 @@ from functools import reduce
 
 import numpy as np
 import pandas as pd
+
+HORIZON_GWS = 6   # every multi-week figure covers the week-by-week plan's 6 GWs (planner.HORIZON; a test keeps
+                  # them equal: one horizon everywhere, step D of the Floodlit work, 20 Dec 2026)
+FIXTURE_WINDOW_GWS = 5   # the data job's fixture run (avg difficulty, blanks, doubles): config.FIXTURE_LOOKAHEAD there
 
 HIT = 4
 MAX_PER_CLUB = 3
@@ -105,31 +109,31 @@ def captain_ev(pts, low=None, high=None) -> pd.Series:
 
 
 def point_columns(df: pd.DataFrame) -> list[str]:
-    """Next GW (expected_pts) followed by the next four proj_gw weeks: five weeks in all."""
+    """Next GW (expected_pts) followed by the proj_gw weeks after it: HORIZON_GWS weeks in all."""
     weeks = sorted((c for c in df.columns if c.startswith("proj_gw") and c[7:].isdigit()),
                    key=lambda c: int(c[7:]))
     now = "expected_pts" if "expected_pts" in df.columns else "predicted_pts"
-    return [now] + weeks[1:5]
+    return [now] + weeks[1:HORIZON_GWS]
 
 
-VALUE_MIN_START = 0.6   # value lists only show players likely to start: mean start chance over the 5 GWs
+VALUE_MIN_START = 0.6   # value lists only show players likely to start: mean start chance over the horizon
 
 
 def add_value_columns(df: pd.DataFrame, min_start: float = VALUE_MIN_START) -> pd.DataFrame:
-    """The one value measure, on the same five weeks as the transfer maths:
-      pts_5gw        next GW + the next four proj_gw weeks
-      value_5gw      pts_5gw per £m
-      start_5gw      mean chance of starting over those weeks (start_gw columns; else p_plays_full)
-      likely_starter start_5gw >= min_start (True when unknown), so cheap players who rarely start
+    """The one value measure, on the same weeks as the transfer maths (HORIZON_GWS):
+      pts_horizon     next GW + the proj_gw weeks after it
+      value_horizon   pts_horizon per £m
+      start_horizon   mean chance of starting over those weeks (start_gw columns; else p_plays_full)
+      likely_starter  start_horizon >= min_start (True when unknown), so cheap players who rarely start
                      don't flood the value lists"""
     if df is None or df.empty or "price" not in df.columns:
         return df
     out = df.copy()
     cols = [c for c in point_columns(out) if c in out.columns]
     pts = out[cols].apply(pd.to_numeric, errors="coerce").fillna(0.0).clip(lower=0.0).sum(axis=1)
-    out["pts_5gw"] = pts.round(2)
+    out["pts_horizon"] = pts.round(2)
     price = pd.to_numeric(out["price"], errors="coerce")
-    out["value_5gw"] = (pts / price.where(price > 0)).fillna(0.0).round(3)
+    out["value_horizon"] = (pts / price.where(price > 0)).fillna(0.0).round(3)
     weeks = [int(c[7:]) for c in cols if c.startswith("proj_gw")]
     first = (min(weeks) - 1) if weeks else None
     start_cols = [f"start_gw{g}" for g in ([first] if first else []) + weeks if f"start_gw{g}" in out.columns]
@@ -139,7 +143,7 @@ def add_value_columns(df: pd.DataFrame, min_start: float = VALUE_MIN_START) -> p
         start = pd.to_numeric(out["p_plays_full"], errors="coerce")
     else:
         start = pd.Series(np.nan, index=out.index)
-    out["start_5gw"] = start.round(2)
+    out["start_horizon"] = start.round(2)
     out["likely_starter"] = start.isna() | (start >= min_start)
     return out
 
@@ -441,18 +445,19 @@ def captain_margin(xi: pd.DataFrame, col: str = "expected_pts") -> tuple[str, fl
 # Scout's two-player compare: (label, column, format, which is better). Each figure in its own units.
 COMPARE_ROWS = [
     ("Projected points next GW", "expected_pts", "{:.2f}", "higher"),
-    ("Points over 5 GWs", "pts_5gw", "{:.1f}", "higher"),
+    (f"Points over {HORIZON_GWS} GWs", "pts_horizon", "{:.1f}", "higher"),
     ("Price", "price", "£{:.1f}M", "lower"),
-    ("Points per £m, 5 GWs", "value_5gw", "{:.2f}", "higher"),
-    ("Avg fixture difficulty", "avg_difficulty", "{:.2f}", "lower"),
-    ("Blank GWs", "blank_gws", "{:.0f}", "lower"),
-    ("Double GWs", "double_gws", "{:.0f}", "higher"),
+    (f"Points per £m, {HORIZON_GWS} GWs", "value_horizon", "{:.2f}", "higher"),
+    # the data job's fixture run covers its own window (FIXTURE_WINDOW_GWS), not the horizon
+    (f"Avg fixture difficulty, next {FIXTURE_WINDOW_GWS} GWs", "avg_difficulty", "{:.2f}", "lower"),
+    (f"Blank GWs, next {FIXTURE_WINDOW_GWS}", "blank_gws", "{:.0f}", "lower"),
+    (f"Double GWs, next {FIXTURE_WINDOW_GWS}", "double_gws", "{:.0f}", "higher"),
 ]
 
 
 def compare_players(a: pd.Series, b: pd.Series) -> tuple[list[dict], list[str]]:
     """(rows [{"label", "a", "b", "better": "a"/"b"/None}], facts): two players side by side, each
-    figure in its own units, and plain facts on 5-GW points and points per £m (no blend, no %)."""
+    figure in its own units, and plain facts on points and points per £m over the horizon (no blend, no %)."""
     rows = []
     for label, col, fmt, better in COMPARE_ROWS:
         va, vb = pd.to_numeric(a.get(col), errors="coerce"), pd.to_numeric(b.get(col), errors="coerce")
@@ -461,7 +466,8 @@ def compare_players(a: pd.Series, b: pd.Series) -> tuple[list[dict], list[str]]:
         win = None if va == vb else ("a" if (va > vb) == (better == "higher") else "b")
         rows.append({"label": label, "a": fmt.format(va), "b": fmt.format(vb), "better": win})
     facts = []
-    for col, what, dp in (("pts_5gw", "points over 5 GWs", 1), ("value_5gw", "points per £m over 5 GWs", 2)):
+    for col, what, dp in (("pts_horizon", f"points over {HORIZON_GWS} GWs", 1),
+                          ("value_horizon", f"points per £m over {HORIZON_GWS} GWs", 2)):
         va, vb = float(a.get(col, 0) or 0), float(b.get(col, 0) or 0)
         if round(va - vb, dp) != 0:
             lead, gap = (a, va - vb) if va > vb else (b, vb - va)
@@ -591,8 +597,8 @@ def _name(df: pd.DataFrame) -> pd.Series:
 
 def single_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: list[str] | None = None,
                  extra_budget: float = 0.0) -> pd.DataFrame:
-    """Every legal one-for-one swap with its best-XI gain next GW (gain_next) and over five weeks
-    (gain_5gw). extra_budget widens the price limit (used to build pairs, where the other move
+    """Every legal one-for-one swap with its best-XI gain next GW (gain_next) and over the horizon
+    (gain_horizon). extra_budget widens the price limit (used to build pairs, where the other move
     can free money); rows whose own cost exceeds the bank are then marked fits_alone=False."""
     cols = cols or point_columns(squad)
     squad = squad.reset_index(drop=True)
@@ -631,7 +637,7 @@ def single_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: lis
             "in_row": idx, "in_id": pool["player_id"].to_numpy()[idx], "in_name": in_names[idx],
             "in_team": pclub[idx], "position": p, "out_sell": round(float(sell[i]), 1),
             "in_price": pprice[idx], "cost": cost, "fits_alone": cost <= round(float(bank), 1) + 1e-6,
-            "gain_next": gain[:, 0].round(2), "gain_5gw": gain.sum(axis=1).round(2),
+            "gain_next": gain[:, 0].round(2), "gain_horizon": gain.sum(axis=1).round(2),
         }))
     if not parts:
         return pd.DataFrame()
@@ -641,42 +647,42 @@ def single_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, cols: lis
                         ("pts_low", "in_pts_low"), ("pts_high", "in_pts_high")):
         if c_in in pool.columns:
             out[c_out] = pool[c_in].to_numpy()[out["in_row"]]
-    return out.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").reset_index(drop=True)
+    return out.sort_values(["gain_next", "gain_horizon"], ascending=False, kind="stable").reset_index(drop=True)
 
 
 def replacements_for(singles: pd.DataFrame, out_id, n: int = 5) -> pd.DataFrame:
     """The best swaps for one player you own that fit your bank alone, best next-GW XI gain first:
     the list My Squad's inspector and the Transfer Planner's focus panel both show."""
     if singles is None or singles.empty:
-        return pd.DataFrame(columns=["out_id", "in_id", "in_name", "cost", "gain_next", "gain_5gw"])
+        return pd.DataFrame(columns=["out_id", "in_id", "in_name", "cost", "gain_next", "gain_horizon"])
     rows = singles[(singles["out_id"] == out_id) & singles["fits_alone"].astype(bool)]
-    return rows.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").head(n)
+    return rows.sort_values(["gain_next", "gain_horizon"], ascending=False, kind="stable").head(n)
 
 
 def best_singles(singles: pd.DataFrame) -> tuple[dict | None, dict | None]:
-    """(best move for next GW, best move over 5 GWs) among swaps that fit the bank on their own."""
+    """(best move for next GW, best move over the horizon) among swaps that fit the bank on their own."""
     if singles is None or singles.empty:
         return None, None
     ok = singles[singles["fits_alone"]] if "fits_alone" in singles.columns else singles
     if ok.empty:
         return None, None
-    nxt = ok.sort_values(["gain_next", "gain_5gw"], ascending=False, kind="stable").iloc[0].to_dict()
-    five = ok.sort_values(["gain_5gw", "gain_next"], ascending=False, kind="stable").iloc[0].to_dict()
-    return nxt, five
+    nxt = ok.sort_values(["gain_next", "gain_horizon"], ascending=False, kind="stable").iloc[0].to_dict()
+    ahead = ok.sort_values(["gain_horizon", "gain_next"], ascending=False, kind="stable").iloc[0].to_dict()
+    return nxt, ahead
 
 
 def _shortlist(singles: pd.DataFrame, per_out: int) -> pd.DataFrame:
     keep = []
     for _, g in singles.groupby("out_id", sort=False):
-        keep += [g.nlargest(per_out, "gain_next"), g.nlargest(per_out, "gain_5gw"),
-                 g[g["cost"] < 0].nlargest(2, "gain_5gw")]
+        keep += [g.nlargest(per_out, "gain_next"), g.nlargest(per_out, "gain_horizon"),
+                 g[g["cost"] < 0].nlargest(2, "gain_horizon")]
     return pd.concat(keep).drop_duplicates(["out_id", "in_id"]).reset_index(drop=True)
 
 
 def pair_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
                cols: list[str] | None = None, per_out: int = 5, top_n: int = 10) -> pd.DataFrame:
     """Two-move options scored together by the best-XI change, -4 per move beyond the free
-    transfers. Candidates are the strongest swaps for each player sold (next GW, 5 GWs, and two that
+    transfers. Candidates are the strongest swaps for each player sold (next GW, the horizon, and two that
     free money), so a downgrade that pays for an upgrade is found. Each set of moves appears once."""
     cols = cols or point_columns(squad)
     squad = squad.reset_index(drop=True)
@@ -719,20 +725,20 @@ def pair_moves(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         "moves": [f"{sl.at[x, 'out_name']} \u2192 {sl.at[x, 'in_name']} + {sl.at[y, 'out_name']} \u2192 {sl.at[y, 'in_name']}"
                   for x, y in zip(a, b)],
         "a": a, "b": b, "cost": (cost[a] + cost[b]).round(1),
-        "gain_next": gain[:, 0].round(2), "gain_5gw": gain.sum(axis=1).round(2), "hit": h,
+        "gain_next": gain[:, 0].round(2), "gain_horizon": gain.sum(axis=1).round(2), "hit": h,
     })
     res["net_next"] = (res["gain_next"] - h).round(2)
-    res["net_5gw"] = (res["gain_5gw"] - h).round(2)
-    best_next = res.sort_values(["net_next", "net_5gw"], ascending=False, kind="stable").head(top_n)
-    best_5 = res.sort_values(["net_5gw", "net_next"], ascending=False, kind="stable").head(top_n)
+    res["net_horizon"] = (res["gain_horizon"] - h).round(2)
+    best_next = res.sort_values(["net_next", "net_horizon"], ascending=False, kind="stable").head(top_n)
+    best_5 = res.sort_values(["net_horizon", "net_next"], ascending=False, kind="stable").head(top_n)
     out = pd.concat([best_next, best_5]).drop_duplicates(["a", "b"]).copy()
     out["transfers"] = [[sl.loc[x].to_dict(), sl.loc[y].to_dict()] for x, y in zip(out["a"], out["b"])]
-    return out.drop(columns=["a", "b"]).sort_values(["net_next", "net_5gw"], ascending=False,
+    return out.drop(columns=["a", "b"]).sort_values(["net_next", "net_horizon"], ascending=False,
                                                      kind="stable").reset_index(drop=True)
 
 
 def hit_options(singles: pd.DataFrame, pairs: pd.DataFrame, free_transfers: int, top_n: int = 5) -> dict:
-    """Options that need a hit and beat the best option that needs none, next GW or over 5 GWs.
+    """Options that need a hit and beat the best option that needs none, next GW or over the horizon.
     With 0 FTs the free option is to do nothing; with 1 FT it is the best single move; with
     2+ FTs two moves are free, so nothing here needs a hit."""
     ft = int(free_transfers)
@@ -741,28 +747,28 @@ def hit_options(singles: pd.DataFrame, pairs: pd.DataFrame, free_transfers: int,
         ok = singles[singles["fits_alone"]] if "fits_alone" in singles.columns else singles
         for r in ok.head(200).itertuples(index=False):
             rows.append({"moves": f"{r.out_name} \u2192 {r.in_name}", "n_moves": 1, "cost": r.cost,
-                         "gain_next": r.gain_next, "gain_5gw": r.gain_5gw, "hit": hit_cost(1, ft)})
+                         "gain_next": r.gain_next, "gain_horizon": r.gain_horizon, "hit": hit_cost(1, ft)})
     if ft <= 1 and pairs is not None and not pairs.empty:
         for r in pairs.itertuples(index=False):
             rows.append({"moves": r.moves, "n_moves": 2, "cost": r.cost, "gain_next": r.gain_next,
-                         "gain_5gw": r.gain_5gw, "hit": int(r.hit)})
-    free_next = free_5 = 0.0
-    free_next_move = free_5_move = None     # the move each free figure belongs to (they can differ)
+                         "gain_horizon": r.gain_horizon, "hit": int(r.hit)})
+    free_next = free_ahead = 0.0
+    free_next_move = free_ahead_move = None     # the move each free figure belongs to (they can differ)
     if ft == 1:
-        nxt, five = best_singles(singles)
+        nxt, ahead = best_singles(singles)
         free_next = float(nxt["gain_next"]) if nxt else 0.0
-        free_5 = float(five["gain_5gw"]) if five else 0.0
+        free_ahead = float(ahead["gain_horizon"]) if ahead else 0.0
         free_next_move = f"{nxt['out_name']} \u2192 {nxt['in_name']}" if nxt else None
-        free_5_move = f"{five['out_name']} \u2192 {five['in_name']}" if five else None
-    free = {"free_next": free_next, "free_5gw": free_5,
-            "free_next_move": free_next_move, "free_5gw_move": free_5_move}
+        free_ahead_move = f"{ahead['out_name']} \u2192 {ahead['in_name']}" if ahead else None
+    free = {"free_next": free_next, "free_horizon": free_ahead,
+            "free_next_move": free_next_move, "free_horizon_move": free_ahead_move}
     df = pd.DataFrame(rows)
     if df.empty:
         return {"options": df, **free}
     df["net_next"] = (df["gain_next"] - df["hit"]).round(2)
-    df["net_5gw"] = (df["gain_5gw"] - df["hit"]).round(2)
-    df = df[(df["net_next"] > free_next + 1e-9) | (df["net_5gw"] > free_5 + 1e-9)]
-    df = df.sort_values(["net_next", "net_5gw"], ascending=False, kind="stable").head(top_n)
+    df["net_horizon"] = (df["gain_horizon"] - df["hit"]).round(2)
+    df = df[(df["net_next"] > free_next + 1e-9) | (df["net_horizon"] > free_ahead + 1e-9)]
+    df = df.sort_values(["net_next", "net_horizon"], ascending=False, kind="stable").head(top_n)
     return {"options": df.reset_index(drop=True), **free}
 
 

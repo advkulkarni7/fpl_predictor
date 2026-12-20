@@ -108,8 +108,7 @@ def test_homes_calls_from_the_first_visit_equal_transfers_and_chips(team, fresh_
     assert home_call and home_cap and home_chip
     goto(at, "Transfer Planner")
     at.run()
-    raw = " ".join(str(m.value) for m in at.markdown)
-    tp = re.search(r"kpi-label'>Transfer Decision</div>.*?color:var\(--text\);'>([^<]*)</div>", raw, re.S).group(1).strip()
+    tp = _card(at, "Transfer")                     # step D: Transfers' call card, in Home's style
     assert tp == home_call, (tp, home_call)
     goto(at, "Use Chips")
     at.run()

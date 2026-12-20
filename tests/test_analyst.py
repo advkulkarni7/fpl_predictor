@@ -12,7 +12,7 @@ def squad():
     rows = [(1, "Haaland", "Forward", 6.7, 30.0, 78.2), (2, "Salah", "Midfielder", 6.1, 28.0, 40.0),
             (3, "Saka", "Midfielder", 5.0, 26.0, 30.0), (4, "Gabriel", "Defender", 5.5, 20.0, 35.0),
             (5, "Pope", "Goalkeeper", 4.0, 18.0, 12.0)]
-    df = pd.DataFrame(rows, columns=["player_id", "player_name", "position", "expected_pts", "pts_5gw", "selected_pct"])
+    df = pd.DataFrame(rows, columns=["player_id", "player_name", "position", "expected_pts", "pts_horizon", "selected_pct"])
     # the old model ranks them the other way round: the analyst must not use it
     df["predicted_pts"] = [1.0, 2.0, 3.0, 9.0, 4.0]
     df["price"], df["team_name"] = 6.0, "Club"
@@ -70,9 +70,9 @@ def test_cache_key_includes_free_transfers_bank_and_gw(no_network):
 
 def test_player_context_uses_expected_points_and_ownership():
     text = an.build_player_context("Haaland", squad(), [], 15)
-    assert "GW16 xPts: 6.70" in text and "Next 5 GWs: 30.0 pts" in text and "Owned: 78.2%" in text
+    assert "GW16 xPts: 6.70" in text and "Next 6 GWs: 30.0 pts" in text and "Owned: 78.2%" in text
     comp = an.build_comparison_context(["Haaland", "Salah"], squad(), 15)
-    assert "6.70" in comp and "Haaland leads on points over the next 5 GWs (30.0)" in comp
+    assert "6.70" in comp and "Haaland leads on points over the next 6 GWs (30.0)" in comp
 
 
 def test_a_zero_percent_player_is_not_treated_as_fit():

@@ -21,7 +21,7 @@ def _page_text(at) -> str:
 
 def _singles(rows):
     return pd.DataFrame([{"out_id": i, "in_id": 100 + i, "out_name": o, "in_name": n, "cost": 0.0,
-                          "gain_next": g1, "gain_5gw": g5, "fits_alone": True}
+                          "gain_next": g1, "gain_horizon": g5, "fits_alone": True}
                          for i, (o, n, g1, g5) in enumerate(rows)])
 
 
@@ -29,17 +29,17 @@ def test_free_figures_name_the_move_each_belongs_to():
     s = _singles([("Saka", "Palmer", 1.2, 2.0), ("Konsa", "Gabriel", 0.4, 4.3)])
     h = tm.hit_options(s, pd.DataFrame(), free_transfers=1)
     assert (h["free_next"], h["free_next_move"]) == (1.2, "Saka \u2192 Palmer")
-    assert (h["free_5gw"], h["free_5gw_move"]) == (4.3, "Konsa \u2192 Gabriel")
+    assert (h["free_horizon"], h["free_horizon_move"]) == (4.3, "Konsa \u2192 Gabriel")
     txt = ui_html.free_option_text(h, 1)
     # +1.2 sits with Saka → Palmer and +4.3 with Konsa → Gabriel, never as one move's figures
     assert re.search(r"Saka \u2192 Palmer, \+1\.2 pts next GW", txt), txt
-    assert re.search(r"Konsa \u2192 Gabriel, \+4\.3 over 5 GWs", txt), txt
+    assert re.search(r"Konsa \u2192 Gabriel, \+4\.3 over 6 GWs", txt), txt
 
 
 def test_one_free_move_best_on_both_horizons_is_named_once():
     s = _singles([("Saka", "Palmer", 1.2, 4.3), ("Konsa", "Gabriel", 0.4, 2.0)])
     txt = ui_html.free_option_text(tm.hit_options(s, pd.DataFrame(), free_transfers=1), 1)
-    assert txt == "your best free move, Saka \u2192 Palmer: +1.2 pts next GW, +4.3 over 5 GWs"
+    assert txt == "your best free move, Saka \u2192 Palmer: +1.2 pts next GW, +4.3 over 6 GWs"
     assert ui_html.free_option_text(tm.hit_options(s, pd.DataFrame(), free_transfers=0), 0) == "doing nothing"
 
 
