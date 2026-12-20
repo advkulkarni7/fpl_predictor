@@ -25,6 +25,11 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 
+def caption(text: str) -> None:
+    """st.caption with each number kept with its unit (ui_html.nowrap_units: layout check A5)."""
+    st.caption(ui_html.nowrap_units(text))
+
+
 def _load_last_team_id() -> int | None:
     """
     Read team ID from the URL query parameter ?team_id=XXXXX.
@@ -1341,7 +1346,7 @@ def render_settings_page(money_md: str) -> None:
     foot, once (layout check G1). One column at most SETTINGS_MAX_PX wide (floodlit.CSS: G3)."""
     st.markdown("<div class='fl-card-title'>Your team</div>", unsafe_allow_html=True)
     # the hint above its field, not under GO on a phone (layout check G3)
-    st.caption("The number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.")
+    caption("The number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.")
     team_cols = st.columns([3, 1], gap="small", vertical_alignment="bottom")
     team_cols[0].text_input("FPL team ID or link", key="cfg_team_id_text", placeholder="e.g. 5558831")
     team_cols[1].button("GO", width="stretch", key="apply_team_id_btn", type="primary", on_click=_apply_team_id)
@@ -1363,7 +1368,7 @@ def render_settings_page(money_md: str) -> None:
     )
     if st.session_state.get("_ft_message"):
         st.warning(st.session_state["_ft_message"])
-    st.caption("Always check your bank in the FPL app before confirming transfers.")
+    caption("Always check your bank in the FPL app before confirming transfers.")
     if st.button(
         "Refresh Data", width="stretch", type="primary", key="sidebar_refresh_data",
         help="Re-fetch your team (picks, bank, value, chips). A free-transfer number you typed is kept. "
@@ -2796,7 +2801,7 @@ def _render_projections_without_team():
         p = pd.read_csv(path)
     except (OSError, ValueError) as exc:
         logging.getLogger(__name__).warning("Projections unreadable: %s", exc)
-        st.caption("The latest projections can't be read right now.")
+        caption("The latest projections can't be read right now.")
         return
     if "expected_pts" not in p.columns:
         return
@@ -2844,15 +2849,18 @@ def _render_team_without_projections(data: dict):
     squad = pd.DataFrame(rows)
     bank = float(info.get("bank_balance", 0.0) or 0.0)
     nxt = next((ev for ev in boot.get("events", []) if ev.get("is_next")), None)
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Bank", f"£{bank:.1f}M")
-    c2.metric("Money available", f"£{float(squad['Sells for'].sum()) + bank:.1f}M" if not squad.empty else f"£{bank:.1f}M")
-    if nxt:
-        c3.metric(f"GW{nxt['id']} deadline", str(nxt.get("deadline_time", "")).replace("T", " ").replace("Z", " UTC"))
+    available = float(squad["Sells for"].sum()) + bank if not squad.empty else bank
+    dl = (_coerce_snapshot_datetime(str(nxt["deadline_time"]).replace("Z", "+00:00"))
+          if nxt and nxt.get("deadline_time") else None)
+    render_stat_cards([{"label": "Bank", "value": f"\u00a3{bank:.1f}M", "delta": "", "tone": "neutral"},
+                       {"label": "Money available", "value": f"\u00a3{available:.1f}M", "delta": "", "tone": "neutral"}]
+                      + ([{"label": f"GW{nxt['id']}", "value": "Deadline", "tone": "neutral",
+                           "delta": ui_html.deadline_long_text(dl, st.context.timezone).removeprefix("Deadline ")}]
+                         if dl else []))
     try:
         chips = compute_chip_availability(info.get("chips_played", []) or [], boot.get("chips"), int(data["current_gw"]))
         if chips.get("available_chips"):
-            st.caption("Chips left: " + ", ".join(chips["available_chips"]))
+            caption("Chips left: " + ", ".join(chips["available_chips"]))
     except Exception:
         logging.getLogger(__name__).warning("Chip availability failed", exc_info=True)
     render_section_header("Your squad")
@@ -3055,7 +3063,7 @@ schema_issues = verify_runtime_schema(my_team, others, fixtures_df)
 if schema_issues:
     st.error("Runtime data schema issue detected. Please refresh data or check backend phase outputs.")
     for msg in schema_issues:
-        st.caption(msg)
+        caption(msg)
     _stop()
 
 bank_balance = bank_override if bank_override > 0 else transfer_info["bank_balance"]
@@ -3467,6 +3475,16 @@ if page == "Home":
 
     def _pick(pid: int) -> None:
         st.session_state["fl_player"] = None if st.session_state.get("fl_player") == pid else pid
+        st.session_state["_show_details"] = st.session_state["fl_player"] is not None   # bring it into view once
+
+    def _details_in_view() -> None:
+        """On the tap that opens a player's details, scroll them into view (a row near the foot of a phone's screen
+        opened them under the tab bar: layout check H3); the app's scroll box keeps the tab bar's room
+        (floodlit.CSS: scroll-padding)."""
+        if st.session_state.pop("_show_details", False):
+            import streamlit.components.v1 as components
+            components.html("<script>const d = window.parent.document.querySelector('.st-key-fl_details');"
+                            "if (d) { d.scrollIntoView({block: 'nearest'}); }</script>", height=0)
 
     def _player_button(row) -> None:
         """A player on the pitch: a real button with his shirt (CSS above), short name, C or V, next
@@ -3523,6 +3541,7 @@ if page == "Home":
                 if _picked in set(_line["player_id"].astype(int)):
                     with st.container(key="fl_details"):
                         _details(int(_picked))
+                    _details_in_view()
             st.markdown("<div class='fl-card-title'>Bench: goalkeeper, then autosub order</div>", unsafe_allow_html=True)
             _b = xi_result["bench"]
             _bench = pd.concat([_b[_b["position"] == "Goalkeeper"], _b[_b["position"] != "Goalkeeper"]])
@@ -3532,6 +3551,7 @@ if page == "Home":
             if _picked in set(_bench["player_id"].astype(int)):
                 with st.container(key="fl_details"):
                     _details(int(_picked))
+                _details_in_view()
     with _right, st.container(key="fl_home_side"):
         _start_map = {int(r["player_id"]): start_chance(r) for _, r in my_team.iterrows()}
         st.markdown(ui_html.worth_a_look_html(team_view.worth_a_look(my_team, _start_map, chance_map,
@@ -3553,7 +3573,7 @@ if page == "Home":
                     for pid, v in _sd.items()
                 ]).sort_values("Sells for", ascending=False)
                 show_table(_sd_df, hide_index=True, width="stretch")
-                st.caption(
+                caption(
                     f"Squad sells for £{squad_selling_value:.1f}M + bank £{float(bank_balance):.1f}M = "
                     f"£{money_available:.1f}M. FPL keeps half of any rise (rounded down to £0.1M); "
                     "a fall is taken in full. 'Bought' is your latest purchase price (Free Hit buys "
@@ -3855,7 +3875,7 @@ if page == "Home":
                         st.warning("These numbers use the backup model (model v2 failed on the last update), "
                                    "which overstates chip gains. Don't play a chip on them: check again after the next update.")
                     show_table(pd.DataFrame(_rows), hide_index=True, width="stretch")
-                    st.caption(
+                    caption(
                         f"Projected points gained by playing each chip in each GW (▶ = planned), "
                         f"{planner.chip_basis_text(chip_plan)}"
                         + (" (its transfers up to that GW)" if chip_plan.get("basis") == "plan" else "") + ". "
@@ -4118,7 +4138,7 @@ if page == "Home":
                              "Avg Diff": st.column_config.NumberColumn(format="%.1f"),
                              "£": st.column_config.NumberColumn(format="£%.1f"),
                          })
-            st.caption(FIXTURE_WINDOW_NOTE)
+            caption((FIXTURE_WINDOW_NOTE))
 
 
         render_ask_ai_bar(page)
@@ -4281,7 +4301,7 @@ elif page == "Fixture Planner":
 
         # the grid in FPL's difficulty colours (ui_html.fixture_grid_html): readable on a 360 px phone
         st.markdown(ui_html.fixture_grid_html(grid_rows, gws, floodlit.FDR_COLOURS), unsafe_allow_html=True)
-        st.caption("Each cell shows the opponent and H (home) or A (away), coloured by the app's difficulty rating "
+        caption("Each cell shows the opponent and H (home) or A (away), coloured by the app's difficulty rating "
                    "in FPL's colours; hover or press a cell for its figure.")
 
         render_section_header("Two-Team Compare")
@@ -4321,8 +4341,8 @@ elif page == "Fixture Planner":
     st.divider()
 
     render_section_header("Top Transfer Targets by Fixture Run")
-    st.caption(f"Most projected points over the next {tm.HORIZON_GWS} GWs, players likely to start. " + VALUE_HELP
-               + " " + FIXTURE_WINDOW_NOTE)
+    caption((f"Most projected points over the next {tm.HORIZON_GWS} GWs, players likely to start. "
+                                    + VALUE_HELP + " " + FIXTURE_WINDOW_NOTE))
 
     pos_tab = st.tabs([tm.POS_SHORT[p] for p in tm.POS])     # FPL's short names: one line on a phone
     for pos, tab in zip(["Goalkeeper", "Defender", "Midfielder", "Forward"], pos_tab):
@@ -4330,11 +4350,9 @@ elif page == "Fixture Planner":
             top = (
                 others[(others["position"] == pos) & others["likely_starter"]]
                 .nlargest(10, "pts_horizon")
-                [[
+                [[      # what fits a 768 px tablet without a sideways scroll (Run, blanks and doubles: the grid above)
                     "team_id", "player_name", "team_name", "price",
-                    "expected_pts", "avg_difficulty",
-                    "fixture_run_label", "blank_gws",
-                    "double_gws", "pts_horizon", "value_horizon"
+                    "expected_pts", "avg_difficulty", "pts_horizon", "value_horizon"
                 ]]
                 .copy()
             )
@@ -4399,7 +4417,7 @@ elif page == "Transfer Planner":
                       f"{tm.HORIZON_GWS} GWs</div>", unsafe_allow_html=True)
                 _reps = tm.replacements_for(_singles, _fp_id, n=FOCUS_REPLACEMENTS)
                 if _reps.empty:
-                    st.caption("No replacement fits your bank and the 3-a-club rule.")
+                    caption("No replacement fits your bank and the 3-a-club rule.")
                 _chosen_in = (st.session_state.get("confirmed_transfer_in")
                               if st.session_state.get("confirmed_transfer_out") == _focus else None)
                 for _k, _rep in enumerate(_reps.itertuples(index=False)):
@@ -4451,7 +4469,7 @@ elif page == "Transfer Planner":
                     if len(_cards) > 1 and _c.key != _view_key:
                         st.button("See its weeks", key=f"tp_view_{_c.key}", on_click=_show_weeks, args=(_c.key,))
     else:
-        st.caption("The week-by-week plan isn't available right now: the call above uses the best single move "
+        caption("The week-by-week plan isn't available right now: the call above uses the best single move "
                    "next GW instead.")
 
     # ── Close calls and why this transfer: the chosen plan's moves next GW (or the player you picked above) ──
@@ -4483,7 +4501,7 @@ elif page == "Transfer Planner":
         _view_title = next((c.title for c in _cards if c.key == _view_key), "The plan")
         st.markdown(f"<div class='fl-card-title'>Week by week: {_safe_text(_view_title)}</div>", unsafe_allow_html=True)
         st.markdown(ui_html.week_plan_html(planner.week_rows(_view_plan, PLAYER_NAMES)), unsafe_allow_html=True)
-        st.caption("Free transfers are before that GW's moves; you get one more each GW (up to 5), none in a "
+        caption("Free transfers are before that GW's moves; you get one more each GW (up to 5), none in a "
                    "Wildcard or Free Hit week. Points are your best XI with the captain."
                    + (" Chips play only in the week the chip plan picks for them, or are kept."
                       if (chip_plan or {}).get("plan") else ""))
@@ -4492,7 +4510,7 @@ elif page == "Transfer Planner":
     with st.expander("Other moves the maths scored", expanded=False):
         _ok = _singles[_singles["fits_alone"]] if not _singles.empty and "fits_alone" in _singles.columns else _singles
         if _ok.empty:
-            st.caption("No single move fits your bank and the 3-a-club rule.")
+            caption("No single move fits your bank and the 3-a-club rule.")
         else:
             st.markdown("<div class='fl-card-title'>Single moves</div>", unsafe_allow_html=True)
             show_table(_ok.sort_values(["gain_horizon", "gain_next"], ascending=False, kind="stable").head(OTHER_MOVES)
@@ -4516,7 +4534,7 @@ elif page == "Transfer Planner":
             _ho = _ho if isinstance(_ho, pd.DataFrame) else pd.DataFrame()
             _free_desc = ui_html.free_option_text(_hits, int(free_transfers))
             if _ho.empty:
-                st.caption(f"No move worth a hit: none beats {_free_desc}, next GW or over {tm.HORIZON_GWS} GWs, "
+                caption(f"No move worth a hit: none beats {_free_desc}, next GW or over {tm.HORIZON_GWS} GWs, "
                            "after the hit.")
             else:
                 st.markdown(f"<div class='fl-card-title'>Moves worth a hit</div><div class='fl-line'>They beat "
@@ -4552,7 +4570,7 @@ elif page == "Use Chips":
                          .rename(columns={"chip": "Chip", "call": "Call", "reason": "Why"}),
                          hide_index=True, width="stretch")
         _basis = planner.chip_basis_text(chip_plan)
-        st.caption(f"Points each chip adds, {_basis} (the same figures as Home). "
+        caption(f"Points each chip adds, {_basis} (the same figures as Home). "
                    "Each chip is planned for one week (the chip plan under Home's More about my team) or kept. A chip kept for "
                    "later is worth what it typically gains later in the half, so the plan only plays "
                    "it when a week beats that.")
@@ -4592,16 +4610,16 @@ elif page == "Use Chips":
                 if runtime_freshness and runtime_freshness.get("created_at") is not None:
                     _fh_age = (datetime.now(timezone.utc) - runtime_freshness["created_at"]).total_seconds() / 60.0
                     _fh_price_note += f" ({ui_age_text(_fh_age)} ago)"
-                st.caption(_fh_price_note + "." + (
+                caption(_fh_price_note + "." + (
                     f" Less than £{chip_planner.FH_PRICE_MARGIN:.1f}M left: an overnight price rise could push "
                     "this squad over budget." if _fh_sum["tight"] else ""))
                 if _fh.extra_reserve > 0:
-                    st.caption(f"No legal bench fits what the best XI leaves, so this XI leaves "
+                    caption(f"No legal bench fits what the best XI leaves, so this XI leaves "
                                f"£{_fh.extra_reserve:.1f}M more for the bench; the figure above is the best XI's.")
                 st.markdown(free_hit_list_html(_fh_rows, START_HELP.format(gw=_fh_gw)), unsafe_allow_html=True)
                 with st.expander("Copy the list"):
                     st.code(free_hit_copy_text(_fh_rows, int(_fh_gw), _fh_sum), language=None, wrap_lines=True)
-                st.caption(f"The best XI by projected points within your money less £{chip_planner.FH_BENCH_RESERVE:.1f}M, "
+                caption(f"The best XI by projected points within your money less £{chip_planner.FH_BENCH_RESERVE:.1f}M, "
                            "then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; "
                            f"the bench in autosub order. {ui_rotation_text.capitalize()}: a start chance under "
                            f"{tm.VALUE_MIN_START:.0%}. Your squad comes back the GW after.")
@@ -4611,7 +4629,7 @@ elif page == "Use Chips":
             if _wk_rows and not ON_BACKUP_MODEL:
                 st.markdown("**Why this week**")
                 st.markdown(chip_weeks_html(_wk_rows, _wk_chips), unsafe_allow_html=True)
-                st.caption(f"Points each chip adds, {_basis} (the same figures as Home); "
+                caption(f"Points each chip adds, {_basis} (the same figures as Home); "
                            "\u25b6 = the week it's planned for.")
 
         if "Triple Captain" in _have and _values.get("Triple Captain"):
@@ -4621,7 +4639,7 @@ elif page == "Use Chips":
                    for g, v in sorted(_values["Triple Captain"].items())]
             show_table(pd.DataFrame(_tc), hide_index=True, width="stretch",
                          column_config={"TC adds": st.column_config.NumberColumn(format="+%.1f")})
-            st.caption(f"The captain each GW, {_basis} (next GW the same pick as Home): a Triple Captain "
+            caption(f"The captain each GW, {_basis} (next GW the same pick as Home): a Triple Captain "
                        "adds his points once more.")
 
         if "Wildcard" in _have:
@@ -4646,7 +4664,7 @@ elif page == "Use Chips":
                                            "£M": _sq["price"], "New": ["✓" if i not in _old else "" for i in _sq.index]}),
                              hide_index=True, width="stretch")
                 if _old - _new:
-                    st.caption("Out: " + ", ".join(PLAYER_NAMES.get(i, str(i)) for i in sorted(_old - _new)))
+                    caption("Out: " + ", ".join(PLAYER_NAMES.get(i, str(i)) for i in sorted(_old - _new)))
 
         if "Bench Boost" in _have and _values.get("Bench Boost"):
             render_section_header("Bench Boost")
@@ -4665,7 +4683,7 @@ elif page == "Use Chips":
                     st.markdown(f"Bench upgrades for GW{_bb_gw}, on top of the plan's transfers: " + " · ".join(
                         f"{PLAYER_NAMES.get(u['out_id'])} \u2192 {PLAYER_NAMES.get(u['in_id'])} "
                         f"({_signed(u['gain'], 1)} pts, {_money_delta(u['cost'])})" for u in _ups))
-            st.caption(f"Bench points each GW, {_basis}: what a Bench Boost adds that week.")
+            caption(f"Bench points each GW, {_basis}: what a Bench Boost adds that week.")
 
 elif page == "Scout":
     render_section_header("Scout")
@@ -4746,7 +4764,7 @@ elif page == "Scout":
     if search:
         pool = pool[pool["player_name"].str.contains(search, case=False, na=False)]
 
-    st.caption(f"{len(pool)} players shown")
+    caption(f"{len(pool)} players shown")
     if not pool.empty:
         points_col_pool = pick_points_col(pool)
         pool_stats = [
@@ -4776,7 +4794,7 @@ elif page == "Scout":
                 else plot_df["xpts_val"] * plot_df["start_next"]
             )
             if mode == "Safety" and (_left_out := safety_left_out_text(int(plot_df["start_next"].isna().sum()))):
-                st.caption(_left_out)
+                caption(_left_out)
 
             # Compute medians only on players with meaningful xPts (>0.5)
             # to avoid the reference lines being dragged to zero by
@@ -4877,7 +4895,7 @@ elif page == "Scout":
             )
 
             # Quadrant explanation so the chart is self-explanatory
-            st.caption(
+            caption(
                 f"**Top-right** = expensive & high xPts · "
                 f"**Top-left** = great value · "
                 f"**Bottom-right** = expensive underperformers · "
@@ -4959,7 +4977,7 @@ elif page == "Scout":
                       margin=dict(l=10, r=10, t=30, b=30))
             fig.update_yaxes(categoryorder="total ascending")
             st.plotly_chart(fig, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-            st.caption(f"Differential score = projected points over the next {tm.HORIZON_GWS} GWs x a low-ownership bonus. "
+            caption(f"Differential score = projected points over the next {tm.HORIZON_GWS} GWs x a low-ownership bonus. "
                        f"Only players owned by <15% and likely to start are shown.")
 
     with tab_compare:
@@ -4999,7 +5017,7 @@ elif page == "Scout":
             _mark = lambda r, side: r[side] + (" \u2713" if r["better"] == side else "")
             show_table(pd.DataFrame([{"": r["label"], p1_name: _mark(r, "a"), p2_name: _mark(r, "b")}
                                        for r in _cmp_rows]), hide_index=True, width="stretch")
-            st.caption("\u2713 = better on that row: more points, a lower price, easier fixtures, fewer blanks. "
+            caption("\u2713 = better on that row: more points, a lower price, easier fixtures, fewer blanks. "
                        f"Avg fixture difficulty is over the next {FIXTURE_LOOKAHEAD} GWs' fixtures, blanks left out "
                        "(Blank GWs counts them).")
 
@@ -5024,7 +5042,7 @@ elif page == "Scout":
             if _cmp_facts:
                 render_decision_banner(title="Comparison", primary_action=_cmp_facts[0], reasons=_cmp_facts[1:])
             else:
-                st.caption(f"{p1_name} and {p2_name} are level on points and points per £m over {tm.HORIZON_GWS} GWs.")
+                caption(f"{p1_name} and {p2_name} are level on points and points per £m over {tm.HORIZON_GWS} GWs.")
 
     with tab_table:
         disp_cols = ["team_id","player_name","team_name","position","price"]
@@ -5048,7 +5066,7 @@ elif page == "Scout":
                 "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw=f"each of the next {tm.HORIZON_GWS} GWs")),
             }
         )
-        st.caption(FIXTURE_WINDOW_NOTE)
+        caption((FIXTURE_WINDOW_NOTE))
 
 
 
@@ -5142,7 +5160,7 @@ elif page == "Season Tracker":
                 show_table(_show, hide_index=True, width="stretch")
         elif _tr_error:
             logging.getLogger(__name__).warning(f"Transfer history unavailable: {_tr_error}")
-            st.caption("Your transfer history isn't available right now.")
+            caption("Your transfer history isn't available right now.")
 
         if "expected_pts" in my_team.columns:
             # Best XI next GW (captain counted twice, autosubs) and an 80% range of its total, simulated from each
@@ -5195,8 +5213,9 @@ elif page == "Season Tracker":
                 yaxis_range=[min(_vals_hist) - 0.5, max(_vals_hist) + 0.5],
                 # axis titles get the room they need (S5: cut at 1440 px), the legend sits above the chart (S6: the
                 # card's foot was cut on a phone)
-                yaxis2=dict(title="Bank (\u00a3M)", overlaying="y", side="right", showgrid=False, automargin=True,
-                            range=[0, max(max(_bank_hist), 1.0) * 3]),
+                # the bank's axis says its unit on its numbers (its title was cut at a phone's edge); the legend names it
+                yaxis2=dict(overlaying="y", side="right", showgrid=False, automargin=True, tickprefix="\u00a3",
+                            ticksuffix="M", range=[0, max(max(_bank_hist), 1.0) * 3]),
                 legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0),
                 margin=dict(l=8, r=8, t=36, b=8),
             )
@@ -5221,7 +5240,7 @@ elif page == "Season Tracker":
                  "Overall rank": f"{p['rank_end']:,}" if p["rank_end"] else "\u2013",
                  "Rank change": _rank_move(p["rank_change"])}
                 for p in (_periods["last"], _periods["prior"])]))     # sized to its 2 rows
-            st.caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
+            caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
                        "Hits are the points paid for extra transfers in those GWs; Rank change is from the GW "
                        "before the period to its last GW.")
 
@@ -5269,7 +5288,7 @@ elif page == "Season Tracker":
                      "delta": "Highest downside in market price trend", "tone": "danger" if not _top_fallers.empty else "neutral"},
                 ])
             else:
-                st.caption("No meaningful price movement signals detected this GW.")
+                caption("No meaningful price movement signals detected this GW.")
             st.divider()
 
         # Ownership scatter
@@ -5309,7 +5328,7 @@ elif page == "Season Tracker":
             _fig_own.update_layout(**PLOTLY_THEME, height=390, margin=dict(l=10,r=10,t=26,b=30))
             st.plotly_chart(_fig_own, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
-            st.caption("Ownership positioning unavailable (`player_id` missing).")
+            caption("Ownership positioning unavailable (`player_id` missing).")
 
         st.divider()
 
@@ -5347,13 +5366,13 @@ elif page == "Season Tracker":
                 with _ww1:
                     st.markdown("**Sell Watch (Owned)**")
                     if _sell_w.empty:
-                        st.caption("No immediate sell-pressure flags.")
+                        caption("No immediate sell-pressure flags.")
                     else:
                         show_table(_sell_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
                 with _ww2:
                     st.markdown("**Buy Watch (Not Owned)**")
                     if _buy_w.empty:
-                        st.caption("No high-conviction buy candidates.")
+                        caption("No high-conviction buy candidates.")
                     else:
                         show_table(_buy_w[_wl_cols].rename(columns=_wl_rename), width="stretch", hide_index=True, column_config=_wl_cfg)
 
@@ -5426,12 +5445,12 @@ elif page == "Season Tracker":
                     f"Below the two-season average for 3 GWs running: {', '.join(_flagged)}. "
                     "Single-GW rankings are noisy, so treat this as a prompt to look, not proof the model broke."
                 )
-            st.caption(f"GW{_last_gw} scored. Ranking = within-position rank correlation between projected and "
+            caption(f"GW{_last_gw} scored. Ranking = within-position rank correlation between projected and "
                        "actual points for players with recent minutes.")
             if not _track_p4.empty:
                 _p4 = _track_p4.groupby("position")["rank_final"].mean().reindex(_pos_order)
                 _p4_avg = _track_p4.groupby("position")["two_season_avg"].first().reindex(_pos_order)
-                st.caption(
+                caption(
                     f"Projections made 4 GWs ahead ({_track_p4['gw'].nunique()} GW scored): ranking "
                     + ", ".join(f"{p} {v:.2f} (avg {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
                     + f". These feed the {tm.HORIZON_GWS}-GW transfer gains."
@@ -5469,17 +5488,17 @@ elif page == "Season Tracker":
                         _fh_unsaved.append(_g)
                 _fh_record.append(_row)
             st.markdown(free_hit_record_html(_fh_record, chip_planner.FH_BACKTEST_PTS_PER_GW), unsafe_allow_html=True)
-            st.caption("You: your points that GW. Suggested: the squad the app would have suggested, rebuilt from the "
+            caption("You: your points that GW. Suggested: the squad the app would have suggested, rebuilt from the "
                        "projections saved at the deadline with the prices then and your money. Your squad: the best XI "
                        "of the squad the Free Hit stood in for. Both scored with FPL's actual points, autosubs and the "
                        "vice-captain when the captain didn't play. Gain predicted: suggested minus your squad, as projected "
                        "at the deadline. Backtest: the app's Free Hit squad averaged "
                        f"{chip_planner.FH_BACKTEST_PTS_PER_GW:.1f} pts a GW over 47 past GWs.")
             if _fh_unsaved:
-                st.caption("No saved projections or prices for " + ", ".join(f"GW{g}" for g in _fh_unsaved)
+                caption("No saved projections or prices for " + ", ".join(f"GW{g}" for g in _fh_unsaved)
                            + " (they're saved from 2026/27 GW16 on), so only your score shows.")
             if _fh_failed:
-                st.caption("FPL didn't answer for " + ", ".join(f"GW{g}" for g in _fh_failed) + ": try again later.")
+                caption("FPL didn't answer for " + ", ".join(f"GW{g}" for g in _fh_failed) + ": try again later.")
 
 
 elif page == "Settings":
@@ -5654,7 +5673,7 @@ elif page == "AI Analyst":
                 })
         st.rerun()
 
-    st.caption(
+    caption(
         "Powered by Groq (Llama 3.3 70B) · "
         "Grounded in live FPL + news data · "
         "Always verify before deadline"

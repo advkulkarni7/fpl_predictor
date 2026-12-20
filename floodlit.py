@@ -45,6 +45,7 @@ INPUT_TWO_LINE_PX = 88      # a number box whose label takes two lines on a phon
 RADIO_PHONE_PX = 96         # Fixtures' two-option radio on a phone (measured)
 KPI_MIN_PX = 150            # a stat card's narrowest width: four fit 720 px (a tablet), two a phone
 SETTINGS_MAX_PX = 560       # Settings' column on a laptop: its boxes at a readable width
+LINK_PX = 48                # a page link's slot in a card: the 44 px link and its 4 px margin (measured)
 PLAN_CARD_PX = 240          # a Transfers plan card's narrowest width: four fit a laptop's row, one a phone's
 CONTENT_MAX_PX = 1200       # laptop content at most 1200 px wide, centred (the design brief)
 SIDE_PX = 24                # space beside the content on a laptop or tablet
@@ -253,7 +254,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
    360 px phone; a longer row scrolls sideways inside itself rather than wrapping, which misplaces the underline */
 [data-baseweb="tab-list"] {{ flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none; gap: 20px !important; }}
 [data-baseweb="tab-list"]::-webkit-scrollbar {{ display: none; }}
-[data-baseweb="tab-list"] [role="tab"] {{ flex: 0 0 auto; padding: 0 !important; }}
+[data-baseweb="tab-list"] [role="tab"] {{ flex: 0 0 auto; padding: 0 !important; min-width: {TAP_PX}px; justify-content: center; }}
 @media (max-width: {PHONE_MAX_PX}px) {{ [data-baseweb="tab-list"] {{ gap: 16px !important; }} }}
 /* labelled inputs keep their height while Streamlit loads them (its placeholder is 44 px), so nothing under them
    moves on a first visit (layout check A1). Heights measured: a select or slider with its label 68-72 px, a radio
@@ -272,6 +273,9 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-kpis .kpi-value {{ overflow-wrap: anywhere; }}
 .fl-kpis .kpi-delta {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); }}
 /* Transfers (step D): Plan a transfer's replacements, the plan cards, close calls and why this transfer */
+/* a card's link at its final height while Streamlit loads it (its placeholder is taller: layout check A1) */
+.st-key-fl_tp_call > [data-testid="stElementContainer"]:last-child:not(:first-child),
+.st-key-fl_home_chip > [data-testid="stElementContainer"]:last-child:not(:first-child) {{ height: {LINK_PX}px; }}
 .st-key-fl_tp_focus {{ padding-bottom: 14px !important; gap: 12px !important; }}
 .st-key-fl_tp_focus .kpi-label {{ margin-bottom: 6px; }}
 [class*="st-key-fl_tp_rep_"] {{ align-items: center !important; gap: 12px !important; border-top: 1px solid var(--fl-border);
@@ -351,6 +355,10 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 /* help icons beside labels: a 44 px target around the 16 px icon (layout check G5) */
 [data-testid="stTooltipIcon"], [data-testid="stTooltipIcon"] > div {{ min-width: {TAP_PX}px; min-height: {TAP_PX}px;
   display: inline-flex !important; align-items: center; justify-content: center; }}
+/* Streamlit's divider: a quiet rule, not a 100 px gap (layout check: gaps) */
+[data-testid="stMarkdownContainer"] hr, .stApp hr {{ margin: 8px 0 !important; border-color: var(--fl-border) !important; }}
+/* a one-off script's 0 px frame (scrolling a panel into view) takes no room and no gap */
+[data-testid="stElementContainer"]:has(iframe[height="0"]) {{ position: absolute !important; width: 0; height: 0; overflow: hidden; }}
 /* a player's name with his club's shirt (ui_html.identity_html) */
 .entity-line {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}
 .entity-line .fl-shirt {{ flex: 0 0 auto; }}
