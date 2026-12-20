@@ -802,7 +802,7 @@ def global_styles_css(tokens: dict) -> str:
             font-size: 16px !important;
         }}
 
-        /* The one header line (ui_html.header_html): page, team, GW, deadline, bank, FT, data status */
+        /* The status line (ui_html.money_line_html and the data status): its spans */
         .fpl-header {{
             display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.9rem;
             background: {tokens["topbar_bg"]};

@@ -96,20 +96,6 @@ def team_label(name: str | None, team_id: int) -> str:
     return str(name).strip() if name and str(name).strip() else f"Team {int(team_id)}"
 
 
-def header_html(page: str, team: str, team_id: int, gw: int, deadline_text: str, deadline_tone: str,
-                bank: float, free_transfers: int, data_label: str, data_tone: str) -> str:
-    """Home's status line under the title: page, team (its ID on hover), GW, the deadline countdown, bank
-    and free transfers, the data status; tones as classes (hdr-amber, hdr-red, hdr-fresh, ...) next to the
-    words. (The team's own header is team_header_html.)"""
-    ft = int(free_transfers)
-    parts = [f"<span class='hdr-team' title='Team {int(team_id)}'>{safe_text(team)}</span>", f"GW{int(gw)}",
-             f"<span class='hdr-{safe_text(deadline_tone)}'>{safe_text(deadline_text)}</span>" if deadline_text else "",
-             f"Bank \u00a3{float(bank):.1f}M", f"{ft} FT{'s' if ft != 1 else ''}",
-             f"<span class='hdr-{safe_text(data_tone)}'>{safe_text(data_label)}</span>" if data_label else ""]
-    return (f"<div class='fpl-status'><span class='hdr-page'>{safe_text(page)}</span>"
-            + "".join(f"<span class='hdr-item'>{p}</span>" for p in parts if p) + "</div>")
-
-
 def money_line_html(bank: float, free_transfers: int) -> str:
     """The top of Transfers: 'Bank £0.7M · 1 free transfer' (Settings changes either)."""
     ft = int(free_transfers)
