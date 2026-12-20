@@ -6,9 +6,9 @@ transfers (0 = roll), any hits and at most one chip; free transfers bank +1 a we
 the +1, and every paid transfer costs 4. Budgets use selling prices plus the bank; the squad is
 2/5/5/3 with at most 3 per club; every week scores its best XI with the captain counted twice.
 
-  Free Hit        that week scores the Free Hit squad (chip_planner's exact pick of all 15, today's
-                  money): its XI with the captain twice, its bench at the bench weight as other weeks;
-                  the permanent squad is unchanged that week
+  Free Hit        that week scores the Free Hit squad's XI with the captain twice (chip_planner's
+                  pick, today's money; its bench isn't counted: that changed calls for the worse in
+                  the replay); the permanent squad is unchanged that week
   Wildcard        that week's transfers are free and no hits are allowed
   Bench Boost     the bench counts
   Triple Captain  the captain counts three times
@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 HORIZON = 6               # GWs planned together (the data has 8 proj_gw weeks)
 SHORTLIST_PER_POS = 5     # best players per position you don't own, by points over the horizon
 SHORTLIST_CHEAP = 1       # plus the cheapest one per position who scores (a downgrade that funds upgrades)
+BENCH_WEIGHT = 0.1        # bench points outside Bench Boost weeks: the season replay's squad rule
 FT_END_VALUE = 1.0        # points per free transfer left after the horizon: the best of 0 / 1 / 2 in the replay (MODEL_CHECK.md)
 TIME_LIMIT_S = 20.0       # per solve, a safety net: team 5558831's solves take ~5-7 s each to GAP_ABS; at
                           # the limit the best plan found so far is used (logged, and a close call if the
@@ -275,10 +276,9 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
                                            + (bbx[i][t] if bbx is not None else 0)) for i in P)
                    + (fh_pick[t].points * use("Free Hit", t) if t in fh_pick else 0.0) for t in T}
     m += (pulp.lpSum(week_pts.values())
-          + tm.BENCH_WEIGHT * pulp.lpSum(pts[t][i] * (bq[i][t] if bq is not None else s[i][t] - lin[i][t]
+          + BENCH_WEIGHT * pulp.lpSum(pts[t][i] * (bq[i][t] if bq is not None else s[i][t] - lin[i][t]
                                                    - (bbx[i][t] if bbx is not None else 0))
                                        for i in P for t in T)
-          + tm.BENCH_WEIGHT * pulp.lpSum(fh_pick[t].bench_points * use("Free Hit", t) for t in fh_pick)
           - tm.HIT * pulp.lpSum(e.values())
           + pulp.lpSum(hold[c] * (1 - pulp.lpSum(chip[c].values())) for c in chip)
           + ft_end_value * ft[len(gws)])

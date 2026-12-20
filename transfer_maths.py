@@ -31,8 +31,6 @@ import numpy as np
 import pandas as pd
 
 HIT = 4
-BENCH_WEIGHT = 0.1        # bench points outside Bench Boost weeks: the season replay's squad rule (the
-                          # planner's weeks and the Free Hit squad value a bench the same way)
 MAX_PER_CLUB = 3
 MAX_FREE_TRANSFERS = 5
 POS = ("Goalkeeper", "Defender", "Midfielder", "Forward")

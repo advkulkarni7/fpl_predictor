@@ -224,7 +224,7 @@ def _brute(sq, pool, ft, weeks, bank):
     def week_value(ids, col):
         s = allp.loc[ids].reset_index()
         xi, total = tm.lineup(s, col)
-        return total + tm.BENCH_WEIGHT * (s[col].sum() - xi[col].sum())
+        return total + planner.BENCH_WEIGHT * (s[col].sum() - xi[col].sum())
 
     def rec(t, ids, money, f, acc):
         nonlocal best
