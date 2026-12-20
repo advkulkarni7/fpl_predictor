@@ -1,0 +1,114 @@
+"""The layout check's checks (20 Dec 2026, its section 4), part 5: the browser checks in tools/ui_audit/layout_checks.py
+(run by capture.py --only layout) have their helpers tested here, and what needs no browser is checked on every page
+with AppTest, so none of the layout check's mistakes can come back unseen."""
+import html
+import re
+import sys
+
+import pytest
+
+import floodlit
+from conftest import ROOT, TEAM_ID, goto
+
+sys.path.insert(0, str(ROOT / "tools" / "ui_audit"))
+import layout_checks as lc  # noqa: E402
+
+SRC = (ROOT / "fpl_dashboard.py").read_text(encoding="utf-8")
+CHECKS_SRC = (ROOT / "tools" / "ui_audit" / "layout_checks.py").read_text(encoding="utf-8")
+CAPTURE_SRC = (ROOT / "tools" / "ui_audit" / "capture.py").read_text(encoding="utf-8")
+# every kind of mistake in the layout check's section 4, by the name its check goes by
+REPORT_CHECKS = ("phone_row_links", "column_holes", "layout_shift", "top_bar", "tab_rows", "card_overflow",
+                 "broken_images", "chart_text", "table_scroll", "old_style", "details_close", "split_units",
+                 "off_palette", "off_scale_type", "small_taps", "status_line", "gaps", "first_screen",
+                 "bad_team_id", "safe_area")
+PAGES = ["Home", "Transfer Planner", "Use Chips", "Scout", "Fixture Planner", "Season Tracker", "Settings", "More"]
+
+
+# ── every kind of mistake has its check, and capture.py fails on them ─────────────────────────────
+
+@pytest.mark.parametrize("name", REPORT_CHECKS)
+def test_every_kind_of_mistake_in_the_report_has_a_check(name):
+    doc = lc.__doc__
+    assert f"  {name} " in doc, f"{name} isn't listed in layout_checks' doc"
+    assert f"out.{name} = " in CHECKS_SRC or f'"{name}"' in CHECKS_SRC or f"def check_{name}(" in CHECKS_SRC, name
+
+
+def test_capture_runs_the_layout_checks_and_fails_when_they_find_a_problem():
+    assert '"layout", "all"' in CAPTURE_SRC and "layout_checks.run(" in CAPTURE_SRC
+    assert "layout_checks.problems(" in CAPTURE_SRC and "sys.exit(1)" in CAPTURE_SRC
+
+
+def test_the_checks_cover_every_size_page_and_stub_week_the_layout_check_used():
+    assert set(lc.SIZES) == {"360", "390", "430", "768", "1024", "1366", "1440", "1920"}
+    assert set(lc.PAGES) == {"home", "transfers", "chips", "players", "fixtures", "season", "settings", "more"}
+    assert set(lc.STUB_WEEKS) == {"roll", "close", "hit", "wildcard", "bb", "tc"} and set(lc.FIT_SIZES) == {"390", "1366"}
+    assert min(lc.BAR_WIDTHS) == 640 and max(lc.BAR_WIDTHS) == 1920
+
+
+# ── the helpers the browser checks use ─────────────────────────────────────────────────────────────
+
+def test_the_palette_check_passes_the_design_colours_and_flags_streamlits():
+    for c in (floodlit.PAGE, floodlit.CARD, floodlit.BORDER, floodlit.TEXT, floodlit.TEXT_2, floodlit.ACCENT):
+        assert lc.near_palette(lc.hex_rgb(c)), c
+    assert all(lc.near_palette(lc.hex_rgb(bg)) for bg, _ in floodlit.FDR_COLOURS.values())   # FPL's difficulty colours
+    for c in ("#FF4B4B", "#3DD56D", "#1A1C24", "#132240", "#808495"):                         # Streamlit's, as found
+        assert not lc.near_palette(lc.hex_rgb(c)), c
+    assert lc.near_palette((25, 42, 77))                                                     # within 18 of the card
+
+
+def test_the_type_scale_check():
+    assert all(lc.on_type_scale(px) for px in (13, 15, 16, 22, 32, 15.9))
+    assert not any(lc.on_type_scale(px) for px in (14.1, 15.4, 16.6, 18, 18.4, 20, 24))   # as found, and others
+
+
+def test_items_on_one_line_and_on_two():
+    assert lc.line_count([8, 9.5, 12]) == 1 and lc.line_count([8, 60]) == 2 and lc.line_count([]) == 0
+
+
+def test_layout_shift_is_scored_as_chromium_scores_it():
+    assert lc.session_cls([(100, 0.05), (400, 0.04), (3000, 0.02)]) == 0.09      # a gap over 1 s starts a new window
+    assert lc.session_cls([(0, 0.03), (900, 0.03), (1800, 0.03), (2700, 0.03), (3600, 0.03), (4500, 0.03), (5400, 0.03)]) \
+        == pytest.approx(0.18)                                                   # a window is at most 5 s long
+    assert lc.session_cls([]) == 0.0
+
+
+def test_numbers_and_units_on_an_ordinary_space_are_found():
+    assert lc.unjoined_units("Safe Haaland (79% owned) · +1.1 pts over 6 GWs") == ["79% owned", "+1.1 pts", "6 GWs"]
+    assert lc.unjoined_units("Safe Haaland (79%\u00a0owned)") == [] and lc.unjoined_units("GW17: Saka") == []
+
+
+def test_problems_are_listed_by_size_page_and_check():
+    res = {"sizes": {"360": {"home": {"gaps": ["120 px empty"], "card_overflow": []}}}, "global": {"top_bar": ["768 px 2 lines"]}}
+    assert lc.problems(res) == ["360 home gaps: 120 px empty", "top_bar: 768 px 2 lines"]
+    assert lc.problems({"sizes": {}, "global": {}}) == []
+
+
+# ── what needs no browser, on every page (AppTest) ─────────────────────────────────────────────────
+
+def test_the_source_draws_no_streamlit_metric_or_photo_and_pads_for_the_home_bar():
+    assert not re.search(r"\.metric\(", SRC), "Streamlit's metric cards are back (S1, F3)"
+    assert "<img" not in SRC
+    bar = floodlit.CSS.split(".st-key-fl_bottombar {{ display: flex !important;".replace("{{", "{"))[1].split("}")[0]
+    assert "max(" in bar and "env(safe-area-inset-bottom)" in bar                        # A9
+
+
+@pytest.mark.smoke
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_shows_the_data_status_once_no_photo_and_phone_rows_without_links(page):
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.query_params["team_id"] = str(TEAM_ID)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    goto(at, page)
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    md = [str(m.value) for m in at.markdown if "<style" not in str(m.value)]
+    raw = html.unescape(" ".join(md))
+    status = raw.count("Data as of") + raw.count("Data age unknown") + sum(
+        ("Data as of" in str(c.value)) for c in at.caption)
+    assert status == 1, (page, status)                                                   # G1, H14
+    assert "<img" not in raw, page                                                       # T1
+    for rows in (m for m in md if "class='fl-rows'" in m):
+        assert not re.search(r"https?://|data:image", rows), (page, rows[:200])          # F1, P1
+    assert not at.metric, page                                                           # S1, F3
