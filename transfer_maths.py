@@ -444,14 +444,21 @@ def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
     total_xpts is lineup's total (top scorer doubled), before autosubs (xi_total_and_range adds them). A player
     with no fixture next GW (is_blank_next_gw) counts 0. start_warnings: captain / vice-captain with a
     start chance under LOW_START."""
-    xi, total = _lineup_blanks_zero(squad, col)
-    xi = xi.drop(columns="captain")
+    xi, _ = _lineup_blanks_zero(squad, col)
+    return set_xi(xi.drop(columns="captain"), squad[~squad["player_id"].isin(xi["player_id"])], col)
+
+
+def set_xi(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts") -> dict:
+    """pick_xi's answer for a given starting XI (in position order) and bench: captain by Cap EV (xPts
+    without it), vice-captain, the bench in autosub order; total_xpts the XI with its top scorer
+    doubled, a blank counting 0."""
     if xi.empty:
-        return {"formation": "", "starting_xi": xi, "bench": squad.head(0), "captain": None,
+        return {"formation": "", "starting_xi": xi, "bench": bench.head(0), "captain": None,
                 "vice_captain": None, "total_xpts": 0.0, "autosub_xpts": 0.0, "blank_on_bench": 0,
                 "start_warnings": []}
+    pts = _pts(xi, col).where(~_blank(xi), 0.0)
     captain = xi.loc[captain_score(xi, col).fillna(-1e9).idxmax()]
-    bench, auto = best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)
+    bench, auto = best_bench(xi, bench, col)
     vice = vice_captain(xi, captain["player_id"], col)
     counts = xi["position"].value_counts()
     return {
@@ -460,7 +467,7 @@ def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
         "bench": bench,
         "captain": captain,
         "vice_captain": vice,
-        "total_xpts": total,
+        "total_xpts": round(float(pts.sum() + pts.max()), 2),
         "autosub_xpts": auto,
         "start_warnings": low_start_warnings({"Captain": captain, "Vice-captain": vice}),
         "blank_on_bench": int(bench["is_blank_next_gw"].fillna(False).astype(bool).sum())
@@ -482,11 +489,19 @@ def armband_points(captain: pd.Series | None, vice: pd.Series | None, col: str =
     return round(pts_c + (1.0 - float(play_chance(cap).iloc[0])) * pts_v, 3)
 
 
-def expected_points(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
-    """pick_xi plus what the squad is expected to score: xi_xpts (the XI, a blank counting 0),
-    armband_xpts (armband_points) and expected_total = those + autosub_xpts (the bench in autosub
-    order). The Free Hit squad and your own XI are compared on this."""
-    r = pick_xi(squad, col)
+def expected_points(squad: pd.DataFrame, col: str = "expected_pts", xi_ids=None) -> dict:
+    """pick_xi (or set_xi for the given starting XI's player ids) plus what the squad is expected to
+    score: xi_xpts (the XI, a blank counting 0), armband_xpts (armband_points) and expected_total =
+    those + autosub_xpts (the bench in autosub order). The Free Hit squad and your own XI are
+    compared on this."""
+    if xi_ids is None:
+        r = pick_xi(squad, col)
+    else:
+        start = squad["player_id"].isin(set(xi_ids))
+        xi = squad[start]
+        xi = xi.assign(_o=xi["position"].map(lambda p: POS.index(p) if p in POS else 9), _x=_pts(xi, col))
+        xi = xi.sort_values(["_o", "_x"], ascending=[True, False], kind="stable").drop(columns=["_o", "_x"])
+        r = set_xi(xi, squad[~start], col)
     xi = r["starting_xi"]
     xi_pts = float(_pts(xi, col).where(~_blank(xi), 0.0).sum()) if not xi.empty else 0.0
     arm = armband_points(r["captain"], r["vice_captain"], col)
