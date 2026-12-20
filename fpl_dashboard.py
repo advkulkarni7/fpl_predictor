@@ -3305,7 +3305,16 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
         while len(store) > PLAN_STORE_SIZE:
             store.popitem(last=False)
     result = store.get(key)
-    after = schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result, my_team, others, float(bank_balance))
+    if ON_BACKUP_MODEL or result is None:
+        after = schedule if ON_BACKUP_MODEL else planner.chip_plan_after(schedule, result)
+    else:
+        # the chip figures restated on the plan's squad (~0.5 s): once per plan, not on every rerun
+        chips_key = key + ":chips"
+        if chips_key not in store:
+            store[chips_key] = planner.chip_plan_after(schedule, result, my_team, others, float(bank_balance))
+            while len(store) > PLAN_STORE_SIZE:
+                store.popitem(last=False)
+        after = store[chips_key]
     return result, after, key in store
 
 
@@ -5102,12 +5111,15 @@ elif page == "Use Chips":
             _fh = (((chip_plan or {}).get("free_hit") or {}).get(int(_fh_gw))
                    or cached_free_hit(my_team, others, int(_fh_gw), _fh_next, float(bank_balance)))
             _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
-            _own_r = tm.expected_points(chip_planner.gw_view(_own_sq, int(_fh_gw), _fh_next), "_p")
+            # your own total as the chip plan scored it (the same squad: the plan's that GW), else scored here
+            _own_total = ((_values.get("Free Hit") or {}).get(int(_fh_gw)) or {}).get("own")
+            if _own_total is None:
+                _own_total = tm.expected_points(chip_planner.gw_view(_own_sq, int(_fh_gw), _fh_next), "_p")["expected_total"]
             if _fh.squad.empty:
                 st.info(f"No Free Hit squad of 15 fits your money in GW{_fh_gw}.")
             else:
                 _own_ids = set(_own_sq["player_id"])
-                _fh_sum = chip_planner.free_hit_summary(_fh, _own_r["expected_total"], _own_ids)
+                _fh_sum = chip_planner.free_hit_summary(_fh, _own_total, _own_ids)
                 # FPL's flag is about the next GW only, so it shows for a Free Hit next GW
                 _fh_rows = chip_planner.free_hit_rows(_fh, _own_ids, team_short_map,
                                                       chance_map if int(_fh_gw) == _fh_next else None, ownership_map)

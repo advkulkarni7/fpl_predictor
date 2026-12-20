@@ -107,13 +107,14 @@ def _fixture_factor(row, gw: int) -> float:
 def project_gw_points(df: pd.DataFrame, gw: int, next_gw: int) -> pd.Series:
     """Projected points for every row of df in gameweek gw: proj_gw{gw} when the data has it (empty
     values fall back), else next-GW xPts scaled by fixture difficulty."""
-    fallback = _difficulty_projection(df, gw, next_gw)
     col = f"proj_gw{gw}"
     if col in df.columns:
         v = pd.to_numeric(df[col], errors="coerce")
+        if len(v) and v.notna().all():      # no gaps: the row-by-row fallback isn't needed
+            return v.clip(lower=0.0)
         if v.notna().any():
-            return v.where(v.notna(), fallback).clip(lower=0.0)
-    return fallback
+            return v.where(v.notna(), _difficulty_projection(df, gw, next_gw)).clip(lower=0.0)
+    return _difficulty_projection(df, gw, next_gw)
 
 
 def _difficulty_projection(df: pd.DataFrame, gw: int, next_gw: int) -> pd.Series:
@@ -200,14 +201,15 @@ def free_hit_bench(pool: pd.DataFrame, xi: pd.DataFrame, money: float, pts_col: 
     d = d.reset_index(drop=True)
     pts = pd.to_numeric(d[pts_col], errors="coerce").fillna(0.0)
     used = xi["team_name"].value_counts().to_dict()
+    pos, price = d["position"].tolist(), [float(v) for v in d["price"]]
     m = pulp.LpProblem("free_hit_bench", pulp.LpMaximize)
     x = [pulp.LpVariable(f"x{i}", cat="Binary") for i in range(len(d))]
     m += pulp.lpSum(float(pts[i]) * x[i] for i in range(len(d)))
     for p, q in need.items():
-        m += pulp.lpSum(x[i] for i in range(len(d)) if d.at[i, "position"] == p) == q
+        m += pulp.lpSum(x[i] for i in range(len(d)) if pos[i] == p) == q
     for club, g in sorted(d.groupby("team_name").groups.items()):
         m += pulp.lpSum(x[i] for i in g) <= tm.MAX_PER_CLUB - used.get(club, 0)
-    m += pulp.lpSum(float(d.at[i, "price"]) * x[i] for i in range(len(d))) <= float(money) + 1e-6
+    m += pulp.lpSum(price[i] * x[i] for i in range(len(d))) <= float(money) + 1e-6
     m.solve(pulp.PULP_CBC_CMD(msg=0))
     if pulp.LpStatus[m.status] != "Optimal":
         return pool.head(0)
@@ -415,6 +417,7 @@ def gw_chip_values(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float,
             "gain": round(max(0.0, float(fh_best) - own) * _FH_SHRINK, 1),
             "detail": f"{n_blank} of your XI blank" if n_blank else "vs your best XI",
             "best": float(fh_best),
+            "own": float(own),          # the squad's own total, scored the same way (Use Chips shows it)
         },
     }
 

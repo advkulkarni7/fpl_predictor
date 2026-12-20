@@ -189,8 +189,10 @@ def test_the_free_hit_gain_compares_like_for_like():
     pick = chip_planner.free_hit_pick(pool, GW, GW, 100.0)
     mine = tm.expected_points(chip_planner.gw_view(own, GW, GW), "_p")
     assert mine["expected_total"] == pytest.approx(mine["xi_xpts"] + mine["armband_xpts"] + mine["autosub_xpts"], abs=0.01)
-    gain = chip_planner.gw_chip_values(own, GW, GW, pick.total)["Free Hit"]["gain"]
+    fh = chip_planner.gw_chip_values(own, GW, GW, pick.total)["Free Hit"]
+    gain = fh["gain"]
     assert gain == pytest.approx(round(max(0.0, pick.total - mine["expected_total"]), 1))
+    assert fh["own"] == pytest.approx(mine["expected_total"])                  # Use Chips shows this one
     assert gain > 0
 
 
