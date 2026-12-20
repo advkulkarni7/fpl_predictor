@@ -21,6 +21,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
+import fpl_season
+
 DATA_DIR = Path(__file__).resolve().parent / "data"
 PROJ_DIR = DATA_DIR / "projections"
 TRACKING_CSV = DATA_DIR / "model_tracking.csv"
@@ -41,9 +43,8 @@ COMPARE = {"final": "expected_pts", "old": "xpts_old", "v2": "xpts_v2", "ppg90":
 
 
 def season_of(bootstrap: dict) -> str:
-    """'2026-27' for a bootstrap whose first GW deadline is in 2026."""
-    y = pd.Timestamp(bootstrap["events"][0]["deadline_time"]).year
-    return f"{y}-{str(y + 1)[2:]}"
+    """'2026-27' for a bootstrap whose first GW deadline is in 2026 (fpl_season.season_of)."""
+    return fpl_season.season_of(bootstrap["events"])
 
 
 def migrate_legacy_snapshots(bootstrap: dict) -> list[str]:
