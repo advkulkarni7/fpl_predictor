@@ -89,14 +89,10 @@ def test_a_finished_free_hit_gw_with_known_actual_points():
     assert r["suggested"] == pytest.approx(6 + 6 + 15 + 8 + 2 + 8)
     # yours: GK 6 + 4 DEF 8 + 5 MID 15 + 30's 5, twice as captain
     assert r["own"] == pytest.approx(6 + 8 + 15 + 5 + 5)
-    pool = snap.assign(price=snap["player_id"].map(prices),
-                       captain_ev=lambda d: (2 * d["expected_pts"] + 0.15 * (d["pts_high"] - d["pts_low"])).round(2))
-    pick = chip_planner.free_hit_pick(pool, GW, GW, FIXED_BUDGET)
-    mine = tm.expected_points(chip_planner.gw_view(pool[pool["player_id"].isin(own)], GW, GW), "_p")
-    assert pick.captain["player_id"] == 32 and pick.vice["player_id"] == 33
-    assert r["suggested_projected"] == pytest.approx(round(pick.total, 1))
-    assert r["own_projected"] == pytest.approx(round(mine["expected_total"], 1))
-    assert r["predicted_gain"] == pytest.approx(round(pick.total - mine["expected_total"], 1))
+    # the figure the app gave (main's): the suggested XI 52.5 with its top scorer (7) twice = 59.5 against
+    # your best XI 51.5 with the star (9) twice = 60.5: no gain
+    assert r["suggested_projected"] == pytest.approx(59.5) and r["own_projected"] == pytest.approx(60.5)
+    assert r["predicted_gain"] == 0.0
     assert r["gw"] == GW
 
 

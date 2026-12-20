@@ -506,40 +506,6 @@ def set_xi(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts") -> 
     }
 
 
-def armband_points(captain: pd.Series | None, vice: pd.Series | None, col: str = "expected_pts") -> float:
-    """Expected points the armband adds: the captain's points once more, or the vice-captain's when
-    the captain doesn't play (FPL doubles the vice then), each one's no-play chance from play_chance."""
-    if captain is None:
-        return 0.0
-    cap = pd.DataFrame([captain])
-    pts_c = float(_pts(cap, col).where(~_blank(cap), 0.0).iloc[0])
-    if vice is None:
-        return round(pts_c, 3)
-    vc = pd.DataFrame([vice])
-    pts_v = float(_pts(vc, col).where(~_blank(vc), 0.0).iloc[0])
-    return round(pts_c + (1.0 - float(play_chance(cap).iloc[0])) * pts_v, 3)
-
-
-def expected_points(squad: pd.DataFrame, col: str = "expected_pts", xi_ids=None) -> dict:
-    """pick_xi (or set_xi for the given starting XI's player ids) plus what the squad is expected to
-    score: xi_xpts (the XI, a blank counting 0), armband_xpts (armband_points) and expected_total =
-    those + autosub_xpts (the bench in autosub order). The Free Hit squad and your own XI are
-    compared on this."""
-    if xi_ids is None:
-        r = pick_xi(squad, col)
-    else:
-        start = squad["player_id"].isin(set(xi_ids))
-        xi = squad[start]
-        xi = xi.assign(_o=xi["position"].map(lambda p: POS.index(p) if p in POS else 9), _x=_pts(xi, col))
-        xi = xi.sort_values(["_o", "_x"], ascending=[True, False], kind="stable").drop(columns=["_o", "_x"])
-        r = set_xi(xi, squad[~start], col)
-    xi = r["starting_xi"]
-    xi_pts = float(_pts(xi, col).where(~_blank(xi), 0.0).sum()) if not xi.empty else 0.0
-    arm = armband_points(r["captain"], r["vice_captain"], col)
-    return {**r, "xi_xpts": round(xi_pts, 3), "armband_xpts": arm,
-            "expected_total": round(xi_pts + arm + float(r["autosub_xpts"]), 2)}
-
-
 def actual_points(xi: pd.DataFrame, bench: pd.DataFrame, captain_id, vice_id, live: dict) -> dict:
     """What a line-up scored in a finished GW, as FPL counts it: the XI's points, autosubs (autosubs: a
     starter with 0 minutes is replaced by the first bench player who played, keeping a legal formation)

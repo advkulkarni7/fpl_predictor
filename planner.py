@@ -6,9 +6,10 @@ transfers (0 = roll), any hits and at most one chip; free transfers bank +1 a we
 the +1, and every paid transfer costs 4. Budgets use selling prices plus the bank; the squad is
 2/5/5/3 with at most 3 per club; every week scores its best XI with the captain counted twice.
 
-  Free Hit        that week scores the Free Hit squad's XI with the captain twice (chip_planner's
-                  pick, today's money; its bench isn't counted: that changed calls for the worse in
-                  the replay); the permanent squad is unchanged that week
+  Free Hit        that week scores the best Free Hit XI with its top scorer twice (chip_planner's
+                  pick, today's money: FreeHitPick.points, the chip plan's figure; its bench isn't
+                  counted, which changed calls for the worse in the replay); the permanent squad is
+                  unchanged that week
   Wildcard        that week's transfers are free and no hits are allowed
   Bench Boost     the bench counts
   Triple Captain  the captain counts three times
