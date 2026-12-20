@@ -24,6 +24,7 @@ Budgets use selling prices (sell_price) for the players sold; at most 3 players 
 """
 from __future__ import annotations
 
+import functools
 import itertools
 from functools import reduce
 
@@ -301,22 +302,40 @@ def autosub_points(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_p
     bench_pos = bench["position"].tolist()
     by_pos = {p: [c for q, c in zip(xi_pos, cx) if q == p] for p in POS}
     dists = {p: _absent_count_dist(v) for p, v in by_pos.items()}
-    order = [p for p in POS for _ in by_pos[p]]          # XI order: GK, DEF, MID, FWD
+    order = tuple(p for p in POS for _ in by_pos[p])     # XI order: GK, DEF, MID, FWD
+    bench_t = tuple(bench_pos)
+    # every bench outcome (who plays) with its chance, worked out once rather than per absence pattern
+    outcomes = []
+    for plays in itertools.product((False, True), repeat=len(bench_pos)):
+        chance = 1.0
+        for j, s in enumerate(plays):
+            chance *= cb[j] if s else 1.0 - cb[j]
+        outcomes.append((plays, chance))
     total = 0.0
     for counts in np.ndindex(*(len(dists[p]) for p in POS)):
-        w = float(np.prod([dists[p][k] for p, k in zip(POS, counts)]))
+        w = 1.0
+        for p, k in zip(POS, counts):
+            w *= dists[p][k]
         if w < AUTOSUB_MIN_WEIGHT:
             continue
         absent = []
         for p, k in zip(POS, counts):
             absent += [True] * k + [False] * (len(by_pos[p]) - k)
-        for plays in np.ndindex(*([2] * len(bench_pos))):
-            pw = w * float(np.prod([cb[j] if s else 1.0 - cb[j] for j, s in enumerate(plays)]))
+        absent = tuple(absent)
+        for plays, chance in outcomes:
+            pw = w * chance
             if pw < AUTOSUB_MIN_WEIGHT:
                 continue
-            on = autosubs(order, absent, bench_pos, [bool(s) for s in plays])
+            on = _autosubs_on(order, absent, bench_t, plays)
             total += pw * sum(if_plays[j] for j in range(len(on)) if on[j])
     return round(total, 3)
+
+
+@functools.lru_cache(maxsize=65536)
+def _autosubs_on(xi_pos: tuple, absent: tuple, bench_pos: tuple, plays: tuple) -> tuple:
+    """autosubs() for one outcome, cached: it depends only on positions, so the same outcomes come up
+    again across bench orders, squads and GWs."""
+    return tuple(autosubs(list(xi_pos), list(absent), list(bench_pos), list(plays)))
 
 
 def low_start_warnings(roles: dict) -> list[str]:
@@ -364,10 +383,12 @@ def best_bench(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts")
     gk = bench[bench["position"] == "Goalkeeper"]
     out = bench[bench["position"] != "Goalkeeper"]
     cx = play_chance(xi)
+    cb_out, cb_gk = play_chance(out), play_chance(gk)      # each player's own chance: once, not per order
     best, best_pts = None, -1.0
     for perm in itertools.permutations(range(len(out))):
         order = pd.concat([out.iloc[list(perm)], gk])
-        pts = autosub_points(xi, order, col, chance_xi=cx)
+        chance = pd.concat([cb_out.iloc[list(perm)], cb_gk])
+        pts = autosub_points(xi, order, col, chance_xi=cx, chance_bench=chance)
         if pts > best_pts + 1e-9:
             best, best_pts = order, pts
     return best.reset_index(drop=True), best_pts
