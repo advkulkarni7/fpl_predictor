@@ -225,7 +225,6 @@ class FreeHitPick:
     captain: pd.Series | None
     vice: pd.Series | None
     points: float                # the XI's points with the captain counted twice (the planner's basis)
-    bench_points: float          # the bench's points (the planner counts them at tm.BENCH_WEIGHT)
     armband: float               # tm.armband_points: the captain once more, the vice if he doesn't play
     autosub_points: float        # expected points from autosubs, the bench in its order
     total: float                 # tm.expected_points: XI + armband + autosubs (the Free Hit gain's basis)
@@ -262,7 +261,7 @@ def free_hit_pick(all_players: pd.DataFrame, gw: int, next_gw: int, budget: floa
     xi, cap = r["starting_xi"], r["captain"]
     points = float(xi["_p"].sum()) + (float(cap["_p"]) if cap is not None else 0.0)
     return FreeHitPick(gw=int(gw), squad=squad, xi=xi, bench=r["bench"], captain=cap, vice=r["vice_captain"],
-                       points=round(points, 2), bench_points=round(float(r["bench"]["_p"].sum()), 2),
+                       points=round(points, 2),
                        armband=r["armband_xpts"], autosub_points=round(float(r["autosub_xpts"]), 3),
                        total=r["expected_total"],
                        cost=round(float(pd.to_numeric(squad["price"], errors="coerce").sum()), 1),

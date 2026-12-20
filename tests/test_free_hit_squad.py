@@ -70,7 +70,6 @@ def test_captain_and_vice_follow_homes_rule():
     assert pick.vice["player_id"] != pick.captain["player_id"]
     # the points count that captain twice
     assert pick.points == pytest.approx(float(xi["_p"].sum()) + float(pick.captain["_p"]), abs=0.01)
-    assert pick.bench_points == pytest.approx(float(pick.bench["_p"].sum()), abs=0.01)
 
 
 FIXED_BUDGET = 79.0   # goalkeepers 8.5 + defenders 22.5 + midfielders 25.0 = 56.0, so 23.0 for 3 forwards
