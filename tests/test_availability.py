@@ -1,6 +1,7 @@
 """One availability figure per player (I-MS-2): the start chance ("Starts X% ⓘ"), plus FPL's own chance of
 playing only when FPL flags the player, worded as FPL does. A 0% never shows as 100%; a missing value shows
 "—"."""
+from conftest import goto
 import re
 
 import pytest
@@ -65,7 +66,7 @@ def test_scout_safety_says_when_it_leaves_players_out(tmp_path, monkeypatch, fre
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Scout"
+    goto(at, "Scout")
     at.run()
     assert not any("no start chance" in str(c.value) for c in at.caption)      # Value mode: no line
     next(r for r in at.radio if r.label == "Objective mode").set_value("Safety")
@@ -84,7 +85,7 @@ def test_no_page_shows_full_or_reliability_labels(page):
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = page
+    goto(at, page)
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     if page == "Scout":

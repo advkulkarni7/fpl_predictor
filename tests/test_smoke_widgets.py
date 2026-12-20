@@ -4,7 +4,7 @@ import re
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 
 
 def app():
@@ -28,6 +28,8 @@ def header_for(at, team_id) -> bool:
 @pytest.mark.smoke
 def test_refresh_data_reloads_without_crashing():
     at = app()
+    goto(at, "Settings")      # Refresh is on Settings (step B: no sidebar)
+    at.run()
     at.button(key="sidebar_refresh_data").click()
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
@@ -40,11 +42,17 @@ def test_typed_free_transfers_are_used_and_survive_refresh():
     est = at.session_state["cfg_free_transfers"]
     assert 0 <= est <= 5
     typed = 3 if est != 3 else 2
+    goto(at, "Settings")      # free transfers and Refresh are on Settings (step B: no sidebar)
+    at.run()
     at.number_input(key="cfg_free_transfers").set_value(typed)
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert at.session_state["cfg_free_transfers"] == typed
+    goto(at, "Home")          # Home's status line shows the free transfers
+    at.run()
     assert f"{typed} FT" in page_text(at)
+    goto(at, "Settings")
+    at.run()
     at.button(key="sidebar_refresh_data").click()
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
@@ -74,17 +82,17 @@ def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
     card = re.search(r"kpi-label'>Transfer.*?</div>\s*</div>", home, re.S).group(0)
     assert "QUICK CHECK" in card and not re.search(r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS", card)
     assert "PLAY " not in home and "(Triple Captain)" not in home
-    at.session_state["nav_page_radio"] = "My Squad"
+    goto(at, "My Squad")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     if "Chip plan GW" in " ".join(str(m.value) for m in at.markdown):
         assert not calls and "Chip weeks on their own. The 6-GW plan" in captions(at)
-    at.session_state["nav_page_radio"] = "Transfer Planner"
+    goto(at, "Transfer Planner")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert calls == [1]
     tp = re.sub(r"<[^>]+>", "", html.unescape(" ".join(str(m.value) for m in at.markdown)))
-    at.session_state["nav_page_radio"] = "Home"
+    goto(at, "Home")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert calls == [1] and "Quick check" not in captions(at)    # the stored plan, not a new one
@@ -148,7 +156,7 @@ def _ask_ai_buttons(page, monkeypatch, llm_ready):
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = page
+    goto(at, page)
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     return [b for b in at.button if str(b.key or "").startswith("ask_ai_")]
@@ -192,7 +200,7 @@ def test_fixture_planner_rates_fixtures_by_position(tmp_path, monkeypatch, fresh
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Fixture Planner"
+    goto(at, "Fixture Planner")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
 
@@ -236,7 +244,7 @@ def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch, f
     monkeypatch.setattr(planner, "plan_team", near_tie)
     st.cache_resource.clear()
     at = app()
-    at.session_state["nav_page_radio"] = "Transfer Planner"
+    goto(at, "Transfer Planner")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     banner_src = next(str(m.value) for m in at.markdown if "Transfer Decision" in str(m.value))
@@ -245,7 +253,7 @@ def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch, f
     banner = re.search(r"kpi-label'>Transfer Decision</div>.*?</ul>", tp, re.S).group(0)
     assert "CLOSE CALL \u2013 either is fine" in banner and "+0.1 pts for using now" in banner
     assert "CONFIDENCE" not in banner and "Risk:" not in banner
-    at.session_state["nav_page_radio"] = "Home"
+    goto(at, "Home")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     home = html.unescape(" ".join(str(m.value) for m in at.markdown))
