@@ -210,6 +210,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) {{ background: var(--fl-accent); border-color: var(--fl-accent); }}
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) p {{ color: var(--fl-on-accent) !important; }}
 /* the top tab bar (laptop) and the bottom tab bar (phone) */
+/* the bars sit in a slot reserved at the top of the page: the slot sticks */
+[data-testid="stVerticalBlock"]:has(> .st-key-fl_topbar) {{ position: sticky; top: 0; z-index: 999980; }}
 .st-key-fl_topbar {{ position: sticky; top: 0; z-index: 999980; background: rgba(15,27,51,0.94); backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--fl-border); margin: 0 -24px 12px; padding: 8px 24px !important;
   width: calc(100% + 48px) !important; max-width: none !important;

@@ -2698,26 +2698,6 @@ if "entry_gate_team_id" not in st.session_state:
     st.session_state["entry_gate_team_id"] = str(saved_team_id) if saved_team_id else ""
 if "cfg_bank_override" not in st.session_state:
     st.session_state["cfg_bank_override"] = 0.0
-_ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
-_ft_error = None          # FPL's history/transfers failed: no advice this run (raised where the team loads)
-if _ft_team > 0:
-    # Fill the Free transfers box from the estimate only for a new team or a new gameweek;
-    # a number you typed is kept otherwise (Refresh Data included).
-    _ft_est, _ft_gw, _ft_error = _estimate_free_transfers_for_team(_ft_team)
-if _ft_team > 0 and _ft_error is None:
-    _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
-    _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
-    # a value still equal to the last estimate wasn't typed: follow the estimate (e.g. a transfer
-    # made since, then Refresh)
-    _untyped = st.session_state.get("cfg_free_transfers") == st.session_state.get("cfg_free_transfers_est")
-    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state or _untyped:
-        st.session_state["cfg_free_transfers"] = _ft_est
-        st.session_state["cfg_free_transfers_team"] = _ft_team
-    st.session_state["cfg_free_transfers_est"] = _ft_est
-    if _ft_gw is not None:
-        st.session_state["cfg_free_transfers_gw"] = _ft_gw
-if "cfg_free_transfers" not in st.session_state:
-    st.session_state["cfg_free_transfers"] = 1
 if "show_team_id_help" not in st.session_state:
     st.session_state["show_team_id_help"] = False
 if "entry_gate_done" not in st.session_state:
@@ -2854,14 +2834,70 @@ if team_id_input <= 0:
     st.warning("Team ID is not set. Enter your FPL Team ID in Settings and click GO.")
     st.stop()
 
-render_nav_bars(section, team_id_input)
+_bars_slot = st.container()   # the tab bars go here, filled once the team's name has loaded
+
+# Home: the title and the deadline at once (from FPL's next event), and on a first visit this session the
+# placeholder of the three cards, before the team's data loads and the plan is made (a few seconds the first
+# time); the data status fills in under the deadline. _stop() clears the placeholder on any early exit.
+PLAN_WAIT = HOME_STATUS = None
+HOME_HEAD_DONE = False
+if section == "home":
+    try:
+        _next_ev = next((e for e in cached_bootstrap().get("events", []) if e.get("is_next")), None)
+    except (requests.RequestException, ValueError) as exc:
+        logging.getLogger(__name__).warning("Next event for Home's title unavailable: %s", exc)
+        _next_ev = None
+    if _next_ev:
+        _early_deadline = (_coerce_snapshot_datetime(str(_next_ev["deadline_time"]).replace("Z", "+00:00"))
+                           if _next_ev.get("deadline_time") else None)
+        st.markdown(f"<h1 class='fl-title'>Gameweek {int(_next_ev['id'])}</h1>"
+                    + (f"<div class='fl-deadline'>{_safe_text(ui_html.deadline_long_text(_early_deadline, st.context.timezone))}"
+                       "</div>" if _early_deadline else ""), unsafe_allow_html=True)
+        HOME_STATUS = st.empty()
+        HOME_HEAD_DONE = True
+    if team_id_input not in st.session_state.get("_planned_teams", set()):
+        PLAN_WAIT = st.empty()
+        PLAN_WAIT.markdown(ui_html.plan_wait_html(planner.HORIZON), unsafe_allow_html=True)
+
+
+def _stop() -> None:
+    """st.stop(), clearing Home's placeholder first."""
+    if PLAN_WAIT is not None:
+        PLAN_WAIT.empty()
+    st.stop()
+
+
+# Free transfers: the estimate from FPL's history (after Home's placeholder is up: two FPL calls for a new team)
+_ft_team = int(st.session_state.get("cfg_team_id", 0) or 0)
+_ft_error = None          # FPL's history/transfers failed: no advice this run (raised where the team loads)
+if _ft_team > 0:
+    # Fill the Free transfers box from the estimate only for a new team or a new gameweek;
+    # a number you typed is kept otherwise (Refresh Data included).
+    _ft_est, _ft_gw, _ft_error = _estimate_free_transfers_for_team(_ft_team)
+if _ft_team > 0 and _ft_error is None:
+    _new_team = st.session_state.get("cfg_free_transfers_team") != _ft_team
+    _new_gw = _ft_gw is not None and st.session_state.get("cfg_free_transfers_gw") not in (None, _ft_gw)
+    # a value still equal to the last estimate wasn't typed: follow the estimate (e.g. a transfer
+    # made since, then Refresh)
+    _untyped = st.session_state.get("cfg_free_transfers") == st.session_state.get("cfg_free_transfers_est")
+    if _new_team or _new_gw or "cfg_free_transfers" not in st.session_state or _untyped:
+        st.session_state["cfg_free_transfers"] = _ft_est
+        st.session_state["cfg_free_transfers_team"] = _ft_team
+    st.session_state["cfg_free_transfers_est"] = _ft_est
+    if _ft_gw is not None:
+        st.session_state["cfg_free_transfers_gw"] = _ft_gw
+if "cfg_free_transfers" not in st.session_state:
+    st.session_state["cfg_free_transfers"] = 1
+
+with _bars_slot:
+    render_nav_bars(section, team_id_input)
 
 
 
 if not BACKEND_AVAILABLE:
     logging.getLogger(__name__).error(f"Backend import failed: {IMPORT_ERROR}")
     st.error("Backend import failed: the app couldn't start. Please reload the page in a minute.")
-    st.stop()
+    _stop()
 
 if "run" not in st.session_state:
     st.session_state["run"] = False
@@ -2981,12 +3017,12 @@ except Exception as e:
         # A real answer, not a failure: the squad is public only after the team's first deadline.
         st.info(team_not_started_line(e, cached_bootstrap().get("events", [])))
         _render_projections_without_team()
-        st.stop()
+        _stop()
     if (_line := fpl_unavailable_line(e)) is not None:
         # No advice on missing data: one plain line and the team-free projections (I-DL-1).
         st.info(_line)
         _render_projections_without_team()
-        st.stop()
+        _stop()
     if _is_missing_team(e):
         st.error(f"No FPL team found with ID {int(team_id_input)}. Check the number in your FPL web address "
                  "(fantasy.premierleague.com/entry/<ID>/event/...).")
@@ -2995,14 +3031,14 @@ except Exception as e:
     _tid_col, _go_col = st.columns([3, 1])
     _tid_col.text_input("FPL Team ID", value=str(int(team_id_input)), key="retry_team_id")
     _go_col.button("Load team", on_click=_use_typed_team_id, width="stretch", key="retry_team_go")
-    st.stop()
+    _stop()
 
 _save_last_team_id(team_id_input)   # the URL always carries the team shown, however it was chosen
 
 if data.get("projections_missing"):
     st.info(PROJECTIONS_MISSING_NOTICE)
     _render_team_without_projections(data)
-    st.stop()
+    _stop()
 
 snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
 data_warnings = list(data.get("data_warnings", []) or [])
@@ -3031,12 +3067,16 @@ _deadline_at = (_coerce_snapshot_datetime(str(_next_event["deadline_time"]).repl
 _deadline_txt, _deadline_tone = (deadline_status(_deadline_at, datetime.now(timezone.utc), st.context.timezone)
                                  if _deadline_at else ("", "ok"))
 _title = f"Gameweek {int(data['current_gw']) + 1}" if section == "home" else app_nav.SECTION[section].title
-st.markdown(f"<h1 class='fl-title'>{_safe_text(_title)}</h1>", unsafe_allow_html=True)
-if section == "home":     # the deadline in the viewer's time, then the data status
-    st.markdown((f"<div class='fl-deadline'>{_safe_text(ui_html.deadline_long_text(_deadline_at, st.context.timezone))}"
-                 "</div>" if _deadline_at else "") + f"<div class='fl-small'>{_safe_text(data_as_of)}</div>",
+if section == "home" and HOME_HEAD_DONE:     # the title and deadline went up before the data: the status now
+    HOME_STATUS.markdown(f"<div class='fl-small'>{_safe_text(data_as_of)}</div>", unsafe_allow_html=True)
+elif section == "home":     # the deadline in the viewer's time, then the data status
+    st.markdown(f"<h1 class='fl-title'>{_safe_text(_title)}</h1>"
+                + (f"<div class='fl-deadline'>{_safe_text(ui_html.deadline_long_text(_deadline_at, st.context.timezone))}"
+                   "</div>" if _deadline_at else "") + f"<div class='fl-small'>{_safe_text(data_as_of)}</div>",
                 unsafe_allow_html=True)
-elif section == "transfers":
+else:
+    st.markdown(f"<h1 class='fl-title'>{_safe_text(_title)}</h1>", unsafe_allow_html=True)
+if section == "transfers":
     st.markdown(ui_html.money_line_html(bank_balance_top, int(st.session_state.get("cfg_free_transfers", 1))),
                 unsafe_allow_html=True)
 
@@ -3154,7 +3194,7 @@ if schema_issues:
     st.error("Runtime data schema issue detected. Please refresh data or check backend phase outputs.")
     for msg in schema_issues:
         st.caption(msg)
-    st.stop()
+    _stop()
 
 bank_balance = bank_override if bank_override > 0 else transfer_info["bank_balance"]
 # Money available = what the squad sells for (FPL selling prices) + bank: the budget for a
@@ -3211,8 +3251,10 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
                    not ON_BACKUP_MODEL)
     store = _plan_store()
     if key not in store and compute:
-        wait = st.empty()      # the placeholder while the plan is made
-        wait.markdown(ui_html.plan_wait_html(planner.HORIZON), unsafe_allow_html=True)
+        wait = PLAN_WAIT       # the placeholder while the plan is made (Home's went up before the data)
+        if wait is None:
+            wait = st.empty()
+            wait.markdown(ui_html.plan_wait_html(planner.HORIZON), unsafe_allow_html=True)
         store[key] = make_week_plan(my_team, others, float(bank_balance), int(free_transfers), chip_info_json,
                                     int(current_gw) + 1, not ON_BACKUP_MODEL, schedule)
         wait.empty()
@@ -3235,6 +3277,9 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
 week_plan, week_planned = None, False
 if page in PLAN_PAGES:
     week_plan, chip_plan, week_planned = week_plan_and_chips(chip_plan, compute=True)
+if PLAN_WAIT is not None:      # the plan is ready (made or stored): Home's cards replace the placeholder
+    PLAN_WAIT.empty()
+    st.session_state.setdefault("_planned_teams", set()).add(team_id_input)
 PLAYER_NAMES = dict(zip(pd.concat([my_team, others])["player_id"], pd.concat([my_team, others])["player_name"]))
 # Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough), as the
 # 6-GW plan plays it (every page that shows a captain has the plan)
