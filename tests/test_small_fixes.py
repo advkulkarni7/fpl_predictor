@@ -10,7 +10,7 @@ import requests
 from streamlit.testing.v1 import AppTest
 
 import fpl_phase2_fixtures as p2
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 
 BOOT = {"teams": [{"id": t} for t in range(1, 5)], "chips": None}
 
@@ -78,6 +78,8 @@ def test_refresh_refetches_only_this_users_team(monkeypatch, fresh_streamlit_cac
         return at
 
     mine, theirs = session(TEAM_ID), session(other)
+    goto(mine, "Settings")    # Refresh is on Settings (step B: no sidebar)
+    mine.run()
     calls.clear()
     mine.button(key="sidebar_refresh_data").click().run()
     assert any(f"entry/{TEAM_ID}/" in u for u in calls), "my team is refetched"

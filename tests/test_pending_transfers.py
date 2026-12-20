@@ -6,7 +6,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import fpl_phase1_model as p1
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 
 
 def tr(out_id, in_id, out_cost, in_cost, event, time="2026-12-18T09:00:00Z"):
@@ -54,7 +54,7 @@ def test_app_plans_from_the_squad_after_a_pending_transfer(monkeypatch, fresh_st
         at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
         at.session_state["cfg_team_id"] = TEAM_ID
         at.session_state["entry_gate_done"] = True
-        at.session_state["nav_page_radio"] = page
+        goto(at, page)
         at.run()
         assert not at.exception, [str(e.value) for e in at.exception]
         return at

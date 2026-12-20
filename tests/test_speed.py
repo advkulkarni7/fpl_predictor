@@ -7,7 +7,7 @@ import pytest
 import requests
 from streamlit.testing.v1 import AppTest
 
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 
 
 @pytest.mark.smoke
@@ -23,7 +23,7 @@ def test_one_entry_history_fetch_per_load(monkeypatch, fresh_streamlit_cache):
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Home"
+    goto(at, "Home")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     history = [u for u in calls if u.rstrip("/").endswith(f"entry/{TEAM_ID}/history")]

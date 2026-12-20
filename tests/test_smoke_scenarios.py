@@ -19,7 +19,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import fpl_phase1_model as p1
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 from test_backup_data import backup_files
 
 CALLS = r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS|FREE HIT WEEK|WILDCARD WEEK|CLOSE CALL( \u2013 either is fine)?"
@@ -37,7 +37,7 @@ def _text(at) -> str:
 
 
 def _go(at, page: str):
-    at.session_state["nav_page_radio"] = page
+    goto(at, page)
     at.run()
     assert not at.exception, (page, [str(e.value) for e in at.exception])
     slips = {k: sorted(set(re.findall(p, _text(at))))[:3] for k, p in SLIPS.items() if re.search(p, _text(at))}
@@ -96,7 +96,10 @@ def _app() -> AppTest:
 def test_free_transfers(ft, fresh_streamlit_cache):
     at = _app()
     at.run()
+    goto(at, "Settings")      # free transfers are on Settings (step B: no sidebar)
+    at.run()
     at.number_input(key="cfg_free_transfers").set_value(ft)
+    at.run()
     call = journey(at)
     if ft == 0:
         assert call != "ROLL"                                       # with no free transfer: NO FREE TRANSFERS

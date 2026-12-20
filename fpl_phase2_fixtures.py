@@ -504,6 +504,21 @@ def fixture_swing(gw_difficulties: list) -> float:
     return round(float(np.mean(d[-2:]) - np.mean(d[:2])), 2)
 
 
+FIXTURE_CALL_TEAMS = 2   # teams named in the Fixture Planner's "Target now" and "Avoid now" (the card's lines)
+
+
+def target_avoid(ranked: pd.DataFrame, by: list[str], n: int = FIXTURE_CALL_TEAMS) -> tuple[list, list]:
+    """(Target, Avoid) team names: the easiest by `by` (lower is easier) and the hardest, hardest first.
+    A team is in one list at most: with too few teams for both, the easier half is Target, the harder
+    half Avoid, and a middle team in neither."""
+    k = min(int(n), len(ranked) // 2)
+    if k <= 0:
+        return [], []
+    target = ranked.nsmallest(k, by)
+    avoid = ranked.drop(index=target.index).nlargest(k, by)
+    return target["Team"].tolist(), avoid["Team"].tolist()
+
+
 # Fixture Planner presets, by FPL's club code (bootstrap-static teams[].code: the same every season,
 # unlike teams[].id, which follows each season's alphabetical order).
 TOP6_CLUB_CODES = (3, 8, 14, 43, 1, 6)     # Arsenal, Chelsea, Liverpool, Man City, Man Utd, Spurs
