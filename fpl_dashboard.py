@@ -1403,10 +1403,9 @@ def render_settings_page(money_md: str, data_status: str) -> None:
     the bank reminder, Refresh, the data status and Report a problem (the old sidebar's contents)."""
     st.markdown("<div class='fl-card-title'>Your team</div>", unsafe_allow_html=True)
     team_cols = st.columns([3, 1], gap="small", vertical_alignment="bottom")
-    team_cols[0].text_input("FPL team ID or link", key="cfg_team_id_text", placeholder="e.g. 5558831",
-                            help="The number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), "
-                                 "or the whole link.")
+    team_cols[0].text_input("FPL team ID or link", key="cfg_team_id_text", placeholder="e.g. 5558831")
     team_cols[1].button("GO", width="stretch", key="apply_team_id_btn", type="primary", on_click=_apply_team_id)
+    st.caption("The number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.")
     if st.session_state.get("_team_id_message"):
         st.warning(st.session_state["_team_id_message"])
     if st.button("Find your ID", key="open_team_id_help"):

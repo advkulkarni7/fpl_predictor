@@ -385,10 +385,14 @@ def exercise_controls(page, pg: str, cfg: str, vp: dict) -> list:
             log.append({"control": f"screenshot tab {name}", "fail": str(e)[:120]})
     # expanders (open each, then screenshot the page full)
     for i, s in enumerate(page.query_selector_all(f'{main} [data-testid="stExpander"] summary')):
+        if not s.is_visible():      # inside a tab the pass has just left: not on screen
+            continue
         name = (s.inner_text() or f"exp{i}").strip()
         timed(page, lambda s=s: s.click(), f"expander {name}", log, cfg, pg)
     # radios in the main area (each option)
     for gi, grp in enumerate(page.query_selector_all(f'{main} [data-testid="stRadio"]')):
+        if not grp.is_visible() or grp.evaluate("e => !!e.closest('[class*=\"st-key-view_\"]')"):
+            continue        # hidden, or the view switch (it changes the page: the views are captured as pages)
         labels = grp.query_selector_all("label")
         for l in labels[1:] + labels[:1]:
             name = (l.inner_text() or "").strip()
@@ -398,6 +402,8 @@ def exercise_controls(page, pg: str, cfg: str, vp: dict) -> list:
         boxes = page.query_selector_all(f'{main} [data-testid="stSelectbox"]')
         if si >= len(boxes):
             break
+        if not boxes[si].is_visible():
+            continue
         lbl = (boxes[si].query_selector("label") or boxes[si]).inner_text().strip()[:40]
         try:
             boxes[si].query_selector('[data-baseweb="select"]').click()
