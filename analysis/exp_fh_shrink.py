@@ -2,10 +2,11 @@
 
 Picking the top projected XI from ~700 players favours the most over-projected ones, so the predicted
 Free Hit gain overstates the real one. For each XI-GW of the season replay (app strategy, every
-start, no chips; both seasons): the Free Hit XI is the exact best XI by the production prediction
-within the squad's value + bank minus the bench reserve and 3 per club (chip_planner.free_hit_xi); the
-own XI is the squad's best XI; captains (top predicted) count twice on both sides. Ratio = actual
-gain / predicted gain, summed over XI-GWs: the shrink the planner should use.
+start, no chips; both seasons): the Free Hit XI is the XI of chip_planner.free_hit_pick (since the
+fh-squad branch the full 15 within the squad's value + bank; the recorded ratio 1.03 used the old
+XI-only pick, which kept £17M back for a bench), 3 per club; the own XI is the squad's best XI;
+captains (top predicted) count twice on both sides. Ratio = actual gain / predicted gain, summed over
+XI-GWs: the shrink the planner should use.
 
   .venv\\Scripts\\python analysis\\exp_fh_shrink.py
 """
@@ -56,11 +57,11 @@ def main():
                 squad = P[P.player_id.isin(r.squad)].rename(columns={"pred": "expected_pts"})
                 own_xi, _ = tm.lineup(squad, "expected_pts")
                 own_pred, own_act = xi_value(own_xi, "expected_pts", "act")
-                budget = float(squad.price.sum()) + float(r.bank) - cp._FH_BENCH_RESERVE
-                fh = cp.free_hit_xi(P[P.pred > 0.5], "pred", budget=budget, club_cap=3)
+                budget = float(squad.price.sum()) + float(r.bank)
+                fh = cp.free_hit_pick(P.rename(columns={"pred": "expected_pts"}), k, k, budget).xi
                 if len(fh) < 11:
                     continue
-                fh_pred, fh_act = xi_value(fh, "pred", "act")
+                fh_pred, fh_act = xi_value(fh, "_p", "act")
                 rows.append({"season": s, "gw": k, "pred_gain": fh_pred - own_pred, "actual_gain": fh_act - own_act})
         print(f"  [{s}] {sum(1 for x in rows if x['season'] == s)} XI-GWs", flush=True)
     R = pd.DataFrame(rows)

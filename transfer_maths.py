@@ -24,6 +24,7 @@ Budgets use selling prices (sell_price) for the players sold; at most 3 players 
 """
 from __future__ import annotations
 
+import functools
 import itertools
 from functools import reduce
 
@@ -34,6 +35,7 @@ HIT = 4
 MAX_PER_CLUB = 3
 MAX_FREE_TRANSFERS = 5
 POS = ("Goalkeeper", "Defender", "Midfielder", "Forward")
+POS_SHORT = {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}   # FPL's short names
 # (GK, DEF, MID, FWD) for every legal FPL formation
 FORMATIONS = [(1, d, m, 10 - d - m) for d in range(3, 6) for m in range(2, 6) if 1 <= 10 - d - m <= 3]
 
@@ -83,12 +85,23 @@ def shift_to_next_gw(df: pd.DataFrame, next_gw: int) -> tuple[pd.DataFrame, bool
             out[c] = (new * ratio.fillna(ratio.median() if ratio.notna().any() else 1.0)).round(2)
     out["expected_pts"] = new.round(3)
     if {"pts_low", "pts_high"}.issubset(out.columns):
-        out["captain_ev"] = (2.0 * new + 0.15 * (out["pts_high"] - out["pts_low"])).round(2)
+        out["captain_ev"] = captain_ev(new, out["pts_low"], out["pts_high"])
     else:
-        out["captain_ev"] = (2.0 * new).round(2)
+        out["captain_ev"] = captain_ev(new)
     started = [c for c in out.columns if c.startswith(("proj_gw", "start_gw"))
                and c.split("gw")[-1].isdigit() and int(c.split("gw")[-1]) < int(next_gw)]
     return out.drop(columns=started), True
+
+
+CAP_EV_RANGE = 0.15   # Cap EV's bonus per point of the high-low gap (fpl_phase2_fixtures' captain score)
+
+
+def captain_ev(pts, low=None, high=None) -> pd.Series:
+    """Cap EV, the captain score: 2 x points + CAP_EV_RANGE x the high-low gap (2 x points without one)."""
+    base = 2.0 * pd.to_numeric(pts, errors="coerce")
+    if low is None or high is None:
+        return base.round(2)
+    return (base + CAP_EV_RANGE * (pd.to_numeric(high, errors="coerce") - pd.to_numeric(low, errors="coerce"))).round(2)
 
 
 def point_columns(df: pd.DataFrame) -> list[str]:
@@ -289,22 +302,40 @@ def autosub_points(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_p
     bench_pos = bench["position"].tolist()
     by_pos = {p: [c for q, c in zip(xi_pos, cx) if q == p] for p in POS}
     dists = {p: _absent_count_dist(v) for p, v in by_pos.items()}
-    order = [p for p in POS for _ in by_pos[p]]          # XI order: GK, DEF, MID, FWD
+    order = tuple(p for p in POS for _ in by_pos[p])     # XI order: GK, DEF, MID, FWD
+    bench_t = tuple(bench_pos)
+    # every bench outcome (who plays) with its chance, worked out once rather than per absence pattern
+    outcomes = []
+    for plays in itertools.product((False, True), repeat=len(bench_pos)):
+        chance = 1.0
+        for j, s in enumerate(plays):
+            chance *= cb[j] if s else 1.0 - cb[j]
+        outcomes.append((plays, chance))
     total = 0.0
     for counts in np.ndindex(*(len(dists[p]) for p in POS)):
-        w = float(np.prod([dists[p][k] for p, k in zip(POS, counts)]))
+        w = 1.0
+        for p, k in zip(POS, counts):
+            w *= dists[p][k]
         if w < AUTOSUB_MIN_WEIGHT:
             continue
         absent = []
         for p, k in zip(POS, counts):
             absent += [True] * k + [False] * (len(by_pos[p]) - k)
-        for plays in np.ndindex(*([2] * len(bench_pos))):
-            pw = w * float(np.prod([cb[j] if s else 1.0 - cb[j] for j, s in enumerate(plays)]))
+        absent = tuple(absent)
+        for plays, chance in outcomes:
+            pw = w * chance
             if pw < AUTOSUB_MIN_WEIGHT:
                 continue
-            on = autosubs(order, absent, bench_pos, [bool(s) for s in plays])
+            on = _autosubs_on(order, absent, bench_t, plays)
             total += pw * sum(if_plays[j] for j in range(len(on)) if on[j])
     return round(total, 3)
+
+
+@functools.lru_cache(maxsize=65536)
+def _autosubs_on(xi_pos: tuple, absent: tuple, bench_pos: tuple, plays: tuple) -> tuple:
+    """autosubs() for one outcome, cached: it depends only on positions, so the same outcomes come up
+    again across bench orders, squads and GWs."""
+    return tuple(autosubs(list(xi_pos), list(absent), list(bench_pos), list(plays)))
 
 
 def low_start_warnings(roles: dict) -> list[str]:
@@ -352,10 +383,12 @@ def best_bench(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts")
     gk = bench[bench["position"] == "Goalkeeper"]
     out = bench[bench["position"] != "Goalkeeper"]
     cx = play_chance(xi)
+    cb_out, cb_gk = play_chance(out), play_chance(gk)      # each player's own chance: once, not per order
     best, best_pts = None, -1.0
     for perm in itertools.permutations(range(len(out))):
         order = pd.concat([out.iloc[list(perm)], gk])
-        pts = autosub_points(xi, order, col, chance_xi=cx)
+        chance = pd.concat([cb_out.iloc[list(perm)], cb_gk])
+        pts = autosub_points(xi, order, col, chance_xi=cx, chance_bench=chance)
         if pts > best_pts + 1e-9:
             best, best_pts = order, pts
     return best.reset_index(drop=True), best_pts
@@ -442,14 +475,21 @@ def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
     total_xpts is lineup's total (top scorer doubled), before autosubs (xi_total_and_range adds them). A player
     with no fixture next GW (is_blank_next_gw) counts 0. start_warnings: captain / vice-captain with a
     start chance under LOW_START."""
-    xi, total = _lineup_blanks_zero(squad, col)
-    xi = xi.drop(columns="captain")
+    xi, _ = _lineup_blanks_zero(squad, col)
+    return set_xi(xi.drop(columns="captain"), squad[~squad["player_id"].isin(xi["player_id"])], col)
+
+
+def set_xi(xi: pd.DataFrame, bench: pd.DataFrame, col: str = "expected_pts") -> dict:
+    """pick_xi's answer for a given starting XI (in position order) and bench: captain by Cap EV (xPts
+    without it), vice-captain, the bench in autosub order; total_xpts the XI with its top scorer
+    doubled, a blank counting 0."""
     if xi.empty:
-        return {"formation": "", "starting_xi": xi, "bench": squad.head(0), "captain": None,
+        return {"formation": "", "starting_xi": xi, "bench": bench.head(0), "captain": None,
                 "vice_captain": None, "total_xpts": 0.0, "autosub_xpts": 0.0, "blank_on_bench": 0,
                 "start_warnings": []}
+    pts = _pts(xi, col).where(~_blank(xi), 0.0)
     captain = xi.loc[captain_score(xi, col).fillna(-1e9).idxmax()]
-    bench, auto = best_bench(xi, squad[~squad["player_id"].isin(xi["player_id"])], col)
+    bench, auto = best_bench(xi, bench, col)
     vice = vice_captain(xi, captain["player_id"], col)
     counts = xi["position"].value_counts()
     return {
@@ -458,12 +498,32 @@ def pick_xi(squad: pd.DataFrame, col: str = "expected_pts") -> dict:
         "bench": bench,
         "captain": captain,
         "vice_captain": vice,
-        "total_xpts": total,
+        "total_xpts": round(float(pts.sum() + pts.max()), 2),
         "autosub_xpts": auto,
         "start_warnings": low_start_warnings({"Captain": captain, "Vice-captain": vice}),
         "blank_on_bench": int(bench["is_blank_next_gw"].fillna(False).astype(bool).sum())
         if "is_blank_next_gw" in bench.columns else 0,
     }
+
+
+def actual_points(xi: pd.DataFrame, bench: pd.DataFrame, captain_id, vice_id, live: dict) -> dict:
+    """What a line-up scored in a finished GW, as FPL counts it: the XI's points, autosubs (autosubs: a
+    starter with 0 minutes is replaced by the first bench player who played, keeping a legal formation)
+    and the captain's points once more, or the vice-captain's if the captain played 0 minutes. live:
+    {player_id: {"points", "minutes"}}. Returns {"points", "autosubs", "captain_played"}."""
+    def stat(i, key: str) -> float:
+        return float((live.get(int(i)) or {}).get(key, 0) or 0)
+    ids, b_ids = [int(i) for i in xi["player_id"]], [int(i) for i in bench["player_id"]]
+    absent = [stat(i, "minutes") <= 0 for i in ids]
+    on = autosubs(xi["position"].tolist(), absent, bench["position"].tolist(), [stat(j, "minutes") > 0 for j in b_ids])
+    total = (sum(stat(i, "points") for i, a in zip(ids, absent) if not a)
+             + sum(stat(j, "points") for j, o in zip(b_ids, on) if o))
+    cap_played = captain_id is not None and stat(captain_id, "minutes") > 0
+    if cap_played:
+        total += stat(captain_id, "points")
+    elif vice_id is not None and stat(vice_id, "minutes") > 0:
+        total += stat(vice_id, "points")
+    return {"points": round(total, 1), "autosubs": int(sum(on)), "captain_played": bool(cap_played)}
 
 
 def formation_totals(squad: pd.DataFrame, col: str = "expected_pts") -> list[dict]:
