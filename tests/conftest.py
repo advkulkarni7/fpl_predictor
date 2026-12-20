@@ -29,6 +29,8 @@ def goto(at, page: str) -> None:
     from streamlit.util import calc_md5
     path, view = app_nav.WHERE[page]
     at._page_hash = calc_md5(path)
+    if page == "My Squad":    # step C: My Squad's sections are Home's "More about my team"
+        at.session_state["fl_more_team"] = True
     if view:
         at.query_params["view"] = view
     elif "view" in at.query_params:

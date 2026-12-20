@@ -116,6 +116,54 @@ button[data-testid="stBaseButton-segmented_controlActive"] * {{ color: var(--fl-
 button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-card) !important; color: var(--fl-text) !important; border-color: var(--fl-border) !important; }}
 [data-testid="stSegmentedControl"] button, button[data-testid^="stBaseButton-segmented_control"] {{ padding: 0 18px !important; }}
 [data-testid="stSegmentedControl"] button p, button[data-testid^="stBaseButton-segmented_control"] p {{ font-size: 16px !important; font-weight: 600; }}
+/* Home (step C): the deadline, the call cards, the pitch, Worth a look and Money */
+.fl-deadline {{ font-size: 16px; line-height: 22px; color: var(--fl-text); font-weight: 600; margin: 0 0 2px; }}
+.home-decision-card {{ border-radius: 28px !important; padding: 18px 20px !important; }}
+.home-decision-card .kpi-label {{ margin-bottom: 2px; }}
+.home-decision-card .home-decision-value {{ font-size: 22px !important; line-height: 28px !important; font-weight: 800 !important;
+  font-stretch: 112%; color: var(--fl-text) !important; }}
+.home-decision-card .home-decision-sub {{ font-size: 16px !important; line-height: 22px !important; color: var(--fl-text-2) !important; margin-top: 6px; }}
+.fl-moves {{ display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }}
+.fl-move {{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }}
+.fl-side {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; }}
+.fl-side-text {{ display: inline-flex; flex-direction: column; }}
+.fl-tag {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); }}
+.fl-pname {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
+.fl-arrow {{ font-size: 20px; color: var(--fl-accent); padding: 0 4px; }}
+.fl-hit {{ align-self: flex-start; padding: 2px 12px; border: 1px solid var(--fl-warn-dot); color: var(--fl-warn); font-size: 13px; font-weight: 700; }}
+[class*="st-key-fl_home_"] [data-testid="stPageLink"] a {{ padding: 0 12px !important; border-radius: 999px !important; }}
+[class*="st-key-fl_home_"] [data-testid="stPageLink"] a p {{ color: var(--fl-accent) !important; font-weight: 700 !important; }}
+.fl-card-title {{ margin: 8px 0 6px; }}
+.fl-stats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }}
+.fl-list {{ list-style: none; margin: 6px 0 0; padding: 0; }}
+.fl-list li {{ font-size: 16px; line-height: 22px; color: var(--fl-text); margin: 0 0 8px; }}
+.fl-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 999px; background: var(--fl-warn-dot); margin-right: 8px; }}
+.fl-warn {{ color: var(--fl-warn); font-weight: 700; }}
+.fl-details {{ border: 1px solid var(--fl-accent) !important; margin: 4px 0 8px; }}
+.fl-details-head {{ display: flex; align-items: center; gap: 12px; }}
+.fl-pname-big {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
+.fl-line {{ font-size: 16px; line-height: 22px; margin-top: 8px; color: var(--fl-text); }}
+.fl-cols {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }}
+.fl-fdr {{ color: var(--fl-text-2); font-size: 13px; }}
+/* the pitch: one row per line, never wrapping; each player a real button with his shirt */
+[class*="st-key-fl_pitch_"] {{ flex-wrap: nowrap !important; justify-content: center !important; gap: 4px !important;
+  background: var(--fl-card); border: 1px dashed var(--fl-dashed); border-radius: 20px; padding: 6px 4px !important; margin-bottom: 6px; }}
+[class*="st-key-fl_pitch_"] > div {{ flex: 1 1 0 !important; min-width: 0 !important; max-width: 132px !important; width: auto !important; }}
+[class*="st-key-fl_pl_"] button {{ width: 100% !important; min-height: 92px !important; padding: 40px 2px 6px !important;
+  border-radius: 14px !important; white-space: pre-line !important; }}
+[class*="st-key-fl_pl_"] button[kind="primary"], [class*="st-key-fl_pl_"] button[data-testid="stBaseButton-primary"] {{
+  outline: 3px solid var(--fl-accent) !important; outline-offset: -3px; }}
+[class*="st-key-fl_pitch_"] [class*="st-key-fl_pl_"] button[data-testid="stBaseButton-primary"] *,
+[class*="st-key-fl_pitch_"] [class*="st-key-fl_pl_"] button[kind="primary"] * {{ color: var(--fl-text) !important; }}
+[class*="st-key-fl_pl_"] button p {{ font-size: 13px !important; line-height: 16px !important; font-weight: 600 !important;
+  white-space: pre-line !important; overflow-wrap: anywhere; font-stretch: 85%; text-align: center; }}
+[class*="st-key-fl_pl_"] button strong {{ font-size: 15px; line-height: 18px; font-weight: 700; }}
+/* the placeholder while the plan is made: the three cards, empty, shimmering (still under reduce-motion) */
+.fl-wait-wrap {{ display: grid; gap: 12px; margin: 8px 0 12px; }}
+.fl-skel {{ height: 22px; border-radius: 999px; margin-top: 10px; background: linear-gradient(90deg, var(--fl-border) 25%, var(--fl-dashed) 50%, var(--fl-border) 75%);
+  background-size: 200% 100%; animation: fl-shimmer 1.4s linear infinite; }}
+.fl-skel-short {{ width: 60%; }}
+@keyframes fl-shimmer {{ from {{ background-position: 200% 0; }} to {{ background-position: -200% 0; }} }}
 /* tables: Streamlit's grid on laptops; the same rows as stacked cards on phones (show_table) */
 .fl-rows {{ display: none; }}
 .fl-row {{ background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 14px; padding: 10px 14px; margin: 0 0 8px; }}
@@ -158,10 +206,10 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   width: calc(100% + 48px) !important; max-width: none !important;
   align-items: center !important; gap: 4px !important; flex-wrap: nowrap !important; }}
 .st-key-fl_topbar > div {{ width: auto !important; flex: 0 0 auto !important; }}
-.st-key-fl_topbar .fl-brand {{ font-weight: 800; font-stretch: 125%; font-size: 18px; line-height: 22px; color: var(--fl-text); white-space: nowrap; margin-right: 16px; }}
+.st-key-fl_topbar .fl-brand {{ font-weight: 800; font-stretch: 112%; font-size: 18px; line-height: 22px; color: var(--fl-text); white-space: nowrap; margin-right: 8px; }}
 .st-key-fl_topbar .fl-brand b {{ color: var(--fl-accent); }}
 .st-key-fl_topbar [data-testid="stPageLink"] a {{
-  border-radius: 999px !important; padding: 0 16px !important; background: transparent !important; border: 1px solid transparent !important;
+  border-radius: 999px !important; padding: 0 12px !important; background: transparent !important; border: 1px solid transparent !important;
   display: flex; align-items: center; }}
 .st-key-fl_topbar [data-testid="stPageLink"] a p, .st-key-fl_topbar [data-testid="stPageLink"] a span {{ color: var(--fl-text) !important; font-size: 16px !important; font-weight: 600 !important; }}
 .st-key-fl_topbar [data-testid="stPageLink"] a:hover {{ background: rgba(255,212,92,0.10) !important; }}

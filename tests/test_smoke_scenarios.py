@@ -61,13 +61,12 @@ def journey(at, backup: bool = False):
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     home = _go(at, "Home")
-    if not backup:
-        assert _home_card(home, "Transfer") == "QUICK CHECK"
-        assert "PLAY " not in _text(home)
+    first = _home_card(home, "Transfer")      # step C: the plan's call on the first visit, no quick check
     _go(at, "My Squad")
     tp = _go(at, "Transfer Planner")
     call = _tp_call(tp)
     assert re.fullmatch(CALLS, call), call
+    assert first == call                                            # the same call from the first visit
     chips = _go(at, "Use Chips")
     calls = [d.value for d in chips.dataframe if {"Chip", "Call"} <= set(d.value.columns)]
     plays = dict(zip(calls[0]["Chip"], calls[0]["Call"])) if calls else {}
