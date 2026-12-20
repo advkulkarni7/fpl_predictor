@@ -62,9 +62,10 @@ def test_minutes_risk_flags_and_ownership():
 
 
 def test_ownership_reads_like_fpl_without_a_trailing_zero():
-    assert ui_html.owned_text(42.0) == "42% owned"
-    assert ui_html.owned_text(12.34) == "12.3% owned"
-    assert ui_html.owned_text(0.9) == "0.9% owned"
+    # the number and "owned" joined by a non-breaking space: a line never ends between them (layout check A5)
+    assert ui_html.owned_text(42.0) == "42%\u00a0owned"
+    assert ui_html.owned_text(12.34) == "12.3%\u00a0owned"
+    assert ui_html.owned_text(0.9) == "0.9%\u00a0owned"
     assert ui_html.owned_text(None) == "" and ui_html.owned_text(float("nan")) == ""
 
 
@@ -142,7 +143,7 @@ def test_use_chips_shows_the_free_hit_entry_list():
     entry = next(str(m.value) for m in at.markdown if "Starting XI" in str(m.value))
     assert "Bench, in autosub order" in entry and "<table" not in entry
     assert entry.count("C captain") == 1 and entry.count("V vice") == 1
-    cost = re.search(r"Costs \*\*£(\d+\.\d)M\*\* of £(\d+\.\d)M · \*\*£(\d+\.\d)M left\*\* · (\d+) changes? from your squad", md)
+    cost = re.search(r"Costs \*\*£(\d+\.\d)M\*\* of £(\d+\.\d)M · \*\*£(\d+\.\d)M\s+left\*\* · (\d+) changes? from your squad", md)
     assert cost and float(cost.group(1)) <= float(cost.group(2)) + 1e-9
     assert any("Prices as of the last FPL update" in str(c.value) for c in at.caption)
     code = "\n".join(str(c.value) for c in at.code)

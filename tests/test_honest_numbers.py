@@ -151,7 +151,7 @@ def test_my_squads_bench_boost_box_matches_use_chips():
     at.run()
     assert not at.exception
     import html
-    text = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    text = html.unescape(" ".join(str(m.value) for m in at.markdown)).replace("\u00a0", " ")   # A5's unit spaces
     box = re.search(r"<div class='rec-box'> <div class='kpi-label'>Bench Boost</div>.*?</ul>", text, re.S)
     assert box, "no Bench Boost box on My Squad"
     assert bb["Call"].upper() in box.group(0).upper() and bb["Why"] in box.group(0), (bb.to_dict(), box.group(0))

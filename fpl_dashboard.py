@@ -218,34 +218,21 @@ html, body {
 }
 .kpi-label {
     font-family: var(--fl-font);
-    font-size: 0.8125rem;
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
+    font-size: 13px;
     color: var(--accent);
     margin-bottom: 0.3rem;
 }
 .kpi-value {
-    font-size: 1.75rem;
+    font-size: 22px;
     font-weight: 800;
     color: var(--primary);
     line-height: 1;
 }
 .kpi-delta {
     font-family: var(--fl-font);
-    font-size: 0.8125rem;
+    font-size: 13px;
     color: var(--muted);
     margin-top: 0.2rem;
-}
-
-.section-header {
-    font-size: 0.8125rem;
-    font-family: var(--fl-font);
-    text-transform: uppercase;
-    letter-spacing: 0.18em;
-    color: var(--accent);
-    margin-bottom: 0.95rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--line);
 }
 
 .transfer-card {
@@ -265,13 +252,13 @@ html, body {
 .transfer-in  { color: var(--primary); font-weight: 700; }
 .transfer-gain {
     font-family: var(--fl-font);
-    font-size: 1.02rem;
+    font-size: 16px;
     color: var(--primary);
 }
 
-.badge-low  { color: var(--danger); font-weight: 700; font-size: 0.8125rem; }
-.badge-med  { color: var(--warning); font-weight: 700; font-size: 0.8125rem; }
-.badge-ok   { color: var(--primary); font-weight: 700; font-size: 0.8125rem; }
+.badge-low  { color: var(--danger); font-weight: 700; font-size: 13px; }
+.badge-med  { color: var(--warning); font-weight: 700; font-size: 13px; }
+.badge-ok   { color: var(--primary); font-weight: 700; font-size: 13px; }
 
 .rec-box {
     background: linear-gradient(160deg, #17284D 0%, #17284D 100%);
@@ -310,8 +297,7 @@ html, body {
 .lineup-label {
     text-align: center;
     font-family: var(--fl-font);
-    font-size: 0.8125rem;
-    letter-spacing: 0.16em;
+    font-size: 13px;
     color: #A9B6CF;
     margin-top: 0.35rem;
 }
@@ -337,7 +323,7 @@ html, body {
 }
 .xi-pts {
     font-family: var(--fl-font);
-    font-size: 0.8125rem;
+    font-size: 13px;
     font-weight: 700;
     border-radius: 999px;
     padding: 0.1rem 0.42rem;
@@ -349,7 +335,7 @@ html, body {
 .xi-pts.low   { color: #FFB98A; border-color: rgba(255,185,138,0.45); background: rgba(255,185,138,0.08); }
 .xi-name {
     color: #F3F6FB;            /* the pitch is dark green in both themes */
-    font-size: 0.8125rem;
+    font-size: 13px;
     font-weight: 700;
     white-space: nowrap;
     overflow: hidden;
@@ -360,12 +346,12 @@ html, body {
     align-items: center;
     gap: 0.3rem;
     color: #A9B6CF;
-    font-size: 0.8125rem;
+    font-size: 13px;
     margin-top: 0.2rem;
 }
 .xi-role {
     font-family: var(--fl-font);
-    font-size: 0.8125rem;
+    font-size: 13px;
     border-radius: 999px;
     padding: 0.09rem 0.36rem;
     border: 1px solid #2B3D66;
@@ -379,7 +365,7 @@ html, body {
 [data-testid="stTabs"] button {
     font-family: var(--fl-font);
     font-weight: 700;
-    font-size: 0.84rem;
+    font-size: 13px;
     color: #A9B6CF;
     transition: color 180ms ease, transform 180ms ease;
 }
@@ -394,7 +380,7 @@ html, body {
 
 .dataframe {
     font-family: var(--fl-font);
-    font-size: 0.8125rem;
+    font-size: 13px;
 }
 
 .js-plotly-plot {
@@ -420,11 +406,11 @@ html, body {
 }
 [data-testid="stMetricLabel"] {
     color: var(--accent) !important;
-    font-size: 0.8125rem !important;
+    font-size: 13px !important;
 }
 [data-testid="stMetricValue"] {
     color: var(--primary) !important;
-    font-size: 1.5rem !important;
+    font-size: 22px !important;
 }
 [data-testid="stMetricDelta"] {
     color: var(--muted) !important;
@@ -466,14 +452,14 @@ html, body {
         padding: 1rem 0.8rem 1.3rem;
     }
     [data-testid="stMetricValue"] {
-        font-size: 1.3rem !important;
+        font-size: 22px !important;
     }
     .xi-tile {
         width: clamp(114px, 40vw, 138px);
         padding: 0.4rem 0.45rem;
     }
-    .xi-name { font-size: 0.8125rem; }
-    .xi-meta { font-size: 0.8125rem; }
+    .xi-name { font-size: 13px; }
+    .xi-meta { font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -667,7 +653,7 @@ def global_styles_css(tokens: dict) -> str:
             box-shadow: inset 3px 0 0 {active_border};
         }}
         [data-testid="stSidebar"] div[data-testid="stRadio"]:has(input[aria-label="{nav_radio_key}"]) label p {{
-            font-size: 0.86rem !important;
+            font-size: 13px !important;
             font-weight: 700 !important;
             letter-spacing: 0.01em;
         }}
@@ -703,7 +689,7 @@ def global_styles_css(tokens: dict) -> str:
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stNumberInput label,
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stSelectbox label,
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stToggle label {{
-            font-size: 0.8125rem !important;
+            font-size: 13px !important;
             margin-bottom: 0.06rem !important;
         }}
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stToggle label p {{
@@ -741,12 +727,12 @@ def global_styles_css(tokens: dict) -> str:
             height: 100% !important;
         }}
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stNumberInput [data-baseweb="input"] input {{
-            font-size: 0.86rem !important;
+            font-size: 13px !important;
             padding-top: 0.2rem !important;
             padding-bottom: 0.2rem !important;
         }}
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stTextInput [data-baseweb="input"] input {{
-            font-size: 0.86rem !important;
+            font-size: 13px !important;
             padding-top: 0.2rem !important;
             padding-bottom: 0.2rem !important;
         }}
@@ -779,7 +765,7 @@ def global_styles_css(tokens: dict) -> str:
             display: none !important;
         }}
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stNumberInput button p {{
-            font-size: 0.95rem !important;
+            font-size: 16px !important;
             line-height: 1 !important;
         }}
         [data-testid="stSidebar"] [data-testid="stExpanderDetails"] .stNumberInput [data-baseweb="input"] input {{
@@ -813,7 +799,7 @@ def global_styles_css(tokens: dict) -> str:
             text-overflow: clip !important;
             line-height: 1.0 !important;
             letter-spacing: 0 !important;
-            font-size: 1rem !important;
+            font-size: 16px !important;
         }}
 
         /* The one header line (ui_html.header_html): page, team, GW, deadline, bank, FT, data status */
@@ -825,9 +811,9 @@ def global_styles_css(tokens: dict) -> str:
             padding: 0.6rem 0.9rem;
             margin-bottom: 0.9rem;
             color: {tokens["muted"]};
-            font-size: 0.9rem;
+            font-size: 13px;
         }}
-        .fpl-header .hdr-page {{ font-size: 1.1rem; font-weight: 800; color: {tokens["text"]}; }}
+        .fpl-header .hdr-page {{ font-size: 22px; font-weight: 800; color: {tokens["text"]}; }}
         .fpl-header .hdr-team {{ font-weight: 700; color: {tokens["text"]}; }}
         .fpl-header .hdr-item + .hdr-item::before {{ content: "\\00b7"; margin-right: 0.9rem; color: {tokens["line_strong"]}; }}
         .fpl-header .hdr-amber, .fpl-header .hdr-waiting, .fpl-header .hdr-unknown {{ color: {tokens["warning"]}; font-weight: 700; }}
@@ -872,7 +858,7 @@ def global_styles_css(tokens: dict) -> str:
             border-radius: 10px;
             padding: 0.42rem 0.58rem;
             margin: 0.2rem 0;
-            font-size: 0.8125rem;
+            font-size: 13px;
             color: {tokens["text"]};
             background: linear-gradient(180deg, {tokens["surface"]} 0%, {tokens["surface_soft"]} 100%);
         }}
@@ -889,23 +875,14 @@ def global_styles_css(tokens: dict) -> str:
             position: relative;
             overflow: hidden;
         }}
-        .rec-box::before {{
-            content: "";
-            position: absolute;
-            inset: 0 auto 0 0;
-            width: 4px;
-            background: {tokens["primary"]};
-        }}
         .rec-box.warning {{
             background: linear-gradient(180deg, {tokens["surface"]} 0%, {rec_warning_bg} 100%) !important;
             border-color: {tokens["warning"]} !important;
         }}
-        .rec-box.warning::before {{ background: {tokens["warning"]}; }}
         .rec-box.danger {{
             background: linear-gradient(180deg, {tokens["surface"]} 0%, {rec_danger_bg} 100%) !important;
             border-color: {tokens["danger"]} !important;
         }}
-        .rec-box.danger::before {{ background: {tokens["danger"]}; }}
         .kpi-label, [data-testid="stMetricLabel"] {{
             color: {tokens["muted"]} !important;
             font-family: var(--fl-font) !important;
@@ -916,11 +893,6 @@ def global_styles_css(tokens: dict) -> str:
         }}
         .kpi-delta, [data-testid="stMetricDelta"] {{
             color: {tokens["muted"]} !important;
-        }}
-        .section-header {{
-            color: {tokens["primary"]} !important;
-            border-bottom-color: {tokens["line"]} !important;
-            font-family: var(--fl-font) !important;
         }}
 
         [data-testid="stMetric"] {{
@@ -1140,7 +1112,7 @@ def global_styles_css(tokens: dict) -> str:
         .stTextInput label, .stTextArea label, .stSlider label,
         .stToggle label {{
             color: {tokens["muted"]} !important;
-            font-size: 0.82rem !important;
+            font-size: 13px !important;
             font-weight: 600 !important;
         }}
         .stSlider [role="slider"] {{
@@ -1309,10 +1281,10 @@ def global_styles_css(tokens: dict) -> str:
             .fpl-header {{ padding: 0.5rem 0.7rem; margin-bottom: 0.65rem; gap: 0.2rem 0.7rem; }}
             .fpl-header .hdr-item + .hdr-item::before {{ margin-right: 0.7rem; }}
             [data-testid="stMetricValue"] {{
-                font-size: 1.15rem !important;
+                font-size: 22px !important;
             }}
             [data-testid="stTabs"] button {{
-                font-size: 0.8125rem !important;
+                font-size: 13px !important;
             }}
             .home-decision-card {{
                 min-height: 104px;
@@ -1325,7 +1297,7 @@ def global_styles_css(tokens: dict) -> str:
                 -webkit-line-clamp: 2;
             }}
             .home-risk-line {{
-                font-size: 0.8125rem;
+                font-size: 13px;
                 padding: 0.45rem 0.55rem;
             }}
         }}
@@ -1363,14 +1335,16 @@ def _apply_team_id() -> None:
         st.session_state["_team_id_message"] = "Enter your team ID (a number) or paste your FPL team link, then GO."
 
 
-def render_settings_page(money_md: str, data_status: str) -> None:
+def render_settings_page(money_md: str) -> None:
     """Settings (under More): team ID, finding it, bank override and the money available, free transfers,
-    the bank reminder, Refresh, the data status and Report a problem (the old sidebar's contents)."""
+    the bank reminder, Refresh and Report a problem (the old sidebar's contents); the data status is at the page's
+    foot, once (layout check G1). One column at most SETTINGS_MAX_PX wide (floodlit.CSS: G3)."""
     st.markdown("<div class='fl-card-title'>Your team</div>", unsafe_allow_html=True)
+    # the hint above its field, not under GO on a phone (layout check G3)
+    st.caption("The number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.")
     team_cols = st.columns([3, 1], gap="small", vertical_alignment="bottom")
     team_cols[0].text_input("FPL team ID or link", key="cfg_team_id_text", placeholder="e.g. 5558831")
     team_cols[1].button("GO", width="stretch", key="apply_team_id_btn", type="primary", on_click=_apply_team_id)
-    st.caption("The number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.")
     if st.session_state.get("_team_id_message"):
         st.warning(st.session_state["_team_id_message"])
     if st.button("Find your ID", key="open_team_id_help"):
@@ -1401,7 +1375,6 @@ def render_settings_page(money_md: str, data_status: str) -> None:
         st.session_state["team_refresh_n"] = team_refresh_n() + 1
         st.session_state["run"] = True
         st.rerun()
-    st.caption(data_status)
     # Report a problem: a new GitHub issue (no team ID: issues are public)
     from urllib.parse import quote as _q
     issue = ("https://github.com/advkulkarni7/fpl_predictor/issues/new?title=" + _q("Problem in the app")
@@ -1441,8 +1414,8 @@ You must use a web browser — the Team ID is not visible in the official FPL mo
 
 5. Your Team ID is the number between /entry/ and the next /.
 
-Example URL:
-https://fantasy.premierleague.com/entry/12345/history
+Example address (not a link):
+`fantasy.premierleague.com/entry/12345/history`
 
 ✅ Team ID: 12345
 
@@ -1481,62 +1454,65 @@ If the ID doesn’t show, make sure you’re on the website in a browser, not th
             st.markdown(help_body)
 
 
+ENTRY_COLUMNS = (1.0, 2.0, 1.0)   # the entry card in the middle half of a laptop's width (the whole width on a phone)
+
+
 def render_entry_gate():
     """Full-page entry gate shown before loading the main dashboard."""
     st.markdown(
         """
         <style>
         .st-key-entry_gate_card {
-            background: linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%) !important;
-            border: 1px solid var(--line) !important;
-            border-radius: 16px !important;
-            box-shadow: var(--shadow) !important;
-            padding: 1.4rem 1.3rem 1.1rem !important;
+            background: var(--fl-card) !important;
+            border: 1px solid var(--fl-border) !important;
+            border-radius: 28px !important;
+            box-shadow: none !important;
+            padding: 24px 24px 20px !important;
             margin: 0 auto !important;
             max-width: 660px !important;
         }
         .entry-kicker {
-            font-size: 0.8125rem;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
-            color: var(--muted);
-            margin-bottom: 0.3rem;
+            font-size: 15px;
+            line-height: 22px;
+            font-weight: 600;
+            color: var(--fl-text-2);
+            margin-bottom: 4px;
         }
         .entry-title {
-            font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+            font-size: 32px;
             font-weight: 800;
-            line-height: 1.1;
-            color: var(--text);
-            margin: 0 0 0.35rem 0;
+            line-height: 38px;
+            color: var(--fl-text);
+            margin: 0 0 8px 0;
         }
         .entry-sub {
-            color: var(--muted);
-            font-size: 0.92rem;
-            line-height: 1.55;
-            margin-bottom: 0.9rem;
+            color: var(--fl-text-2);
+            font-size: 16px;
+            line-height: 22px;
+            margin-bottom: 16px;
         }
         .entry-steps {
-            background: rgba(255,255,255,0.03);
-            border: 1px solid var(--line);
-            border-radius: 10px;
-            padding: 0.75rem 0.9rem;
-            margin-bottom: 0.9rem;
+            background: var(--fl-page);
+            border: 1px solid var(--fl-border);
+            border-radius: 20px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
         }
         .entry-step {
             display: flex;
             align-items: flex-start;
-            gap: 0.65rem;
-            margin-bottom: 0.5rem;
-            font-size: 0.84rem;
-            color: var(--text);
-            line-height: 1.45;
+            gap: 10px;
+            margin-bottom: 8px;
+            font-size: 16px;
+            color: var(--fl-text);
+            line-height: 22px;
         }
         .entry-step:last-child { margin-bottom: 0; }
         .entry-step-num {
             background: var(--primary);
             color: var(--bg);
             font-weight: 800;
-            font-size: 0.8125rem;
+            font-size: 13px;
             border-radius: 999px;
             min-width: 1.35rem;
             height: 1.35rem;
@@ -1548,7 +1524,7 @@ def render_entry_gate():
         }
         .entry-url {
             font-family: var(--fl-font);
-            font-size: 0.8125rem;
+            font-size: 13px;
             color: var(--primary);
             background: rgba(255,212,92,0.07);
             border-radius: 5px;
@@ -1566,9 +1542,13 @@ def render_entry_gate():
     )
 
     st.markdown("<div style='height:min(8vh,80px);'></div>", unsafe_allow_html=True)
-    left, center, right = st.columns([1.0, 1.5, 1.0])
+    left, center, right = st.columns(ENTRY_COLUMNS)
     with center:
         with st.container(key="entry_gate_card"):
+            _bad_id = str(st.query_params.get("team_id", "") or "").strip()
+            if _bad_id and _load_last_team_id() is None:      # a link with something that isn't a team ID (E3)
+                st.warning(f"\u201c{_bad_id[:20]}\u201d in the link isn't a team ID. Enter the number from your "
+                           "FPL web address, or paste the link.")
             st.markdown("<div class='entry-kicker'>FPL AI Assistant</div>", unsafe_allow_html=True)
             st.markdown("<div class='entry-title'>Your personal FPL decision engine</div>", unsafe_allow_html=True)
             st.markdown(
@@ -1583,8 +1563,7 @@ def render_entry_gate():
             st.markdown(html_one_line(
                 """
                 <div class='entry-steps'>
-                    <div style='font-size:0.8125rem; letter-spacing:0.12em; text-transform:uppercase;
-                                color:var(--muted); margin-bottom:0.55rem;'>How to find your Team ID</div>
+                    <div class='entry-kicker' style='margin-bottom:8px;'>How to find your team ID</div>
                     <div class='entry-step'>
                         <div class='entry-step-num'>1</div>
                         <div>Go to <span class='entry-url'>fantasy.premierleague.com</span> and log in
@@ -1612,7 +1591,7 @@ def render_entry_gate():
                 placeholder="e.g. 123456, or paste your FPL team link",
                 help="The number from the URL on fantasy.premierleague.com, or the whole link",
             )
-            go_col, link_col = st.columns([1.45, 1.0])
+            go_col, link_col = st.columns(2)        # equal: neither button's words wrap (layout check E1)
             with go_col:
                 if st.button("Enter Dashboard →", width="stretch", type="primary", key="entry_gate_go"):
                     tid = app_nav.team_id_from_text(gate_input)
@@ -1627,7 +1606,7 @@ def render_entry_gate():
                         st.warning("Enter your team ID (a number) or paste your FPL team link.")
             with link_col:
                 st.link_button(
-                    "Open FPL Website ↗",
+                    "FPL website ↗",
                     "https://fantasy.premierleague.com/",
                     width="stretch",
                 )
@@ -2049,44 +2028,16 @@ def render_decision_banner(title: str, primary_action: str, reasons: list) -> No
     st.markdown(decision_banner_html(title, primary_action, reasons), unsafe_allow_html=True)
 
 
-def render_section_header(title: str, compact: bool = False):
-    style = "margin-bottom:0.55rem; padding-bottom:0.35rem;" if compact else ""
-    st.markdown(
-        f"<div class='section-header' style='{style}'>{_safe_text(title)}</div>",
-        unsafe_allow_html=True,
-    )
+def render_section_header(title: str) -> None:
+    """A section's title in the Floodlit style: a card title, no rule line, no capitals (layout check S7)."""
+    st.markdown(f"<div class='fl-card-title'>{_safe_text(title)}</div>", unsafe_allow_html=True)
 
 
-def render_stat_cards(cards: list[dict], compact: bool | None = None):
-    if not cards:
-        return
-    # Auto mode keeps rows readable on smaller screens after compact toggle removal.
-    if compact is True:
-        per_row = 2
-    else:
-        per_row = min(3, len(cards))
-    for i in range(0, len(cards), per_row):
-        row = cards[i:i + per_row]
-        cols = st.columns(len(row))
-        for idx, card in enumerate(row):
-            tone = card.get("tone", "neutral")
-            tone_color = {
-                "positive": "var(--primary)",
-                "warning": "var(--warning)",
-                "danger": "var(--danger)",
-                "neutral": "var(--accent)",
-            }.get(tone, "var(--accent)")
-            with cols[idx]:
-                st.markdown(html_one_line(
-                    f"""
-                    <div class='kpi-block' style='text-align:left;' title='{_safe_text(card.get("help", ""))}'>
-                        <div class='kpi-label'>{_safe_text(card.get("label", ""))}{" <span style='opacity:0.6;cursor:help;'>&#9432;</span>" if card.get("help") else ""}</div>
-                        <div class='kpi-value' style='font-size:1.45rem; color:{tone_color};'>{_safe_text(card.get("value", ""))}</div>
-                        <div class='kpi-delta'>{_safe_text(card.get("delta", ""))}</div>
-                    </div>
-                    """),
-                    unsafe_allow_html=True,
-                )
+def render_stat_cards(cards: list[dict]) -> None:
+    """Stat cards in one grid, as many a row as fit (ui_html.stat_cards_html): none alone on a row when all fit
+    (layout check P3: the 4th card wrapped on its own at 768 px)."""
+    if cards:
+        st.markdown(ui_html.stat_cards_html(cards), unsafe_allow_html=True)
 
 
 
@@ -2127,6 +2078,10 @@ def show_table(data, column_config: dict | None = None, **kwargs) -> None:
     st.markdown(ui_html.rows_html(rows, cols, labels, formats, skip=pictures), unsafe_allow_html=True)
 
 
+COMPACT_TABLE_PX = 360     # a compact table's height: its header and 9 rows at Streamlit's 35 px rows
+COMPACT_TABLE_ROWS = 9     # rows that fit in it
+
+
 def render_insight_table(
     df: pd.DataFrame,
     column_config: dict | None = None,
@@ -2143,7 +2098,8 @@ def render_insight_table(
         table_df,
         width="stretch",
         hide_index=True,
-        height=360 if row_density == "compact" else "content",   # "normal": sized to its rows
+        # compact: at most COMPACT_TABLE_PX tall, scrolling; a shorter table is sized to its rows (no empty rows)
+        height=COMPACT_TABLE_PX if row_density == "compact" and len(table_df) > COMPACT_TABLE_ROWS else "content",
         column_config=column_config or {},
     )
 
@@ -2322,7 +2278,7 @@ def cached_transfer_options(my_team_df: pd.DataFrame, others_df: pd.DataFrame,
 
 
 AUTOSUB_LABEL = "incl. autosubs"
-FREE_HIT_TOTAL_HELP = ("The Free Hit figure on Home and My Squad: the Free Hit XI against your best XI, each "
+FREE_HIT_TOTAL_HELP = ("The Free Hit figure on Home: the Free Hit XI against your best XI, each "
                        "the starting XI's projected points with its top scorer counted twice as captain (benches "
                        "and autosubs aren't counted). Your XI is {whose}.")
 
@@ -2800,12 +2756,35 @@ def fpl_unavailable_line(err: Exception) -> str | None:
 
 
 def team_not_started_line(err: Exception, events: list) -> str:
-    """The one plain line for a team that hasn't played a GW yet, with its first deadline when known."""
+    """The one plain line for a team that hasn't played a GW yet, with its first deadline when known, written as
+    the title's deadline is (ui_html.deadline_long_text, the viewer's time: layout check H15)."""
     ev = next((e for e in events or [] if e.get("id") == err.first_gw), None)
-    when = (f" ({str(ev['deadline_time']).replace('T', ' ').replace('Z', '')[:16]} UTC)"
-            if ev and ev.get("deadline_time") else "")
+    dl = (_coerce_snapshot_datetime(str(ev["deadline_time"]).replace("Z", "+00:00"))
+          if ev and ev.get("deadline_time") else None)
+    when = f" ({ui_html.deadline_long_text(dl, st.context.timezone).removeprefix('Deadline ')})" if dl else ""
     return (f"Team {err.team_id} plays its first gameweek in GW{err.first_gw}. FPL shows your squad after "
             f"that deadline{when}, and your advice starts then. Meanwhile, here are the top projected players.")
+
+
+def data_status_text(snapshot_meta: dict | None, events: list | None) -> str:
+    """The data status line: 'Data as of 2026-12-20 18:36 UTC · Projections fresh · updated 1h 9m ago' (the data's
+    own time, the last deadline and the 30 h rule), or 'Data age unknown'. Home under the deadline, other pages at
+    their foot."""
+    fresh = get_snapshot_freshness_status(snapshot_meta, events)
+    if not fresh:
+        return "Data age unknown"
+    return f"Data as of {fresh['created_at'].strftime('%Y-%m-%d %H:%M')} UTC \u00b7 {fresh['label']}"
+
+
+def show_status_without_team(events: list | None) -> None:
+    """The data status for the pages that stop before a team loads (not started yet, FPL not answering): under
+    Home's deadline, at the foot of the other pages (layout check H14), from the data files' own time."""
+    _, meta = _precompute_is_fresh(PRECOMPUTE_META_PATH, PRECOMPUTE_FIXTURE_SCORES_PATH)
+    line = f"<div class='fl-small'>{_safe_text(data_status_text(meta, events))}</div>"
+    if section == "home" and HOME_STATUS is not None:
+        HOME_STATUS.markdown(line, unsafe_allow_html=True)
+    else:
+        st.markdown(line.replace("fl-small", "fl-foot"), unsafe_allow_html=True)
 
 
 def _render_projections_without_team():
@@ -2900,11 +2879,13 @@ except Exception as e:
         # A real answer, not a failure: the squad is public only after the team's first deadline.
         st.info(team_not_started_line(e, cached_bootstrap().get("events", [])))
         _render_projections_without_team()
+        show_status_without_team(cached_bootstrap().get("events", []))
         _stop()
     if (_line := fpl_unavailable_line(e)) is not None:
         # No advice on missing data: one plain line and the team-free projections (I-DL-1).
         st.info(_line)
         _render_projections_without_team()
+        show_status_without_team(None)
         _stop()
     if _is_missing_team(e):
         st.error(f"No FPL team found with ID {int(team_id_input)}. Check the number in your FPL web address "
@@ -2927,13 +2908,7 @@ snapshot_meta = data.get("snapshot_meta") if isinstance(data, dict) else None
 data_warnings = list(data.get("data_warnings", []) or [])
 # Every freshness badge uses the data's own timestamp, the last deadline and the 30 h rule.
 runtime_freshness = get_snapshot_freshness_status(snapshot_meta, (data.get("bootstrap") or {}).get("events"))
-if runtime_freshness:
-    ui_freshness_label = str(runtime_freshness["label"])
-    data_as_of = (f"Data as of {runtime_freshness['created_at'].strftime('%Y-%m-%d %H:%M')} UTC "
-                  f"\u00b7 {ui_freshness_label}")
-else:
-    ui_freshness_label = "Data age unknown"
-    data_as_of = ui_freshness_label
+data_as_of = data_status_text(snapshot_meta, (data.get("bootstrap") or {}).get("events"))
 
 bank_balance_top = float(
     bank_override if bank_override > 0 else float(data.get("transfer_info", {}).get("bank_balance", 0.0))
@@ -3095,7 +3070,7 @@ MONEY_AVAILABLE_HELP = (
     "the FPL selling prices of your 15 players plus the bank. A player sells for what you paid "
     "plus half of any rise (rounded down to 0.1M), or today's price if it fell, so Money "
     "available is usually below Team Value, which counts everyone at today's price. "
-    "My Squad lists each player's selling price."
+    "Home's Money card lists each player's selling price (Show each player)."
 )
 MONEY_AVAILABLE_MD = (   # Settings shows it under the bank override
     f"**Money available £{money_available:.1f}M** "
@@ -3189,7 +3164,7 @@ def captain_picks_line(xi_result: dict | None) -> str:
     parts.append(f"Differential {d['player_name']} ({own(d)} owned, {_xpts(d):.1f} xPts)" if d is not None
                  else f"No differential (under {tm.DIFFERENTIAL_OWNERSHIP:.0f}% owned) within "
                       f"{tm.DIFFERENTIAL_MIN_SHARE:.0%} of the best captain's points")
-    return " \u00b7 ".join(parts)
+    return ui_html.nowrap_units(" \u00b7 ".join(parts))
 
 
 def captain_gap(xi_result: dict | None) -> tuple[str, str]:
@@ -3304,6 +3279,9 @@ def shirt_column(df: pd.DataFrame) -> pd.Series:
 
 
 SHIRT_COLUMN = st.column_config.ImageColumn("Shirt", width="small")
+CHART_PX = 320       # a chart's height: the plot, its axes and the legend above it, on a phone too
+CHART_TICKS = 8      # at most this many GW labels on an axis (a phone fits 8)
+
 
 
 if page == "Home":
@@ -3620,15 +3598,15 @@ if page == "Home":
             st.markdown(
                 "<div class='fpl-card' style='padding:0.55rem 0.9rem;margin-bottom:0.6rem;'>"
                 "<div style='display:flex;flex-wrap:wrap;gap:0.5rem 1.2rem;align-items:center;'>"
-                f"<span style='font-weight:800;font-size:0.95rem;'>{_safe_text(_formation_str)}</span>"
-                f"<span style='font-size:0.82rem;color:#FFD45C;font-weight:700;' title='{_safe_text(autosub_help(xi_result, pred_total))}'>"
+                f"<span style='font-weight:800;font-size:16px;'>{_safe_text(_formation_str)}</span>"
+                f"<span style='font-size:13px;color:#FFD45C;font-weight:700;' title='{_safe_text(autosub_help(xi_result, pred_total))}'>"
                 f"{pred_total:.1f} xPts {AUTOSUB_LABEL} &#9432;</span>"
-                f"<span style='font-size:0.8125rem;color:#A9B6CF;'>Likely {_safe_text(_range_str)}</span>"
-                f"<span style='font-size:0.8125rem;color:{_risk_color};font-weight:700;'>"
+                f"<span style='font-size:13px;color:#A9B6CF;'>Likely {_safe_text(_range_str)}</span>"
+                f"<span style='font-size:13px;color:{_risk_color};font-weight:700;'>"
                 f"{risk_players} risk flag{'s' if risk_players != 1 else ''}</span>"
-                f"<span style='font-size:0.8125rem;color:#A9B6CF;'>Bench {bench_cover:.1f} xPts</span>"
-                f"<span style='font-size:0.8125rem;color:#A9B6CF;'>£{bank_balance:.1f}M bank · {_ft_chip}</span>"
-                f"<span style='font-size:0.8125rem;color:#A9B6CF;' title='{_safe_text(MONEY_AVAILABLE_HELP)}'>"
+                f"<span style='font-size:13px;color:#A9B6CF;'>Bench {bench_cover:.1f} xPts</span>"
+                f"<span style='font-size:13px;color:#A9B6CF;'>£{bank_balance:.1f}M bank · {_ft_chip}</span>"
+                f"<span style='font-size:13px;color:#A9B6CF;' title='{_safe_text(MONEY_AVAILABLE_HELP)}'>"
                 f"£{money_available:.1f}M money available &#9432;</span>"
                 "</div></div>",
                 unsafe_allow_html=True,
@@ -3700,7 +3678,7 @@ if page == "Home":
                             ) if news else "No injury news."
                             price_str = f"\u00a3{float(pr.get('price', 0)):.1f}M"
                             xpts_str = f"{_xpts(pr):.2f} xPts"
-                            own_str = f"{_pct(ownership_pct)} owned"
+                            own_str = f"{_pct(ownership_pct)}\u00a0owned"
                             run_str = _safe_text(pr.get("fixture_run_label", "?"))
                             team_str = _safe_text(pr.get("team_name", ""))
                             pos_str = _safe_text(pr.get("position", ""))
@@ -3712,17 +3690,17 @@ if page == "Home":
                                 "<div style='display:flex;align-items:center;gap:0.55rem;margin-bottom:0.5rem;'>"
                                 f"{shirt_of(pid, 44)}"
                                 "<div>"
-                                f"<div style='font-weight:800;font-size:0.95rem;line-height:1.1;'>{player_str}{cap_tag}</div>"
+                                f"<div style='font-weight:800;font-size:16px;line-height:1.1;'>{player_str}{cap_tag}</div>"
                                 "<div style='display:flex;align-items:center;gap:0.3rem;margin-top:0.2rem;'>"
-                                f"<span style='font-size:0.8125rem;color:#A9B6CF;'>{team_str} · {pos_str}</span>"
+                                f"<span style='font-size:13px;color:#A9B6CF;'>{team_str} · {pos_str}</span>"
                                 "</div></div></div>"
-                                f"<div style='font-size:0.82rem;margin-bottom:0.3rem;'>"
+                                f"<div style='font-size:13px;margin-bottom:0.3rem;'>"
                                 f"<span style='color:{role_color_val};font-weight:700;'>{role_tag}</span>"
                                 f" · {price_str} · <span style='color:#A9B6CF;'>{xpts_str}</span>{pchg_str}"
                                 "</div>"
-                                f"<div style='font-size:0.8125rem;color:{avail_color};font-weight:700;margin-bottom:0.25rem;'>{avail_text}</div>"
-                                f"<div style='font-size:0.8125rem;color:#A9B6CF;line-height:1.4;'>{news_display}</div>"
-                                f"<div style='font-size:0.8125rem;color:#A9B6CF;margin-top:0.35rem;'>{own_str} · Run: {run_str}</div>"
+                                f"<div style='font-size:13px;color:{avail_color};font-weight:700;margin-bottom:0.25rem;'>{avail_text}</div>"
+                                f"<div style='font-size:13px;color:#A9B6CF;line-height:1.4;'>{news_display}</div>"
+                                f"<div style='font-size:13px;color:#A9B6CF;margin-top:0.35rem;'>{own_str} · Run: {run_str}</div>"
                                 "</div>"
                             )
                             st.markdown(_status_html, unsafe_allow_html=True)
@@ -3755,9 +3733,9 @@ if page == "Home":
                                 fix_html += (
                                     f"<div style='display:flex; justify-content:space-between; align-items:center;"
                                     f"padding:0.3rem 0; border-bottom:1px solid var(--line);'>"
-                                    f"<span style='font-family:var(--fl-font); font-size:0.8125rem; color:var(--muted);'>GW{gw}</span>"
-                                    f"<span style='font-size:0.82rem; font-weight:700;'>{_safe_text(opp_display)}</span>"
-                                    f"<span style='font-family:var(--fl-font); font-size:0.8125rem; color:{diff_color}; font-weight:700;'>"
+                                    f"<span style='font-family:var(--fl-font); font-size:13px; color:var(--muted);'>GW{gw}</span>"
+                                    f"<span style='font-size:13px; font-weight:700;'>{_safe_text(opp_display)}</span>"
+                                    f"<span style='font-family:var(--fl-font); font-size:13px; color:{diff_color}; font-weight:700;'>"
                                     f"{venue_display} D{int(diff_f)}</span>"
                                     f"</div>"
                                 )
@@ -3775,9 +3753,9 @@ if page == "Home":
                             top_reps["_cost"] = _sq_moves["cost"].to_numpy()
 
                             rep_html = ("<div class='fpl-card' style='min-height:160px;'><div class='kpi-label'>Best Replacements</div>"
-                                        "<div style='font-size:0.8125rem; color:var(--muted);'>gain = your best XI next GW</div>")
+                                        "<div style='font-size:13px; color:var(--muted);'>gain = your best XI next GW</div>")
                             if top_reps.empty:
-                                rep_html += "<div style='font-size:0.8125rem; color:var(--muted); margin-top:0.5rem;'>No affordable alternatives found.</div>"
+                                rep_html += "<div style='font-size:13px; color:var(--muted); margin-top:0.5rem;'>No affordable alternatives found.</div>"
                             else:
                                 for _, rep in top_reps.iterrows():
                                     gain = float(rep["_gain"])
@@ -3788,12 +3766,12 @@ if page == "Home":
                                         f"padding:0.28rem 0; border-bottom:1px solid var(--line);'>"
                                         f"<div style='display:flex; align-items:center; gap:0.3rem; min-width:0;'>"
                                         f"{shirt_of(rep['player_id'], 22)}"
-                                        f"<span style='font-size:0.8125rem; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100px;'>"
+                                        f"<span style='font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100px;'>"
                                         f"{_safe_text(rep['player_name'])}</span>"
                                         f"</div>"
                                         f"<div style='text-align:right; flex-shrink:0;'>"
-                                        f"<span style='font-size:0.8125rem; color:{gain_color}; font-weight:700;'>{_signed(gain, 1)}pts</span>"
-                                        f"<span style='font-size:0.8125rem; color:var(--muted); margin-left:0.3rem;'>{_money_delta(cost_diff)}</span>"
+                                        f"<span style='font-size:13px; color:{gain_color}; font-weight:700;'>{_signed(gain, 1)}pts</span>"
+                                        f"<span style='font-size:13px; color:var(--muted); margin-left:0.3rem;'>{_money_delta(cost_diff)}</span>"
                                         f"</div>"
                                         f"</div>"
                                     )
@@ -3844,7 +3822,7 @@ if page == "Home":
                     _used_txt = "Used" + (f" (GW{', GW'.join(str(g) for g in _used_gws)})" if _used_gws else "")
                     _chip_cols[_ci].markdown(
                         f"<div class='kpi-block'><div class='kpi-label'>{_chip}</div>"
-                        f"<div style='font-size:1.1rem;font-weight:800;color:{_avail_color};'>"
+                        f"<div style='font-size:22px;font-weight:800;color:{_avail_color};'>"
                         f"{'Available' if _avail else _used_txt}</div></div>",
                         unsafe_allow_html=True,
                     )
@@ -3909,10 +3887,10 @@ if page == "Home":
                                                        float(bank_balance))
                         _sq = _sq.assign(_p=chip_planner.project_gw_points(_sq, _bb_gw, int(NEXT_GW)))
                         _bb_bench = _sq[~_sq["player_id"].isin(tm.lineup(_sq, "_p")[0]["player_id"])]
-                    _bb_starts = [f"<span style='margin-right:0.6rem;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
+                    _bb_starts = [f"<span style='display:inline-block; white-space:nowrap; margin:0 12px 4px 0;'>{_safe_text(r['player_name'])} {start_badge_html(r, _bb_gw)}</span>"
                                   for _, r in _bb_bench.iterrows()]
                     if _bb_starts:
-                        st.markdown(f"<div style='font-size:0.8125rem;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
+                        st.markdown(f"<div style='font-size:13px;margin:-0.3rem 0 0.6rem;'>Bench in GW{_bb_gw}: "
                                     + "".join(_bb_starts) + "</div>", unsafe_allow_html=True)
 
                 st.divider()
@@ -3988,14 +3966,14 @@ if page == "Home":
                             _ppchg = _price_tag(float(_prow.get("predicted_price_change", 0) or 0))
                             _phtml = (
                                 f"<div class='fpl-card' style='border-color:{_pborder};text-align:center;'>"
-                                f"<div style='font-size:1.4rem;margin-bottom:0.35rem;'>{_medals_list[_pi]}</div>"
+                                f"<div style='font-size:22px;margin-bottom:0.35rem;'>{_medals_list[_pi]}</div>"
                                 f"<div style='display:flex;justify-content:center;margin-bottom:0.3rem;'>"
                                 f"{shirt_of(_prow['player_id'], 44)}</div>"
                                 f"<div style='display:flex;justify-content:center;align-items:center;gap:0.3rem;'>"
-                                f"<div style='font-weight:800;font-size:0.98rem;'>{_pname}</div></div>"
-                                f"<div style='color:#A9B6CF;font-size:0.8125rem;margin-top:0.22rem;'>{_pteam} | {_prun}{_ppchg}</div>"
-                                f"<div style='font-family:var(--fl-font);font-size:1.25rem;color:#FFD45C;margin-top:0.45rem;'>{_xpts(_prow):.2f} xPts</div>"
-                                f"<div style='font-size:0.8125rem;color:#A9B6CF;margin-top:0.15rem;'>{_safe_text(_psubline)}</div>"
+                                f"<div style='font-weight:800;font-size:16px;'>{_pname}</div></div>"
+                                f"<div style='color:#A9B6CF;font-size:13px;margin-top:0.22rem;'>{_pteam} | {_prun}{_ppchg}</div>"
+                                f"<div style='font-family:var(--fl-font);font-size:22px;color:#FFD45C;margin-top:0.45rem;'>{_xpts(_prow):.2f} xPts</div>"
+                                f"<div style='font-size:13px;color:#A9B6CF;margin-top:0.15rem;'>{_safe_text(_psubline)}</div>"
                                 f"<div style='display:flex;justify-content:center;gap:0.28rem;flex-wrap:wrap;margin-top:0.25rem;'>"
                                 f"{start_badge_html(_prow)}"
                                 f"</div></div>"
@@ -4007,10 +3985,10 @@ if page == "Home":
                         _vc_row2 = _vc_row
                         st.markdown(
                             f"<div class='rec-box' style='margin-top:0.75rem;'>"
-                            f"<div class='kpi-label'>VICE CAPTAIN</div>"
-                            f"<div style='font-weight:800;font-size:0.98rem;margin-top:0.18rem;'>"
+                            f"<div class='kpi-label'>Vice-captain</div>"
+                            f"<div style='font-weight:800;font-size:16px;margin-top:0.18rem;'>"
                             f"{_safe_text(_vc_row2['player_name'])}</div>"
-                            f"<div style='font-size:0.8125rem;color:#A9B6CF;margin-top:0.18rem;'>"
+                            f"<div style='font-size:13px;color:#A9B6CF;margin-top:0.18rem;'>"
                             f"{_xpts(_vc_row2):.2f} xPts"
                             f" · {_safe_text(_vc_row2.get('fixture_run_label','?'))}"
                             f" · if the captain misses: {CAP_MULT} \u00d7 {_xpts(_vc_row2):.2f} = {_xpts(_vc_row2) * CAP_MULT:.1f} pts"
@@ -4063,7 +4041,7 @@ if page == "Home":
                         subtitle = f"{row['position']} · £{row['price']:.1f}M · {_xpts(row):.2f} xPts{_price_tag(pchg)}"
                         st.markdown(html_one_line(f"""
                         <div class='fpl-card'>
-                            <div style='font-size:0.8125rem; color:var(--accent);
+                            <div style='font-size:13px; color:var(--accent);
                                         font-family: var(--fl-font); margin-bottom:0.3rem;'>
                                 #{i+1} {'Emergency GK' if row['position']=='Goalkeeper'
                                        else 'First Sub' if i==0 else ''}
@@ -4164,7 +4142,7 @@ elif page == "Fixture Planner":
     _presets = team_presets(bootstrap["teams"])
     _id_to_name = teams_df2.set_index("id")["name"].to_dict()
     preset_map = {
-        "My Squad Teams": sorted(my_team["team_name"].dropna().unique().tolist()),
+        "My team's clubs": sorted(my_team["team_name"].dropna().unique().tolist()),
         "Top 6": [_id_to_name[i] for i in _presets["Top 6"]],
         "Promoted": [_id_to_name[i] for i in _presets["Promoted"]],
         "Custom": [],
@@ -4560,12 +4538,12 @@ elif page == "Use Chips":
         st.info("You have no chips left in this half of the season.")
     elif week_plan is None:
         st.info("The week-by-week plan isn't available right now, so there are no chip calls. "
-                "My Squad still shows the chip schedule.")
+                "Home's More about my team still shows the chip schedule.")
     else:
         _plan = planner.best_plan(week_plan)
         _cols = planner.week_columns(my_team, int(current_gw) + 1)
         _gws = sorted(_cols)
-        render_section_header("Play or hold", compact=True)
+        render_section_header("Play or hold")
         if ON_BACKUP_MODEL:
             st.warning("These numbers use the backup model (model v2 failed on the last update), which "
                        "overstates chip gains: no chip calls until the next update brings v2 back.")
@@ -4574,15 +4552,15 @@ elif page == "Use Chips":
                          .rename(columns={"chip": "Chip", "call": "Call", "reason": "Why"}),
                          hide_index=True, width="stretch")
         _basis = planner.chip_basis_text(chip_plan)
-        st.caption(f"Points each chip adds, {_basis} (the same figures as My Squad and Home). "
-                   "Each chip is planned for one week (chip plan on My Squad) or kept. A chip kept for "
+        st.caption(f"Points each chip adds, {_basis} (the same figures as Home). "
+                   "Each chip is planned for one week (the chip plan under Home's More about my team) or kept. A chip kept for "
                    "later is worth what it typically gains later in the half, so the plan only plays "
                    "it when a week beats that.")
         _values = (chip_plan or {}).get("values") or {}
         _chip_gw = {r["chip"]: r["gw"] for r in (chip_plan or {}).get("plan", []) if r.get("gw")}
 
         if "Free Hit" in _have:
-            render_section_header("Free Hit squad", compact=True)
+            render_section_header("Free Hit squad")
             _fh_default = _gws.index(_chip_gw["Free Hit"]) if _chip_gw.get("Free Hit") in _gws else 0
             _fh_gw = st.selectbox("Free Hit week", _gws, index=_fh_default, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
             _fh_next = int(current_gw) + 1
@@ -4608,7 +4586,7 @@ elif page == "Use Chips":
                     f"<span title='{_safe_text(FREE_HIT_TOTAL_HELP.format(whose=_whose))}' style='cursor:help;'>&#9432;</span>",
                     unsafe_allow_html=True)
                 st.markdown(f"Costs **£{_fh_sum['cost']:.1f}M** of £{_fh_sum['budget']:.1f}M · "
-                            f"**£{_fh_sum['left']:.1f}M left** · {_fh_sum['changes']} change"
+                            f"**£{_fh_sum['left']:.1f}M\u00a0left** · {_fh_sum['changes']} change"
                             f"{'s' if _fh_sum['changes'] != 1 else ''} from your squad")
                 _fh_price_note = "Prices as of the last FPL update"
                 if runtime_freshness and runtime_freshness.get("created_at") is not None:
@@ -4633,11 +4611,11 @@ elif page == "Use Chips":
             if _wk_rows and not ON_BACKUP_MODEL:
                 st.markdown("**Why this week**")
                 st.markdown(chip_weeks_html(_wk_rows, _wk_chips), unsafe_allow_html=True)
-                st.caption(f"Points each chip adds, {_basis} (the same figures as My Squad and Home); "
+                st.caption(f"Points each chip adds, {_basis} (the same figures as Home); "
                            "\u25b6 = the week it's planned for.")
 
         if "Triple Captain" in _have and _values.get("Triple Captain"):
-            render_section_header("Triple Captain", compact=True)
+            render_section_header("Triple Captain")
             _tc = [{"GW": g, "Captain": v["detail"], "TC adds": v["gain"],
                     "Planned": "\u25b6" if _chip_gw.get("Triple Captain") == g else ""}
                    for g, v in sorted(_values["Triple Captain"].items())]
@@ -4647,7 +4625,7 @@ elif page == "Use Chips":
                        "adds his points once more.")
 
         if "Wildcard" in _have:
-            render_section_header("Wildcard squad", compact=True)
+            render_section_header("Wildcard squad")
             # the called plan's Wildcard, else the best one tried (next GW or the later week)
             _tried = [p for p in (_plan, week_plan.get("wildcard"), week_plan.get("wc_later"))
                       if p is not None and planner.wildcard_week(p) is not None]
@@ -4671,7 +4649,7 @@ elif page == "Use Chips":
                     st.caption("Out: " + ", ".join(PLAYER_NAMES.get(i, str(i)) for i in sorted(_old - _new)))
 
         if "Bench Boost" in _have and _values.get("Bench Boost"):
-            render_section_header("Bench Boost", compact=True)
+            render_section_header("Bench Boost")
             show_table(pd.DataFrame([{"GW": g, "Bench pts": v["gain"], "Bench": v["detail"],
                                         "Planned": "\u25b6" if _chip_gw.get("Bench Boost") == g else ""}
                                        for g, v in sorted(_values["Bench Boost"].items())]),
@@ -4848,42 +4826,37 @@ elif page == "Scout":
                 annotation_font=dict(size=13, color=PLOTLY_ACCENT),
             )
 
-            # Top picks — 5 labels, staggered positions to reduce overlap
-            label_positions = ["top center", "top right", "bottom right", "top left", "bottom center"]
+            # Top picks: diamonds, named on hover and in the cards under the chart (their names overlapped where
+            # the picks cluster: layout check P2)
             fig.add_trace(go.Scatter(
                 x=top_value["price"],
                 y=top_value["xpts_val"],
-                mode="markers+text",
-                text=top_value["player_name"],
-                textposition=[label_positions[i % len(label_positions)] for i in range(len(top_value))],
-                textfont=dict(size=13, color=PLOTLY_PRIMARY, family=floodlit.FONT),
+                mode="markers",
+                hovertext=top_value["player_name"],
                 marker=dict(
                     size=14,
                     symbol="diamond",
                     color=_hex_to_rgba(PLOTLY_PRIMARY, 0.18),
                     line=dict(color=PLOTLY_PRIMARY, width=2),
                 ),
-                name="Top Picks",
-                hoverinfo="skip",
+                name="Top picks",
+                hoverinfo="text",
             ))
 
-            # Your Squad — bright white fill so stars are visible on dark bg
+            # Your squad: stars, named on hover (15 names on the chart overlapped on a phone: layout check P2)
             squad_pool = plot_df[plot_df["player_id"].isin(data["my_player_ids"])]
             if not squad_pool.empty:
                 fig.add_trace(go.Scatter(
                     x=squad_pool["price"],
                     y=squad_pool["xpts_val"],
-                    mode="markers+text",
-                    text=squad_pool["player_name"],
-                    textposition="bottom center",
-                    textfont=dict(size=13, color=PLOTLY_WARNING),
+                    mode="markers",
                     marker=dict(
                         size=14,
                         color=PLOTLY_WARNING,
                         symbol="star",
                         line=dict(color="#ffffff", width=1),
                     ),
-                    name="Your Squad",
+                    name="Your squad",
                     hovertext=squad_pool["player_name"],
                     hoverinfo="text",
                 ))
@@ -4891,14 +4864,13 @@ elif page == "Scout":
             fig.update_layout(
                 **PLOTLY_THEME,
                 height=490,
-                margin=dict(l=10, r=10, t=30, b=32),
+                margin=dict(l=8, r=8, t=8, b=8),
                 legend_title_text="",
-                legend=dict(
-                    orientation="v",
-                    x=1.01, y=1,
-                    font=dict(size=13),
-                ),
+                # above the chart, across it: at the side it took 40% of a phone's width (layout check P2)
+                legend=dict(orientation="h", x=0, y=1.02, yanchor="bottom", font=dict(size=13)),
             )
+            fig.update_xaxes(automargin=True)
+            fig.update_yaxes(automargin=True)
             st.plotly_chart(
                 fig, width="stretch", theme=None,
                 config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True},
@@ -4936,7 +4908,7 @@ elif page == "Scout":
                                 <span class='xi-role'>{_safe_text(objective_label)}</span>
                             </div>
                             {ui_html.identity_html(shirt_of(row['player_id']), row['player_name'], row.get('team_name', ''), subtitle)}
-                            <div style='font-size:0.8125rem; color:var(--muted); margin-top:0.35rem;'>
+                            <div style='font-size:13px; color:var(--muted); margin-top:0.35rem;'>
                                 Run: {_safe_text(row.get('fixture_run_label', '?'))}
                             </div>
                         </div>
@@ -5129,16 +5101,15 @@ elif page == "Season Tracker":
     # TAB 1 — SEASON
     # ══════════════════════════════════════════════════════════════════════════
     with tab_season:
-        # Value metrics
-        _sc1, _sc2, _sc3 = st.columns(3)
-        _sc1.metric("Team Value", f"\u00a3{current_value_num:.1f}M",
-                    f"incl. \u00a3{float(value_data.get('current_bank', 0.0)):.1f}M bank",
-                    delta_color="off", delta_arrow="off")
-        _sc2.metric("Starting Value",  f"\u00a3{baseline_value_num:.1f}M", f"GW{baseline_gw_num}",
-                    delta_color="off", delta_arrow="off")
-        _sc3.metric("Total Change",         f"{change_sign}{total_change_num:.1f}M")
+        # Value: one grid of stat cards (layout check S1, S3: Streamlit's metric cards stood beside these)
         render_stat_cards([
-            {"label": "Value Growth/GW",     "value": f"{_money_delta(value_eff, 2)}",                    "delta": "Trend per gameweek",      "tone": "positive" if value_eff >= 0 else "danger"},
+            {"label": "Team value", "value": f"\u00a3{current_value_num:.1f}M",
+             "delta": f"incl. \u00a3{float(value_data.get('current_bank', 0.0)):.1f}M bank", "tone": "neutral"},
+            {"label": "Starting value", "value": f"\u00a3{baseline_value_num:.1f}M", "delta": f"GW{baseline_gw_num}",
+             "tone": "neutral"},
+            {"label": "Total change", "value": _money_delta(total_change_num), "delta": f"since GW{baseline_gw_num}",
+             "tone": "positive" if total_change_num >= 0 else "warning"},
+            {"label": "Value growth a GW",     "value": f"{_money_delta(value_eff, 2)}",                    "delta": "Trend per gameweek",      "tone": "positive" if value_eff >= 0 else "danger"},
             {"label": "Money available",     "value": f"\u00a3{money_available:.1f}M",
              "delta": f"squad sells for \u00a3{squad_selling_value:.1f}M + bank \u00a3{float(bank_balance):.1f}M",
              "tone": "neutral",
@@ -5194,21 +5165,22 @@ elif page == "Season Tracker":
             _vals_hist = [float(history[g]) for g in _gws_hist]
             _bank_hist = [float(bank_history.get(g, 0.0)) for g in _gws_hist]
             _fig_val   = go.Figure()
+            _x_gws = [int(g) for g in _gws_hist]      # numbers, labelled "GW 5" by the axis (layout check S4)
             _fig_val.add_trace(go.Scatter(
-                x=[f"GW{g}" for g in _gws_hist],
+                x=_x_gws,
                 y=_vals_hist,
                 mode="lines+markers",
                 line=dict(color=PLOTLY_PRIMARY, width=2.5),
                 marker=dict(size=8, color=PLOTLY_PRIMARY, line=dict(color=PLOTLY_SURFACE, width=1.5)),
-                hovertemplate="<b>%{x}</b><br>Team value: \u00a3%{y:.1f}M<extra></extra>",
+                hovertemplate="<b>GW%{x}</b><br>Team value: \u00a3%{y:.1f}M<extra></extra>",
                 name="Team value (squad + bank)",
             ))
             _fig_val.add_trace(go.Bar(
-                x=[f"GW{g}" for g in _gws_hist],
+                x=_x_gws,
                 y=_bank_hist,
                 yaxis="y2",
                 marker_color=_hex_to_rgba(PLOTLY_ACCENT, 0.35),
-                hovertemplate="<b>%{x}</b><br>Bank: \u00a3%{y:.1f}M<extra></extra>",
+                hovertemplate="<b>GW%{x}</b><br>Bank: \u00a3%{y:.1f}M<extra></extra>",
                 name="Bank",
             ))
             _fig_val.add_hline(
@@ -5216,16 +5188,20 @@ elif page == "Season Tracker":
                 annotation_text=f"Baseline \u00a3{baseline_value_num:.1f}M",
                 annotation_font=dict(color=PLOTLY_ACCENT),
             )
+            render_section_header("Team value and bank by GW")
             _fig_val.update_layout(
-                **PLOTLY_THEME, height=300,
-                title=dict(text="Team Value and Bank by Gameweek", font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT)),
+                **PLOTLY_THEME, height=CHART_PX,
                 yaxis_title="Team value (\u00a3M)",
                 yaxis_range=[min(_vals_hist) - 0.5, max(_vals_hist) + 0.5],
-                yaxis2=dict(title="Bank (\u00a3M)", overlaying="y", side="right", showgrid=False,
+                # axis titles get the room they need (S5: cut at 1440 px), the legend sits above the chart (S6: the
+                # card's foot was cut on a phone)
+                yaxis2=dict(title="Bank (\u00a3M)", overlaying="y", side="right", showgrid=False, automargin=True,
                             range=[0, max(max(_bank_hist), 1.0) * 3]),
-                legend=dict(orientation="h", y=-0.2),
-                margin=dict(l=10, r=10, t=50, b=30),
+                legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0),
+                margin=dict(l=8, r=8, t=36, b=8),
             )
+            _fig_val.update_xaxes(tickprefix="GW", tickmode="auto", nticks=CHART_TICKS, automargin=True)
+            _fig_val.update_yaxes(automargin=True)
             st.plotly_chart(_fig_val, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
             st.info("The value trend appears once your team has played two gameweeks.")
@@ -5507,7 +5483,8 @@ elif page == "Season Tracker":
 
 
 elif page == "Settings":
-    render_settings_page(MONEY_AVAILABLE_MD, data_as_of)
+    with st.container(key="fl_settings"):
+        render_settings_page(MONEY_AVAILABLE_MD)
 
 elif page == "More":
     render_more_page()
@@ -5574,7 +5551,7 @@ elif page == "AI Analyst":
                     st.markdown(
                         f"<div class='kpi-block' style='display:inline-block;padding:0.5rem 1rem;'>"
                         f"<div class='kpi-label'>Source Confidence</div>"
-                        f"<div style='color:{_conf_color};font-weight:800;font-size:1.2rem;'>"
+                        f"<div style='color:{_conf_color};font-weight:800;font-size:22px;'>"
                         f"{_conf_label} ({_conf_score:.0f}%)</div></div>",
                         unsafe_allow_html=True,
                     )

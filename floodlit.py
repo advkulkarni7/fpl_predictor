@@ -32,6 +32,7 @@ TOPBAR_LABELS_PX = 1180     # the top bar shows its tabs' names from this width 
 TOPBAR_BRAND_PX = 900       # and the brand in full from this width (narrower: "FPL")
 TOPBAR_META_PX = 700        # and the team's points and rank under its name from this width
 TAP_PX = 44                 # every control at least 44 px tall
+SLIDER_KNOB_PX = 12         # Streamlit's own slider knob (its value label is placed for this size)
 BAR_PX = 60                 # the top bar's height (laptop: the 44 px tabs; phone: the team's name over its points)
 BAR_GAP_PX = 12             # space under the top bar
 BOTTOM_BAR_PX = 56          # the phone's tab bar: its 56 px tabs (plus 4 px above and the safe area below)
@@ -42,6 +43,8 @@ SELECT_PX = 72              # a select box with its label (measured)
 INPUT_PX = 68               # a text or number box, or a slider, with its label (measured)
 INPUT_TWO_LINE_PX = 88      # a number box whose label takes two lines on a phone (measured)
 RADIO_PHONE_PX = 96         # Fixtures' two-option radio on a phone (measured)
+KPI_MIN_PX = 150            # a stat card's narrowest width: four fit 720 px (a tablet), two a phone
+SETTINGS_MAX_PX = 560       # Settings' column on a laptop: its boxes at a readable width
 PLAN_CARD_PX = 240          # a Transfers plan card's narrowest width: four fit a laptop's row, one a phone's
 CONTENT_MAX_PX = 1200       # laptop content at most 1200 px wide, centred (the design brief)
 SIDE_PX = 24                # space beside the content on a laptop or tablet
@@ -101,8 +104,8 @@ header[data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSideb
 .stApp h1, .fl-title {{ font-size: 32px !important; line-height: 38px !important; font-weight: 800 !important;
   font-stretch: 118%; letter-spacing: 0 !important; color: var(--fl-text) !important; margin: 8px 0 4px !important; padding: 0 !important; }}
 .stApp h2, .stApp h3 {{ font-weight: 700 !important; font-stretch: 112%; color: var(--fl-text) !important; letter-spacing: 0 !important; }}
-.stApp h2 {{ font-size: 24px !important; line-height: 30px !important; }}
-.stApp h3 {{ font-size: 20px !important; line-height: 26px !important; }}
+.stApp h2 {{ font-size: 22px !important; line-height: 28px !important; }}
+.stApp h3 {{ font-size: 16px !important; line-height: 22px !important; }}
 .stApp p, .stApp li {{ font-size: 16px; line-height: 22px; color: var(--fl-text); }}
 .kpi-label, .section-header, .fl-card-title {{ font-size: 15px !important; line-height: 22px !important; font-weight: 600 !important;
   letter-spacing: 0 !important; text-transform: none !important; color: var(--fl-text-2) !important; font-family: var(--fl-font) !important; }}
@@ -159,8 +162,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-side {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; }}
 .fl-side-text {{ display: inline-flex; flex-direction: column; }}
 .fl-tag {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); font-weight: 700; }}
-.fl-pname {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
-.fl-arrow {{ font-size: 20px; color: var(--fl-accent); padding: 0 4px; }}
+.fl-pname {{ font-size: 16px; line-height: 22px; font-weight: 700; color: var(--fl-text); }}
+.fl-arrow {{ font-size: 16px; color: var(--fl-accent); padding: 0 4px; }}
 .fl-hit {{ align-self: flex-start; padding: 2px 12px; border: 1px solid var(--fl-warn-dot); color: var(--fl-warn); font-size: 13px; font-weight: 700; }}
 [class*="st-key-fl_home_"] [data-testid="stPageLink"] a, .st-key-fl_tp_call [data-testid="stPageLink"] a {{
   padding: 0 12px !important; border-radius: 999px !important; }}
@@ -209,7 +212,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-warn {{ color: var(--fl-warn); font-weight: 700; }}
 .fl-details {{ border: 1px solid var(--fl-accent) !important; margin: 4px 0 8px; }}
 .fl-details-head {{ display: flex; align-items: center; gap: 12px; }}
-.fl-pname-big {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
+.fl-pname-big {{ font-size: 22px; line-height: 28px; font-weight: 700; color: var(--fl-text); }}
 .fl-line {{ font-size: 16px; line-height: 22px; margin-top: 8px; color: var(--fl-text); }}
 .fl-cols {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }}
 .fl-fdr {{ color: var(--fl-text-2); font-size: 13px; }}
@@ -262,6 +265,12 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   .st-key-cfg_bank_override, .st-key-cfg_free_transfers {{ min-height: {INPUT_TWO_LINE_PX}px; }}
   .st-key-fp_rate_for {{ min-height: {RADIO_PHONE_PX}px; }}
 }}
+/* stat cards (ui_html.stat_cards_html): one grid, as many a row as fit, none alone when all fit (P3) */
+.fl-kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax({KPI_MIN_PX}px, 1fr)); gap: 12px; margin: 4px 0 12px; }}
+.fl-kpis .kpi-block {{ background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 14px; padding: 12px 16px;
+  min-width: 0; text-align: left; }}
+.fl-kpis .kpi-value {{ overflow-wrap: anywhere; }}
+.fl-kpis .kpi-delta {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); }}
 /* Transfers (step D): Plan a transfer's replacements, the plan cards, close calls and why this transfer */
 .st-key-fl_tp_focus {{ padding-bottom: 14px !important; gap: 12px !important; }}
 .st-key-fl_tp_focus .kpi-label {{ margin-bottom: 6px; }}
@@ -317,6 +326,31 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   .fl-weeks tbody td[data-k="Moves"] {{ display: block; }}
   .fl-weeks tbody td.fl-empty {{ display: none; }}
 }}
+/* Streamlit's own parts in the Floodlit colours (layout check A6): expander headers, loading placeholders */
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary:hover, [data-testid="stExpander"] details[open] > summary {{
+  background: var(--fl-card) !important; }}
+[data-testid="stSkeleton"] {{ background: var(--fl-border) !important; }}
+/* a multiselect shows every chip it holds, never cutting one off (layout check F4) */
+.stMultiSelect [data-baseweb="select"] > div, .stMultiSelect [data-baseweb="select"] > div > div:first-child {{
+  max-height: none !important; overflow: visible !important; }}
+/* FPL's difficulty word stays with its number ("2 easy": layout check H4) */
+.fl-fdr {{ white-space: nowrap; }}
+/* number boxes with the same border as text boxes (layout check G2) */
+.stNumberInput [data-baseweb="input"], .stTextInput [data-baseweb="input"] {{ border: 1px solid var(--fl-border) !important; }}
+/* the slider's knob: a 44 px target with the visible 20 px knob drawn inside it (layout check A10) */
+[data-baseweb="slider"] [role="slider"] {{ width: {TAP_PX}px !important; height: {TAP_PX}px !important; background: transparent !important;
+  box-shadow: none !important; border: 0 !important; display: flex; align-items: center; justify-content: center; }}
+[data-baseweb="slider"] [role="slider"]::after {{ content: ""; width: 20px; height: 20px; border-radius: 999px; background: var(--fl-accent);
+  box-shadow: 0 0 0 3px var(--fl-page); }}
+/* its value label stays where it was over the 12 px knob: half the knob's growth lower */
+[data-baseweb="slider"] [role="slider"] [data-testid="stSliderThumbValue"] {{ margin-top: {(TAP_PX - SLIDER_KNOB_PX) // 2}px; }}
+/* the dialog's close button at least 44 px (layout check G4) */
+[data-testid="stDialog"] button[aria-label="Close"] {{ min-width: {TAP_PX}px !important; min-height: {TAP_PX}px !important; }}
+/* Settings: one readable column on a laptop (layout check G3: very wide boxes) */
+.st-key-fl_settings {{ max-width: {SETTINGS_MAX_PX}px; }}
+/* help icons beside labels: a 44 px target around the 16 px icon (layout check G5) */
+[data-testid="stTooltipIcon"], [data-testid="stTooltipIcon"] > div {{ min-width: {TAP_PX}px; min-height: {TAP_PX}px;
+  display: inline-flex !important; align-items: center; justify-content: center; }}
 /* a player's name with his club's shirt (ui_html.identity_html) */
 .entity-line {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}
 .entity-line .fl-shirt {{ flex: 0 0 auto; }}
@@ -347,8 +381,6 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .stApp code {{ font-size: 13px !important; color: var(--fl-text) !important; background: var(--fl-page) !important; }}
 [data-testid="stSliderTickBarMin"], [data-testid="stSliderTickBarMax"], [data-testid="stSliderThumbValue"] {{
   color: var(--fl-text-2) !important; font-size: 13px !important; }}
-/* slider thumbs keep Streamlit's size (their value labels sit above them) with a 44 px tap area around them */
-[data-baseweb="slider"] [role="slider"]::before {{ content: ""; position: absolute; inset: -16px; }}
 [data-testid="stHeaderActionElements"], .stApp h1 a[href^="#"], .stApp h2 a[href^="#"], .stApp h3 a[href^="#"] {{ display: none !important; }}
 [data-testid="stTooltipHoverTarget"] {{ min-width: {TAP_PX}px; min-height: {TAP_PX}px; display: inline-flex !important; align-items: center; justify-content: center; }}
 /* number boxes are typed into (their +/- buttons have no names for screen readers) */
@@ -379,7 +411,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   width: calc(100% + 48px) !important; max-width: none !important;
   align-items: center !important; gap: 4px !important; flex-wrap: nowrap !important; }}
 .st-key-fl_topbar > div {{ width: auto !important; flex: 0 0 auto !important; }}
-.st-key-fl_topbar .fl-brand {{ font-weight: 800; font-stretch: 112%; font-size: 18px; line-height: 22px; color: var(--fl-text); white-space: nowrap; margin-right: 8px; }}
+.st-key-fl_topbar .fl-brand {{ font-weight: 800; font-stretch: 112%; font-size: 16px; line-height: 22px; color: var(--fl-text); white-space: nowrap; margin-right: 8px; }}
 .st-key-fl_topbar .fl-brand b {{ color: var(--fl-accent); }}
 .st-key-fl_topbar [data-testid="stPageLink"] a {{
   border-radius: 999px !important; padding: 0 12px !important; background: transparent !important; border: 1px solid transparent !important;

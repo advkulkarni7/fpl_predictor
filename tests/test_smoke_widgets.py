@@ -242,7 +242,7 @@ def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch, f
     assert not at.exception, [str(e.value) for e in at.exception]
     banner_src = next(str(m.value) for m in at.markdown if "kpi-label'>Transfer<" in str(m.value))   # the call card
     assert "\n" not in banner_src, "a blank line in the banner turns the rest into raw HTML text (I-DL-2)"
-    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    tp = html.unescape(" ".join(str(m.value) for m in at.markdown)).replace("\u00a0", " ")   # A5's unit spaces
     banner = re.search(r"kpi-label'>Transfer</div>.*?</div></div>", tp, re.S).group(0)
     assert "CLOSE CALL \u2013 either is fine" in banner and "+0.1 pts for using now" in banner
     assert "CONFIDENCE" not in banner and "Risk:" not in banner
