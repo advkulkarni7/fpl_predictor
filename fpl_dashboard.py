@@ -5076,12 +5076,12 @@ elif page == "Use Chips":
             _fh_gw = st.selectbox("Free Hit week", _gws, index=_fh_default, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
             _fh = (((chip_plan or {}).get("free_hit") or {}).get(int(_fh_gw))
                    or cached_free_hit(my_team, others, int(_fh_gw), int(current_gw) + 1, float(bank_balance)))
-            _fh_xi, _fh_total = _fh.xi, _fh.points
+            _fh_xi, _fh_total = _fh.xi, _fh.total
             _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
-            _own = _own_sq.assign(_p=chip_planner.project_gw_points(_own_sq, int(_fh_gw), int(current_gw) + 1))
-            _own_xi, _own_total = tm.lineup(_own, "_p")
-            st.markdown(f"Free Hit XI **{_fh_total:.1f} pts** vs your XI **{_own_total:.1f} pts** in GW{_fh_gw} "
-                        f"({_signed(_fh_total - _own_total, 1)}), captain counted twice; your XI is "
+            _own_r = tm.expected_points(chip_planner.gw_view(_own_sq, int(_fh_gw), int(current_gw) + 1), "_p")
+            _own_xi, _own_total = _own_r["starting_xi"], _own_r["expected_total"]
+            st.markdown(f"Free Hit **{_fh_total:.1f} pts** vs your XI **{_own_total:.1f} pts** in GW{_fh_gw} "
+                        f"({_signed(_fh_total - _own_total, 1)}), captain and autosubs counted on both; your XI is "
                         f"{'the plan' if _plan is not None else 'today'}'s squad.")
             _c1, _c2 = st.columns(2)
             for _col, _xi, _title in ((_c1, _fh_xi, "Free Hit XI"), (_c2, _own_xi, "Your XI")):

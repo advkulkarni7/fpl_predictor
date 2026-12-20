@@ -124,6 +124,56 @@ def test_the_budget_is_the_squads_selling_value_plus_bank():
     assert chip_planner.free_hit_budget(sq, 1.5) == pytest.approx(15 * 5.0 + 1.5)
 
 
+def _with_minutes(pool: pd.DataFrame, seed: int = 5) -> pd.DataFrame:
+    """Each player's chance of starting (p_plays_full, which tm.start_chance falls back to)."""
+    rng = np.random.default_rng(seed)
+    return pool.assign(p_plays_full=rng.uniform(0.4, 1.0, len(pool)).round(2))
+
+
+def test_the_free_hit_total_is_the_xi_plus_armband_plus_autosubs():
+    pick = chip_planner.free_hit_pick(_with_minutes(market(seed=5)), GW, GW, 100.0)
+    xi, bench, cap, vice = pick.xi, pick.bench, pick.captain, pick.vice
+    play_c = float(tm.play_chance(pd.DataFrame([cap])).iloc[0])
+    armband = float(cap["_p"]) + (1.0 - play_c) * float(vice["_p"])       # the vice doubles if the captain doesn't play
+    auto = tm.autosub_points(xi, bench, "_p")
+    assert play_c < 1.0 and auto > 0
+    assert pick.armband == pytest.approx(armband, abs=1e-3)
+    assert pick.autosub_points == pytest.approx(auto, abs=1e-3)
+    assert pick.total == pytest.approx(float(xi["_p"].sum()) + armband + auto, abs=0.01)
+    # the bench is in autosub order: no other order of the three outfield players adds more
+    import itertools
+    out, gk = bench.iloc[:3], bench.iloc[3:]
+    for perm in itertools.permutations(range(3)):
+        assert tm.autosub_points(xi, pd.concat([out.iloc[list(perm)], gk]), "_p") <= auto + 1e-9
+
+
+def _row(pts: float, start: float, blank: bool = False) -> pd.Series:
+    return pd.Series({"player_id": 1, "position": "Forward", "expected_pts": pts, "p_plays_full": start,
+                      "is_blank_next_gw": blank})
+
+
+def test_armband_points_follow_fpls_vice_captain_rule():
+    # a captain sure to start: only his points once more
+    assert tm.armband_points(_row(6.0, 1.0), _row(5.0, 1.0)) == pytest.approx(6.0)
+    # a 50% starter plays 1 - 0.5 x 0.58 = 71% of the time; the other 29% the vice's points double
+    assert tm.armband_points(_row(6.0, 0.5), _row(5.0, 1.0)) == pytest.approx(6.0 + 0.29 * 5.0)
+    # a captain with no fixture: the vice's points
+    assert tm.armband_points(_row(6.0, 1.0, blank=True), _row(5.0, 1.0)) == pytest.approx(5.0)
+    assert tm.armband_points(_row(6.0, 0.5), None) == pytest.approx(6.0)
+    assert tm.armband_points(None, _row(5.0, 1.0)) == 0.0
+
+
+def test_the_free_hit_gain_compares_like_for_like():
+    pool = _with_minutes(market(seed=9))
+    own = chip_planner.free_hit_pick(pool, GW, GW, 80.0).squad.drop(columns="_p")   # a legal 15 of your own
+    pick = chip_planner.free_hit_pick(pool, GW, GW, 100.0)
+    mine = tm.expected_points(chip_planner.gw_view(own, GW, GW), "_p")
+    assert mine["expected_total"] == pytest.approx(mine["xi_xpts"] + mine["armband_xpts"] + mine["autosub_xpts"], abs=0.01)
+    gain = chip_planner.gw_chip_values(own, GW, GW, pick.total)["Free Hit"]["gain"]
+    assert gain == pytest.approx(round(max(0.0, pick.total - mine["expected_total"]), 1))
+    assert gain > 0
+
+
 def test_a_later_gw_uses_that_gws_points_start_chance_and_blanks():
     pool = market(seed=3)
     pool["proj_gw17"], pool["proj_gw18"] = pool["expected_pts"], pool["expected_pts"] * 0.5
