@@ -5,7 +5,7 @@ on:
     # Hourly at :23 (off the busy top of the hour). GitHub drops many scheduled runs (Dec 2026: 1-2 a
     # day of the old 6-hourly ones were created, none failed), so the job is scheduled often and the
     # "Is a run due?" step decides: data over 5.5 h old, a deadline passed since it was made, or a
-    # deadline within 3 h. Skipped runs stop after checkout (~10 s).
+    # deadline within 3 h. Every run, due or not, collects the football news (the light path, ~30 s).
     - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
@@ -17,7 +17,8 @@ on:
 permissions:
   contents: write
 
-# Never two runs at once (a scheduled run and a manual one would race to commit data/).
+# Never two runs at once (a scheduled run and a manual one would race to commit data/). The news and the
+# projections are steps of the same job, so they never push over each other either.
 concurrency:
   group: precompute
   cancel-in-progress: false
@@ -102,13 +103,24 @@ jobs:
               f.write("## Precompute\n" + ("\n".join(lines) if lines else "All steps ok (model v2 in use).") + "\n")
           PY
 
+      # Every run: the news (stdlib only, so nothing to install when the projections didn't run). It
+      # rewrites data/news.json only when the news changed, at most once an hour unless forced, and copies
+      # its sources' status into pipeline_meta.json. A failing source is recorded, not an error; a crash
+      # here never stops the commit below.
+      - name: Collect football news
+        continue-on-error: true
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+          REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}           # optional: without them Reddit is skipped
+          REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+        run: python3 jobs/collect_news.py
+
       - name: Commit updated artifacts
-        if: steps.due.outputs.run == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Add each artifact only if it was written (a missing path would fail git add).
-          for f in data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/model_metrics.json data/model_tracking.csv data/team_difficulty.json data/price_changes.csv; do
+          for f in data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/model_metrics.json data/model_tracking.csv data/team_difficulty.json data/price_changes.csv data/news.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           # Each GW's final pre-deadline projections, for weekly accuracy tracking.
@@ -117,7 +129,11 @@ jobs:
             echo "No artifact changes to commit."
             exit 0
           fi
-          git commit -m "chore: refresh precomputed FPL artifacts"
+          if [ "${{ steps.due.outputs.run }}" = "true" ]; then
+            git commit -m "chore: refresh precomputed FPL artifacts"
+          else
+            git commit -m "chore: refresh football news"
+          fi
           # Pick up any commits pushed while this run was working, so the push
           # is a fast-forward instead of being rejected.
           git pull --rebase origin "${GITHUB_REF_NAME}"
