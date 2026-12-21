@@ -85,6 +85,7 @@ import captain_view   # noqa: E402  Why this captain, from the data job's fixtur
 import player_view    # noqa: E402  the player page's season, weeks and Why this number
 import transfer_view   # noqa: E402
 import news        # noqa: E402  the news facts (display only: no figure or call uses them)
+import top1k       # noqa: E402  what the top 1,000 own, start and captain (display only: no figure or call uses it)
 import season_record   # noqa: E402  the Season page's records (display only)
 
 for _import_attempt in range(2):
@@ -1688,6 +1689,19 @@ def load_news() -> dict:
     """The data job's news facts, or an empty file's contents (then no page shows news)."""
     p = PRECOMPUTE_DIR / news.NEWS_FILE
     return _news_file(str(p), p.stat().st_mtime) if p.exists() else news.empty()
+
+
+@st.cache_data(show_spinner=False)
+def _top1k_file(path: str, mtime: float) -> dict:
+    """data/top1k.json, keyed on the file's time so a gameweek's new file is picked up."""
+    return top1k.load(path)
+
+
+def load_top1k(boot: dict, now: datetime) -> dict:
+    """What the top 1,000 own, start and captain while it is the last deadline's gameweek (top1k.fresh), else {}:
+    then no page shows it."""
+    p = PRECOMPUTE_DIR / top1k.TOP1K_FILE
+    return top1k.fresh(_top1k_file(str(p), p.stat().st_mtime) if p.exists() else {}, boot, now)
 
 
 @st.cache_data(show_spinner=False)
@@ -3467,7 +3481,11 @@ except Exception:
 players_raw = bootstrap["elements"]
 news_map = {p["id"]: p.get("news", "") for p in players_raw}
 chance_map = {p["id"]: p.get("chance_of_playing_next_round") for p in players_raw}
-NEWS, NEWS_NOW = load_news(), datetime.now(timezone.utc)     # the data job's news facts (display only)
+NEWS_NOW = datetime.now(timezone.utc)
+# the data job's news facts (display only), as every page shows them: dated items from the last 7 days, less those a
+# match the player has played since has made outdated (news.current)
+NEWS = news.current(load_news(), NEWS_NOW, fixtures_df, players_raw)
+TOP1K = load_top1k(bootstrap, NEWS_NOW)                       # the top 1,000's picks this gameweek (display only)
 ownership_map = {p["id"]: float(p.get("selected_by_percent", 0)) for p in players_raw}
 
 teams_df = pd.DataFrame(bootstrap["teams"])
@@ -3520,8 +3538,9 @@ def picture_column(pids: pd.Series, team_ids: pd.Series) -> pd.Series:
 
 
 def logo_column(team_ids: pd.Series) -> pd.Series:
-    """Each row's club logo URL where it loads, else nothing (an empty cell, never a broken image)."""
-    return team_ids.map(lambda t: LOGO_URL.get(int(t)) if pd.notna(t) else None)
+    """Each row's club logo URL where it loads, else "" (an empty cell, never a broken image: Streamlit's image
+    column prints "None" for a missing value, None or NaN alike, and nothing for an empty string)."""
+    return team_ids.map(lambda t: LOGO_URL.get(int(t), "") if pd.notna(t) else "")
 
 
 PHOTO_COL, LOGO_COL = "Photo", "Logo"      # a table's picture columns (left out of the phone's rows)
@@ -3721,6 +3740,7 @@ if page == "Home":
         with st.container(key="fl_home_captain"):
             st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick), [
                 (captain_line, captain_help),
+                top1k.captain_line(TOP1K, _cap_options, PLAYER_NAMES),     # '' without this gameweek's file
                 news.captain_news(NEWS, top_cap_home["player_id"] if top_cap_home is not None else None,
                                   _vice["player_id"] if _vice is not None else None, players_raw, NEWS_NOW)]),
                         unsafe_allow_html=True)
@@ -3792,7 +3812,8 @@ if page == "Home":
             ui_html.fpl_flag_text(chance_map.get(pid)), str(news_map.get(pid) or ""), fixtures, points,
             news.player_news(NEWS, pid, NEWS_NOW, chance_map.get(pid)),
             logo=LOGO_BY_CLUB.get(str(row.get("team_name", "")), ""),
-            why=ui_html.why_captain_lines(_why_cap[pid]) if pid in _why_cap and _why_cap[pid]["fixtures"] else None),
+            why=ui_html.why_captain_lines(_why_cap[pid]) if pid in _why_cap and _why_cap[pid]["fixtures"] else None,
+            top1k=top1k.owned_line(TOP1K, pid)),
             unsafe_allow_html=True)
         if st.button("Plan a transfer", key=f"fl_plan_{pid}", type="primary", width="stretch"):
             st.session_state["transfer_focus_player"] = row["player_name"]
@@ -5321,17 +5342,24 @@ elif page == "Scout":
                      "fixture_run_label","blank_gws","double_gws"]
         if "predicted_price_change" in pool.columns:
             disp_cols.append("predicted_price_change")
-        disp_pool = with_pictures(pool[disp_cols], pool["player_id"]).rename(columns={
+        _top1k_col = f"Top 1k GW{int(TOP1K['gw'])}" if TOP1K else None    # % of the top 1,000 who own him
+        disp_pool = with_pictures(pool[disp_cols].assign(**(
+            {"top1k": pool["player_id"].map(lambda p: top1k.whole_pct(top1k.owned_pct(TOP1K, p)))} if _top1k_col else {})),
+            pool["player_id"]).rename(columns={
             "player_name":"Player","team_name":"Team","position":"Pos",
             "price":"£","expected_pts":"xPts","pts_horizon":HORIZON_PTS,
             "value_horizon":"Pts/£M","start_horizon":"Starts","fixture_run_label":"Run",
             "blank_gws":"Blanks","double_gws":"DGWs","predicted_price_change":"Price Δ",
+            **({"top1k": _top1k_col} if _top1k_col else {}),
         }).sort_values("xPts" if "expected_pts" in pool.columns else HORIZON_PTS, ascending=False)
         show_table(
             disp_pool, width="stretch", hide_index=True,
             column_config={
                 **PICTURE_CONFIG,
                 "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw=f"each of the next {tm.HORIZON_GWS} GWs")),
+                **({_top1k_col: st.column_config.NumberColumn(
+                    format="%d%%", help=f"The share of the top 1,000 managers who own him in GW{int(TOP1K['gw'])}")}
+                   if _top1k_col else {}),
             },
             row_ids=pool.loc[disp_pool.index, "player_id"].astype(int).tolist(), on_row=open_player_page,   # his page
         )
@@ -5837,6 +5865,7 @@ elif page == "Player":
         _flag = ui_html.fpl_flag_text(chance_map.get(_pid))
         st.markdown(f"<div class='fpl-card fl-card'>{ui_html.identity_html(picture_of(_pid, PLAYER_PICTURE_PX), PLAYER_NAMES.get(_pid, str(_row['player_name'])), _club_name, _sub, LOGO_BY_CLUB.get(_club_name, ''))}"
                     + (f"<div class='fl-small'><span class='fl-warn'>{_safe_text(_flag)}</span> {_safe_text(news_map.get(_pid) or '')}</div>" if _flag else "")
+                    + (f"<div class='fl-small'>{_safe_text(top1k.page_line(TOP1K, _pid))}</div>" if TOP1K else "")
                     + "</div>", unsafe_allow_html=True)
         st.markdown(ui_html.season_stats_html(player_view.season_stats(_elem)), unsafe_allow_html=True)
         _gws = list(range(NEXT_GW, NEXT_GW + player_view.PLAYER_WEEKS))
