@@ -22,6 +22,7 @@ def squad():
     df["predicted_pts"] = [1.0, 2.0, 3.0, 9.0, 4.0]       # the old model: the analyst must not use it
     df["price"], df["team_name"] = 6.0, "Club"
     df["start_gw16"], df["start_gw17"], df["start_gw18"] = [0.9, 0.8, 0.85, 0.7, 1.0], 0.8, 0.8
+    df["start_horizon"] = 0.8                              # Players' "Starts" (transfer_maths.add_value_columns)
     df["proj_gw16"], df["proj_gw17"] = df["expected_pts"], 5.0
     return df
 
@@ -87,7 +88,8 @@ def test_a_player_asked_about_comes_with_projections_start_chances_and_dated_new
     ctx = ai[0]["context"]
     assert "=== PLAYER: Saka (in your squad, Club, Midfielder" in ctx
     # the Players page's figures (pts_horizon from transfer_maths), never a sum of the weeks made here
-    assert "App projections: GW16 5.0 pts, next 6 GWs 26.0 pts | chance of starting GW16: 85%" in ctx
+    assert ("App projections: GW16 5.0 pts, next 6 GWs 26.0 pts | chance of starting GW16: 85% (his details) | "
+            "starts over the next 6 GWs: 80% (Players)") in ctx
     assert "FPL news: Hamstring injury - 75% chance of playing (75% chance of playing) (FPL, 3h ago)" in ctx
     assert "News: Saka: hamstring injury, out for three weeks (BBC, 2h ago)" in ctx
 
