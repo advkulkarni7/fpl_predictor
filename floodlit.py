@@ -30,6 +30,9 @@ FDR_COLOURS = {1: ("#375523", "#FFFFFF"), 2: ("#01FC7A", "#0F1B33"), 3: ("#E7E7E
 PHONE_MAX_PX = 639          # the phone layout: under 640 px wide
 TOPBAR_LABELS_PX = 1180     # the top bar shows its tabs' names from this width (narrower: icons; one line either way)
 TOPBAR_BRAND_PX = 900       # and the brand in full from this width (narrower: "FPL")
+# the top bar's tabs with their names (measured in Chromium at 16 px; WebKit's are a little narrower)
+TAB_WIDTHS_PX = {"home": 94, "transfers": 120, "chips": 93, "players": 106, "season": 107, "settings": 112}
+TAB_WIDTH_CSS = "".join(f"  .st-key-fl_nav_{k} {{ min-width: {v}px; }}\n" for k, v in TAB_WIDTHS_PX.items())
 TOPBAR_META_PX = 700        # and the team's points and rank under its name from this width
 TAP_PX = 44                 # every control at least 44 px tall
 SLIDER_KNOB_PX = 12         # Streamlit's own slider knob (its value label is placed for this size)
@@ -275,7 +278,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 /* Transfers (step D): Plan a transfer's replacements, the plan cards, close calls and why this transfer */
 /* a card's link at its final height while Streamlit loads it (its placeholder is taller: layout check A1) */
 .st-key-fl_tp_call > [data-testid="stElementContainer"]:last-child:not(:first-child),
-.st-key-fl_home_chip > [data-testid="stElementContainer"]:last-child:not(:first-child) {{ height: {LINK_PX}px; }}
+.st-key-fl_home_chip > [data-testid="stElementContainer"]:last-child:not(:first-child) {{ height: {LINK_PX}px;
+  margin: 0 !important; }}   /* Streamlit adds -6 px margins only once the link has drawn: none, from the start */
 .st-key-fl_tp_focus {{ padding-bottom: 14px !important; gap: 12px !important; }}
 .st-key-fl_tp_focus .kpi-label {{ margin-bottom: 6px; }}
 [class*="st-key-fl_tp_rep_"] {{ align-items: center !important; gap: 12px !important; border-top: 1px solid var(--fl-border);
@@ -436,6 +440,9 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
     clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }}
 }}
 @media (min-width: 640px) and (max-width: {TOPBAR_BRAND_PX - 1}px) {{ .st-key-fl_topbar .fl-brand b {{ display: none; }} }}
+/* each tab keeps its width while Streamlit loads its link (a 16 px placeholder before: the tabs after it jumped, A1) */
+@media (min-width: {TOPBAR_LABELS_PX}px) {{
+{TAB_WIDTH_CSS}}}
 @media (min-width: 640px) and (max-width: {TOPBAR_META_PX - 1}px) {{ .st-key-fl_topbar .fl-meta {{ display: none; }} }}
 .fpl-header {{ display: flex; align-items: center; gap: 6px 12px; flex-wrap: nowrap; min-width: 0; justify-content: flex-end; color: var(--fl-text-2);
   font-size: 13px; line-height: 18px; background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important;
