@@ -104,6 +104,39 @@ def test_a_status_word_the_headline_doesnt_use_drops_the_fact():
                                    fact="Saka: back in training"), back, IDX)["status"] == "back in training"
 
 
+@pytest.mark.parametrize("headline, status, fact", [
+    ("Saka head injury not a 'big concern' - Arsenal boss", "doubtful", "Saka: head injury, not a big concern"),
+    ("Arteta: Saka hamstring no concern ahead of Boxing Day", "doubtful", "Saka: hamstring, no concern"),
+    ("No injury fears for Saka after early substitution", "doubtful", "Saka: no injury fears"),
+    ("Saka not out of Boxing Day clash despite knock", "out", "Saka: knock, not out of Boxing Day clash"),
+    ("Saka not ruled out of Boxing Day clash", "out", "Saka: not ruled out of Boxing Day clash"),
+    ("Arteta says Saka isn't fit for Boxing Day", "fit", "Saka: not fit for Boxing Day"),
+    ("Saka no injury worry for Arsenal", "doubtful", "Saka: no injury worry"),
+])
+def test_a_negated_status_word_doesnt_count(headline, status, fact):
+    """ESPN's 'Alex Scott head injury not a 'big concern'' came back doubtful (the forced run, 21 Dec)."""
+    out = news.check_answer(entry(status=status, expected_return=None, fact=fact), item(headline), IDX)
+    assert out["state"] == "fact" and out["status"] is None, out
+
+
+def test_a_negated_headline_doesnt_back_the_word_in_a_fact():
+    for headline, fact in (("Saka not ruled out of Boxing Day clash", "Saka: ruled out of Boxing Day clash"),
+                           ("Arteta says Saka isn't fit for Boxing Day", "Saka: fit for Boxing Day")):
+        assert news.check_answer(entry(status=None, expected_return=None, fact=fact), item(headline),
+                                 IDX)["state"] == "no_fact", fact
+
+
+def test_the_same_words_without_a_negation_still_count():
+    for headline, status in (("Concern for Saka ahead of Boxing Day", "doubtful"),
+                             ("Saka a doubt for Boxing Day with hamstring fear", "doubtful"),
+                             ("Saka ruled out for three weeks", "out"),
+                             ("No Saka as Arsenal fear the worst over hamstring", "doubtful"),   # 'no' isn't on 'fear'
+                             ("Saka fit for Boxing Day, says Arteta", "fit")):
+        out = news.check_answer(entry(status=status, expected_return=None, fact="Saka: update"), item(headline), IDX)
+        assert out["status"] == status, headline
+    assert news.says("saka not a big concern", "concern") is False and news.says("big concern", "concern")
+
+
 def test_the_direct_sources_headlines_go_to_the_ai_before_google_news():
     google = [{**item(f"Saka google {k}", 10 + k, hours_ago=k / 10), "feed": "google_news"} for k in (1, 2, 3)]
     direct = [{**item(f"Saka {f} news", 20 + k, hours_ago=5 + k), "feed": f} for k, f in enumerate(("espn", "bbc"))]

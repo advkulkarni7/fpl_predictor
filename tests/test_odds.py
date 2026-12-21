@@ -140,6 +140,61 @@ def test_the_monthly_budget():
     assert worst_month == 124 and worst_month < 400
 
 
+def _event(home, away, prices, when=None):
+    return {"home_team": home, "away_team": away, "commence_time": when, "bookmakers": [
+        {"markets": [{"key": "h2h", "outcomes": [{"name": home, "price": h}, {"name": away, "price": a},
+                                                  {"name": "Draw", "price": d}]}]} for h, d, a in prices]}
+
+
+def test_each_bookmakers_margin_comes_off_before_the_chances_are_averaged():
+    """Two bookmakers with different margins; a third with prices adding up to 286% is skipped."""
+    [row] = v2.odds_api_rows([_event("Chelsea", "Tottenham Hotspur", [(2.0, 3.6, 3.5), (1.8, 3.9, 4.4),
+                                                                      (1.05, 1.05, 1.05)])], v2._club_ids(TEAMS))
+    one = lambda *p: (1 / np.array(p)) / (1 / np.array(p)).sum()
+    want = (one(2.0, 3.6, 3.5) + one(1.8, 3.9, 4.4)) / 2
+    assert row["bookmakers"] == 2 and np.allclose([row["p_home"], row["p_draw"], row["p_away"]], want)
+    assert (row["team_h"], row["team_a"]) == (6, 19) and abs(row["p_home"] + row["p_draw"] + row["p_away"] - 1) < 1e-9
+    assert v2.no_margin([1.36, 5.28, 7.09]) is not None                   # football-data's averages: 107%
+    for bad in ([2.0, 2.0, 2.0], [None, 3.0, 3.0], [1.0, 9.0, 9.0], ["x", 2.0, 2.0]):
+        assert v2.no_margin(bad) is None, bad
+
+
+TIMED = FIXTURES.assign(kickoff_time=["2026-12-21T20:00:00Z", "2026-12-26T12:30:00Z", "2026-12-26T15:00:00Z"])
+
+
+def test_a_fixture_that_fails_a_check_gets_no_odds_and_is_listed():
+    fd = ("Div,Date,Time,HomeTeam,AwayTeam,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5\n"
+          "E0,26/12/2026,12:30,Chelsea,Tottenham,1.95,3.76,3.56,1.58,2.29\n"     # fine: 12:30 UK is 12:30 UTC
+          "E0,26/12/2026,15:00,Man United,Arsenal,2.0,2.0,2.0,1.9,1.9\n"         # prices adding up to 150%
+          "E0,26/12/2026,15:00,Real Madrid,Arsenal,2.0,3.4,3.6,1.9,1.9\n")       # a club FPL doesn't have
+    odds, source, record = v2.upcoming_market_lambdas(TIMED, TEAMS, 17, None, None, NOW, lambda: fd, None)
+    assert source == "football-data" and odds.loc[201, "lam_h_mkt"] > 0
+    assert pd.isna(odds.loc[202, "lam_h_mkt"]) and record["checks"]["used"] == 1
+    assert {(f["fixture"], f["why"]) for f in record["checks"]["failed"]} == {
+        ("Man United v Arsenal", "no prices with a sensible bookmaker's margin"),
+        ("Real Madrid v Arsenal", "club name not known: Real Madrid")}
+
+
+def test_a_row_on_the_wrong_fixture_or_with_silly_goals_is_left_out():
+    ids = v2._club_ids(TEAMS)
+    swapped = v2.odds_api_rows([_event("Arsenal", "Manchester United", [(1.8, 3.8, 4.0)], "2026-12-26T15:00:00Z")], ids)
+    late = v2.odds_api_rows([_event("Chelsea", "Tottenham", [(2.0, 3.6, 3.5)], "2027-04-11T14:00:00Z")], ids)
+    silly = [{"team_h": 15, "team_a": 1, "p_home": 0.985, "p_draw": 0.01, "p_away": 0.005, "p_over": None,
+              "source": "the-odds-api"}]                                    # implied goals 4.5 v 0.0
+    same = [{**silly[0], "team_a": 15, "p_home": 0.4, "p_draw": 0.3, "p_away": 0.3}]
+    kept, failed = v2.check_odds_rows(swapped + late + silly + same, TIMED, TEAMS)
+    assert kept == []
+    whys = [f["why"] for f in failed]
+    assert whys[0] == "kicks off 26 Dec 15:00, FPL has 21 Dec 20:00 UTC"       # Arsenal v Man Utd is GW16's
+    assert whys[1] == "kicks off 11 Apr 14:00, FPL has 26 Dec 12:30 UTC"
+    assert whys[2].startswith("implied goals 4.53 v 0.00") and whys[3] == "the same club both sides"
+    played = [{**silly[0], "team_h": 6, "team_a": 1, "p_home": 0.4, "p_draw": 0.3, "p_away": 0.3}]
+    assert v2.check_odds_rows(played, TIMED, TEAMS) == ([], [])                # not upcoming: unused, no note
+    good = v2.odds_api_rows([_event("Manchester United", "Arsenal", [(4.0, 3.8, 1.8)], "2026-12-26T15:00:00Z")], ids)
+    kept, failed = v2.check_odds_rows(good, TIMED, TEAMS)
+    assert failed == [] and kept[0]["lam_a_mkt"] > kept[0]["lam_h_mkt"]
+
+
 def test_the_odds_sources_names_map_to_fpls_clubs():
     ids = v2._club_ids({1: "Arsenal", 13: "Man City", 15: "Man Utd", 17: "Nott'm Forest", 19: "Spurs"})
     for name, tid in (("Manchester United", 15), ("Man United", 15), ("Tottenham", 19), ("Tottenham Hotspur", 19),
