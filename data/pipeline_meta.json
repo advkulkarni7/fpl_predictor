@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T20:37:59.382584+00:00",
+  "generated_at": "2026-12-21T20:58:04.489678+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,8 +20,8 @@
     "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 21,
     "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
+      "called": false,
+      "why": "last call under 6 h ago: its prices are used again",
       "credits_left": 498,
       "credits_last": 1,
       "last_call": "2026-12-21T20:37:50.030748+00:00"
@@ -156,7 +156,7 @@
   },
   "row_count_predictions": 686,
   "row_count_fixture_scores": 686,
-  "row_count_history": 10429,
+  "row_count_history": 10563,
   "files": {
     "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
@@ -176,17 +176,17 @@
   "news_facts": {
     "status": "ok",
     "model": "openai/gpt-oss-20b",
-    "sent": 33,
-    "tokens": 3472,
-    "requests": 2,
+    "sent": 3,
+    "tokens": 1001,
+    "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
-    "facts": 23,
-    "no_fact": 3,
-    "irrelevant": 7,
+    "facts": 3,
+    "no_fact": 0,
+    "irrelevant": 0,
     "pending": 0,
-    "tokens_24h": 16358,
-    "requests_24h": 8,
-    "at": "2026-12-21T20:37:59+00:00"
+    "tokens_24h": 17359,
+    "requests_24h": 9,
+    "at": "2026-12-21T20:58:04+00:00"
   }
 }
