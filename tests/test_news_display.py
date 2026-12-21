@@ -52,7 +52,8 @@ def test_worth_a_look_has_squad_news_newer_than_fpls_last_update():
 
 
 def test_a_players_details_show_his_latest_three_facts_without_fpls_own():
-    many = {**news.empty(), "items": [fact(1, f"Saka: update {k}", hours_ago=k) for k in range(1, 6)]
+    many = {**news.empty(), "items": [{**fact(1, f"Saka: update {k}", hours_ago=k), "headline": f"Saka ruled out: update {k}"}
+                                   for k in range(1, 6)]
             + [{**fact(1, "Saka: FPL"), "feed": "fpl"}]}
     rows = news.player_news(many, 1, NOW, None)
     assert [r["fact"] for r in rows] == ["Saka: update 1", "Saka: update 2", "Saka: update 3"]
@@ -121,6 +122,29 @@ def test_a_direct_source_saying_something_else_doesnt_back_a_google_news_fact():
         assert "Saka: hamstring injury, out" not in [r["fact"] for r in news.ahead_of_fpl(data, [1], ELEMENTS, NOW)]
         assert [r["flag"] for r in news.view_rows(data, NOW, ELEMENTS, teams)
                 if r["fact"] == "Saka: hamstring injury, out"] == [""]
+
+
+def test_only_a_fact_whose_headline_backs_a_status_shows_where_decisions_are_made():
+    """'Gakpo: comes back' and 'Rashford: starts' (ESPN, 21 Dec) go to the News view only; a status or a
+    suspension the headline names shows on Home, in a player's details and on the captain line."""
+    def direct(pid, text, headline, status, kind, hours_ago=1):
+        return {**fact(pid, text, hours_ago=hours_ago, status=status, kind=kind), "headline": headline}
+    data = {**news.empty(), "items": [
+        direct(5, "Haaland: starts", "Arsenal vs. Man City team news, lineups: Haaland starts", None, "rotation"),
+        direct(5, "Haaland: comes back", "Guardiola praises Haaland after he comes back to haunt Spurs", None,
+               "return", 2),
+        direct(6, "Palmer: suspension confirmed", "Palmer suspension confirmed after fifth booking", None,
+               "suspension"),
+        direct(1, "Saka: head injury, not a big concern", "Saka head injury not a 'big concern' - Arteta",
+               "doubtful", "injury"),                                 # stored before the negation fix
+        direct(1, "Saka: back in training", "Saka back in training ahead of Boxing Day", "back in training",
+               "return", 3)]}
+    assert news.player_news(data, 5, NOW) == [] and news.captain_news(data, 5, None, ELEMENTS, NOW) == ""
+    assert [r["fact"] for r in news.player_news(data, 1, NOW)] == ["Saka: back in training"]
+    assert news.captain_news(data, 1, 5, ELEMENTS, NOW).startswith("Saka: back in training \u00b7 BBC")
+    assert [r["fact"] for r in news.ahead_of_fpl(data, [1, 5, 6], ELEMENTS, NOW)] == [
+        "Palmer: suspension confirmed", "Saka: back in training"]
+    assert len(news.view_rows(data, NOW, ELEMENTS, bootstrap()["teams"])) == 5       # all of them here
 
 
 def test_the_direct_sources_are_fpl_and_the_outlets_own_feeds():
