@@ -3453,7 +3453,10 @@ except Exception:
 players_raw = bootstrap["elements"]
 news_map = {p["id"]: p.get("news", "") for p in players_raw}
 chance_map = {p["id"]: p.get("chance_of_playing_next_round") for p in players_raw}
-NEWS, NEWS_NOW = load_news(), datetime.now(timezone.utc)     # the data job's news facts (display only)
+NEWS_NOW = datetime.now(timezone.utc)
+# the data job's news facts (display only), as every page shows them: dated items from the last 7 days, less those a
+# match the player has played since has made outdated (news.current)
+NEWS = news.current(load_news(), NEWS_NOW, fixtures_df, players_raw)
 TOP1K = load_top1k(bootstrap, NEWS_NOW)                       # the top 1,000's picks this gameweek (display only)
 ownership_map = {p["id"]: float(p.get("selected_by_percent", 0)) for p in players_raw}
 
