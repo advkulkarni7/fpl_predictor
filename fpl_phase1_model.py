@@ -22,6 +22,8 @@ import numpy as np
 import time
 import hashlib
 from datetime import datetime, timedelta
+
+from fpl_season import counted_fixture_ids
 # sklearn and xgboost are only for training (precompute); the app never trains, so they are imported
 # where they're used (~1.5 s off every app start).
 _XGB = None
@@ -702,12 +704,12 @@ def _mark_full_fetch(now=None):
 
 
 def _teams_to_refetch(cached_df: pd.DataFrame, bootstrap: dict, fixtures_df: pd.DataFrame | None) -> set:
-    """Clubs whose players must be fetched again: a finished fixture the cache doesn't hold yet, or
-    a latest match in a gameweek FPL hasn't marked data_checked (bonus, BPS and defensive points can
-    still change until then)."""
+    """Clubs whose players must be fetched again: a counted fixture (fpl_season.counted_fixture_ids:
+    finished_provisional or finished, with its stats) the cache doesn't hold yet, or a latest match in a
+    gameweek FPL hasn't marked data_checked (bonus, BPS and defensive points can still change until then)."""
     if fixtures_df is None or fixtures_df.empty or "id" not in fixtures_df.columns:
         return set()
-    fx = fixtures_df[fixtures_df.get("finished", False) == True].copy()
+    fx = fixtures_df[fixtures_df["id"].isin(counted_fixture_ids(fixtures_df))].copy()
     have = set(pd.to_numeric(cached_df.get("fixture", pd.Series(dtype=float)), errors="coerce").dropna().astype(int))
     new = fx[~fx["id"].astype(int).isin(have)]
     teams = set(new["team_h"]) | set(new["team_a"])
@@ -736,6 +738,14 @@ def _refresh_static(df: pd.DataFrame, bootstrap: dict) -> pd.DataFrame:
     return out
 
 
+def _counted_rows(df: pd.DataFrame, fixtures_df: pd.DataFrame | None) -> pd.DataFrame:
+    """Only the history rows of counted fixtures (fpl_season.counted_fixture_ids), so a match still in play
+    never reaches the cache or the models; unchanged when there's no fixture list to judge by."""
+    if fixtures_df is None or fixtures_df.empty or "id" not in fixtures_df.columns or "fixture" not in df.columns:
+        return df
+    return df[pd.to_numeric(df["fixture"], errors="coerce").isin(counted_fixture_ids(fixtures_df))]
+
+
 def update_history_incremental(cached_df: pd.DataFrame, bootstrap: dict,
                                fixtures_df: pd.DataFrame | None) -> tuple[pd.DataFrame, int]:
     """Refetch the players of the clubs from _teams_to_refetch and players new to the cache; keep
@@ -747,7 +757,7 @@ def update_history_incremental(cached_df: pd.DataFrame, bootstrap: dict,
     fresh = _fetch_fresh_history(bootstrap, only_ids=refetch, backfill=False, failed=failed) if refetch else pd.DataFrame()
     # A player whose fetch failed keeps his cached rows instead of dropping out of the data.
     keep = _refresh_static(cached_df[~cached_df["player_id"].isin(refetch - set(failed))], bootstrap)
-    full = pd.concat([keep, fresh], ignore_index=True)
+    full = _counted_rows(pd.concat([keep, fresh], ignore_index=True), fixtures_df)
     opp = build_opponent_strength_map(full)
     full["opp_strength"] = full["opponent_team"].map(opp).fillna(1.0)
     return full.sort_values(["player_id", "round"]).reset_index(drop=True), len(refetch)
@@ -796,9 +806,10 @@ def build_player_history_df(bootstrap: dict,
     Cache logic:
       1. --refresh, no cache, missing v5 columns, a cache from an earlier season, or a last full
          fetch older than FULL_REFRESH_DAYS: fetch everyone
-      2. Otherwise refetch only the clubs with a new finished fixture or a latest gameweek FPL hasn't
-         checked yet (and new players), see update_history_incremental; the rest keeps its cached
-         rows with today's static fields
+      2. Otherwise refetch only the clubs with a newly counted fixture (finished_provisional or
+         finished: fpl_season.counted_fixture_ids) or a latest gameweek FPL hasn't checked yet (and new
+         players), see update_history_incremental; the rest keeps its cached rows with today's static
+         fields. Either way only the rows of counted fixtures are kept (never a match still in play).
     """
     check_cache_staleness(CACHE_FILE, CACHE_MAX_AGE_DAYS)
     current_gw = fetch_current_gw(bootstrap)
@@ -837,6 +848,7 @@ def build_player_history_df(bootstrap: dict,
                 log.info(f"Kept cached rows for {old['player_id'].nunique()} players whose fetch failed")
         except Exception as exc:
             log.warning(f"Could not keep cached rows for failed fetches: {exc}")
+    df = _counted_rows(df, fixtures_df)
     df.to_csv(CACHE_FILE, index=False)
     _mark_full_fetch()
     log.info(f"💾 Cached → {CACHE_FILE}")
