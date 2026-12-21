@@ -397,17 +397,23 @@ def rows_html(rows: list[dict], columns: list[str], labels: dict | None = None, 
     laptop's table. Picture and link columns are left out (phone_columns)."""
     labels, formats = labels or {}, formats or {}
     title_col, rest = phone_columns(rows, columns, skip)
-    out = []
-    for r in rows[:max_rows]:
-        title = safe_text(cell_text(r.get(title_col), formats.get(title_col))) if title_col else ""
-        kv = "".join(f"<span class='fl-kv'><span class='k'>{safe_text(labels.get(c, c))}</span> "
-                     f"{safe_text(cell_text(r.get(c), formats.get(c)))}</span>" for c in rest
-                     if str(r.get(c) if r.get(c) is not None else "-").strip())   # an empty cell: no label alone
-        out.append(f"<div class='fl-row'><div class='fl-row-title'>{title}</div>{kv}</div>")
-    more = len(rows) - max_rows
-    note = (f"<div class='fl-small'>The first {max_rows} of {len(rows)} rows; a laptop shows them all.</div>"
-            if more > 0 else "")
-    return "<div class='fl-rows'>" + "".join(out) + note + "</div>"
+    out = [row_html(r, title_col, rest, labels, formats) for r in rows[:max_rows]]
+    return "<div class='fl-rows'>" + "".join(out) + rows_note(len(rows), max_rows) + "</div>"
+
+
+def row_html(row: dict, title_col: str | None, rest: list[str], labels: dict, formats: dict) -> str:
+    """One phone row card (rows_html): its title, then the other columns as 'label value' pairs."""
+    title = safe_text(cell_text(row.get(title_col), formats.get(title_col))) if title_col else ""
+    kv = "".join(f"<span class='fl-kv'><span class='k'>{safe_text(labels.get(c, c))}</span> "
+                 f"{safe_text(cell_text(row.get(c), formats.get(c)))}</span>" for c in rest
+                 if str(row.get(c) if row.get(c) is not None else "-").strip())   # an empty cell: no label alone
+    return f"<div class='fl-row'><div class='fl-row-title'>{title}</div>{kv}</div>"
+
+
+def rows_note(n_rows: int, max_rows: int = PHONE_TABLE_ROWS) -> str:
+    """Under a phone's rows: how many of the table's rows it shows, when it can't show them all."""
+    return (f"<div class='fl-small'>The first {max_rows} of {n_rows} rows; a laptop shows them all.</div>"
+            if n_rows > max_rows else "")
 
 
 FDR_MIN, FDR_MAX = 1, 5     # FPL's fixture difficulty scale

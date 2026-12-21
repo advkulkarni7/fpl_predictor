@@ -2121,18 +2121,44 @@ def _column_formats(column_config: dict | None) -> tuple[dict, dict, set]:
     return labels, formats, pictures
 
 
-def show_table(data, column_config: dict | None = None, **kwargs) -> None:
+def show_table(data, column_config: dict | None = None, row_ids: list | None = None, on_row=None, **kwargs) -> None:
     """A table: st.dataframe on laptops; on phones (under 640 px, floodlit.CSS) the same rows as stacked cards
-    that wrap (ui_html.rows_html), so nothing hides behind a sideways scroll."""
+    that wrap (ui_html.rows_html), so nothing hides behind a sideways scroll. row_ids and on_row: rows that open
+    something (a player's page): a tap on any of a row's cells (laptop) or on its card (phone) calls
+    on_row(row_ids[row]), which changes the URL; the page then runs again."""
     df = data if isinstance(data, pd.DataFrame) else pd.DataFrame(data)
     _TABLES[0] += 1
-    with st.container(key=f"fl_wide_{_TABLES[0]}"):
-        st.dataframe(df, column_config=column_config, **kwargs)
+    n = _TABLES[0]
+    pick = dict(on_select="rerun", selection_mode="single-cell", key=f"fl_pick_table_{n}") if on_row else {}
+    with st.container(key=f"fl_wide_{n}"):
+        event = st.dataframe(df, column_config=column_config, **pick, **kwargs)
+    if on_row:
+        row = app_nav.picked_row(event.selection if event is not None else None)
+        if row is not None and row < len(row_ids):
+            on_row(row_ids[row])
+            st.rerun()
     shown = df if kwargs.get("hide_index") else df.reset_index()
     labels, formats, pictures = _column_formats(column_config)
     cols = [str(c) for c in shown.columns if (column_config or {}).get(c, True) is not None]
     rows = shown.rename(columns=str).to_dict("records")
-    st.markdown(ui_html.rows_html(rows, cols, labels, formats, skip=pictures), unsafe_allow_html=True)
+    if not on_row:
+        st.markdown(ui_html.rows_html(rows, cols, labels, formats, skip=pictures), unsafe_allow_html=True)
+        return
+    # each phone card under a button the size of the card (floodlit.CSS): the card looks the same, a tap opens it
+    title_col, rest = ui_html.phone_columns(rows, cols, pictures)
+    for k, (r, rid) in enumerate(zip(rows[:ui_html.PHONE_TABLE_ROWS], row_ids)):
+        with st.container(key=f"fl_rowlink_{n}_{k}"):
+            st.markdown("<div class='fl-rows'>" + ui_html.row_html(r, title_col, rest, labels, formats) + "</div>",
+                        unsafe_allow_html=True)
+            st.button(f"Open {r.get(title_col, '')}", key=f"fl_rowbtn_{n}_{rid}", on_click=on_row, args=(rid,))
+    note = ui_html.rows_note(len(rows))
+    if note:
+        st.markdown(f"<div class='fl-rows'>{note}</div>", unsafe_allow_html=True)
+
+
+def open_player_page(player_id: int) -> None:
+    """A player's page (Players' linked view), the team kept in the URL: a tap on a row of the Players list."""
+    st.query_params.update(app_nav.player_page_params(player_id))
 
 
 COMPACT_TABLE_PX = 360     # a compact table's height: its header and 9 rows at Streamlit's 35 px rows
@@ -3727,7 +3753,7 @@ if page == "Home":
             go_to("transfers")
         with st.container(key=f"fl_page_{pid}"):    # his season, next 8 GWs and Why this number: a link, as the bars'
             st.page_link(NAV_PAGES["players"], label="Player page", icon=":material/person:", width="stretch",
-                         query_params={**team_link_params(), "view": "player", "player": str(pid)})
+                         query_params={**team_link_params(), **app_nav.player_page_params(pid)})
 
     with _left, st.container(key="fl_home_team"):
         st.markdown("<div class='fl-card-title'>My team</div>", unsafe_allow_html=True)
@@ -5259,7 +5285,8 @@ elif page == "Scout":
             column_config={
                 **PICTURE_CONFIG,
                 "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw=f"each of the next {tm.HORIZON_GWS} GWs")),
-            }
+            },
+            row_ids=pool.loc[disp_pool.index, "player_id"].astype(int).tolist(), on_row=open_player_page,   # his page
         )
         caption((FIXTURE_WINDOW_NOTE))
 

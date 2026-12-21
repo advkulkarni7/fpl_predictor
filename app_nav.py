@@ -60,6 +60,21 @@ def page_of(section: str, view: str | None) -> str:
     return PAGE_OF.get((section, view_of(section, view)), "Home")
 
 
+def player_page_params(player_id: int) -> dict[str, str]:
+    """The URL's view and player for a player's page under Players (the team's ID goes with them, as everywhere)."""
+    return {"view": "player", "player": str(int(player_id))}
+
+
+def picked_row(selection) -> int | None:
+    """The row a table's tap picked: st.dataframe's selection ({"cells": [(row, column)], "rows": [row]}), the
+    first picked cell's row, else the first picked row; None when nothing is picked."""
+    sel = selection or {}
+    cells, rows = list(sel.get("cells") or []), list(sel.get("rows") or [])
+    if cells:
+        return int(cells[0][0])
+    return int(rows[0]) if rows else None
+
+
 def bar_tab(section: str) -> str:
     """The tab lit in the bar for a section: its own, or More for the pages under More."""
     return section if section in SECTION and SECTION[section].in_bar else "more"

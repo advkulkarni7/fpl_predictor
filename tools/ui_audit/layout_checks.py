@@ -24,6 +24,8 @@ unit-tested in tests/test_layout_checks.py.
   status_line        G1/H14 the data status missing or shown twice on a page
   gaps               H5/T5/T7/S3  a 100+ px empty stretch, or a section title closer than 12 px to the block above
   first_screen       H10/H11  Home's three calls not all above the fold (390x844, 1366x768), stub weeks included
+  row_opens          (21 Dec)  a Players list row's tap not opening the player's page with the team, or Reload or
+                            Back losing the page or the team (390, 1366)
   bad_team_id        E3     a link with a bad team ID that doesn't say so
   safe_area          A9     the phone's tab bar not padded for the iPhone home bar
   other_teams        all    the page checks for other teams and states (not started, the entry screen, a bad ID,
@@ -68,6 +70,9 @@ FIT_SIZES = ("390", "1366")  # Home's three calls must be on the first screen at
 STUB_WEEKS = ("roll", "close", "hit", "wildcard", "bb", "tc")   # week types no real team may show (a local stub)
 STUB_PAGES = ("home", "transfers", "chips")   # the pages a stub week changes
 OTHER_SHIFT_SIZES = ("360", "1366")   # the other teams' layout shift: Chromium's phone and laptop (WebKit can't measure it)
+ROW_TAPPED = 2                      # the Players list's row the row check taps (the third: off the table's first edge)
+GRID_ROW_PX = 35                    # Streamlit's table header and row height
+GRID_NAME_X_PX = 88                 # into a row's Player cell: past the photo column (fpl_dashboard.PHOTO_COL_PX, 48)
 
 
 # ── pure helpers (unit-tested) ──────────────────────────────────────────────────────────────────────
@@ -484,6 +489,48 @@ def check_details_close(pw, base: str, team: int, size: str) -> list[str]:
     return found
 
 
+def check_row_opens(pw, base: str, team: int, size: str) -> list[str]:
+    """A tap on a row of the Players list (phone: its card; laptop: a cell) opens that player's page with the team
+    in the URL; Reload keeps the page and the team; Back goes back to the list, the team kept."""
+    b, ctx = _context(pw, size)
+    p = ctx.new_page()
+    p.goto(_url(base, PAGES["players"], team))
+    _idle(p)
+    p.get_by_role("tab", name="Table").first.click()
+    _idle(p, settle=1.5)
+    phone = SIZES[size][3]
+    rows = p.locator('[class*="st-key-fl_rowlink_"]')
+    grid = p.locator('[class*="st-key-fl_wide_"] [data-testid="stDataFrame"]').last
+    if (phone and rows.count() <= ROW_TAPPED) or (not phone and grid.count() == 0):
+        b.close()
+        return ["the Players list has no row to tap"]
+    if phone:
+        target = rows.nth(ROW_TAPPED)
+        target.scroll_into_view_if_needed()
+        target.click()
+    else:
+        grid.scroll_into_view_if_needed()
+        box = grid.bounding_box()
+        p.mouse.click(box["x"] + GRID_NAME_X_PX, box["y"] + GRID_ROW_PX * (ROW_TAPPED + 1) + GRID_ROW_PX / 2)
+    _idle(p, settle=1.5)
+    on_page = "() => /This season/.test(document.body.innerText) && !!document.querySelector('[data-testid=stSelectbox]')"
+    found, url = [], p.url
+    if not (re.search(r"[?&]view=player\b", url) and re.search(r"[?&]player=\d+", url) and f"team_id={team}" in url
+            and p.evaluate(on_page)):
+        found.append(f"a row's tap left {url} (the player's page and the team expected)")
+    p.reload()
+    _idle(p, settle=1.5)
+    if p.url != url or not p.evaluate(on_page):
+        found.append(f"reload: {p.url}, the player's page {'kept' if p.evaluate(on_page) else 'lost'}")
+    p.go_back()
+    _idle(p, settle=1.5)
+    if "view=player" in p.url or f"team_id={team}" not in p.url or not p.evaluate(
+            "() => /Explorer Controls/.test(document.body.innerText) && !/This season/.test(document.body.innerText)"):
+        found.append(f"back: {p.url} (the list and the team expected)")
+    b.close()
+    return found
+
+
 def check_first_screen(pw, base: str, team: int, size: str, extra: str = "") -> list[str]:
     """Home's three calls above the fold (and above the phone's tab bar)."""
     b, ctx = _context(pw, size)
@@ -565,6 +612,7 @@ def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = No
         if SIZES[size][3]:
             res["sizes"][size]["home"]["details_close"] = check_details_close(pw, base, team, size)
         if size in FIT_SIZES:
+            res["sizes"][size]["players"]["row_opens"] = check_row_opens(pw, base, team, size)
             res["sizes"][size]["home"]["first_screen"] = check_first_screen(pw, base, team, size)
             if stub_base:
                 for week in STUB_WEEKS:
