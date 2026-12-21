@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T21:20:36.431202+00:00",
+  "generated_at": "2026-12-21T22:39:35.368749+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,23 +17,28 @@
       23,
       24
     ],
-    "odds_source": "football-data + the-odds-api",
+    "odds_source": "the-odds-api",
     "fixtures_with_odds": 21,
     "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
+      "called": false,
+      "why": "last call under 6 h ago: its prices are used again",
       "credits_left": 497,
       "credits_last": 1,
       "last_call": "2026-12-21T21:20:29.703033+00:00"
     },
     "odds_checks": {
-      "used": 22,
+      "used": 21,
       "failed": []
     },
     "news_returns": [
       {
         "player": "Lindel\u00f6f",
         "news": "Hamstring injury - Expected back 2 Jan",
+        "return_gw": 19
+      },
+      {
+        "player": "Gomes",
+        "news": "Suspended until 2 Jan",
         "return_gw": 19
       },
       {
@@ -161,7 +166,7 @@
   },
   "row_count_predictions": 686,
   "row_count_fixture_scores": 686,
-  "row_count_history": 10563,
+  "row_count_history": 10636,
   "files": {
     "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
@@ -181,17 +186,17 @@
   "news_facts": {
     "status": "ok",
     "model": "openai/gpt-oss-20b",
-    "sent": 3,
-    "tokens": 947,
+    "sent": 19,
+    "tokens": 2926,
     "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
-    "facts": 3,
-    "no_fact": 0,
+    "facts": 13,
+    "no_fact": 6,
     "irrelevant": 0,
     "pending": 0,
-    "tokens_24h": 19613,
-    "requests_24h": 10,
-    "at": "2026-12-21T21:20:36+00:00"
+    "tokens_24h": 22539,
+    "requests_24h": 11,
+    "at": "2026-12-21T22:39:42+00:00"
   }
 }
