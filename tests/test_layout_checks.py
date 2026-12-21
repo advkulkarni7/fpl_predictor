@@ -2,18 +2,22 @@
 (run by capture.py --only layout) have their helpers tested here, and what needs no browser is checked on every page
 with AppTest, so none of the layout check's mistakes can come back unseen."""
 import html
+import os
 import re
 import sys
+from pathlib import Path
 
 import pytest
 
 import floodlit
+import photos
 from conftest import ROOT, TEAM_ID, goto
 
 sys.path.insert(0, str(ROOT / "tools" / "ui_audit"))
 import layout_checks as lc  # noqa: E402
 
 SRC = (ROOT / "fpl_dashboard.py").read_text(encoding="utf-8")
+DATA_DIR = Path(os.environ.get("FPL_DATA_DIR") or ROOT / "data")    # the data the app under test reads
 CHECKS_SRC = (ROOT / "tools" / "ui_audit" / "layout_checks.py").read_text(encoding="utf-8")
 CAPTURE_SRC = (ROOT / "tools" / "ui_audit" / "capture.py").read_text(encoding="utf-8")
 # every kind of mistake in the layout check's section 4, by the name its check goes by
@@ -252,7 +256,10 @@ def test_every_page_shows_the_data_status_once_no_photo_and_phone_rows_without_l
     status = raw.count("Data as of") + raw.count("Data age unknown") + sum(
         ("Data as of" in str(c.value)) for c in at.caption)
     assert status == 1, (page, status)                                                   # G1, H14
-    assert "<img" not in raw, page                                                       # T1
+    ok_photos, ok_logos = photos.load_status(DATA_DIR / "photos.json")
+    allowed = {photos.photo_url(c) for c in ok_photos} | {photos.badge_url(c) for c in ok_logos}
+    srcs = set(re.findall(r"<img [^>]*src='([^']+)'", raw))
+    assert srcs <= allowed, (page, srcs - allowed)          # T1: only images the data job found load (step 2b)
     for rows in (m for m in md if "class='fl-rows'" in m):
         assert not re.search(r"https?://|data:image", rows), (page, rows[:200])          # F1, P1
     assert not at.metric, page                                                           # S1, F3

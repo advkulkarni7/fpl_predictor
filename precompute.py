@@ -29,6 +29,7 @@ from fpl_phase2_fixtures import (
 
 import chip_planner
 import fpl_model_v2
+import photos
 import tracking
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -40,6 +41,7 @@ MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
 PRICE_CHANGES_CSV = DATA_DIR / "price_changes.csv"     # FPL's price-change fields, append-only (Price watch backtest)
+PHOTOS_JSON = DATA_DIR / "photos.json"     # which FPL player photos and club logos load (photos.py; pages show only those)
 ODDS_JSON = DATA_DIR / "odds.json"     # the match odds the run used (next GW) and The Odds API's last call and credits
 PRICE_FIELDS = ["cost", "pct", "l0", "l1", "l2", "locked"]
 PIPELINE_VERSION = "precompute-v1"
@@ -357,6 +359,12 @@ def save_outputs(pipeline: dict) -> None:
         print(f"[{_iso_now()}] Price changes: {n} players' values changed")
     except Exception as _e:
         print(f"[{_iso_now()}] Warning: could not append to {PRICE_CHANGES_CSV.name}: {_e}")
+    try:    # which photos and logos load (each player once a day, new ones every run): pages show only those
+        status = photos.refresh(pipeline.get("bootstrap") or {}, PHOTOS_JSON, datetime.now(timezone.utc))
+        print(f"[{_iso_now()}] Photos: {len(status['photos_ok'])} load, {len(status['photos_missing'])} don't; "
+              f"logos: {len(status['badges_ok'])} load")
+    except (OSError, ValueError, KeyError, TypeError) as _e:
+        print(f"[{_iso_now()}] Warning: could not check the photos ({type(_e).__name__}: {_e}); the last file stays")
     print(f"[{_iso_now()}] Wrote outputs to {DATA_DIR}")
 
 

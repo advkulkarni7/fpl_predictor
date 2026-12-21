@@ -124,7 +124,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Add each artifact only if it was written (a missing path would fail git add).
-          for f in data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/model_metrics.json data/model_tracking.csv data/team_difficulty.json data/price_changes.csv data/news.json data/odds.json; do
+          for f in data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/model_metrics.json data/model_tracking.csv data/team_difficulty.json data/price_changes.csv data/news.json data/odds.json data/photos.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           # Each GW's final pre-deadline projections, for weekly accuracy tracking.
