@@ -3422,8 +3422,9 @@ def with_pictures(df: pd.DataFrame, pids: pd.Series) -> pd.DataFrame:
     return out.rename(columns={"team_id": PHOTO_COL})
 
 
-PICTURE_CONFIG = {PHOTO_COL: st.column_config.ImageColumn(" ", width="small"),
-                  LOGO_COL: st.column_config.ImageColumn("  ", width="small")}
+PHOTO_COL_PX, LOGO_COL_PX = 48, 36         # narrow: Fixtures' targets table must still fit a 768 px tablet unscrolled
+PICTURE_CONFIG = {PHOTO_COL: st.column_config.ImageColumn(" ", width=PHOTO_COL_PX),
+                  LOGO_COL: st.column_config.ImageColumn("  ", width=LOGO_COL_PX)}
 CHART_PX = 320       # a chart's height: the plot, its axes and the legend above it, on a phone too
 CHART_TICKS = 8      # at most this many GW labels on an axis (a phone fits 8)
 
