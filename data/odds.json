@@ -1,9 +1,304 @@
 {
- "fetched_at": "2026-12-21T04:09:18.740836+00:00",
+ "fetched_at": "2026-12-21T04:20:11.623173+00:00",
  "next_gw": 17,
  "odds_api": {
-  "called": false,
-  "why": "no ODDS_API_KEY"
+  "called": true,
+  "last_call": "2026-12-21T04:20:11.623173+00:00",
+  "rows": [
+   {
+    "team_h": 6,
+    "team_a": 2,
+    "p_home": 0.45723765235323366,
+    "p_draw": 0.2510460722426119,
+    "p_away": 0.29171627540415435,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 2,
+    "team_a": 13,
+    "p_home": 0.41460580408095105,
+    "p_draw": 0.27327077962998986,
+    "p_away": 0.31212341628905915,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 19,
+    "team_a": 3,
+    "p_home": 0.4328167754573512,
+    "p_draw": 0.2675916249353487,
+    "p_away": 0.29959159960730014,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 12,
+    "team_a": 4,
+    "p_home": 0.2203460472869016,
+    "p_draw": 0.23296717560446387,
+    "p_away": 0.5466867771086344,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 10,
+    "team_a": 5,
+    "p_home": 0.24406942111053523,
+    "p_draw": 0.26003959473244076,
+    "p_away": 0.49589098415702404,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 9,
+    "team_a": 20,
+    "p_home": 0.5107166296536219,
+    "p_draw": 0.27228795258487903,
+    "p_away": 0.2169954177614992,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 11,
+    "team_a": 14,
+    "p_home": 0.17256431380827603,
+    "p_draw": 0.2167285948932402,
+    "p_away": 0.6107070912984839,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 17,
+    "team_a": 15,
+    "p_home": 0.24972180376245215,
+    "p_draw": 0.23407694135489998,
+    "p_away": 0.5162012548826478,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 7,
+    "team_a": 6,
+    "p_home": 0.2173523311600573,
+    "p_draw": 0.2245725116911475,
+    "p_away": 0.5580751571487952,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 16,
+    "team_a": 18,
+    "p_home": 0.44649838910446,
+    "p_draw": 0.259848438374801,
+    "p_away": 0.293653172520739,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 8,
+    "team_a": 1,
+    "p_home": 0.1490373593981822,
+    "p_draw": 0.20327691985270802,
+    "p_away": 0.6476857207491097,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 19,
+    "team_a": 5,
+    "p_home": 0.37129966267958536,
+    "p_draw": 0.2668312035807125,
+    "p_away": 0.3618691337397022,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 11,
+    "team_a": 13,
+    "p_home": 0.21147897413613193,
+    "p_draw": 0.2665407392602978,
+    "p_away": 0.5219802866035702,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 9,
+    "team_a": 15,
+    "p_home": 0.21092533481346357,
+    "p_draw": 0.2382942614388027,
+    "p_away": 0.5507804037477338,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 10,
+    "team_a": 1,
+    "p_home": 0.19393974346335,
+    "p_draw": 0.23423611238295713,
+    "p_away": 0.5718241441536929,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 8,
+    "team_a": 3,
+    "p_home": 0.2821986781050475,
+    "p_draw": 0.25271112092024267,
+    "p_away": 0.46509020097470977,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 7,
+    "team_a": 4,
+    "p_home": 0.24919850329663523,
+    "p_draw": 0.24476348939576575,
+    "p_away": 0.5060380073075991,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 16,
+    "team_a": 20,
+    "p_home": 0.5455674026401691,
+    "p_draw": 0.24993384999291368,
+    "p_away": 0.20449874736691728,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 17,
+    "team_a": 18,
+    "p_home": 0.44048342137590757,
+    "p_draw": 0.26512419401515247,
+    "p_away": 0.29439238460893996,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 2,
+    "team_a": 14,
+    "p_home": 0.34078243963583243,
+    "p_draw": 0.25104938468402843,
+    "p_away": 0.40816817568013913,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 12,
+    "team_a": 6,
+    "p_home": 0.22230009320631577,
+    "p_draw": 0.232121299664291,
+    "p_away": 0.5455786071293933,
+    "p_over": null,
+    "source": "the-odds-api"
+   },
+   {
+    "team_h": 20,
+    "team_a": 11,
+    "p_home": 0.4636907057159186,
+    "p_draw": 0.28609731760614604,
+    "p_away": 0.2502119766779354,
+    "p_over": null,
+    "source": "the-odds-api"
+   }
+  ],
+  "credits_left": 499,
+  "credits_used": 1,
+  "credits_last": 1,
+  "why": "football-data has no odds for the next GW"
  },
- "fixtures": []
+ "fixtures": [
+  {
+   "gw": 17,
+   "team_h": 2,
+   "team_a": 13,
+   "p_home": 0.415,
+   "p_draw": 0.273,
+   "p_away": 0.312,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 9,
+   "team_a": 20,
+   "p_home": 0.511,
+   "p_draw": 0.272,
+   "p_away": 0.217,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 10,
+   "team_a": 5,
+   "p_home": 0.244,
+   "p_draw": 0.26,
+   "p_away": 0.496,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 12,
+   "team_a": 4,
+   "p_home": 0.22,
+   "p_draw": 0.233,
+   "p_away": 0.547,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 19,
+   "team_a": 3,
+   "p_home": 0.433,
+   "p_draw": 0.268,
+   "p_away": 0.3,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 11,
+   "team_a": 14,
+   "p_home": 0.173,
+   "p_draw": 0.217,
+   "p_away": 0.611,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 17,
+   "team_a": 15,
+   "p_home": 0.25,
+   "p_draw": 0.234,
+   "p_away": 0.516,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 7,
+   "team_a": 6,
+   "p_home": 0.217,
+   "p_draw": 0.225,
+   "p_away": 0.558,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 16,
+   "team_a": 18,
+   "p_home": 0.446,
+   "p_draw": 0.26,
+   "p_away": 0.294,
+   "source": "the-odds-api"
+  },
+  {
+   "gw": 17,
+   "team_h": 8,
+   "team_a": 1,
+   "p_home": 0.149,
+   "p_draw": 0.203,
+   "p_away": 0.648,
+   "source": "the-odds-api"
+  }
+ ]
 }
