@@ -28,13 +28,11 @@ BBC_RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
 <item><title>No date on this one</title><link>https://example.com/x</link></item>
 </channel></rss>"""
 
-GOOGLE_RSS = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Google News</title>
-<item><title>Gabriel injury blow for Arsenal ahead of Brentford trip - London Evening Standard</title>
-<link>https://news.google.com/rss/articles/CBMi1</link><pubDate>Sun, 20 Dec 2026 15:22:26 GMT</pubDate>
-<source url="https://www.standard.co.uk">London Evening Standard</source></item>
-<item><title>Gabriel injury blow for Arsenal ahead of Brentford trip - Football London</title>
-<link>https://news.google.com/rss/articles/CBMi2</link><pubDate>Sun, 20 Dec 2026 15:40:00 GMT</pubDate>
-<source url="https://www.football.london">Football London</source></item>
+SAME_STORY_RSS = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Sky Sports</title>
+<item><title>Gabriel injury blow for Arsenal ahead of Brentford trip</title>
+<link>https://www.skysports.com/a1</link><pubDate>Sun, 20 Dec 2026 15:22:26 GMT</pubDate></item>
+<item><title>Gabriel injury blow for Arsenal ahead of Brentford trip</title>
+<link>https://www.skysports.com/a2</link><pubDate>Sun, 20 Dec 2026 15:40:00 GMT</pubDate></item>
 </channel></rss>"""
 
 ESPN_JSON = json.dumps({"header": "Premier League News", "articles": [
@@ -82,12 +80,6 @@ def test_rss_items_have_headline_source_time_and_link_only():
     assert set(first) == {"id", "feed", "source", "headline", "link", "published"}         # never article text
     assert first["source"] == "BBC" and first["published"] == "2026-12-20T18:00:00+00:00"
     assert first["link"].startswith("https://www.bbc.co.uk/")
-
-
-def test_google_news_takes_the_outlet_as_source_and_cuts_it_from_the_title():
-    items = news.parse_rss(GOOGLE_RSS, "google_news", "Google News")
-    assert items[0]["headline"] == "Gabriel injury blow for Arsenal ahead of Brentford trip"
-    assert items[0]["source"] == "London Evening Standard" and items[1]["source"] == "Football London"
 
 
 def test_espn_and_reddit_parsers():
@@ -155,9 +147,7 @@ def test_only_headlines_naming_a_player_with_news_words_go_to_the_ai():
 
 def test_merge_keeps_new_items_worth_a_fact_once_and_drops_the_same_story_from_another_outlet():
     idx = news.name_index(bootstrap())
-    # the two outlets' copies, as a dated feed lists them (Google News's own items are left out: news.dated)
-    found = news.parse_rss(BBC_RSS, "bbc", "BBC") + news.parse_rss(GOOGLE_RSS, "sky", "Sky Sports")
-    assert news.merge([], news.parse_rss(GOOGLE_RSS, "google_news", "Google News"), idx, NOW) == []
+    found = news.parse_rss(BBC_RSS, "bbc", "BBC") + news.parse_rss(SAME_STORY_RSS, "sky", "Sky Sports")
     items = news.merge([], found, idx, NOW)
     heads = [i["headline"] for i in items]
     assert heads.count("Gabriel injury blow for Arsenal ahead of Brentford trip") == 1
@@ -201,24 +191,10 @@ def fake_fetch(fail=()):
             raise cn.urllib.error.URLError("blocked")
         if "bootstrap-static" in url:
             return json.dumps(bootstrap()).encode()
-        if "news.google.com" in url:
-            return GOOGLE_RSS
         if "espn.com" in url:
             return ESPN_JSON
         return BBC_RSS
     return fetch
-
-
-@pytest.fixture(autouse=True)
-def no_pause(monkeypatch):
-    """The real job waits GOOGLE_PAUSE_S between the clubs' searches; the tests don't."""
-    monkeypatch.setattr(cn, "GOOGLE_PAUSE_S", 0)
-
-
-def test_the_clubs_searches_are_spaced_out():
-    waits = []
-    cn.collect(bootstrap(), NOW, {}, fake_fetch(), waits.append)
-    assert len(waits) == len(bootstrap()["teams"]) - 1          # between searches, not before the first
 
 
 @pytest.fixture
@@ -235,7 +211,7 @@ def test_a_run_writes_the_news_and_records_each_source(files):
     assert out["written"]
     data = news.load(path)
     assert data["sources"]["guardian"] == "failed" and data["sources"]["bbc"] == "ok"
-    assert data["sources"]["google_news"] == "ok" and data["sources"]["reddit"] == "skipped (no keys)"
+    assert "google_news" not in data["sources"] and data["sources"]["reddit"] == "skipped (no keys)"
     m = json.loads(meta.read_text(encoding="utf-8"))
     assert m["news_sources"] == data["sources"] and m["warnings"] == [] and m["status"] == "ready"
     assert m["generated_at"] == "2026-12-20T18:36:00+00:00"            # the projections' time is left alone
@@ -264,12 +240,6 @@ def test_fpl_down_writes_nothing(files):
     path, meta = files
     out = cn.run(NOW, False, {}, fake_fetch(fail=("bootstrap-static",)), path, meta)
     assert out["skipped"] and not path.exists()
-
-
-def test_google_news_fails_only_when_most_clubs_dont_answer(files):
-    path, meta = files
-    cn.run(NOW, False, {}, fake_fetch(fail=("news.google.com",)), path, meta)
-    assert news.load(path)["sources"]["google_news"] == "failed"
 
 
 def test_reddit_only_with_both_keys():

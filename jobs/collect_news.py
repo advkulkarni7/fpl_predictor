@@ -1,10 +1,10 @@
 """Collect football news into data/news.json (run by the precompute workflow on every trigger; stdlib only).
 
 Sources, all free: FPL's own player news (bootstrap-static, the most trusted), the BBC Sport, Sky Sports and
-Guardian Premier League RSS feeds, a Google News RSS search per club, ESPN's public Premier League news JSON
-(unofficial: a failure is normal), and r/FantasyPL team-news threads when REDDIT_CLIENT_ID and
-REDDIT_CLIENT_SECRET are set. A source that fails is skipped and recorded as "failed" in the file's
-"sources" and in pipeline_meta.json's news_sources; it never fails the run or adds a warning.
+Guardian Premier League RSS feeds, ESPN's public Premier League news JSON (unofficial: a failure is normal),
+and r/FantasyPL team-news threads when REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET are set. A source that fails
+is skipped and recorded as "failed" in the file's "sources" and in pipeline_meta.json's news_sources; it never
+fails the run or adds a warning. (No Google News: its dates are Google's, not the articles', news.dated.)
 
 The file is rewritten only when its contents change, and at most once an hour (MIN_GAP_MINUTES) unless the
 run is forced (FORCE=true, a manual run). pipeline_meta.json gets news_sources and news_facts (only when they
@@ -46,13 +46,6 @@ FEEDS = {
     "guardian": ("Guardian", "https://www.theguardian.com/football/premierleague/rss", "rss"),
     "espn": ("ESPN", "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news?limit=50", "espn"),
 }
-GOOGLE_NEWS_URL = "https://news.google.com/rss/search?"
-# one search per club, the last day only, worded for team news (Google's OR and quotes)
-GOOGLE_QUERY = ('"{club}" (injury OR "team news" OR "ruled out" OR fitness OR suspended OR doubt OR return '
-                'OR "press conference") when:1d')
-GOOGLE_PER_CLUB = 15            # the newest 15 results per club (the search gives up to 100)
-GOOGLE_OK_SHARE = 0.5           # Google News counts as "ok" when at least half the clubs' searches answer
-GOOGLE_PAUSE_S = 1.0            # between the clubs' searches (several runs in a row from one machine got 429s)
 REDDIT_TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
 REDDIT_SEARCH_URL = "https://oauth.reddit.com/r/FantasyPL/search?"
 REDDIT_QUERY = 'title:"team news" OR title:"press conference" OR title:"injury news"'
@@ -97,7 +90,7 @@ def reddit_items(env: dict, fetch=http_get) -> tuple[list[dict], str]:
     return news.parse_reddit(fetch(REDDIT_SEARCH_URL + q, {"Authorization": f"Bearer {token}"})), "ok"
 
 
-def collect(bootstrap: dict, now: datetime, env: dict, fetch=http_get, sleep=time.sleep) -> tuple[list[dict], dict]:
+def collect(bootstrap: dict, now: datetime, env: dict, fetch=http_get) -> tuple[list[dict], dict]:
     """(every source's items, {source: "ok" | "failed" | "skipped (no keys)"})."""
     items = news.fpl_items(bootstrap, now)
     sources = {"fpl": "ok"}
@@ -108,21 +101,6 @@ def collect(bootstrap: dict, now: datetime, env: dict, fetch=http_get, sleep=tim
             sources[feed] = "ok"
         except FETCH_ERRORS as exc:
             sources[feed] = _failed(feed, exc)
-    answered = 0
-    for k, team in enumerate(bootstrap.get("teams", []) or []):
-        if k:
-            sleep(GOOGLE_PAUSE_S)
-        q = GOOGLE_QUERY.format(club=team["name"])
-        url = GOOGLE_NEWS_URL + urllib.parse.urlencode({"q": q, "hl": "en-GB", "gl": "GB", "ceid": "GB:en"})
-        try:
-            found = news.parse_rss(fetch(url), "google_news", "Google News")
-            items += sorted(found, key=lambda it: it["published"], reverse=True)[:GOOGLE_PER_CLUB]
-            answered += 1
-        except FETCH_ERRORS as exc:
-            _failed(f"google_news {team['name']}", exc)
-    n_teams = len(bootstrap.get("teams", []) or [])
-    print(f"News source google_news: {answered} of {n_teams} club searches answered")
-    sources["google_news"] = "ok" if n_teams and answered >= GOOGLE_OK_SHARE * n_teams else "failed"
     try:
         found, sources["reddit"] = reddit_items(env, fetch)
         items += found
@@ -243,7 +221,7 @@ def run(now: datetime, force: bool, env: dict, fetch=http_get, news_path: Path =
         _failed("fpl", exc)          # FPL down or updating: nothing can be matched; the next run retries
         return {"skipped": True, "meta_written": False}
     index = news.name_index(bootstrap)
-    collected, sources = collect(bootstrap, now, env, fetch, sleep)
+    collected, sources = collect(bootstrap, now, env, fetch)
     items = news.merge(old.get("items", []), collected, index, now)
     items, facts_info, usage = add_facts(items, index, env.get("GROQ_API_KEY", ""), old.get("ai_usage") or {},
                                          now, call, sleep)
