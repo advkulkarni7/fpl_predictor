@@ -333,9 +333,12 @@ def build_player_context(row: pd.Series, element: dict | None, news_data: dict, 
              f"{row.get('team_name', '?')}, {row.get('position', '?')}, "
              f"£{float(row.get('price', 0) or 0):.1f}M, owned {row.get('selected_pct', '?')}%) ==="]
     pts = pd.to_numeric(row.get("pts_horizon"), errors="coerce")          # transfer_maths.add_value_columns
+    # each figure as a page shows it: a squad player's details give his start chance next GW; Players' "Starts"
+    # is the average over the plan's weeks (transfer_maths.add_value_columns), for every player
     lines.append(f"App projections: GW{nxt} {_xpts(row):.1f} pts"
                  + (f", next {tm.HORIZON_GWS} GWs {float(pts):.1f} pts" if not pd.isna(pts) else "")
-                 + f" | chance of starting GW{nxt}: {_pct(row.get(f'start_gw{nxt}'))}")
+                 + (f" | chance of starting GW{nxt}: {_pct(row.get(f'start_gw{nxt}'))} (his details)" if in_squad else "")
+                 + f" | starts over the next {tm.HORIZON_GWS} GWs: {_pct(row.get('start_horizon'))} (Players)")
     fpl_line, fpl_src = _fpl_news_line(element, now)
     lines.append(fpl_line)
     sources = [fpl_src] if fpl_src else []
@@ -367,9 +370,10 @@ def build_odds_context(odds_data: dict | None, team_ids: set, team_names: dict,
     ago = news.ago_text((odds_data or {}).get("fetched_at"), now)
     src = " + ".join(sorted({f.get("source", "") for f in fixtures}))
     lines = [f"=== MATCH ODDS, GW{odds_data.get('next_gw', '?')} (bookmakers via {src}, {ago}) ==="]
-    lines += [f"{team_names.get(f['team_h'], f['team_h'])} v {team_names.get(f['team_a'], f['team_a'])}: "
-              f"home win {round(f['p_home'] * 100)}%, draw {round(f['p_draw'] * 100)}%, "
-              f"away win {round(f['p_away'] * 100)}%" for f in fixtures]
+    name = lambda t: team_names.get(t, t)   # noqa: E731  (each chance named by its club: "away win" was misread)
+    lines += [f"{name(f['team_h'])} v {name(f['team_a'])}: {name(f['team_h'])} win {round(f['p_home'] * 100)}%, "
+              f"draw {round(f['p_draw'] * 100)}%, {name(f['team_a'])} win {round(f['p_away'] * 100)}%"
+              for f in fixtures]
     return "\n".join(lines), {"name": f"Bookmaker odds ({src})", "when": ago, "cite": "bookmaker"}
 
 
