@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+APP_NAME = "FPL Analytics"     # the app's name wherever it shows: browser tab, top bar, entry screen, page foot
+
 
 @dataclass(frozen=True)
 class Section:

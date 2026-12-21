@@ -96,6 +96,17 @@ def team_label(name: str | None, team_id: int) -> str:
     return str(name).strip() if name and str(name).strip() else f"Team {int(team_id)}"
 
 
+def brand_html(name: str) -> str:
+    """The top bar's brand: the name's first word, then the rest in the accent ('FPL <b>Analytics</b>')."""
+    first, _, rest = name.partition(" ")
+    return f"<div class='fl-brand'>{safe_text(first)}" + (f" <b>{safe_text(rest)}</b>" if rest else "") + "</div>"
+
+
+def foot_html(name: str, status: str | None = None) -> str:
+    """A page's foot: the app's name, then the data status where the page shows it at its foot."""
+    return f"<div class='fl-foot'>{safe_text(name)}" + (f" \u00b7 {safe_text(status)}" if status else "") + "</div>"
+
+
 def money_line_html(bank: float, free_transfers: int) -> str:
     """The top of Transfers: 'Bank £0.7M · 1 free transfer' (Settings changes either)."""
     ft = int(free_transfers)
