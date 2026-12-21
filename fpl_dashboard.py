@@ -3376,7 +3376,8 @@ def _photo_status(path: str, mtime: float) -> tuple[frozenset, frozenset]:
 
 PHOTO_OK, LOGO_OK = _photo_status(str(PHOTOS_PATH), PHOTOS_PATH.stat().st_mtime if PHOTOS_PATH.exists() else 0.0)
 LOGO_URL = {tid: photos.badge_url(code) for tid, code in CLUB_CODE.items() if code is not None and int(code) in LOGO_OK}
-LOGO_BY_CLUB = {team_short_map.get(tid): url for tid, url in LOGO_URL.items()}   # by FPL's short name
+LOGO_BY_CLUB = {**{team_name_map.get(tid): url for tid, url in LOGO_URL.items()},   # by FPL's name and its
+                **{team_short_map.get(tid): url for tid, url in LOGO_URL.items()}}  # short name (rows use either)
 
 
 def picture_of(pid, size: int = SHIRT_PX) -> str:
