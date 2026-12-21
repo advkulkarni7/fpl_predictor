@@ -57,6 +57,15 @@ def test_cards_banners_and_stat_cards_keep_numbers_with_units():
     assert "16.0\u00a0pts in 6\u00a0GWs" in ui_html.identity_html("<svg></svg>", "Saka", "ARS", "16.0 pts in 6 GWs")
 
 
+@pytest.mark.smoke
+def test_chips_bench_upgrades_keep_each_number_with_its_unit():
+    """Its '+1.7 pts' ended a line at 360 and 430 px on 21 Dec (layout check A5)."""
+    line = next((t for t in (str(m.value) for m in _app("Use Chips").markdown) if t.startswith("Bench upgrades for GW")), None)
+    if line is None:
+        pytest.skip("no Bench Boost upgrades in today's data")
+    assert " pts" not in line and "\u00a0pts" in line
+
+
 # ── P3, S1, S3: stat cards in one grid ────────────────────────────────────────────────────────────
 
 def test_stat_cards_are_one_grid_that_fits_as_many_a_row_as_the_width_allows():

@@ -4866,9 +4866,9 @@ elif page == "Use Chips":
                 _bb_sq, _bb_bank = planner.plan_squad_at(_plan, int(_bb_gw), my_team, others, float(bank_balance))
                 _ups = planner.bench_upgrades(_bb_sq, others, _bb_bank, _bb_col)
                 if _ups:
-                    st.markdown(f"Bench upgrades for GW{_bb_gw}, on top of the plan's transfers: " + " · ".join(
+                    st.markdown(ui_html.nowrap_units(f"Bench upgrades for GW{_bb_gw}, on top of the plan's transfers: " + " · ".join(
                         f"{PLAYER_NAMES.get(u['out_id'])} \u2192 {PLAYER_NAMES.get(u['in_id'])} "
-                        f"({_signed(u['gain'], 1)} pts, {_money_delta(u['cost'])})" for u in _ups))
+                        f"({_signed(u['gain'], 1)} pts, {_money_delta(u['cost'])})" for u in _ups)))   # (layout check A5)
             caption(f"Bench points each GW, {_basis}: what a Bench Boost adds that week.")
 
 elif page == "Scout":
@@ -5716,8 +5716,9 @@ elif page == "Player":
         st.info("No players in today's data.")
     else:
         _club = dict(zip(_pool["player_id"].astype(int), pd.to_numeric(_pool["team_id"], errors="coerce")))
-        _choice = st.selectbox("Player", _ids, index=_ids.index(_pid), key=f"fl_pick_player_{_pid}",
-                               format_func=lambda p: f"{PLAYER_NAMES.get(p, p)} ({team_short_map.get(_club.get(p), '')})")
+        with st.container(key="fl_player_pick"):     # its full height held while it loads (floodlit.CSS)
+            _choice = st.selectbox("Player", _ids, index=_ids.index(_pid), key=f"fl_pick_player_{_pid}",
+                                   format_func=lambda p: f"{PLAYER_NAMES.get(p, p)} ({team_short_map.get(_club.get(p), '')})")
         if _choice != _pid:
             st.query_params["player"] = str(_choice)
             st.rerun()
