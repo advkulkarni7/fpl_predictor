@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T21:52:55.603232+00:00",
+  "generated_at": "2026-12-21T23:31:00.934803+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,7 +17,7 @@
       23,
       24
     ],
-    "odds_source": "football-data + the-odds-api",
+    "odds_source": "the-odds-api",
     "fixtures_with_odds": 21,
     "odds_api": {
       "called": false,
@@ -27,7 +27,7 @@
       "last_call": "2026-12-21T21:20:29.703033+00:00"
     },
     "odds_checks": {
-      "used": 22,
+      "used": 21,
       "failed": []
     },
     "news_returns": [
@@ -166,7 +166,7 @@
   },
   "row_count_predictions": 686,
   "row_count_fixture_scores": 686,
-  "row_count_history": 10563,
+  "row_count_history": 10636,
   "files": {
     "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
@@ -180,23 +180,22 @@
     "sky": "ok",
     "guardian": "ok",
     "espn": "ok",
-    "google_news": "ok",
     "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "status": "ok",
     "model": "openai/gpt-oss-20b",
-    "sent": 7,
-    "tokens": 1485,
+    "sent": 2,
+    "tokens": 757,
     "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
-    "facts": 6,
+    "facts": 0,
     "no_fact": 0,
-    "irrelevant": 1,
+    "irrelevant": 2,
     "pending": 0,
-    "tokens_24h": 21098,
-    "requests_24h": 11,
-    "at": "2026-12-21T21:52:59+00:00"
+    "tokens_24h": 21855,
+    "requests_24h": 12,
+    "at": "2026-12-21T23:31:01+00:00"
   }
 }
