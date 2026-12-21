@@ -87,7 +87,7 @@ def test_home_opens_why_this_captain_with_the_top_three(monkeypatch, fresh_strea
     every = [int(e["id"]) for e in p1.fetch_bootstrap()["elements"]]
     at = _home(monkeypatch, _team_details(nxt, every))
     assert any(b.key == "fl_why_cap_btn" and b.label == "Why?" for b in at.button)          # closed: just the button
-    assert "fl-why-caps" not in " ".join(str(m.value) for m in at.markdown)
+    assert "<div class='fl-why-caps'>" not in " ".join(str(m.value) for m in at.markdown)   # the card, not its CSS
     at = _home(monkeypatch, _team_details(nxt, every), why_open=True)
     raw = _html.unescape(" ".join(str(m.value) for m in at.markdown))
     card = raw.split("<div class='fl-why-caps'>")[1]
