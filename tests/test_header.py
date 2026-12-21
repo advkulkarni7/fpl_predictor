@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from conftest import ROOT, goto
-from ui_html import countdown_text, deadline_status, header_html, team_label
+from ui_html import countdown_text, deadline_status, team_label
 
 NOW = datetime(2026, 12, 19, 18, 0, tzinfo=timezone.utc)
 DEADLINE = datetime(2026, 12, 26, 11, 0, tzinfo=timezone.utc)
@@ -36,17 +36,6 @@ def test_the_countdown_turns_amber_under_24_h_and_red_under_3_h(left, tone):
     assert got == tone
     if tone == "passed":
         assert text == "Deadline passed"
-
-
-def test_the_header_is_one_line_with_every_part():
-    html = header_html("Home", "Dexter", 5558831, 17, "Deadline Sat 26 Dec 11:00 \u00b7 6d 17h left", "amber",
-                       0.7, 1, "Projections fresh \u00b7 updated 2h 5m ago", "fresh")
-    assert "\n" not in html
-    for part in ("Home", "Dexter", "title='Team 5558831'", "GW17", "Deadline Sat 26 Dec 11:00", "Bank \u00a30.7M",
-                 "1 FT", "Projections fresh"):
-        assert part in html, part
-    assert "hdr-amber" in html and "hdr-fresh" in html
-    assert "2 FTs" in header_html("Home", "X", 1, 17, "", "ok", 0.0, 2, "", "fresh")
 
 
 def test_the_team_name_falls_back_to_the_id():

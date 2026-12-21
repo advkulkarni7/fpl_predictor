@@ -210,7 +210,7 @@ def test_the_analyst_gets_the_next_gws_chances_with_source_and_time():
                             "source": "football-data"}]}
     text, src = an.build_odds_context(record, {19}, TEAMS, datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc))
     assert text.splitlines() == ["=== MATCH ODDS, GW17 (bookmakers via football-data, 3h ago) ===",
-                                 "Chelsea v Spurs: home win 49%, draw 27%, away win 24%"]
+                                 "Chelsea v Spurs: Chelsea win 49%, draw 27%, Spurs win 24%"]
     assert src["name"] == "Bookmaker odds (football-data)" and src["when"] == "3h ago"
     assert an.build_odds_context(record, {1}, TEAMS, datetime.now(timezone.utc)) == ("", None)
     assert an.build_odds_context({}, {19}, TEAMS, datetime.now(timezone.utc)) == ("", None)

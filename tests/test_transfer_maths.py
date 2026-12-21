@@ -11,13 +11,13 @@ POS_COUNTS = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
 
 
 def make_players(start_id, pts_by_pos, price=5.0, club_prefix="C", weeks=None):
-    """Rows with expected_pts and proj_gw1..5 (proj_gw1 = next GW = expected_pts)."""
+    """Rows with expected_pts and proj_gw1..6, the 6-GW horizon (proj_gw1 = next GW = expected_pts)."""
     rows, pid = [], start_id
     for pos, pts_list in pts_by_pos.items():
         for p in pts_list:
             row = {"player_id": pid, "player_name": f"P{pid}", "position": pos,
                    "team_name": f"{club_prefix}{pid}", "price": price, "expected_pts": p}
-            wk = (weeks or {}).get(pid, [p] * 5)
+            wk = (weeks or {}).get(pid, [p] * tm.HORIZON_GWS)
             for k, v in enumerate(wk, 1):
                 row[f"proj_gw{k}"] = v
             rows.append(row)
@@ -116,13 +116,20 @@ def test_five_week_gain_sums_weekly_xi_changes():
     sq2 = tm.apply_moves(sq, pool, [row])
     want = sum(brute_xi(sq2["position"].tolist(), sq2[c].tolist()) - brute_xi(sq["position"].tolist(), sq[c].tolist())
                for c in cols)
-    assert row["gain_5gw"] == pytest.approx(want)
-    assert row["gain_5gw"] != pytest.approx(5 * row["gain_next"])
+    assert row["gain_horizon"] == pytest.approx(want)
+    assert row["gain_horizon"] != pytest.approx(5 * row["gain_next"])
 
 
-def test_point_columns_are_next_gw_then_four_more_weeks():
+def test_point_columns_are_next_gw_then_the_rest_of_the_plans_six_weeks():
     sq = base_squad()
-    assert tm.point_columns(sq) == ["expected_pts", "proj_gw2", "proj_gw3", "proj_gw4", "proj_gw5"]
+    assert tm.point_columns(sq) == ["expected_pts", "proj_gw2", "proj_gw3", "proj_gw4", "proj_gw5", "proj_gw6"]
+    sq["proj_gw7"] = 1.0                                    # the data holds more weeks than the horizon
+    assert len(tm.point_columns(sq)) == tm.HORIZON_GWS
+
+
+def test_one_horizon_the_planners():
+    import planner
+    assert tm.HORIZON_GWS == planner.HORIZON == 6
 
 
 # ── A2: Before vs After XI ──────────────────────────────────────────────────
@@ -171,7 +178,7 @@ def test_pair_moves_charge_four_per_move_beyond_free_transfers(ft, hit):
     assert not p.empty
     assert (p["hit"] == hit).all()
     assert np.allclose(p["net_next"], p["gain_next"] - hit)
-    assert np.allclose(p["net_5gw"], p["gain_5gw"] - hit)
+    assert np.allclose(p["net_horizon"], p["gain_horizon"] - hit)
 
 
 def test_pair_gain_is_the_joint_xi_change():
@@ -204,9 +211,9 @@ def test_hit_options_real_5gw_gain_and_beat_the_free_option():
     h = tm.hit_options(s, pd.DataFrame(), free_transfers=0)
     opt = h["options"].iloc[0]
     assert opt["hit"] == 4
-    assert opt["gain_5gw"] != pytest.approx(opt["gain_next"])   # not a copy of next GW
+    assert opt["gain_horizon"] != pytest.approx(opt["gain_next"])   # not a copy of next GW
     assert opt["net_next"] == pytest.approx(opt["gain_next"] - 4)
-    assert opt["net_5gw"] > 0 > opt["net_next"]                # pays off only over 5 GWs: still listed
+    assert opt["net_horizon"] > 0 > opt["net_next"]                # pays off only over 5 GWs: still listed
     assert tm.hit_options(s, pd.DataFrame(), free_transfers=2)["options"].empty
 
 
@@ -218,7 +225,7 @@ def test_hit_options_with_one_free_transfer_compare_against_best_single():
     h = tm.hit_options(s, p, free_transfers=1)
     assert h["free_next"] == pytest.approx(tm.best_singles(s)[0]["gain_next"])
     for r in h["options"].itertuples():
-        assert r.hit == 4 and (r.net_next > h["free_next"] or r.net_5gw > h["free_5gw"])
+        assert r.hit == 4 and (r.net_next > h["free_next"] or r.net_horizon > h["free_horizon"])
 
 
 # ── Season Tracker: range of the XI's total ─────────────────────────────────

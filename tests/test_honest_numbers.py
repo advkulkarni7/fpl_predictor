@@ -70,16 +70,16 @@ def test_the_captain_margin_is_measured_the_way_the_pick_is_made():
 
 
 def test_compare_rows_keep_their_units_and_mark_the_better_player():
-    a = pd.Series({"player_name": "Saka", "expected_pts": 6.1, "pts_5gw": 28.0, "price": 10.2, "value_5gw": 2.75,
+    a = pd.Series({"player_name": "Saka", "expected_pts": 6.1, "pts_horizon": 28.0, "price": 10.2, "value_horizon": 2.75,
                    "avg_difficulty": 2.6, "blank_gws": 0, "double_gws": 1})
-    b = pd.Series({"player_name": "Mbeumo", "expected_pts": 5.2, "pts_5gw": 24.5, "price": 7.9, "value_5gw": 3.10,
+    b = pd.Series({"player_name": "Mbeumo", "expected_pts": 5.2, "pts_horizon": 24.5, "price": 7.9, "value_horizon": 3.10,
                    "avg_difficulty": 3.4, "blank_gws": 1, "double_gws": 0})
     rows, facts = tm.compare_players(a, b)
     by = {r["label"]: r for r in rows}
-    assert by["Points over 5 GWs"]["better"] == "a" and by["Price"]["better"] == "b"
-    assert by["Points per £m, 5 GWs"]["better"] == "b" and by["Avg fixture difficulty"]["better"] == "a"
-    assert by["Price"]["a"] == "£10.2M" and by["Points over 5 GWs"]["a"] == "28.0"
-    assert facts == ["Saka: 3.5 more points over 5 GWs.", "Mbeumo: 0.35 more points per £m over 5 GWs."]
+    assert by["Points over 6 GWs"]["better"] == "a" and by["Price"]["better"] == "b"
+    assert by["Points per £m, 6 GWs"]["better"] == "b" and by["Avg fixture difficulty, next 5 GWs"]["better"] == "a"
+    assert by["Price"]["a"] == "£10.2M" and by["Points over 6 GWs"]["a"] == "28.0"
+    assert facts == ["Saka: 3.5 more points over 6 GWs.", "Mbeumo: 0.35 more points per £m over 6 GWs."]
     assert not any("%" in f for f in facts)
 
 
@@ -151,7 +151,7 @@ def test_my_squads_bench_boost_box_matches_use_chips():
     at.run()
     assert not at.exception
     import html
-    text = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    text = html.unescape(" ".join(str(m.value) for m in at.markdown)).replace("\u00a0", " ")   # A5's unit spaces
     box = re.search(r"<div class='rec-box'> <div class='kpi-label'>Bench Boost</div>.*?</ul>", text, re.S)
     assert box, "no Bench Boost box on My Squad"
     assert bb["Call"].upper() in box.group(0).upper() and bb["Why"] in box.group(0), (bb.to_dict(), box.group(0))
