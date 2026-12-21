@@ -162,8 +162,9 @@ def test_home_opens_a_players_page_from_his_details(monkeypatch, fresh_streamlit
     first = next(x for x in at.button if (x.key or "").startswith("fl_pl_"))
     first.click().run()
     pid = first.key[6:]
-    at.button(key=f"fl_page_{pid}").click().run()
-    assert not at.exception, [str(e.value) for e in at.exception]
+    link = next(p for p in at.get("page_link") if str(p.proto.label) == "Player page")   # a link, as the bars'
+    assert link.proto.query_string == f"team_id={TEAM_ID}&view=player&player={pid}"     # (a phone keeps a link's URL)
+    at = _page(monkeypatch, _every_player_details(nxt, every), pid)                     # where it goes
     raw = html.unescape(" ".join(str(m.value) for m in at.markdown if "<style" not in str(m.value)))
     assert "This season" in raw and f"Why this number: GW{nxt}" in raw
     pick = next(s for s in at.selectbox if str(s.key).startswith("fl_pick_player_"))
