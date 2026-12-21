@@ -25,6 +25,8 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+from fpl_season import counted_fixture_ids
+
 NEWS_FILE = "news.json"
 KEEP_DAYS = 7               # items older than a week are dropped (the brief: the last 7 days)
 MAX_ITEMS = 600             # at most 600 items in the file (the brief)
@@ -36,6 +38,12 @@ FPL_FEED = "fpl"            # FPL's own news: the most trusted source, worded by
 # The sources trusted on their own: FPL and the outlets' own feeds (jobs/collect_news.FEEDS). An item from
 # any other feed (Google News, Reddit) shows only in the News view, unless one of these says the same.
 DIRECT_FEEDS = (FPL_FEED, "bbc", "sky", "guardian", "espn")
+# The feeds whose time is the item's own: the publisher's (BBC, Sky, Guardian, ESPN), the post's (Reddit) or FPL's
+# news_added. Google News gives the time Google listed the article, which can be weeks after it was written (21 Dec:
+# an AFP report from 21 Nov showed as "27h ago"), and its links don't lead back to the article to check: no date
+# to trust, so its items are left out (dated).
+DATED_FEEDS = (FPL_FEED, "bbc", "sky", "guardian", "espn", "reddit")
+OUTDATED_TYPES = ("injury",)        # with WORRYING: the items a match played since makes outdated (outdated)
 
 TYPES = ("injury", "suspension", "return", "rotation", "transfer", "other")
 STATUSES = ("out", "doubtful", "back in training", "fit")
@@ -528,10 +536,16 @@ def dumps(data: dict) -> str:
     return json.dumps(head, ensure_ascii=False, sort_keys=True)[:-1] + ',\n"items": [\n' + body + "\n]}\n"
 
 
+def dated(item: dict) -> bool:
+    """The item's time is its own (DATED_FEEDS: the article's, the post's or FPL's), so its age can be trusted."""
+    return item.get("feed") in DATED_FEEDS and parse_time(item.get("published")) is not None
+
+
 def prune(items: list[dict], now: datetime) -> list[dict]:
-    """Newest first, the last KEEP_DAYS only, at most MAX_ITEMS (items without a fact go first)."""
+    """Newest first, dated items (dated) from the last KEEP_DAYS only, at most MAX_ITEMS (items without a fact go
+    first)."""
     since = now - timedelta(days=KEEP_DAYS)
-    keep = [it for it in items if (parse_time(it.get("published")) or since) > since]
+    keep = [it for it in items if dated(it) and parse_time(it["published"]) > since]
     keep.sort(key=lambda it: it["published"], reverse=True)
     if len(keep) > MAX_ITEMS:
         facts = [it for it in keep if it.get("state") == "fact"]
@@ -603,6 +617,50 @@ def disagrees(item: dict, fpl_chance) -> bool:
     return item.get("status") in WORRYING and not fpl_flags(fpl_chance)
 
 
+def appearances(fixtures) -> dict[int, list[datetime]]:
+    """{player id: kick-off times of the matches he played}, from FPL's fixtures (records or a DataFrame): the
+    played ones (fpl_season.counted_fixture_ids) whose stats name him (every list: bps, saves, defensive
+    contribution...; on 21 Dec they named 4,895 of 4,906 appearances and nobody who didn't play)."""
+    rows = fixtures.to_dict("records") if hasattr(fixtures, "to_dict") else (fixtures or [])
+    counted = counted_fixture_ids(rows)
+    out: dict[int, set] = {}
+    for f in rows:
+        ko = parse_time(f.get("kickoff_time"))
+        if ko is None or int(f.get("id", -1)) not in counted:
+            continue
+        for stat in f.get("stats") or []:
+            for side in ("h", "a"):
+                for r in stat.get(side) or []:
+                    out.setdefault(int(r["element"]), set()).add(ko)
+    return {pid: sorted(kos) for pid, kos in out.items()}
+
+
+def outdated(item: dict, played: dict, fpl_chance) -> bool:
+    """An out, injury or doubtful item the player has played past: a match he played kicked off after the item's
+    own time, and FPL shows no flag on him now. (An injury in his latest match is reported after its kick-off, so
+    it stays until FPL flags him or he plays again.)"""
+    if item.get("status") not in WORRYING and item.get("type") not in OUTDATED_TYPES:
+        return False
+    when, pid = parse_time(item.get("published")), item.get("player_id")
+    if when is None or pid is None or fpl_flags(fpl_chance):
+        return False
+    return any(ko > when for ko in played.get(int(pid), ()))
+
+
+def current(data: dict, now: datetime, fixtures, elements: list[dict]) -> dict:
+    """The news file as the pages show it: dated items (dated) from the last KEEP_DAYS, less the out, injury and
+    doubtful items the players have played past (outdated). The app applies it when it loads the file, so items
+    already in it go at once, not when they expire."""
+    played = appearances(fixtures)
+    chance = {int(e["id"]): e.get("chance_of_playing_next_round") for e in elements or []}
+    since = now - timedelta(days=KEEP_DAYS)
+    keep = [it for it in data.get("items", []) or []
+            if dated(it) and parse_time(it["published"]) > since
+            and not (it.get("player_id") is not None
+                     and outdated(it, played, chance.get(int(it["player_id"]))))]
+    return {**data, "items": keep}
+
+
 def _says(item: dict) -> tuple:
     """What a fact says, to compare sources: (the player, or the club for club news; type; status)."""
     pid = item.get("player_id")
@@ -641,7 +699,7 @@ def facts(data: dict, now: datetime, hours: float = KEEP_DAYS * 24, with_fpl: bo
     claims = direct_claims(data) if decisions else None
     return sorted((it for it in data.get("items", []) or []
                    if it.get("state") == "fact" and (with_fpl or it.get("feed") != FPL_FEED)
-                   and (parse_time(it.get("published")) or since) > since
+                   and dated(it) and parse_time(it["published"]) > since
                    and (claims is None or (confirmed(it, claims) and backs_status(it)))),
                   key=lambda it: str(it.get("published")), reverse=True)
 
