@@ -208,6 +208,13 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 /* Home: one pair of columns (laptop: transfer card and pitch | captain, chip, Worth a look, Money) */
 .st-key-fl_home_grid [data-testid="stHorizontalBlock"] {{ align-items: flex-start !important; gap: 16px !important; }}
 .st-key-fl_home_grid [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{ gap: 16px !important; }}
+/* Why this captain: its button at the captain card's top right, adding no height to the closed card */
+.st-key-fl_home_captain {{ position: relative; }}
+.st-key-fl_home_captain .st-key-fl_why_cap_btn {{ position: absolute !important; top: 10px; right: 12px; z-index: 2;
+  width: auto !important; }}
+.st-key-fl_home_captain .kpi-label {{ padding-right: 96px; }}
+.fl-why-caps {{ display: grid; gap: 10px; margin: 6px 0 4px; }}
+.fl-why-cap {{ border-top: 1px solid var(--fl-border); padding-top: 8px; }}
 /* a player's details on the pitch: Close at the panel's top right (layout check H3) */
 .st-key-fl_details {{ position: relative; gap: 8px !important; margin: 4px 0 8px; }}
 .st-key-fl_details [class*="st-key-fl_close_"] {{ position: absolute !important; top: 14px; right: 14px; z-index: 2; width: auto !important; }}
