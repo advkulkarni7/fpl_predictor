@@ -3038,8 +3038,9 @@ except Exception as e:
         show_status_without_team(cached_bootstrap().get("events", []))
         _stop()
     if (_line := fpl_unavailable_line(e)) is not None:
-        # No advice on missing data: one plain line and the team-free projections (I-DL-1).
-        st.info(_line)
+        # No advice on missing data: one plain line and the team-free projections (I-DL-1), in the page's top slot
+        # like the not-started notice, so it comes with the CSS and doesn't jump on load.
+        notice_in_top_slot(_line)
         _render_projections_without_team()
         show_status_without_team(None)
         _stop()
