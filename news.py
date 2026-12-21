@@ -311,7 +311,7 @@ For each numbered headline return one entry, using only what that headline says:
 - type: injury, suspension, return, rotation, transfer or other.
 - status: only what the headline says about the next game: out (will miss it), doubtful (may miss it), back in training, or fit (available); else null. A player named to start or dropped is type rotation with status null.
 - expected_return: when he is due back, copied word for word from the headline (e.g. "three weeks", "27 Dec"); null if the headline gives none. Never work out a date.
-- fact: one plain line under 90 characters that starts with the player's or club's name as the headline writes it, e.g. "Saka: hamstring injury, out for three weeks". Name nobody the headline doesn't name and add no number or date it doesn't give. null when about is "none"."""
+- fact: one plain line under 90 characters that starts with the player's or club's name as the headline writes it, e.g. "Saka: hamstring injury, out for three weeks". Name nobody the headline doesn't name and add no number or date it doesn't give. Use the words out, fit, doubtful or back in training only if the headline uses them. null when about is "none"."""
 
 FACTS_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["items"],
@@ -397,12 +397,16 @@ STATUS_WORDS = {
     "fit": ("fit", "available", "return", "returns", "returned", "back", "boost", "recovered", "cleared",
             "starts", "start", "fully fit"),
 }
+# A fact may use these words only when its headline does ('Raya: injury, out' from 'Arsenal ... lose Raya to
+# injury', 'Shaw: fit' from 'Shaw and Maguire fitness update'): else it's dropped, even with the status cleared.
+FACT_STATUS_WORDS = ("out", "fit", "doubtful", "back in training")
 
 
 def check_answer(entry: dict, item: dict, index: NameIndex) -> dict:
     """The fields an item gets from one AI entry, after the checks: the player must be named in the
-    headline, the fact may name no one the headline doesn't and use no date or number it doesn't, the
-    expected return must be the headline's own words. A failed check keeps the headline without a fact."""
+    headline, the fact may name no one the headline doesn't and use no date, number or status word
+    (FACT_STATUS_WORDS) it doesn't, the expected return must be the headline's own words. A failed check keeps
+    the headline without a fact."""
     return _check(entry, item, index)[0]
 
 
@@ -428,6 +432,9 @@ def _check(entry: dict, item: dict, index: NameIndex) -> tuple[dict, str]:
         return NO_FACT, f"fact isn't about {player!r}"    # 'Burn: updates on Botman & Dedic' as Dedic's
     if status and not any(has_phrase(head, w) for w in STATUS_WORDS[status]):
         status = None                                    # the headline doesn't say it
+    for w in FACT_STATUS_WORDS:
+        if has_phrase(norm(fact), w) and not has_phrase(head, w):
+            return NO_FACT, f"fact says {w!r}, the headline doesn't"
     club = entry.get("club") or None
     # the club field is only used to match the player, and only when the headline names it
     club_id = club_of(club, index) if club and has_phrase(head, club) else None
@@ -532,11 +539,12 @@ def merge(old: list[dict], new: list[dict], index: NameIndex, now: datetime) -> 
 
 
 def to_send(items: list[dict], now: datetime) -> list[dict]:
-    """Items waiting for the AI, newest first; older than PENDING_MAX_HOURS ones are left without a fact."""
+    """Items waiting for the AI: the direct sources' first (only they can show outside the News view on their
+    own), each newest first; older than PENDING_MAX_HOURS ones are left without a fact."""
     since = now - timedelta(hours=PENDING_MAX_HOURS)
     return sorted((it for it in items if it.get("state") == "pending"
                    and (parse_time(it.get("published")) or since) > since),
-                  key=lambda it: it["published"], reverse=True)
+                  key=lambda it: (it.get("feed") in DIRECT_FEEDS, it["published"]), reverse=True)
 
 
 def same_items(a: list[dict], b: list[dict]) -> bool:

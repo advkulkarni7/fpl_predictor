@@ -49,11 +49,11 @@ def test_a_club_the_ai_adds_from_its_own_knowledge_is_ignored_not_used():
 def test_an_opponents_club_never_gets_the_fact():
     head = item("McFarlane on Palmer's fitness as he returns v Crystal Palace")
     out = news.check_answer(entry(player="Palmer", club="Crystal Palace", status="fit", expected_return=None,
-                                  fact="Palmer: fit to return v Crystal Palace"), head, IDX)
+                                  fact="Palmer: returns v Crystal Palace"), head, IDX)
     assert (out["player_id"], out["team_id"]) == (7, 8)           # Kaine Palmer is the Palace one
     head = item("McFarlane on Palmer's fitness as he returns v Arsenal")
     out = news.check_answer(entry(player="Palmer", club="Arsenal", status="fit", expected_return=None,
-                                  fact="Palmer: fit to return v Arsenal"), head, IDX)
+                                  fact="Palmer: returns v Arsenal"), head, IDX)
     assert out["state"] == "no_fact"                              # two Palmers, neither at Arsenal: no guess
 
 
@@ -78,6 +78,38 @@ def test_a_status_the_headline_doesnt_say_is_cleared():
     out = news.check_answer(entry(status="doubtful", expected_return=None, fact="Saka: hamstring fear, a doubt"),
                             head, IDX)
     assert out["status"] == "doubtful"
+
+
+def test_a_status_word_the_headline_doesnt_use_drops_the_fact():
+    """Before, only the status was cleared and 'Raya: injury, out' kept its 'out' (the branch run, 21 Dec)."""
+    lost = item("Arsenal held by Newcastle rally and lose Saka to injury")
+    for fact, status in (("Saka: injury, out", "out"), ("Saka: injury, doubtful", "doubtful"),
+                         ("Saka: fit", "fit"), ("Saka: back in training", "back in training"),
+                         ("Saka: injury, out", None)):
+        why = []
+        news.read_answer(json.dumps({"items": [entry(status=status, expected_return=None, fact=fact)]}),
+                         [lost], IDX, why)
+        assert news.check_answer(entry(status=status, expected_return=None, fact=fact), lost, IDX)["state"] == \
+            "no_fact" and why and "the headline doesn't" in why[0], fact
+    fitness = item("Saka fitness update after weekend win")              # 'fitness' doesn't say 'fit'
+    assert news.check_answer(entry(status="fit", expected_return=None, fact="Saka: fit"), fitness, IDX)["state"] \
+        == "no_fact"
+    kept = news.check_answer(entry(status="fit", expected_return=None, fact="Saka: fitness update"), fitness, IDX)
+    assert kept["state"] == "fact" and kept["status"] is None
+    limps = item("Saka limps out of the Emirates with knock")
+    out = news.check_answer(entry(status="doubtful", expected_return=None, fact="Saka: limps out"), limps, IDX)
+    assert out["state"] == "fact" and out["fact"] == "Saka: limps out"
+    back = item("Saka back in training ahead of Boxing Day")
+    assert news.check_answer(entry(status="back in training", expected_return=None,
+                                   fact="Saka: back in training"), back, IDX)["status"] == "back in training"
+
+
+def test_the_direct_sources_headlines_go_to_the_ai_before_google_news():
+    google = [{**item(f"Saka google {k}", 10 + k, hours_ago=k / 10), "feed": "google_news"} for k in (1, 2, 3)]
+    direct = [{**item(f"Saka {f} news", 20 + k, hours_ago=5 + k), "feed": f} for k, f in enumerate(("espn", "bbc"))]
+    order = [it["headline"] for it in news.to_send(google + direct, NOW)]
+    assert order == ["Saka espn news", "Saka bbc news", "Saka google 1", "Saka google 2", "Saka google 3"]
+    assert "out, fit, doubtful or back in training only if the headline uses them" in news.FACTS_PROMPT
 
 
 def test_a_fact_about_someone_else_is_not_filed_under_the_player():
@@ -143,7 +175,7 @@ class FakeAI:
         if self.fail:
             raise self.fail
         heads = [ln.split(". ", 1)[1] for ln in messages[1]["content"].split("\n")]
-        ans = [entry(i=k, player=h.split()[0], fact=f"{h.split()[0]}: out", expected_return=None)
+        ans = [entry(i=k, player=h.split()[0], fact=f"{h.split()[0]}: injury update", expected_return=None)
                for k, h in enumerate(heads, 1)]
         return ai_client.Reply(json.dumps({"items": ans}), self.tokens // 3, self.tokens - self.tokens // 3,
                                "stop", 90)
