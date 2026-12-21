@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T12:53:47.536890+00:00",
+  "generated_at": "2026-12-21T03:42:34.790021+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -19,6 +19,10 @@
     ],
     "odds_source": "football-data",
     "fixtures_with_odds": 0,
+    "odds_api": {
+      "called": false,
+      "why": "no ODDS_API_KEY"
+    },
     "news_returns": [
       {
         "player": "Lindel\u00f6f",
@@ -44,6 +48,11 @@
         "player": "Timber",
         "news": "Ankle injury - Expected back 2 Jan",
         "return_gw": 19
+      },
+      {
+        "player": "Garner",
+        "news": "Suspended until 29 Dec",
+        "return_gw": 18
       },
       {
         "player": "Robinson",
@@ -131,21 +140,46 @@
         "return_gw": 21
       }
     ],
-    "players_with_v2": 683
+    "players_with_v2": 686
   },
   "tracking": {
     "scored_gws": [],
     "snapshot": "gw17.csv",
     "flagged_positions": []
   },
-  "row_count_predictions": 683,
-  "row_count_fixture_scores": 683,
-  "row_count_history": 9950,
+  "row_count_predictions": 686,
+  "row_count_fixture_scores": 686,
+  "row_count_history": 9953,
   "files": {
     "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
     "model_metrics_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.csv",
     "model_metrics_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.json",
     "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
+  },
+  "news_sources": {
+    "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
+    "guardian": "ok",
+    "espn": "ok",
+    "google_news": "ok",
+    "reddit": "skipped (no keys)"
+  },
+  "news_facts": {
+    "status": "ok",
+    "model": "openai/gpt-oss-20b",
+    "sent": 40,
+    "tokens": 4555,
+    "requests": 2,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 19,
+    "no_fact": 18,
+    "irrelevant": 3,
+    "pending": 14,
+    "tokens_24h": 4555,
+    "requests_24h": 2,
+    "at": "2026-12-21T03:42:35+00:00"
   }
 }
