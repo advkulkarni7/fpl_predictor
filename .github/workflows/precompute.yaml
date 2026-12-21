@@ -17,10 +17,12 @@ on:
 permissions:
   contents: write
 
-# Never two runs at once (a scheduled run and a manual one would race to commit data/). The news and the
-# projections are steps of the same job, so they never push over each other either.
+# Never two runs at once on the same branch (a scheduled run and a manual one would race to commit
+# data/). The branch is in the group, so a run on a test branch never cancels, blocks or queues behind
+# main's runs: each branch commits only to itself. The news and the projections are steps of the same
+# job, so they never push over each other either.
 concurrency:
-  group: precompute
+  group: precompute-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

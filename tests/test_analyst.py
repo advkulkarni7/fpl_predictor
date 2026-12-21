@@ -90,6 +90,18 @@ def test_a_player_asked_about_comes_with_projections_start_chances_and_dated_new
     assert "News: Saka: hamstring injury, out for three weeks (BBC, 2h ago)" in ctx
 
 
+def test_a_google_news_fact_on_its_own_isnt_sent_to_the_analyst():
+    """Only the News view shows a Google News fact that FPL or a direct source doesn't back."""
+    row = squad().iloc[0]
+    item = {**NEWS["items"][0], "id": "g", "feed": "google_news", "source": "AFP.com", "player_id": 1,
+            "fact": "Haaland: knee injury, out"}
+    text, sources = an.build_player_context(row, None, {**news.empty(), "items": [item]}, 15, NOW, in_squad=True)
+    assert "knee injury" not in text and "No news on Haaland" in text and sources == []
+    backed = {**item, "id": "b", "feed": "bbc", "source": "BBC", "fact": "Haaland: knee, out"}
+    text, _ = an.build_player_context(row, None, {**news.empty(), "items": [item, backed]}, 15, NOW, in_squad=True)
+    assert "News: Haaland: knee injury, out (AFP.com, 2h ago)" in text
+
+
 def test_a_player_outside_the_squad_is_marked_so():
     row = squad().iloc[0]
     text, _ = an.build_player_context(row, None, news.empty(), 15, NOW, in_squad=False)
