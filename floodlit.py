@@ -49,6 +49,7 @@ RADIO_PHONE_PX = 96         # Fixtures' two-option radio on a phone (measured)
 KPI_MIN_PX = 150            # a stat card's narrowest width: four fit 720 px (a tablet), two a phone
 SETTINGS_MAX_PX = 560       # Settings' column on a laptop: its boxes at a readable width
 LINK_PX = 48                # a page link's slot in a card: the 44 px link and its 4 px margin (measured)
+TOP_TABLE_PX = 397          # a top-projections table: its header and 10 rows, Streamlit's own height for them (measured)
 PLAN_CARD_PX = 240          # a Transfers plan card's narrowest width: four fit a laptop's row, one a phone's
 CONTENT_MAX_PX = 1200       # laptop content at most 1200 px wide, centred (the design brief)
 SIDE_PX = 24                # space beside the content on a laptop or tablet
@@ -276,6 +277,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-kpis .kpi-value {{ overflow-wrap: anywhere; }}
 .fl-kpis .kpi-delta {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); }}
 /* Transfers (step D): Plan a transfer's replacements, the plan cards, close calls and why this transfer */
+/* the not-started and FPL-down tables at their final height while Streamlit loads them (layout check A1) */
+.st-key-fl_top_proj [class*="st-key-fl_wide_"] {{ min-height: {TOP_TABLE_PX}px; }}
 /* a card's link at its final height while Streamlit loads it (its placeholder is taller: layout check A1) */
 .st-key-fl_tp_call > [data-testid="stElementContainer"]:last-child:not(:first-child),
 .st-key-fl_home_chip > [data-testid="stElementContainer"]:last-child:not(:first-child) {{ height: {LINK_PX}px;
@@ -337,7 +340,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 /* Streamlit's own parts in the Floodlit colours (layout check A6): expander headers, loading placeholders */
 [data-testid="stExpander"] summary, [data-testid="stExpander"] summary:hover, [data-testid="stExpander"] details[open] > summary {{
   background: var(--fl-card) !important; }}
-[data-testid="stSkeleton"], [data-testid="stSkeleton"] * {{ background: var(--fl-border) !important; }}
+[data-testid="stSkeleton"] {{ background: var(--fl-border) !important; }}
+[data-testid="stSkeleton"] * {{ background: inherit !important; }}   /* its bar too, not Streamlit's grey */
 /* a multiselect shows every chip it holds, never cutting one off (layout check F4) */
 .stMultiSelect [data-baseweb="select"] > div, .stMultiSelect [data-baseweb="select"] > div > div:first-child {{
   max-height: none !important; overflow: visible !important; }}

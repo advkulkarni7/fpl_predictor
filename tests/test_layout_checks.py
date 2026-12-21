@@ -38,6 +38,35 @@ def test_capture_runs_the_layout_checks_and_fails_when_they_find_a_problem():
     assert "layout_checks.problems(" in CAPTURE_SRC and "sys.exit(1)" in CAPTURE_SRC
 
 
+def test_the_checks_also_cover_the_other_teams_and_states():
+    # the not-started team's Home shifted 0.16-0.36 while the checks only loaded team 5558831
+    run_src = CHECKS_SRC.split("def run(")[1]
+    assert "check_other_teams(pw, base, others, stub_base, stub_team)" in run_src
+    assert "args.others" in CAPTURE_SRC and "11452068" in CAPTURE_SRC.split("OTHER_TEAMS = ")[1].split("\n")[0]
+    other = CHECKS_SRC.split("def check_other_teams(")[1].split("\ndef ")[0]
+    assert '("entry", base, None' in other and '("abc", base, "abc"' in other and "STUB_WEEKS" in other
+    assert "check_layout_shift(pw, base, t, size)" in other
+    assert all(lc.SIZES[s][2] == "chromium" for s in lc.OTHER_SHIFT_SIZES)       # WebKit can't measure layout shift
+    assert set(lc.STUB_PAGES) <= set(lc.PAGES)
+
+
+# ── A1 on the not-started screen (11452068): nothing drawn under Home's placeholder, tables at their height ──
+
+def test_the_pages_that_stop_early_take_homes_placeholder_down_before_they_draw():
+    load = SRC.split("data = load_all_data(int(team_id_input), team_refresh_n())")[1]
+    assert load.index("_clear_wait()") < load.index("st.info(team_not_started_line(")
+    assert load.index("_clear_wait()") < load.index("st.info(_line)")
+    missing = SRC.split('if data.get("projections_missing"):')[1]
+    assert missing.index("_clear_wait()") < missing.index("st.info(PROJECTIONS_MISSING_NOTICE)")
+
+
+def test_the_team_free_tables_keep_their_height_while_streamlit_loads_them():
+    body = SRC.split("def _render_projections_without_team(")[1].split("\ndef ")[0]
+    assert 'st.container(key="fl_top_proj")' in body and "height=floodlit.TOP_TABLE_PX" in body
+    rule = '.st-key-fl_top_proj [class*="st-key-fl_wide_"] { min-height: ' + f"{floodlit.TOP_TABLE_PX}px; }}"
+    assert rule in floodlit.CSS
+
+
 def test_the_checks_cover_every_size_page_and_stub_week_the_layout_check_used():
     assert set(lc.SIZES) == {"360", "390", "430", "768", "1024", "1366", "1440", "1920"}
     assert set(lc.PAGES) == {"home", "transfers", "chips", "players", "fixtures", "season", "settings", "more"}
