@@ -488,16 +488,17 @@ def plan_card_html(title: str, first_line: str, total: float, gap: float, chosen
 WEEK_FIELDS = ("Chip", "Moves", "Free transfers", "Hit", "Points", "Captain")   # planner.week_rows' columns after GW
 
 
-def week_plan_html(rows: list[dict]) -> str:
+def week_plan_html(rows: list[dict], fields: tuple[str, ...] = WEEK_FIELDS) -> str:
     """The plan week by week (planner.week_rows): a table on laptops whose moves wrap (a Wildcard week lists all its
-    changes), one card per GW on phones (floodlit.CSS); empty fields are left out of a phone's card."""
+    changes), one card per GW on phones (floodlit.CSS); empty fields are left out of a phone's card. fields: the
+    columns after GW (the player page's weeks give their own)."""
     def cell(r, k):
         v = r.get(k)
         txt = f"{float(v):.1f}" if k == "Points" and v not in (None, "") else ("" if v is None else str(v))
         empty = " class='fl-empty'" if not txt.strip() else ""
         return f"<td data-k='{safe_text(k)}'{empty}>{safe_text(txt)}</td>"
-    head = "".join(f"<th scope='col'>{safe_text(k)}</th>" for k in ("GW",) + WEEK_FIELDS)
-    body = "".join(f"<tr><th scope='row'>GW{int(r['GW'])}</th>" + "".join(cell(r, k) for k in WEEK_FIELDS) + "</tr>"
+    head = "".join(f"<th scope='col'>{safe_text(k)}</th>" for k in ("GW",) + tuple(fields))
+    body = "".join(f"<tr><th scope='row'>GW{int(r['GW'])}</th>" + "".join(cell(r, k) for k in fields) + "</tr>"
                    for r in rows)
     return f"<div class='fl-weeks'><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
 
@@ -714,6 +715,8 @@ def questions_left_html(left: int, cap: int) -> str:
 
 
 WHY_CAPTAIN_MISSING = "The numbers behind each option come with the next data update."
+DETAILS_MISSING = "The numbers behind it come with the next data update."     # the player page, before the file
+NO_GAME = "No game this GW."
 
 
 def why_captain_lines(row: dict) -> list[str]:
@@ -747,6 +750,48 @@ def why_captain_html(rows: list[dict], names: dict, captain_id: int | None) -> s
         items.append(f"<div class='fl-why-cap'><div class='fl-pname-sm'>{safe_text(names.get(r['pid'], str(r['pid'])))}"
                      f"{mark}</div>{body}</div>")
     return "<div class='fl-why-caps'>" + "".join(items) + "</div>"
+
+
+PLAYER_WEEK_FIELDS = ("Opponent", "xPts", "Starts")     # the player page's next 8 GWs, after GW
+MODEL_VS_SHOWN = ("The parts are the match model's. The xPts shown ({shown}) is that model rescaled to past actual "
+                  "points and blended with recent form, so the two can differ.")
+
+
+def season_stats_html(rows: list[dict]) -> str:
+    """The player page's season so far (player_view.season_stats): each FPL total, its rate per 90 under it."""
+    def total(r):
+        if r["total"] is None:
+            return "\u2014"
+        return f"{r['total']:.1f}" if r["stat"] in ("xG", "xA") else f"{r['total']:.0f}"
+    cells = "".join(f"<div class='fl-stat'><div class='fl-small'>{safe_text(r['stat'])}</div>"
+                    f"<div class='fl-big'>{total(r)}</div>"
+                    + (f"<div class='fl-small'>{r['per90']:.2f} per\u00a090</div>" if r["per90"] is not None else "")
+                    + "</div>" for r in rows)
+    return f"<div class='fpl-card fl-card'><div class='fl-card-title'>This season</div><div class='fl-stats'>{cells}</div></div>"
+
+
+def why_number_html(why: dict | None, shown: float, short: dict, gw: int, missing: str) -> str:
+    """Why this number (player_view.why_number): per fixture in GW gw his chances to start, score and assist, his
+    team's clean-sheet chance and a keeper's expected saves, then the model's points by part; an \u24d8 says how
+    the xPts shown comes from them. missing: the one plain line when there are no parts to show."""
+    head = f"<div class='fl-card-title'>Why this number: GW{int(gw)}</div>"
+    if not why:
+        return f"<div class='fpl-card fl-card'>{head}<div class='fl-small'>{safe_text(missing)}</div></div>"
+    lines = []
+    for f in why["fixtures"]:
+        opp = short.get(f["opp"], str(f["opp"])) if f["opp"] is not None else ""
+        bits = [f"v {opp} ({'H' if f['home'] else 'A'})", f"Starts {round(100 * f['p_start'])}%",
+                f"{round(100 * f['p_score'])}% to score", f"{round(100 * f['p_assist'])}% to assist",
+                f"clean sheet {round(100 * f['team_cs'])}%"]
+        if f["exp_saves"] >= 0.05:
+            bits.append(f"{f['exp_saves']:.1f} saves expected")
+        lines.append(f"<div class='fl-line'>{safe_text(nowrap_units(DOT.join(bits)))}</div>")
+    cells = "".join(f"<div class='fl-stat'><div class='fl-small'>{safe_text(k)}</div><div class='fl-big'>{_signed_1(v)}</div></div>"
+                    for k, v in why["parts"])
+    note = safe_text(MODEL_VS_SHOWN.format(shown=f"{float(shown):.1f}"))
+    return (f"<div class='fpl-card fl-card'>{head}{''.join(lines)}<div class='fl-stats'>{cells}</div>"
+            f"<div class='fl-small' style='margin-top:8px;'>The parts add up to {float(why['total']):.1f}\u00a0pts "
+            f"<span title='{note}' style='cursor:help;'>&#9432;</span></div></div>")
 
 
 def player_details_html(name: str, shirt: str, club: str, position: str, price: float, sell: float | None,
