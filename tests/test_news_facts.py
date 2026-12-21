@@ -7,7 +7,7 @@ import pytest
 
 import ai_client
 import news
-from test_news_collect import NOW, bootstrap, cn, fake_fetch, files  # noqa: F401  (files is a fixture)
+from test_news_collect import NOW, bootstrap, cn, fake_fetch, files, no_pause  # noqa: F401  (fixtures)
 
 
 def item(headline, i=1, hours_ago=1):
