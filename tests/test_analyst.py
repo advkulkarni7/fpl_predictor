@@ -155,6 +155,40 @@ def test_the_transfer_part_quotes_the_transfers_pages_plan_cards():
     assert an.build_transfer_context(None) == "" and an.build_transfer_context([]) == ""
 
 
+FH_ROWS = [  # chip_planner.free_hit_rows' shape
+    {"player_id": 9, "name": "Tzolakis", "club": "HUL", "pos": "GK", "price": 4.7, "pts": 4.3, "role": "", "keep": True,
+     "slot": "XI"},
+    {"player_id": 1, "name": "Haaland", "club": "MCI", "pos": "FWD", "price": 15.9, "pts": 5.9, "role": "C",
+     "keep": True, "slot": "XI"},
+    {"player_id": 8, "name": "Jacquet", "club": "LIV", "pos": "DEF", "price": 5.3, "pts": 4.0, "role": "", "keep": False,
+     "slot": "XI"},
+    {"player_id": 7, "name": "Kinsky", "club": "TOT", "pos": "GK", "price": 4.5, "pts": 3.5, "role": "", "keep": False,
+     "slot": "Bench GK"}]
+
+
+def test_in_a_free_hit_week_the_free_hit_part_is_the_chips_pages_list():
+    """The answer said Wirtz was in the Free Hit squad (he wasn't): the analyst now gets Use Chips' list, early in
+    the context, and may call only those players part of it."""
+    fh = {"gw": 17, "summary": {"total": 52.6, "own_total": 46.6, "gain": 6.0}, "rows": FH_ROWS}
+    assert an.build_free_hit_context(fh).splitlines() == [
+        "=== FREE HIT SQUAD, GW17 (app, the Chips page's list: the only players in the Free Hit squad; "
+        "keep = also in your own squad) ===",
+        "GW17: Free Hit XI 52.6 pts vs 46.6 for your XI (+6.0)",
+        "Starting XI: GK Tzolakis (keep) HUL \u00a34.7M 4.3 pts; FWD Haaland (captain, keep) MCI \u00a315.9M 5.9 pts; "
+        "DEF Jacquet LIV \u00a35.3M 4.0 pts",
+        "Bench, in autosub order: Bench GK: GK Kinsky TOT \u00a34.5M 3.5 pts"]
+    assert an.build_free_hit_context(None) == "" and an.build_free_hit_context({"rows": []}) == ""
+    sq = squad()
+    xi = {"starting_xi": sq, "captain": sq.iloc[0], "vice_captain": sq.iloc[1], "bench": sq.head(0),
+          "formation": "4-4-2", "total_xpts": 50.0}
+    ctx, _ = an.assemble_context("Wirtz or Rogers?", sq, sq, xi, 0.5, 1, [], 15, {}, an.get_deadline_status({}, 15),
+                                 free_hit=fh)
+    assert ctx.index("=== FREE HIT SQUAD, GW17") < ctx.index("=== MY SQUAD")
+    assert "=== FREE HIT SQUAD" not in an.assemble_context("Wirtz or Rogers?", sq, sq, xi, 0.5, 1, [], 15, {},
+                                                           an.get_deadline_status({}, 15))[0]
+    assert "call a player part of the Free Hit squad only if the FREE HIT SQUAD list names him" in an.SYSTEM_PROMPT
+
+
 def test_a_player_outside_the_squad_is_marked_so():
     row = squad().iloc[0]
     text, _ = an.build_player_context(row, None, news.empty(), 15, NOW, in_squad=False)
@@ -301,6 +335,31 @@ def _page(monkeypatch, call):
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     return at, _html.unescape(" ".join(str(m.value) for m in at.markdown))
+
+
+@pytest.mark.smoke
+def test_in_a_free_hit_week_the_page_sends_the_same_15_as_use_chips(monkeypatch):
+    """dashboard.free_hit_squad gives Use Chips its list and the analyst its Free Hit part: the same 15 names."""
+    import html as _html
+    import re as _re
+    from conftest import goto
+    seen = []
+
+    def answer(question, context, chat_history=None):
+        seen.append(context)
+        return ai_client.Reply("ok (app). **ok**", 100, 10, "stop", 90)
+    at, _ = _page(monkeypatch, answer)
+    part = next((p for p in seen[0].split("\n\n") if p.startswith("=== FREE HIT SQUAD")), None)
+    if part is None:
+        pytest.skip("not a Free Hit week for the test team with today's data")
+    entries = [e for line in part.splitlines()[2:] for e in line.split(": ", 1)[1].split("; ")]
+    names = [_re.match(r"(?:Bench GK: |Sub \d: )?(?:GK|DEF|MID|FWD) (.+?)(?: \(| [A-Z]{3} \u00a3)", e).group(1)
+             for e in entries]
+    goto(at, "Use Chips")
+    at.run()
+    chips = _html.unescape(" ".join(str(m.value) for m in at.markdown))
+    fh_list = _re.sub(r"<[^>]+>", " ", chips[chips.index("<div class='fh-list'"):])
+    assert len(names) == 15 and all(n in fh_list for n in names), names
 
 
 @pytest.mark.smoke
