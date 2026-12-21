@@ -96,7 +96,8 @@ def test_players_shows_photos_and_logos_that_load_and_shirts_for_the_rest(monkey
     import fpl_phase1_model as p1
     b = p1.fetch_bootstrap()
     codes = [int(e["code"]) for e in b["elements"]]
-    ok_photos, ok_logos = set(codes[::2]), {int(t["code"]) for t in b["teams"][:10]}     # half the photos, 10 logos
+    ok_photos = set(codes) - set(codes[::5])                          # all but every fifth player's photo
+    ok_logos = {int(t["code"]) for t in b["teams"][3:]}                 # all but three clubs' logos
     raw, tables = _page("Scout", monkeypatch, ok_photos, ok_logos)
     allowed = {photos.photo_url(c) for c in ok_photos} | {photos.badge_url(c) for c in ok_logos}
     srcs = set(re.findall(r"<img [^>]*src='([^']+)'", raw))
