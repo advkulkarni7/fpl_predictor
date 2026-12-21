@@ -5431,7 +5431,8 @@ elif page == "Season Tracker":
              "delta": f"GW{_now['gw']}: {season_record.rank_move_text(_now['rank_move'])}",
              "tone": "positive" if _move > 0 else "warning" if _move < 0 else "neutral"},
         ])
-        show_table(pd.DataFrame(season_record.season_rows(_season)), hide_index=True, width="stretch")
+        # compact (a fixed height, scrolling): a table sized by Streamlit as it loads grew and pushed the page down
+        render_insight_table(pd.DataFrame(season_record.season_rows(_season)), row_density="compact")
         caption(season_record.SEASON_NOTE)
         # Last 5 vs prior 5, from your finished GWs (entry/{id}/history/)
         _periods = last_vs_prior(transfer_info.get("gw_rows", []), _last_done)
@@ -5464,7 +5465,7 @@ elif page == "Season Tracker":
                  "delta": f"{_tt['hits_paid']} of {_tt['hits']} paid off" if _tt["hits"] else "this season",
                  "tone": "warning" if _tt["hits"] else "neutral", "help": season_record.HIT_HELP},
             ])
-            show_table(pd.DataFrame(season_record.transfer_rows(_tr_record, _names)), hide_index=True, width="stretch")
+            render_insight_table(pd.DataFrame(season_record.transfer_rows(_tr_record, _names)), row_density="compact")
             caption("Out pts and In pts: each player's points over the window. Net: in minus out. Free Hit weeks "
                     "are left out.")
 
@@ -5482,7 +5483,7 @@ elif page == "Season Tracker":
                  "delta": f"{_ct['missed']} pts missed in hindsight", "tone": "neutral",
                  "help": season_record.CAPTAIN_RECORD_HELP},
             ])
-            show_table(pd.DataFrame(season_record.captain_rows(_cap_weeks, _names)), hide_index=True, width="stretch")
+            render_insight_table(pd.DataFrame(season_record.captain_rows(_cap_weeks, _names)), row_density="compact")
             caption("Points are each player's own, before the armband. Missed: what the armband would have added on "
                     "your best pick.")
 
