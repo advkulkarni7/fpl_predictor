@@ -125,7 +125,7 @@ header[data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSideb
    which is drawn new once this CSS applies, so nothing there moves either */
 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{
   width: 100% !important; margin-left: 0 !important; }}
-[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap, .st-key-entry_gate_card)) {{
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap, .st-key-entry_gate_card, .fl-notice)) {{
   display: none !important; }}
 .st-key-fl_top {{ overflow: visible !important; }}
 [data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) {{ position: absolute !important; top: -{STREAMLIT_TOP_PX}px; left: 0;
@@ -449,6 +449,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .stNumberInput button {{ display: none !important; }}
 /* alerts: cards in the same colours; warnings and errors get the warning dot's edge */
 [data-testid="stAlert"] {{ border: 0 !important; background: none !important; }}
+.fl-notice {{ background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 20px; padding: 16px;
+  font-size: 16px; line-height: 22px; color: var(--fl-text); }}   /* an alert's look, drawn in the page's top slot */
 [data-testid="stAlertContainer"] {{ background: var(--fl-card) !important; border: 1px solid var(--fl-border) !important;
   border-radius: 20px !important; color: var(--fl-text) !important; }}
 [data-testid="stAlertContainer"] p, [data-testid="stAlertContainer"] li {{ color: var(--fl-text) !important; }}

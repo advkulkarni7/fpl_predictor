@@ -30,6 +30,8 @@ unit-tested in tests/test_layout_checks.py.
   safe_area          A9     the phone's tab bar not padded for the iPhone home bar
   other_teams        all    the page checks for other teams and states (not started, the entry screen, a bad ID,
                             the stub weeks) at 390 and 1366, and those teams' layout shift
+  analyst_shift      (21 Dec)  with the AI Analyst's tab: layout shift over 0.1 on any of 3 cold loads of Settings
+                            and Season for a team that hasn't started (1366)
 """
 from __future__ import annotations
 
@@ -70,6 +72,10 @@ FIT_SIZES = ("390", "1366")  # Home's three calls must be on the first screen at
 STUB_WEEKS = ("roll", "close", "hit", "wildcard", "bb", "tc")   # week types no real team may show (a local stub)
 STUB_PAGES = ("home", "transfers", "chips")   # the pages a stub week changes
 OTHER_SHIFT_SIZES = ("360", "1366")   # the other teams' layout shift: Chromium's phone and laptop (WebKit can't measure it)
+NOT_STARTED_TEAM = 11452068         # a team whose first GW is still to come (capture.OTHER_TEAMS): every page stops early
+ANALYST_SHIFT_PAGES = ("settings", "season")   # with the AI Analyst's tab, its pages' cold loads shifted by 0.133 once
+ANALYST_SHIFT_SIZE = "1366"         # (Settings, 21 Dec: the not-started notice painted before the CSS)
+COLD_LOADS = 3                      # cold first loads of each such page, each in a new browser
 ROW_TAPPED = 2                      # the Players list's row the row check taps (the third: off the table's first edge)
 GRID_ROW_PX = 35                    # Streamlit's table header and row height
 GRID_NAME_X_PX = 88                 # into a row's Player cell: past the photo column (fpl_dashboard.PHOTO_COL_PX, 48)
@@ -489,6 +495,15 @@ def check_details_close(pw, base: str, team: int, size: str) -> list[str]:
     return found
 
 
+def check_cold_shift(pw, base: str, team: int | str, size: str, pages, loads: int = COLD_LOADS) -> list[str]:
+    """check_layout_shift on loads cold first loads of each page (a new browser each time): a shift that shows on
+    some loads only (what's painted before the CSS applies depends on how fast Streamlit's chunks arrive)."""
+    found = []
+    for k in range(loads):
+        found += [f"load {k + 1}: {x}" for x in check_layout_shift(pw, base, team, size, {p: PAGES[p] for p in pages})]
+    return found
+
+
 def check_row_opens(pw, base: str, team: int, size: str) -> list[str]:
     """A tap on a row of the Players list (phone: its card; laptop: a cell) opens that player's page with the team
     in the URL; Reload keeps the page and the team; Back goes back to the list, the team kept."""
@@ -621,6 +636,8 @@ def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = No
     res["global"]["top_bar"] = check_top_bar(pw, base, team)
     if analyst_base:
         res["global"]["top_bar_analyst"] = check_top_bar(pw, analyst_base, team, analyst=True)
+        res["global"]["analyst_shift"] = check_cold_shift(pw, analyst_base, NOT_STARTED_TEAM, ANALYST_SHIFT_SIZE,
+                                                          ANALYST_SHIFT_PAGES)
     res["global"]["bad_team_id"] = check_bad_team_id(pw, base)
     res["global"]["safe_area"] = check_safe_area(pw, base, team)
     for size, pages in check_other_teams(pw, base, others, stub_base, stub_team).items():

@@ -830,6 +830,12 @@ def player_details_html(name: str, shirt: str, club: str, position: str, price: 
             f"<div><div class='fl-card-title'>Projected points</div><ul class='fl-list'>{pts}</ul></div></div>{why_html}{latest}</div>")
 
 
+def notice_html(text: str) -> str:
+    """A page's one plain line in a card, as HTML: st.info's look, but it comes with the page's CSS (drawn in the page's
+    top slot: fpl_dashboard.notice_in_top_slot), so it's never painted unstyled first and then moved."""
+    return f"<div class='fl-notice'>{safe_text(nowrap_units(text))}</div>"
+
+
 def plan_wait_html(horizon: int) -> str:
     """The placeholder while the week-by-week plan is made (5-10 s the first time): the three call cards,
     empty, and one line saying what's happening."""

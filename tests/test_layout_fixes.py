@@ -189,7 +189,8 @@ def test_the_not_started_tables_use_short_names_and_go_through_show_table(monkey
     monkeypatch.setattr(p1, "fetch_transfer_info", not_started)
     at = _app()
     raw = _markdown(at)
-    assert "plays its first gameweek" in " ".join(str(i.value) for i in at.info)
+    assert "plays its first gameweek" in " ".join(str(m.value) for m in at.markdown
+                                                  if "fl-notice" in str(m.value) and "<style" not in str(m.value))
     tables = [d.value for d in at.dataframe]
     assert len(tables) == 4 and all(list(t.columns) == ["Player", "Team", "xPts"] for t in tables)
     teams = set().union(*(set(t["Team"]) for t in tables))
