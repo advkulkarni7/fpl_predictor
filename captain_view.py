@@ -14,6 +14,9 @@ import transfer_maths as tm
 log = logging.getLogger(__name__)
 
 CAPTAIN_OPTIONS = 3        # the options the card explains: the pick and the next two on the same score
+DETAIL_COLUMNS = ("gw", "player_id", "opp", "home", "team_xg", "team_cs", "p_start", "p_score", "p_assist",
+                  "exp_saves", "xpts", "opp_gc6", "opp_xgc6", "opp_games6", "last5")   # what this card and the
+                                                                                     # player page read
 
 
 def captain_options(xi: pd.DataFrame, col: str = "expected_pts", n: int = CAPTAIN_OPTIONS) -> list[int]:
@@ -25,14 +28,20 @@ def captain_options(xi: pd.DataFrame, col: str = "expected_pts", n: int = CAPTAI
 
 
 def load_details(path: Path) -> pd.DataFrame:
-    """The data job's fixture details; empty when the file is missing or unreadable (the card then says so)."""
+    """The data job's fixture details; empty when the file is missing, unreadable or lacks a column the pages read
+    (DETAIL_COLUMNS): the cards then say the numbers come with the next data update."""
     try:
-        return pd.read_csv(path)
+        details = pd.read_csv(path)
     except FileNotFoundError:
         return pd.DataFrame()
     except (OSError, ValueError, pd.errors.ParserError) as exc:
         log.warning("fixture_details.csv unreadable (%s)", exc)
         return pd.DataFrame()
+    missing = [c for c in DETAIL_COLUMNS if c not in details.columns]
+    if missing:
+        log.warning("fixture_details.csv lacks %s: not shown", ", ".join(missing))
+        return pd.DataFrame()
+    return details
 
 
 def why_rows(details: pd.DataFrame, pids: list[int], gw: int, short: dict) -> list[dict]:

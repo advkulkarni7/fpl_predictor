@@ -86,7 +86,18 @@ def _home(monkeypatch, details: pd.DataFrame, why_open: bool = False, picked: in
 
 def _team_details(gw_of_next: int, pids: list[int]) -> pd.DataFrame:
     return pd.DataFrame({"gw": gw_of_next, "player_id": pids, "opp": 1, "home": 1, "team_xg": 2.0, "p_score": 0.4,
-                         "opp_gc6": 9, "opp_xgc6": 8.0, "opp_games6": 6, "last5": "1 2 3 4 5"})
+                         "opp_gc6": 9, "opp_xgc6": 8.0, "opp_games6": 6, "last5": "1 2 3 4 5", "team_cs": 0.3,
+                         "p_start": 0.9, "p_assist": 0.2, "exp_saves": 0.0, "xpts": 4.0})
+
+
+def test_a_details_file_without_a_column_the_pages_read_is_not_shown(tmp_path, caplog):
+    full = _team_details(17, [7, 8])
+    assert set(captain_view.DETAIL_COLUMNS) <= set(full.columns)
+    full.to_csv(tmp_path / "ok.csv", index=False)
+    assert len(captain_view.load_details(tmp_path / "ok.csv")) == 2
+    full.drop(columns="team_xg").to_csv(tmp_path / "old.csv", index=False)     # an older file, say
+    assert captain_view.load_details(tmp_path / "old.csv").empty and "lacks team_xg" in caplog.text
+    assert captain_view.load_details(tmp_path / "none.csv").empty
 
 
 @pytest.mark.smoke
