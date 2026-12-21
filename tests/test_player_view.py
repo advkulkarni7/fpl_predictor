@@ -47,16 +47,32 @@ def _details() -> pd.DataFrame:
 
 
 def test_why_this_number_adds_his_fixtures_parts_biggest_first():
-    w = player_view.why_number(_details(), 7, 17)
+    w = player_view.why_number(_details(), 7, 17, 6.1)
     assert [f["opp"] for f in w["fixtures"]] == [20, 30] and w["fixtures"][1]["home"] is False   # a double
     labels = [k for k, _ in w["parts"]]
     assert labels[:3] == ["Playing", "Goals", "Bonus"]
     assert dict(w["parts"])["Playing"] == pytest.approx(3.7)
     assert "Defensive contributions" not in labels and "Clean sheet" not in labels    # rounds to 0.0: left out
     assert w["total"] == pytest.approx(_details().query("gw == 17")["xpts"].sum())      # the parts' sum
-    assert player_view.why_number(_details(), 8, 17) is None                          # no fixture that GW
-    assert player_view.why_number(pd.DataFrame(), 7, 17) is None                      # no file yet
-    assert player_view.why_number(pd.DataFrame({"x": [1]}), 7, 17) is None
+    assert w["shown"] == 6.1 and w["gap"] == pytest.approx(6.1 - 7.6)                  # parts 7.63, shown 6.1
+    assert player_view.why_number(_details(), 8, 17, 6.1) is None                     # no fixture that GW
+    assert player_view.why_number(pd.DataFrame(), 7, 17, 6.1) is None                 # no file yet
+    assert player_view.why_number(pd.DataFrame({"x": [1]}), 7, 17, 6.1) is None
+
+
+def test_one_line_takes_the_parts_to_the_xpts_shown():
+    assert player_view.shown_gap(6.34, 5.86) == pytest.approx(-0.4)     # as the page rounds them: 6.3, -0.4, 5.9
+    assert player_view.shown_gap(2.76, 2.64) == pytest.approx(-0.2)     # 2.8 - 0.2 = 2.6 (the raw -0.12 wouldn't add up)
+    w = {"fixtures": [], "parts": [("Playing", 2.0)], "total": 6.34, "shown": 5.86,
+         "gap": player_view.shown_gap(6.34, 5.86)}
+    text = html.unescape(ui_html.why_number_html(w, SHORT, 17, ui_html.DETAILS_MISSING))
+    assert "Parts add to 6.3 \u00b7 blended with recent form and calibration \u22120.4 \u00b7 shown 5.9" in text
+    assert "&#9432;" in ui_html.why_number_html(w, SHORT, 17, "")                    # the step keeps its explanation
+    up = dict(w, total=4.0, shown=4.3, gap=player_view.shown_gap(4.0, 4.3))
+    assert "calibration +0.3 \u00b7 shown 4.3" in html.unescape(ui_html.why_number_html(up, SHORT, 17, ""))
+    level = html.unescape(ui_html.why_number_html(dict(w, total=5.04, shown=4.96, gap=player_view.shown_gap(5.04, 4.96)),
+                                                  SHORT, 17, ""))
+    assert "calibration +0.0 \u00b7 shown 5.0" in level and "-0.0" not in level
 
 
 def test_the_labels_cover_the_models_parts_and_weeks():
@@ -65,14 +81,15 @@ def test_the_labels_cover_the_models_parts_and_weeks():
 
 
 def test_the_why_card_says_it_plainly():
-    h = ui_html.why_number_html(player_view.why_number(_details(), 7, 17), 6.1, SHORT, 17, ui_html.DETAILS_MISSING)
+    h = ui_html.why_number_html(player_view.why_number(_details(), 7, 17, 6.1), SHORT, 17, ui_html.DETAILS_MISSING)
     text = html.unescape(h)
     assert "Why this number: GW17" in text and "v ARS (H)" in text and "v LIV (A)" in text
     assert "45% to score" in text and "30% to assist" in text and "clean sheet 35%" in text
     assert "+3.7" in text and "\u22120.2" in text and "-0.0" not in text            # signed parts, a real minus
     assert "The xPts shown (6.1)" in text and "&#9432;" in h                           # how the shown figure differs
     assert "saves expected" not in text                                                # not a keeper
-    assert ui_html.DETAILS_MISSING in ui_html.why_number_html(None, 6.1, SHORT, 17, ui_html.DETAILS_MISSING)
+    assert "Parts add to 7.6 \u00b7 blended with recent form and calibration \u22121.5 \u00b7 shown 6.1" in text
+    assert ui_html.DETAILS_MISSING in ui_html.why_number_html(None, SHORT, 17, ui_html.DETAILS_MISSING)
 
 
 def test_the_weeks_table_takes_the_player_pages_columns():
@@ -147,7 +164,7 @@ def test_the_player_page_shows_his_season_weeks_and_why(monkeypatch, fresh_strea
     assert "<h1 class='fl-title'>Players</h1>" in raw
     assert "This season" in raw and "Minutes" in raw and "Defensive contributions" in raw
     assert f"Next {player_view.PLAYER_WEEKS} GWs" in raw and raw.count("<th scope='row'>GW") == player_view.PLAYER_WEEKS
-    assert f"Why this number: GW{nxt}" in raw and "The parts add up to 4.4" in raw
+    assert f"Why this number: GW{nxt}" in raw and "Parts add to 4.4 \u00b7 blended with recent form and calibration" in raw
     assert "-0.0" not in raw
     pick = at.selectbox(key=next(s.key for s in at.selectbox if str(s.key).startswith("fl_pick_player_")))
     assert pick.value in every

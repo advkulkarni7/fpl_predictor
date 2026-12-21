@@ -770,10 +770,11 @@ def season_stats_html(rows: list[dict]) -> str:
     return f"<div class='fpl-card fl-card'><div class='fl-card-title'>This season</div><div class='fl-stats'>{cells}</div></div>"
 
 
-def why_number_html(why: dict | None, shown: float, short: dict, gw: int, missing: str) -> str:
+def why_number_html(why: dict | None, short: dict, gw: int, missing: str) -> str:
     """Why this number (player_view.why_number): per fixture in GW gw his chances to start, score and assist, his
-    team's clean-sheet chance and a keeper's expected saves, then the model's points by part; an \u24d8 says how
-    the xPts shown comes from them. missing: the one plain line when there are no parts to show."""
+    team's clean-sheet chance and a keeper's expected saves, then the model's points by part, and one line from
+    their sum to the xPts shown (its \u24d8 says what the step is). missing: the one plain line when there are no
+    parts to show."""
     head = f"<div class='fl-card-title'>Why this number: GW{int(gw)}</div>"
     if not why:
         return f"<div class='fpl-card fl-card'>{head}<div class='fl-small'>{safe_text(missing)}</div></div>"
@@ -788,9 +789,12 @@ def why_number_html(why: dict | None, shown: float, short: dict, gw: int, missin
         lines.append(f"<div class='fl-line'>{safe_text(nowrap_units(DOT.join(bits)))}</div>")
     cells = "".join(f"<div class='fl-stat'><div class='fl-small'>{safe_text(k)}</div><div class='fl-big'>{_signed_1(v)}</div></div>"
                     for k, v in why["parts"])
-    note = safe_text(MODEL_VS_SHOWN.format(shown=f"{float(shown):.1f}"))
+    shown = f"{float(why['shown']):.1f}"
+    note = safe_text(MODEL_VS_SHOWN.format(shown=shown))
+    to_shown = DOT.join([f"Parts add to {float(why['total']):.1f}",
+                         f"blended with recent form and calibration {_signed_1(why['gap'])}", f"shown {shown}"])
     return (f"<div class='fpl-card fl-card'>{head}{''.join(lines)}<div class='fl-stats'>{cells}</div>"
-            f"<div class='fl-small' style='margin-top:8px;'>The parts add up to {float(why['total']):.1f}\u00a0pts "
+            f"<div class='fl-small' style='margin-top:8px;'>{safe_text(to_shown)} "
             f"<span title='{note}' style='cursor:help;'>&#9432;</span></div></div>")
 
 

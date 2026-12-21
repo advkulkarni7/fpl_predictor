@@ -5749,8 +5749,9 @@ elif page == "Player":
                     + ui_html.week_plan_html(_weeks, ui_html.PLAYER_WEEK_FIELDS), unsafe_allow_html=True)
         _details = _fixture_details(str(FIXTURE_DETAILS_PATH),
                                     FIXTURE_DETAILS_PATH.stat().st_mtime if FIXTURE_DETAILS_PATH.exists() else 0.0)
-        st.markdown(ui_html.why_number_html(player_view.why_number(_details, _pid, NEXT_GW), _xpts(_row), team_short_map,
-                                            NEXT_GW, ui_html.NO_GAME if not _fx[NEXT_GW] else ui_html.DETAILS_MISSING),
+        st.markdown(ui_html.why_number_html(player_view.why_number(_details, _pid, NEXT_GW, week_points(_row, NEXT_GW)),
+                                            team_short_map, NEXT_GW,
+                                            ui_html.NO_GAME if not _fx[NEXT_GW] else ui_html.DETAILS_MISSING),
                     unsafe_allow_html=True)
 
 elif page == "AI Analyst":
