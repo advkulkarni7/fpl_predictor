@@ -37,6 +37,7 @@ PRIOR_CACHE_DIR = Path(__file__).resolve().parent / ".cache"   # last season's d
 PREDICTIONS_CSV = DATA_DIR / "fpl_predictions.csv"
 FIXTURE_SCORES_CSV = DATA_DIR / "player_fixture_scores.csv"
 PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
+TOP1K_META_KEY = "top1k"    # pipeline_meta.json's note from the top-1,000 step, kept when this rewrites the file
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
@@ -373,6 +374,9 @@ def save_outputs(pipeline: dict) -> None:
             "pipeline_meta_json": str(PIPELINE_META_JSON.as_posix()),
         },
     }
+    _top1k_note = (_read_meta() or {}).get(TOP1K_META_KEY)
+    if _top1k_note is not None:     # the top-1,000 step's note (jobs/collect_top1k.py) runs after this: keep it
+        meta[TOP1K_META_KEY] = _top1k_note
     PIPELINE_META_JSON.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     if pipeline.get("odds_record") is not None:       # kept for the next run's 6-hour rule and the AI Analyst
         ODDS_JSON.write_text(json.dumps(pipeline["odds_record"], indent=1), encoding="utf-8")
