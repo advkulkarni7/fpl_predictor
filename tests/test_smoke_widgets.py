@@ -4,7 +4,7 @@ import re
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from conftest import ROOT, TEAM_ID, goto
+from conftest import ROOT, TEAM_ID, goto, notices
 
 
 def app():
@@ -139,7 +139,7 @@ def test_fpl_updating_shows_one_line_and_projections(monkeypatch, fresh_streamli
     at.session_state["entry_gate_done"] = True
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    assert any("FPL is updating after the deadline" in str(i.value) for i in at.info)
+    assert any("FPL is updating after the deadline" in n for n in notices(at))   # in the top slot (not an st.info)
     assert not at.error
     assert len(at.dataframe) == 4                  # top 10 per position from the precomputed files
 
