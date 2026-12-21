@@ -124,7 +124,7 @@ def test_history_refresh_fetches_a_provisional_fixture_and_keeps_no_match_in_pla
     calls.clear()
     rounds.update({1: [1, 2, 3, 4], 2: [1, 2, 3, 4], 3: [1, 2, 3]})
     full, n = p1.update_history_incremental(cached, cache_boot(checked=False), HIST_FX)
-    assert sorted(calls) == [1, 2, 3] and n == 3          # A and B; C's latest counted match is checked
+    assert sorted(calls) == [1, 2, 3] and n == 3          # A and B; C's counted matches are cached and finished
     assert full[full.player_id == 1]["round"].tolist() == [1, 2, 3]
     assert 4 not in set(full["fixture"])                  # the match in play is left out
 

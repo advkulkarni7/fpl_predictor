@@ -23,7 +23,9 @@ import time
 import hashlib
 from datetime import datetime, timedelta
 
-from fpl_season import counted_fixture_ids
+from collections.abc import Iterable
+
+from fpl_season import counted_fixture_ids, finished_fixture_ids
 # sklearn and xgboost are only for training (precompute); the app never trains, so they are imported
 # where they're used (~1.5 s off every app start).
 _XGB = None
@@ -689,37 +691,63 @@ def _meta_path() -> str:
     return os.path.splitext(CACHE_FILE)[0] + ".meta.json"
 
 
-def _last_full_fetch():
+META_FETCHED_EARLY = "fetched_before_finished"   # the meta's list of fixtures to fetch once more
+
+
+def _read_meta() -> dict:
+    """The history cache's notes (its .meta.json); empty when there are none or they can't be read."""
     try:
         with open(_meta_path(), encoding="utf-8") as f:
-            return pd.Timestamp(json.load(f)["full_fetch_at"])
-    except (OSError, ValueError, KeyError, TypeError):
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _write_meta(**fields) -> None:
+    """Change some of the history cache's notes and keep the rest."""
+    meta = {**_read_meta(), **fields}   # read before opening for writing, which empties the file
+    with open(_meta_path(), "w", encoding="utf-8") as f:
+        json.dump(meta, f)
+
+
+def _last_full_fetch():
+    try:
+        return pd.Timestamp(_read_meta()["full_fetch_at"])
+    except (KeyError, ValueError, TypeError):
         return None   # no cache yet, or an unreadable one: the next run fetches everything
 
 
 def _mark_full_fetch(now=None):
-    now = pd.Timestamp(now or pd.Timestamp.now(tz="UTC"))
-    with open(_meta_path(), "w", encoding="utf-8") as f:
-        json.dump({"full_fetch_at": now.isoformat()}, f)
+    _write_meta(full_fetch_at=pd.Timestamp(now or pd.Timestamp.now(tz="UTC")).isoformat())
 
 
-def _teams_to_refetch(cached_df: pd.DataFrame, bootstrap: dict, fixtures_df: pd.DataFrame | None) -> set:
-    """Clubs whose players must be fetched again: a counted fixture (fpl_season.counted_fixture_ids:
-    finished_provisional or finished, with its stats) the cache doesn't hold yet, or a latest match in a
-    gameweek FPL hasn't marked data_checked (bonus, BPS and defensive points can still change until then)."""
+def _cached_fixtures(df: pd.DataFrame) -> set[int]:
+    """The fixture ids the history rows hold."""
+    return set(pd.to_numeric(df.get("fixture", pd.Series(dtype=float)), errors="coerce").dropna().astype(int))
+
+
+def _note_fetched_early(df: pd.DataFrame, fixtures_df: pd.DataFrame | None) -> None:
+    """Note the cached fixtures whose rows were fetched before FPL marked them finished, so that each club is
+    fetched once more when it does (_teams_to_refetch); unchanged when there's no fixture list to judge by."""
+    if fixtures_df is None or fixtures_df.empty or "id" not in fixtures_df.columns:
+        return
+    early = (_cached_fixtures(df) & counted_fixture_ids(fixtures_df)) - finished_fixture_ids(fixtures_df)
+    _write_meta(**{META_FETCHED_EARLY: sorted(early)})
+
+
+def _teams_to_refetch(cached_df: pd.DataFrame, fixtures_df: pd.DataFrame | None,
+                      fetched_early: Iterable[int] = ()) -> set:
+    """Clubs whose players must be fetched again: a fixture that has started to count (fpl_season.
+    counted_fixture_ids: finished_provisional or finished, with its stats) and isn't in the cache yet, and once
+    more, a fixture fetched before FPL marked it finished (fetched_early, from the meta) now that it is. Not on
+    the runs in between, nor after: a later correction by FPL arrives with the weekly full fetch."""
     if fixtures_df is None or fixtures_df.empty or "id" not in fixtures_df.columns:
         return set()
-    fx = fixtures_df[fixtures_df["id"].isin(counted_fixture_ids(fixtures_df))].copy()
-    have = set(pd.to_numeric(cached_df.get("fixture", pd.Series(dtype=float)), errors="coerce").dropna().astype(int))
-    new = fx[~fx["id"].astype(int).isin(have)]
-    teams = set(new["team_h"]) | set(new["team_a"])
-    checked = {e["id"]: bool(e.get("data_checked")) for e in bootstrap.get("events", [])}
-    fx["ko"] = pd.to_datetime(fx["kickoff_time"], errors="coerce", utc=True)
-    long = pd.concat([fx[["team_h", "event", "ko"]].rename(columns={"team_h": "team"}),
-                      fx[["team_a", "event", "ko"]].rename(columns={"team_a": "team"})])
-    latest = long.sort_values("ko").groupby("team").tail(1)
-    teams |= {int(t) for t, ev in zip(latest["team"], latest["event"]) if pd.notna(ev) and not checked.get(int(ev), True)}
-    return teams
+    due = (counted_fixture_ids(fixtures_df) - _cached_fixtures(cached_df)) \
+        | ({int(f) for f in fetched_early} & finished_fixture_ids(fixtures_df))
+    fx = fixtures_df[fixtures_df["id"].astype(int).isin(due)]
+    return {int(t) for t in set(fx["team_h"]) | set(fx["team_a"])}
 
 
 def _refresh_static(df: pd.DataFrame, bootstrap: dict) -> pd.DataFrame:
@@ -746,11 +774,11 @@ def _counted_rows(df: pd.DataFrame, fixtures_df: pd.DataFrame | None) -> pd.Data
     return df[pd.to_numeric(df["fixture"], errors="coerce").isin(counted_fixture_ids(fixtures_df))]
 
 
-def update_history_incremental(cached_df: pd.DataFrame, bootstrap: dict,
-                               fixtures_df: pd.DataFrame | None) -> tuple[pd.DataFrame, int]:
+def update_history_incremental(cached_df: pd.DataFrame, bootstrap: dict, fixtures_df: pd.DataFrame | None,
+                               fetched_early: Iterable[int] = ()) -> tuple[pd.DataFrame, int]:
     """Refetch the players of the clubs from _teams_to_refetch and players new to the cache; keep
     everyone else's cached rows with today's static fields. Returns (history, players fetched)."""
-    teams = _teams_to_refetch(cached_df, bootstrap, fixtures_df)
+    teams = _teams_to_refetch(cached_df, fixtures_df, fetched_early)
     cached_ids = set(cached_df["player_id"].unique())
     refetch = {p["id"] for p in bootstrap["elements"] if p["team"] in teams or p["id"] not in cached_ids}
     failed: list = []
@@ -807,9 +835,10 @@ def build_player_history_df(bootstrap: dict,
       1. --refresh, no cache, missing v5 columns, a cache from an earlier season, or a last full
          fetch older than FULL_REFRESH_DAYS: fetch everyone
       2. Otherwise refetch only the clubs with a newly counted fixture (finished_provisional or
-         finished: fpl_season.counted_fixture_ids) or a latest gameweek FPL hasn't checked yet (and new
-         players), see update_history_incremental; the rest keeps its cached rows with today's static
-         fields. Either way only the rows of counted fixtures are kept (never a match still in play).
+         finished: fpl_season.counted_fixture_ids), once more when FPL marks a fixture fetched before
+         that finished (the meta's list, _note_fetched_early), and new players, see
+         update_history_incremental; the rest keeps its cached rows with today's static fields. Either
+         way only the rows of counted fixtures are kept (never a match still in play).
     """
     check_cache_staleness(CACHE_FILE, CACHE_MAX_AGE_DAYS)
     current_gw = fetch_current_gw(bootstrap)
@@ -825,9 +854,11 @@ def build_player_history_df(bootstrap: dict,
         elif last_full is None or pd.Timestamp.now(tz="UTC") - last_full > pd.Timedelta(days=FULL_REFRESH_DAYS):
             log.info(f"♻️  Last full fetch {last_full} is over {FULL_REFRESH_DAYS} days old — refreshing everyone...")
         else:
-            df, n = update_history_incremental(cached_df, bootstrap, fixtures_df)
+            df, n = update_history_incremental(cached_df, bootstrap, fixtures_df,
+                                               _read_meta().get(META_FETCHED_EARLY, []))
             if n:
                 df.to_csv(CACHE_FILE, index=False)
+                _note_fetched_early(df, fixtures_df)
             log.info(f"💾 Incremental update (GW{current_gw}): fetched {n} players, {len(df)} rows")
             return df
     else:
@@ -851,6 +882,7 @@ def build_player_history_df(bootstrap: dict,
     df = _counted_rows(df, fixtures_df)
     df.to_csv(CACHE_FILE, index=False)
     _mark_full_fetch()
+    _note_fetched_early(df, fixtures_df)
     log.info(f"💾 Cached → {CACHE_FILE}")
     return df
 
