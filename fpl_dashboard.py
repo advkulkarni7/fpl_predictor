@@ -1,5 +1,5 @@
 """
-FPL AI Assistant: the Streamlit app (deployed on Streamlit Cloud from main).
+FPL Analytics: the Streamlit app (deployed on Streamlit Cloud from main).
 
 Sections (app_nav.py): Home, Transfers, Chips, Players, More (Season, Settings, AI Analyst), each with its
 own URL; the look is floodlit.py.
@@ -142,7 +142,7 @@ if BACKEND_AVAILABLE:
     configure_logging()    # INFO to stdout (Streamlit Cloud's logs); a no-op once set up
 
 st.set_page_config(
-    page_title="FPL AI Assistant",
+    page_title=app_nav.APP_NAME,
     page_icon="⚽",
     # Streamlit's centred layout: its main box is drawn there before the script runs, and floodlit.CSS widens the
     # content inside it, so the box never moves (the wide layout moved it on every laptop's first load: A1)
@@ -1571,7 +1571,7 @@ def render_entry_gate():
         if _bad_id and _load_last_team_id() is None:      # a link with something that isn't a team ID (E3)
             st.warning(f"\u201c{_bad_id[:20]}\u201d in the link isn't a team ID. Enter the number from your "
                        "FPL web address, or paste the link.")
-        st.markdown("<div class='entry-kicker'>FPL AI Assistant</div>"
+        st.markdown(f"<div class='entry-kicker'>{_safe_text(app_nav.APP_NAME)}</div>"
                     "<div class='entry-title'>Your personal FPL decision engine</div>"
                     "<div class='entry-sub'>Transfer advice, captain picks, fixture analysis and AI-powered "
                     "insights — all tailored to <strong>your squad</strong>. Enter your FPL Team ID to get "
@@ -2685,7 +2685,7 @@ def render_nav_bars(active_section: str, team_id: int) -> tuple[DeltaGenerator, 
     qp = team_link_params(team_id)
     st.html(floodlit.active_tab_css(app_nav.bar_tab(active_section), active_section))     # CSS only: no room taken
     with st.container(key="fl_topbar", horizontal=True):
-        st.markdown("<div class='fl-brand'>FPL <b>AI Assistant</b></div>", unsafe_allow_html=True)
+        st.markdown(ui_html.brand_html(app_nav.APP_NAME), unsafe_allow_html=True)
         # laptops show More's pages as their own tabs (Streamlit's popover menu fails an accessibility check)
         for k in app_nav.laptop_tabs(ANALYST_READY):
             with st.container(key=f"fl_nav_{k}"):
@@ -2881,11 +2881,11 @@ def show_status_without_team(events: list | None) -> None:
     """The data status for the pages that stop before a team loads (not started yet, FPL not answering): under
     Home's deadline, at the foot of the other pages (layout check H14), from the data files' own time."""
     _, meta = _precompute_is_fresh(PRECOMPUTE_META_PATH, PRECOMPUTE_FIXTURE_SCORES_PATH)
-    line = f"<div class='fl-small'>{_safe_text(data_status_text(meta, events))}</div>"
+    status = data_status_text(meta, events)
     if section == "home" and HOME_STATUS is not None:
-        HOME_STATUS.markdown(_wide(line), unsafe_allow_html=True)
+        HOME_STATUS.markdown(_wide(f"<div class='fl-small'>{_safe_text(status)}</div>"), unsafe_allow_html=True)
     else:
-        st.markdown(line.replace("fl-small", "fl-foot"), unsafe_allow_html=True)
+        st.markdown(ui_html.foot_html(app_nav.APP_NAME, status), unsafe_allow_html=True)
 
 
 TOP_PLAYERS = 10    # players per position in the team-free projections (floodlit.TOP_TABLE_PX fits 10)
@@ -5696,7 +5696,7 @@ elif page == "AI Analyst":
             "its source and time. Check before the deadline.")
 
 
-if section != "home":     # Home gives the data status under the deadline
-    st.markdown(f"<div class='fl-foot'>{_safe_text(data_as_of)}</div>", unsafe_allow_html=True)
+# every page's foot: the app's name, and the data status (Home gives it under the deadline)
+st.markdown(ui_html.foot_html(app_nav.APP_NAME, None if section == "home" else data_as_of), unsafe_allow_html=True)
 draw_bottom_bar()         # on a session's first run, once the page is drawn
 

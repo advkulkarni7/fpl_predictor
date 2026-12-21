@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────
-# FPL AI Assistant — Configuration Template
+# FPL Analytics — Configuration Template
 # ─────────────────────────────────────────
 # INSTRUCTIONS:
 #   1. Copy this file and rename it to config.py
