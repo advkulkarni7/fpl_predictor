@@ -3496,8 +3496,9 @@ def picture_column(pids: pd.Series, team_ids: pd.Series) -> pd.Series:
 
 
 def logo_column(team_ids: pd.Series) -> pd.Series:
-    """Each row's club logo URL where it loads, else nothing (an empty cell, never a broken image)."""
-    return team_ids.map(lambda t: LOGO_URL.get(int(t)) if pd.notna(t) else None)
+    """Each row's club logo URL where it loads, else "" (an empty cell, never a broken image: Streamlit's image
+    column prints "None" for a missing value, None or NaN alike, and nothing for an empty string)."""
+    return team_ids.map(lambda t: LOGO_URL.get(int(t), "") if pd.notna(t) else "")
 
 
 PHOTO_COL, LOGO_COL = "Photo", "Logo"      # a table's picture columns (left out of the phone's rows)

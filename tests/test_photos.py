@@ -107,8 +107,9 @@ def test_players_shows_photos_and_logos_that_load_and_shirts_for_the_rest(monkey
     pics = full["Photo"].astype(str)
     assert all(p in allowed or p.startswith("data:image/svg+xml") for p in pics)          # else his club's shirt
     assert pics.str.startswith("data:image/svg+xml").any() and pics.isin(allowed).any()
-    logos = full["Logo"].dropna().astype(str)
-    assert len(logos) and set(logos) <= allowed and full["Logo"].isna().any()             # an empty cell, not broken
+    logos = full["Logo"][full["Logo"] != ""]
+    assert len(logos) and set(logos) <= allowed and (full["Logo"] == "").any()            # an empty cell, not broken
+    assert not full["Logo"].isna().any() and not full["Photo"].isna().any()             # never a printed "None"
     cols = list(full.columns)
     assert cols.index("Logo") == cols.index("Team") - 1                                    # beside the club's name
 
@@ -118,4 +119,6 @@ def test_without_the_file_every_picture_is_a_shirt(monkeypatch, fresh_streamlit_
     raw, tables = _page("Scout", monkeypatch, set(), set())
     assert "<img" not in raw
     full = next(t for t in tables if "Photo" in t.columns and len(t) > 100)
-    assert full["Photo"].astype(str).str.startswith("data:image/svg+xml").all() and full["Logo"].isna().all()
+    assert full["Photo"].astype(str).str.startswith("data:image/svg+xml").all()
+    # no logo loads: every logo cell empty; a missing value (None, NaN) shows "None" in Streamlit's image column
+    assert full["Logo"].eq("").all() and not full["Photo"].isna().any()
