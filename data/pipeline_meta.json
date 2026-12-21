@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T03:42:34.790021+00:00",
+  "generated_at": "2026-12-21T04:09:25.412142+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -169,17 +169,17 @@
   "news_facts": {
     "status": "ok",
     "model": "openai/gpt-oss-20b",
-    "sent": 40,
-    "tokens": 4555,
-    "requests": 2,
+    "sent": 16,
+    "tokens": 2137,
+    "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
-    "facts": 19,
-    "no_fact": 18,
-    "irrelevant": 3,
-    "pending": 14,
-    "tokens_24h": 4555,
-    "requests_24h": 2,
-    "at": "2026-12-21T03:42:35+00:00"
+    "facts": 9,
+    "no_fact": 1,
+    "irrelevant": 6,
+    "pending": 0,
+    "tokens_24h": 6692,
+    "requests_24h": 3,
+    "at": "2026-12-21T04:09:25+00:00"
   }
 }
