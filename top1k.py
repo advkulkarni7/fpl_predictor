@@ -86,10 +86,16 @@ def fresh(data: dict, bootstrap: dict, now: datetime) -> dict:
     return data if data and gw is not None and data.get("gw") == gw else {}
 
 
-def _pct(value: float) -> str:
-    """A whole percent, '<1%' for a few managers."""
+def whole_pct(value: float) -> int:
+    """A percent as a whole number that never rounds a few managers away: 99.8 is 99, not 100; 0.3 is 0."""
     v = float(value)
-    return "<1%" if 0 < v < 0.5 else f"{v:.0f}%"
+    return min(round(v), 99) if v < 100 else 100
+
+
+def _pct(value: float) -> str:
+    """A whole percent: '<1%' and '>99%' when a few managers are the difference."""
+    v = float(value)
+    return "<1%" if 0 < v < 0.5 else (">99%" if 99.5 <= v < 100 else f"{whole_pct(v)}%")
 
 
 def _row(data: dict, pid) -> dict:
