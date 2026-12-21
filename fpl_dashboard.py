@@ -2631,9 +2631,9 @@ def team_link_params(team_id: int | None = None) -> dict:
     return {"team_id": str(tid)} if tid > 0 else {}
 
 
-def go_to(section_key: str, **params: str) -> None:
-    """Open a section from code (a button), keeping the team in the URL; params: more of the URL (view, player)."""
-    st.switch_page(NAV_PAGES[section_key], query_params={**team_link_params(), **params})
+def go_to(section_key: str) -> None:
+    """Open a section from code (a button), keeping the team in the URL."""
+    st.switch_page(NAV_PAGES[section_key], query_params=team_link_params())
 
 
 if not bool(st.session_state.get("entry_gate_done", False)):
@@ -3704,8 +3704,9 @@ if page == "Home":
             st.session_state["transfer_focus_player"] = row["player_name"]
             st.session_state["_scroll_top"] = True     # Transfers opens at its top, the focus panel first
             go_to("transfers")
-        if st.button("Player page", key=f"fl_page_{pid}", type="tertiary", width="stretch", icon=":material/person:"):
-            go_to("players", view="player", player=str(pid))     # his season, next 8 GWs and Why this number
+        with st.container(key=f"fl_page_{pid}"):    # his season, next 8 GWs and Why this number: a link, as the bars'
+            st.page_link(NAV_PAGES["players"], label="Player page", icon=":material/person:", width="stretch",
+                         query_params={**team_link_params(), "view": "player", "player": str(pid)})
 
     with _left, st.container(key="fl_home_team"):
         st.markdown("<div class='fl-card-title'>My team</div>", unsafe_allow_html=True)
