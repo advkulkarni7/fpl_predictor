@@ -13,6 +13,11 @@ Run:
     tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py                 # everything
     tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py --configs phone390,laptop1366
     tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py --only edge      # entry/invalid IDs/URL tests
+    tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py --only layout --base http://localhost:8541 \
+        --stub http://localhost:8540 --stub-team 863740                          # the layout checks (layout_checks.py):
+                                                                                 # exits 1 when any finds a problem
+    options: --others 54837,863740,6624040,11452068 (the layout checks' other teams; 11452068 hadn't started)
+             --analyst-base http://localhost:8543 (the app run with GROQ_API_KEY set: the top bar with that tab)
     options: --base URL (default the staging app), --team 5558831, --no-controls, --no-axe
 
 What it does, per size (phone 390x844 WebKit and 360x800 Chromium with mobile emulation, laptop
@@ -24,6 +29,10 @@ What it does, per size (phone 390x844 WebKit and 360x800 Chromium with mobile em
     some inputs with valid/invalid/empty values, each timed, screenshot on error
   - Home again after the Transfer Planner has made the plan
 Edge tests: no team_id, invalid team_ids, two other real teams, reload, back/forward, URL reopen.
+Navigation (step B, 20 Dec 2026): the top tab bar on laptops, the bottom tab bar on phones, More's items
+(Season, Settings, the AI Analyst with its key), the Home and Players view switches (app_nav.py).
+News (21 Dec 2026): the Players · News view, and on Home a player's details panel (tap the first player).
+Also measured: text under 13 px, text contrast under 4.5:1, boxes that hide content behind a sideways scroll.
 """
 from __future__ import annotations
 
@@ -38,12 +47,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / "tools" / "ui_audit" / ".venv" / "browsers"))
 from playwright.sync_api import sync_playwright, Error as PWError, TimeoutError as PWTimeout  # noqa: E402
+import layout_checks  # noqa: E402  (beside this script: the layout check's checks)
 
 OUT = ROOT / "docs" / "ui_audit"
 SHOTS = OUT / "screenshots"
 BASE = "https://fplanalytics.streamlit.app"
 TEAM = 5558831
-PAGES = ["Home", "My Squad", "Fixture Planner", "Transfer Planner", "Use Chips", "Scout", "Season Tracker", "AI Analyst"]
+OTHER_TEAMS = "54837,863740,6624040,11452068"   # the layout check's other teams (11452068: not started yet)
+# The step-B navigation (app_nav.py): page -> (tab in the bar, item under More, view switch label)
+NAV = {"Home": ("Home", None, None), "Transfers": ("Transfers", None, None),
+       "Chips": ("Chips", None, None), "Players": ("Players", None, "Players"), "Fixtures": ("Players", None, "Fixtures"),
+       "News": ("Players", None, "News"),
+       "Season": ("More", "Season", None), "Settings": ("More", "Settings", None), "More": ("More", None, None),
+       "AI Analyst": ("More", "AI Analyst", None)}
+SECTION_PATH = {"Home": "", "Transfers": "transfers", "Chips": "chips", "Players": "players", "More": "more",
+                "Season": "season", "Settings": "settings", "AI Analyst": "analyst"}
+PAGES = ["Home", "Transfers", "Chips", "Players", "Fixtures", "News", "Season", "Settings", "More", "AI Analyst"]
 AXE_URL = "https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js"
 
 CONFIGS = {
@@ -145,7 +164,8 @@ def main_scroller(page):
 def shot_full(page, path: Path, vp: dict):
     """Full-page screenshot: grow the viewport to the main container's height (Streamlit scrolls an
     inner element, so Playwright's full_page alone misses it)."""
-    h = min(int(main_scroller(page)["h"]) + 120, 16000)
+    dpr = float(page.evaluate("() => window.devicePixelRatio") or 1)
+    h = min(int(main_scroller(page)["h"]) + 120, 16000, int(32000 / dpr))   # Playwright's limit: 32767 px
     page.set_viewport_size({"width": vp["width"], "height": max(vp["height"], h)})
     time.sleep(0.8)
     page.screenshot(path=str(path), full_page=True)
@@ -153,59 +173,56 @@ def shot_full(page, path: Path, vp: dict):
     time.sleep(0.4)
 
 
-SIDEBAR_OPEN_JS = """() => { const s=document.querySelector('[data-testid="stSidebar"]');
-    if(!s) return false; const r=s.getBoundingClientRect(); return r.width>50 && r.right>40; }"""
-
-
-def sidebar_open(page) -> bool:
-    """Whether the sidebar is on screen (it starts closed on phones since track 1 step 2)."""
-    return bool(page.evaluate(SIDEBAR_OPEN_JS))
-
-
-def open_sidebar(page):
-    if sidebar_open(page):
-        return True
-    for sel in ['[data-testid="stExpandSidebarButton"]', '[data-testid="stSidebarCollapsedControl"] button',
-                'button[aria-label="Open sidebar"]', '[data-testid="collapsedControl"] button']:
-        el = page.query_selector(sel)
-        if el and el.is_visible():
-            el.click()
-            time.sleep(0.8)
-            return True
-    return False
-
-
-def close_sidebar_if_overlay(page, mobile: bool):
-    if not mobile or not sidebar_open(page):
-        return
-    for sel in ['[data-testid="stSidebarCollapseButton"] button', '[data-testid="stSidebarCollapseButton"]',
-                'button[aria-label="Close sidebar"]']:
-        el = page.query_selector(sel)
-        if el and el.is_visible():
-            el.click()
-            time.sleep(0.6)
-            return
+def current_path(page) -> str:
+    """The app's URL path ('' for Home), inside Streamlit Cloud's frame too."""
+    url = page.url.split("?")[0].rstrip("/")
+    return url.rsplit("/", 1)[-1] if url.count("/") > 2 else ""
 
 
 def nav_to(page, name: str, mobile: bool) -> dict:
-    """Click a page in the sidebar menu; returns taps needed and seconds to idle."""
+    """Go to a page with the tab bars (phone: the bottom bar, More's page; laptop: the top bar) and the view
+    switch; returns taps needed and seconds to idle. ok False when the page has no way in (the AI Analyst
+    without its key)."""
+    tab, item, view = NAV[name]
+    bar = ".st-key-fl_bottombar" if mobile else ".st-key-fl_topbar"
+    want = SECTION_PATH[item or tab]
     taps = 0
-    if not sidebar_open(page):
-        open_sidebar(page)
-        taps += 1
-    labels = page.query_selector_all('[data-testid="stSidebar"] [data-testid="stRadio"] label')
-    target = next((l for l in labels if (l.inner_text() or "").strip().endswith(name)), None)
-    if target is None:
-        return {"ok": False, "taps": taps, "seconds": None}
     t0 = time.time()
-    target.click()
-    taps += 1
-    time.sleep(0.6)
+    try:
+        if current_path(page) != want or name == "More":
+            if not mobile:      # laptops: every page is a tab of its own (More's pages too)
+                link = page.locator(f".st-key-fl_topbar .st-key-fl_nav_{SECTION_PATH[item or tab] or 'home'} a")
+                if not link.count():
+                    return {"ok": False, "taps": taps, "seconds": None}
+                link.first.click(timeout=15000)
+                taps += 1
+            elif item is None:
+                page.locator(f"{bar} .st-key-fl_tab_{tab.lower()} a").first.click(timeout=15000)
+                taps += 1
+            else:               # phones: More, then the page
+                page.locator(f"{bar} .st-key-fl_tab_more a").first.click(timeout=15000)
+                taps += 1
+                time.sleep(0.6)
+                wait_idle(page)
+                link = page.locator("[class*='st-key-fl_more_'] a").filter(has_text=item)
+                if not link.count():
+                    return {"ok": False, "taps": taps, "seconds": None}
+                link.first.click(timeout=15000)
+                taps += 1
+            time.sleep(0.6)
+            wait_idle(page)
+        if view:
+            lab = page.locator("[class*='st-key-view_'] label").filter(has_text=view).first
+            if not lab.locator("input").is_checked():
+                lab.click(timeout=15000)
+                taps += 1
+                time.sleep(0.6)
+    except (PWError, PWTimeout) as e:
+        print(f"nav_to {name}: {str(e)[:120]}")
+        return {"ok": False, "taps": taps, "seconds": None}
     secs = wait_idle(page)
-    close_sidebar_if_overlay(page, mobile)
-    if mobile:
-        taps += 1
-    return {"ok": True, "taps": taps, "seconds": round(time.time() - t0, 2) if secs is not None else None}
+    return {"ok": True, "taps": taps, "seconds": round(time.time() - t0, 2) if secs is not None else None,
+            "url": page.url}
 
 
 MEASURE_JS = r"""(vw) => {
@@ -266,14 +283,46 @@ MEASURE_JS = r"""(vw) => {
   }
   out.raw_html = raw;
   out.main_height=main.scrollHeight;
+  // text under 13 px (none allowed), and the smallest sizes seen
+  const tiny = [];
+  const w2 = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  while (w2.nextNode()) { const n=w2.currentNode; const t=(n.textContent||'').trim(); if (t.length<2) continue;
+    const el=n.parentElement; if(!el||!vis(el)) continue; const px=parseFloat(getComputedStyle(el).fontSize);
+    if (px < 12.95) tiny.push(Math.round(px*10)/10 + 'px ' + t.slice(0,50)); }
+  out.under13 = [...new Set(tiny)].slice(0, 20); out.under13_n = tiny.length;
+  // contrast: each visible text's colour against the first solid background behind it
+  const rgb = c => { const m = (c||'').match(/rgba?\(([^)]+)\)/); if(!m) return null; const v=m[1].split(',').map(x=>parseFloat(x)); return {r:v[0],g:v[1],b:v[2],a:v.length>3?v[3]:1}; };
+  const lum = c => { const f = x => { x/=255; return x<=0.03928 ? x/12.92 : Math.pow((x+0.055)/1.055, 2.4); }; return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b); };
+  const bgOf = el => { let acc=null; for (let e=el; e; e=e.parentElement) { const s=getComputedStyle(e); const c=rgb(s.backgroundColor);
+      if (s.backgroundImage && s.backgroundImage!=='none' && !/gradient/.test(s.backgroundImage)) return null;
+      if (c && c.a>0.85) return c; } return {r:15,g:27,b:51,a:1}; };
+  const low = [];
+  const w3 = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  while (w3.nextNode()) { const n=w3.currentNode; const t=(n.textContent||'').trim(); if (t.length<2) continue;
+    const el=n.parentElement; if(!el||!vis(el)) continue; if (el.closest('svg, canvas, .js-plotly-plot, [data-testid="stImage"]')) continue;
+    const s=getComputedStyle(el); const fg=rgb(s.color); const bg=bgOf(el); if(!fg||!bg) continue;
+    const op = parseFloat(s.opacity||'1');
+    const a = fg.a*op; const mix = {r: fg.r*a+bg.r*(1-a), g: fg.g*a+bg.g*(1-a), b: fg.b*a+bg.b*(1-a)};
+    const L1=lum(mix), L2=lum(bg); const ratio=(Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05);
+    if (ratio < 4.5) low.push(ratio.toFixed(2) + ' ' + t.slice(0,50)); }
+  out.low_contrast = [...new Set(low)].slice(0, 20); out.low_contrast_n = low.length;
+  // boxes that hide content behind their own sideways scroll (tables included)
+  const sb = [];
+  for (const e of main.querySelectorAll('*')) { if (!vis(e)) continue; const s=getComputedStyle(e);
+    if (/(auto|scroll)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 2)
+      sb.push(((e.getAttribute('data-testid')||e.className||e.tagName)+'').slice(0,50) + ' ' + e.clientWidth + '/' + e.scrollWidth); }
+  out.scroll_boxes = [...new Set(sb)].slice(0, 15);
+  out.dataframes = main.querySelectorAll('[data-testid="stDataFrame"]').length;
   return out;
 }"""
 
 FIRST_SCREEN_JS = r"""(vh) => {
-  // Where the key Home items sit (top in px, inside the first screen?)
-  const find = (re) => { for (const e of document.querySelectorAll('.kpi-label, .section-header, h1, h2, h3')) {
-      if (re.test(e.innerText||'')) { const r=e.getBoundingClientRect(); return {top:Math.round(r.top), bottom:Math.round(r.bottom), in_first_screen: r.bottom < vh}; } } return null; };
-  return {transfer: find(/^Transfer/i), captain: find(/^Captain$/i), chip: find(/^Chip/i)};
+  // Where the key Home items sit: the bottom of each call's card, inside the first screen (above the phone's tab bar)?
+  const bar = document.querySelector('.st-key-fl_bottombar'); const barTop = bar && bar.getBoundingClientRect().height ? bar.getBoundingClientRect().top : vh;
+  const find = (re) => { for (const e of document.querySelectorAll('.kpi-label, .section-header, .fl-card-title, h1, h2, h3')) {
+      if (re.test(e.innerText||'')) { const card = e.closest('.fpl-card, .fl-card, .rec-box') || e; const r=card.getBoundingClientRect();
+        return {top:Math.round(r.top), bottom:Math.round(r.bottom), in_first_screen: r.bottom <= Math.min(vh, barTop)}; } } return null; };
+  return {transfer: find(/^Transfer/i), captain: find(/^Captain/i), chip: find(/^Chip/i)};
 }"""
 
 
@@ -346,10 +395,14 @@ def exercise_controls(page, pg: str, cfg: str, vp: dict) -> list:
             log.append({"control": f"screenshot tab {name}", "fail": str(e)[:120]})
     # expanders (open each, then screenshot the page full)
     for i, s in enumerate(page.query_selector_all(f'{main} [data-testid="stExpander"] summary')):
+        if not s.is_visible():      # inside a tab the pass has just left: not on screen
+            continue
         name = (s.inner_text() or f"exp{i}").strip()
         timed(page, lambda s=s: s.click(), f"expander {name}", log, cfg, pg)
     # radios in the main area (each option)
     for gi, grp in enumerate(page.query_selector_all(f'{main} [data-testid="stRadio"]')):
+        if not grp.is_visible() or grp.evaluate("e => !!e.closest('[class*=\"st-key-view_\"]')"):
+            continue        # hidden, or the view switch (it changes the page: the views are captured as pages)
         labels = grp.query_selector_all("label")
         for l in labels[1:] + labels[:1]:
             name = (l.inner_text() or "").strip()
@@ -359,6 +412,8 @@ def exercise_controls(page, pg: str, cfg: str, vp: dict) -> list:
         boxes = page.query_selector_all(f'{main} [data-testid="stSelectbox"]')
         if si >= len(boxes):
             break
+        if not boxes[si].is_visible():
+            continue
         lbl = (boxes[si].query_selector("label") or boxes[si]).inner_text().strip()[:40]
         try:
             boxes[si].query_selector('[data-baseweb="select"]').click()
@@ -412,16 +467,15 @@ def exercise_controls(page, pg: str, cfg: str, vp: dict) -> list:
     return log
 
 
-def sidebar_inputs(page, cfg: str, mobile: bool) -> list:
-    """Settings inputs: free transfers (valid / out of range / empty), bank override, team ID (letters, empty)."""
+def settings_inputs(page, cfg: str, mobile: bool) -> list:
+    """Settings page inputs: free transfers (valid / out of range / empty), bank override, team ID (letters,
+    empty, a pasted FPL link), Refresh."""
     log: list = []
-    open_sidebar(page)
-    exp = page.query_selector('[data-testid="stSidebar"] [data-testid="stExpander"] summary')
-    if exp:
-        exp.click()
-        time.sleep(0.8)
+    nav_to(page, "Settings", mobile)
+    main = '[data-testid="stMain"]'
+
     def num_input(label):
-        return page.locator(f'[data-testid="stSidebar"] input[aria-label^="{label}"]').first
+        return page.locator(f'{main} input[aria-label^="{label}"]').first
 
     def setnum(label, val):
         def f():
@@ -429,39 +483,28 @@ def sidebar_inputs(page, cfg: str, mobile: bool) -> list:
             inp.fill(val)
             inp.press("Enter")
         return f
-    for v in ("0", "5", "9", "-1", ""):
-        timed(page, setnum("Free transfers", v), f"sidebar free transfers = '{v}'", log, cfg, "Settings")
+    for v in ("0", "5", "9", "-1", "", "1"):
+        timed(page, setnum("Free transfers", v), f"settings free transfers = '{v}'", log, cfg, "Settings")
         try:
             log[-1]["value_after"] = num_input("Free transfers").input_value(timeout=5000)
-            log[-1]["alerts"] = page.evaluate("() => [...document.querySelectorAll('[data-testid=\"stSidebar\"] [data-testid=\"stAlert\"], [data-testid=\"stSidebar\"] [data-testid=\"stTooltipContent\"]')].map(e=>e.innerText.slice(0,150))")
-        except Exception as e:
+            log[-1]["alerts"] = page.evaluate("() => [...document.querySelectorAll('[data-testid=\"stMain\"] [data-testid=\"stAlert\"], [data-testid=\"stTooltipContent\"]')].map(e=>e.innerText.slice(0,150))")
+        except PWError as e:
             log[-1]["value_after"] = f"unreadable: {str(e)[:80]}"
     for v in ("2.5", "0"):
-        timed(page, setnum("Bank override", v), f"sidebar bank override = '{v}'", log, cfg, "Settings")
-    for v in ("abc", ""):
+        timed(page, setnum("Bank override", v), f"settings bank override = '{v}'", log, cfg, "Settings")
+    for v in ("abc", "", f"https://fantasy.premierleague.com/entry/{TEAM}/event/16"):
         def team(v=v):
-            page.query_selector('[data-testid="stSidebar"] input[placeholder*="Team ID"]').fill(v)
-            page.query_selector('[data-testid="stSidebar"] .st-key-apply_team_id_btn button').click()
-        timed(page, team, f"sidebar team id = '{v}' + GO", log, cfg, "Settings")
+            page.locator(f'{main} .st-key-cfg_team_id_text input').first.fill(v)
+            page.locator(f'{main} .st-key-apply_team_id_btn button').first.click()
+        timed(page, team, f"settings team id = '{v}' + GO", log, cfg, "Settings")
         log[-1]["alerts"] = [a for a in page.evaluate("() => [...document.querySelectorAll('[data-testid=\"stAlert\"]')].map(e=>e.innerText.slice(0,150))")]
+        log[-1]["url"] = page.url
     try:
         page.screenshot(path=str(SHOTS / f"settings_{cfg}_open.png"))
     except PWError as e:
         log.append({"control": "screenshot settings", "fail": str(e)[:120]})
-    # theme toggle there and back
-    def theme():
-        page.query_selector('[data-testid="stSidebar"] [data-testid="stCheckbox"] label, [data-testid="stSidebar"] .stToggle label').click()
-    timed(page, theme, "sidebar theme toggle (to light)", log, cfg, "Settings")
-    try:
-        close_sidebar_if_overlay(page, mobile)
-        page.screenshot(path=str(SHOTS / f"home_{cfg}_light-theme.png"))
-        open_sidebar(page)
-    except PWError as e:
-        log.append({"control": "screenshot light theme", "fail": str(e)[:120]})
-    timed(page, theme, "sidebar theme toggle (back to dark)", log, cfg, "Settings")
-    timed(page, lambda: page.query_selector('[data-testid="stSidebar"] .st-key-sidebar_refresh_data button').click(),
-          "sidebar Refresh Data", log, cfg, "Settings")
-    close_sidebar_if_overlay(page, mobile)
+    timed(page, lambda: page.locator(f'{main} .st-key-sidebar_refresh_data button:visible').first.click(),
+          "settings Refresh Data", log, cfg, "Settings")
     return log
 
 
@@ -480,6 +523,28 @@ def attach_logs(page, store: dict):
             if m.type in ("error", "warning") else None)
     page.on("requestfailed", lambda r: store["failed"].append({"url": r.url[:160], "err": (r.failure or "")[:100]}))
     page.on("response", lambda r: store["failed"].append({"url": r.url[:160], "status": r.status}) if r.status >= 400 else None)
+
+
+def player_details(page, name: str) -> dict:
+    """Home: tap the first player on the pitch, screenshot his details panel (news facts included), close it."""
+    btn = page.locator("[class*='st-key-fl_pitch_'] .stButton button").first
+    try:
+        t0 = time.time()
+        btn.click(timeout=15000)
+        time.sleep(0.6)
+        secs = wait_idle(page)
+        panel = page.locator(".fl-details").first
+        panel.scroll_into_view_if_needed(timeout=15000)
+        page.screenshot(path=str(SHOTS / f"home_{name}_player-details{SUFFIX}.png"))
+        text = panel.inner_text(timeout=5000)
+        btn.click(timeout=15000)          # close it again
+        time.sleep(0.6)
+        wait_idle(page)
+        page.evaluate("window.scrollTo(0, 0)")
+        return {"ok": True, "seconds": round(time.time() - t0, 2) if secs is not None else None,
+                "has_news": "Latest news" in text, "text": text[:1500]}
+    except (PWError, PWTimeout) as e:
+        return {"ok": False, "fail": str(e)[:200]}
 
 
 def run_config(pw, name: str, args, axe_src) -> dict:
@@ -501,13 +566,15 @@ def run_config(pw, name: str, args, axe_src) -> dict:
         logs["console"], logs["failed"] = [], []
         if idx == 0:
             nav = {"ok": True, "taps": 0, "seconds": res["first_load_seconds"]}
-            # what a phone user sees on arrival (the sidebar starts expanded), then close it
             page.screenshot(path=str(SHOTS / f"home_{name}_arrival{SUFFIX}.png"))
-            res["sidebar_open_on_arrival"] = page.evaluate("""() => { const s=document.querySelector('[data-testid="stSidebar"]');
-                if(!s) return null; const r=s.getBoundingClientRect(); return {width: Math.round(r.width), right: Math.round(r.right)}; }""")
-            close_sidebar_if_overlay(page, mobile)
+        elif pg == "More" and not mobile:
+            continue        # laptops have no More tab: its pages are tabs of their own
         else:
             nav = nav_to(page, pg, mobile)
+            if not nav["ok"]:
+                res["pages"][key] = {"nav": nav, "skipped": "no way in (the AI Analyst without its key)"}
+                print(f"[{name}] {key}: no link", flush=True)
+                continue
         time.sleep(0.5)
         base = f"{slug(pg)}_{name}" + ("" if state == "default" else "_after-plan") + SUFFIX
         vp = cfg["viewport"]
@@ -515,8 +582,11 @@ def run_config(pw, name: str, args, axe_src) -> dict:
         m = page.evaluate(MEASURE_JS, vp["width"])
         if pg == "Home":
             m["first_screen"] = page.evaluate(FIRST_SCREEN_JS, vp["height"])
+        m["url"] = page.url
         shot_full(page, SHOTS / f"{base}_full.png", vp)
         entry = {"nav": nav, "measure": m, "text": page_text(page)[:12000]}
+        if pg == "Home" and state == "default":
+            entry["player_details"] = player_details(page, name)
         if not args.no_axe and state == "default" and name in ("phone390", "laptop1366", "phone390-dark", "laptop1366-dark"):
             entry["axe"] = run_axe(page, axe_src)
         # rerun time: same page again (a click with no change)
@@ -532,9 +602,8 @@ def run_config(pw, name: str, args, axe_src) -> dict:
             print(f"[{name}] {key}: RAW HTML SHOWN AS TEXT: {m['raw_html'][:3]}", flush=True)
     if name in CONTROL_CONFIGS and not args.no_controls:
         try:
-            nav_to(page, "Home", mobile)
-            res["settings_controls"] = sidebar_inputs(page, name, mobile)
-        except Exception as e:
+            res["settings_controls"] = settings_inputs(page, name, mobile)
+        except (PWError, PWTimeout) as e:
             res["settings_controls"] = [{"control": "settings", "fail": str(e)[:200]}]
     res["final_url"] = page.url
     browser.close()
@@ -585,32 +654,32 @@ def edge_tests(pw, args) -> dict:
             w = wait_idle(page, timeout=180)
             page.screenshot(path=str(SHOTS / f"home_{name}_team-{tid}.png"))
             t_home = page_text(page)[:3000]
-            n = nav_to(page, "Transfer Planner", mobile)
+            n = nav_to(page, "Transfers", mobile)
             page.screenshot(path=str(SHOTS / f"transfer-planner_{name}_team-{tid}.png"))
             r["other_teams"][tid] = {"home_seconds": w, "home_text": t_home, "tp_nav": n,
                                      "tp_text": page_text(page)[:3000], "errors": errors_now(page)}
         # URL keeps the page? reload, back/forward, reopen in a new tab
         page.goto(app_url(args.base, f"team_id={args.team}"), wait_until="domcontentloaded", timeout=120000)
         wait_idle(page)
-        nav_to(page, "Scout", mobile)
+        nav_to(page, "Players", mobile)
         r["url_on_scout"] = page.url
         page.reload(wait_until="domcontentloaded")
         wait_idle(page)
-        r["after_reload_page_title"] = page.evaluate("() => (document.querySelector('.fpl-shell-page')||{}).innerText||''")
+        r["after_reload_page_title"] = page.evaluate("() => (document.querySelector('h1.fl-title')||{}).innerText||''")
         page.screenshot(path=str(SHOTS / f"scout_{name}_after-reload.png"))
-        nav_to(page, "Scout", mobile)
-        nav_to(page, "Use Chips", mobile)
+        nav_to(page, "Players", mobile)
+        nav_to(page, "Chips", mobile)
         try:
             page.go_back(wait_until="domcontentloaded", timeout=30000)
             time.sleep(2)
             r["after_back_url"] = page.url
-            r["after_back_title"] = page.evaluate("() => (document.querySelector('.fpl-shell-page')||{}).innerText||''")
+            r["after_back_title"] = page.evaluate("() => (document.querySelector('h1.fl-title')||{}).innerText||''")
         except Exception as e:
             r["after_back_url"] = f"failed: {e}"[:150]
         p2 = ctx.new_page()
         p2.goto(r["url_on_scout"], wait_until="domcontentloaded", timeout=120000)
         wait_idle(p2)
-        r["reopened_url_page_title"] = p2.evaluate("() => (document.querySelector('.fpl-shell-page')||{}).innerText||''")
+        r["reopened_url_page_title"] = p2.evaluate("() => (document.querySelector('h1.fl-title')||{}).innerText||''")
         browser.close()
         out[name] = r
         print(f"[edge {name}] done", flush=True)
@@ -628,7 +697,6 @@ def flows(pw, args) -> dict:
         r: dict = {}
         page.goto(app_url(args.base, f"team_id={args.team}"), wait_until="domcontentloaded", timeout=120000)
         wait_idle(page)
-        close_sidebar_if_overlay(page, mobile)
         main = '[data-testid="stMain"]'
 
         def step(label, fn, shot=None):
@@ -652,23 +720,18 @@ def flows(pw, args) -> dict:
             r.setdefault("steps", []).append(rec)
             return rec
 
-        # My Squad inspector -> Plan transfer -> Transfer Planner focus -> Select -> Clear
-        nav_to(page, "My Squad", mobile)
-        def pick_inspect():
-            inp = page.locator(f'{main} [data-testid="stSelectbox"] input').first   # the inspector is the only selectbox
-            inp.scroll_into_view_if_needed()
-            inp.click(force=True)
-            time.sleep(0.6)
-            page.keyboard.type("Konsa")      # the option list is virtualised: type to filter
-            time.sleep(0.5)
-            page.keyboard.press("Enter")
-        step("My Squad: inspect Konsa", pick_inspect, "my-squad_inspect-konsa")
-        def inspector_full():
-            shot_full(page, SHOTS / f"my-squad_{name}_inspect-konsa_full.png", cfg["viewport"])
-        step("My Squad: inspector full page", inspector_full)
-        step("My Squad: Plan transfer for Konsa", lambda: page.get_by_role("button", name=re.compile("Plan transfer for")).first.click(force=True),
-             "transfer-planner_focus-konsa")
-        r["after_plan_transfer_page"] = page.evaluate("() => (document.querySelector('.fpl-shell-page')||{}).innerText||''")
+        # Home's pitch: tap a player -> his details in place -> Plan a transfer -> Transfers with him in focus
+        nav_to(page, "Home", mobile)
+        step("Home: tap a player on the pitch", lambda: page.locator("[class*='st-key-fl_pl_'] button").nth(5).click(),
+             "home_player-details")
+        def details_full():
+            shot_full(page, SHOTS / f"home_{name}_player-details_full.png", cfg["viewport"])
+        step("Home: player details full page", details_full)
+        step("Home: Plan a transfer", lambda: page.get_by_role("button", name="Plan a transfer").first.click(force=True),
+             "transfer-planner_focus")
+        r["focus_panel_top"] = page.evaluate("""() => { const b=[...document.querySelectorAll('.rec-box')][0];
+            return b ? {top: Math.round(b.getBoundingClientRect().top), text: b.innerText.slice(0, 80)} : null; }""")
+        r["after_plan_transfer_page"] = page.evaluate("() => (document.querySelector('h1.fl-title')||{}).innerText||''")
         step("Transfer Planner: select first replacement", lambda: page.get_by_role("button", name="Select", exact=True).first.click(force=True),
              "transfer-planner_focus-selected")
         step("Transfer Planner: Clear focus", lambda: page.get_by_role("button", name=re.compile("Clear focus")).first.click(force=True))
@@ -681,7 +744,7 @@ def flows(pw, args) -> dict:
         step("Transfer Planner: week plan radio Roll", lambda: page.locator(f'{main} [data-testid="stRadio"] label').filter(has_text="Roll").first.click(force=True),
              "transfer-planner_plan-roll")
         # Scout compare two players
-        nav_to(page, "Scout", mobile)
+        nav_to(page, "Players", mobile)
         def compare():
             page.get_by_role("tab", name="Player Comparison").first.click()
             time.sleep(1.2)
@@ -704,7 +767,7 @@ def flows(pw, args) -> dict:
             page.locator(f'{main} [data-testid="stExpander"] summary').filter(has_text="shortlist").first.click()
         step("Scout: View shortlist table", shortlist, "scout_shortlist")
         # Season Tracker expanders
-        nav_to(page, "Season Tracker", mobile)
+        nav_to(page, "Season", mobile)
         step("Season: Your transfers, scored", lambda: page.locator(f'{main} [data-testid="stExpander"] summary').filter(has_text="transfers, scored").first.click(),
              "season-tracker_transfers-scored")
         def market_exp():
@@ -713,19 +776,15 @@ def flows(pw, args) -> dict:
             page.locator(f'{main} [data-testid="stExpander"] summary').filter(has_text="Effective Ownership").first.click()
         step("Season: Market > EO shield", market_exp, "season-tracker_eo-shield")
         # Free transfers out of range: what the pages use
-        nav_to(page, "Home", mobile)
-        open_sidebar(page)
-        exp = page.query_selector('[data-testid="stSidebar"] [data-testid="stExpander"] summary')
-        if exp:
-            exp.click()
-            time.sleep(0.8)
+        nav_to(page, "Settings", mobile)
         def ft9():
-            inp = page.locator('[data-testid="stSidebar"] input[aria-label^="Free transfers"]').first
+            inp = page.locator(f'{main} input[aria-label^="Free transfers"]').first
             inp.fill("9")
             inp.press("Enter")
         step("Settings: free transfers 9", ft9, "settings_ft-9")
-        r["ft_after_9"] = page.locator('[data-testid="stSidebar"] input[aria-label^="Free transfers"]').first.input_value()
-        close_sidebar_if_overlay(page, mobile)
+        r["ft_after_9"] = page.locator(f'{main} input[aria-label^="Free transfers"]').first.input_value()
+        r["settings_after_ft9"] = page_text(page)[:900]
+        nav_to(page, "Home", mobile)
         time.sleep(1)
         r["home_after_ft9"] = page_text(page)[:900]
         page.screenshot(path=str(SHOTS / f"home_{name}_after-ft-9.png"))
@@ -773,7 +832,13 @@ def main():
                     help="app address: the staging site, or e.g. http://localhost:8501 for a local run")
     ap.add_argument("--team", type=int, default=TEAM)
     ap.add_argument("--configs", default=",".join(CONFIGS))
-    ap.add_argument("--only", choices=["pages", "edge", "flows", "all"], default="all")
+    ap.add_argument("--only", choices=["pages", "edge", "flows", "layout", "all"], default="all")
+    ap.add_argument("--sizes", default=",".join(layout_checks.SIZES), help="the layout checks' sizes")
+    ap.add_argument("--stub", default=None, help="a stub app (week types no real team shows) for the layout checks")
+    ap.add_argument("--stub-team", type=int, default=None)
+    ap.add_argument("--others", default=OTHER_TEAMS, help="the layout checks' other teams and states, comma-separated")
+    ap.add_argument("--analyst-base", default=None,
+                    help="the app with the AI Analyst's key set: the layout checks sweep the top bar there too")
     ap.add_argument("--no-controls", action="store_true")
     ap.add_argument("--no-axe", action="store_true")
     ap.add_argument("--tag", default="", help="suffix for the results file (parallel runs)")
@@ -819,10 +884,22 @@ def main():
                 results["edge"] = edge_tests(pw, args)
             except Exception as e:
                 results["edge"] = {"error": str(e)[:300]}
+        if args.only in ("layout", "all"):
+            results["layout"] = layout_checks.run(pw, args.base, args.team, [s for s in args.sizes.split(",") if s],
+                                                  args.stub, args.stub_team,
+                                                  [int(t) for t in args.others.split(",") if t.strip()],
+                                                  args.analyst_base)
     results["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
     out = OUT / f"results{('_' + args.tag) if args.tag else ''}.json"
     out.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
     print("wrote", out)
+    if "layout" in results:
+        found = layout_checks.problems(results["layout"])
+        print(f"layout checks: {len(found)} problem(s)")
+        for line in found:
+            print("  " + line)
+        if found:
+            sys.exit(1)
 
 
 if __name__ == "__main__":

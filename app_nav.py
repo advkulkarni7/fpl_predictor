@@ -1,0 +1,83 @@
+"""The app's sections, their URLs and views (step B navigation, 20 Dec 2026): pure lookups, no Streamlit.
+
+Five tabs on every screen (Home, Transfers, Chips, Players, More); Season, Settings and the AI Analyst
+sit under More. Players has two views (Players, Fixtures), chosen with a switch and kept in the URL
+(?view=); Home holds My Squad's sections (step C). Each section/view runs one block of fpl_dashboard.py's page code, named by PAGE_OF.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Section:
+    key: str        # the URL path (/transfers); "home" is the app's root URL
+    title: str      # the tab's label
+    icon: str       # Streamlit material icon
+    in_bar: bool    # one of the five tabs; the others sit under More
+
+
+SECTIONS = (
+    Section("home", "Home", ":material/home:", True),
+    Section("transfers", "Transfers", ":material/swap_horiz:", True),
+    Section("chips", "Chips", ":material/style:", True),
+    Section("players", "Players", ":material/groups:", True),
+    Section("more", "More", ":material/menu:", True),
+    Section("season", "Season", ":material/insights:", False),
+    Section("settings", "Settings", ":material/settings:", False),
+    Section("analyst", "AI Analyst", ":material/forum:", False),
+)
+SECTION = {s.key: s for s in SECTIONS}
+MORE_ITEMS = ("season", "settings", "analyst")          # under More, in this order
+VIEWS = {"players": (("players", "Players"), ("fixtures", "Fixtures"), ("news", "News"))}
+# The page code each section and view runs (fpl_dashboard.py's page names).
+PAGE_OF = {("home", None): "Home",
+           ("transfers", None): "Transfer Planner", ("chips", None): "Use Chips",
+           ("players", "players"): "Scout", ("players", "fixtures"): "Fixture Planner", ("players", "news"): "News",
+           ("more", None): "More", ("season", None): "Season Tracker", ("settings", None): "Settings",
+           ("analyst", None): "AI Analyst"}
+WHERE = {page: key for key, page in PAGE_OF.items()}    # page name -> (section, view)
+WHERE["My Squad"] = ("home", None)                       # My Squad's sections are on Home (step C)
+
+
+def view_of(section: str, requested: str | None) -> str | None:
+    """The view a section shows: the one asked for (?view=) when the section has it, else its first;
+    None for a section without views."""
+    views = VIEWS.get(section)
+    if not views:
+        return None
+    keys = [k for k, _ in views]
+    return requested if requested in keys else keys[0]
+
+
+def page_of(section: str, view: str | None) -> str:
+    """The page code for a section and view (Home's first view for anything unknown)."""
+    return PAGE_OF.get((section, view_of(section, view)), "Home")
+
+
+def bar_tab(section: str) -> str:
+    """The tab lit in the bar for a section: its own, or More for the pages under More."""
+    return section if section in SECTION and SECTION[section].in_bar else "more"
+
+
+def more_items(analyst_ready: bool) -> list[str]:
+    """The pages under More; the AI Analyst only when its key is set."""
+    return [k for k in MORE_ITEMS if k != "analyst" or analyst_ready]
+
+
+def laptop_tabs(analyst_ready: bool) -> list[str]:
+    """The laptop's top bar: the tabs, with More's pages as tabs of their own (no menu to open)."""
+    return [s.key for s in SECTIONS if s.in_bar and s.key != "more"] + more_items(analyst_ready)
+
+
+FPL_ENTRY_LINK = re.compile(r"/entry/(\d+)")    # fantasy.premierleague.com/entry/<ID>/event/16
+
+
+def team_id_from_text(text: str | None) -> int | None:
+    """A team ID typed or pasted: the number after /entry/ in an FPL link, else the digits typed (spaces
+    and other separators ignored); None when there is no positive number."""
+    s = str(text or "").strip()
+    m = FPL_ENTRY_LINK.search(s)
+    digits = m.group(1) if m else ("".join(ch for ch in s if ch.isdigit()) if "/" not in s else "")
+    return int(digits) if digits and int(digits) > 0 else None

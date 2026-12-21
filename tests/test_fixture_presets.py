@@ -1,4 +1,5 @@
 """Fixture Planner presets by FPL's club codes, and the swing (I-FP-1/2)."""
+from conftest import goto
 from pathlib import Path
 
 import pandas as pd
@@ -44,7 +45,7 @@ def test_fixture_planner_presets_track_6_and_3_teams():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Fixture Planner"
+    goto(at, "Fixture Planner")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert not [m for m in at.multiselect if m.label == "Filter by position"]       # removed: it did nothing
@@ -52,8 +53,9 @@ def test_fixture_planner_presets_track_6_and_3_teams():
         next(s for s in at.selectbox if s.label == "Team preset").set_value(preset)
         at.run()
         assert not at.exception, [str(e.value) for e in at.exception]
-        tracked = next(m for m in at.metric if m.label == "Teams Tracked")
-        assert int(tracked.value) == n, (preset, tracked.value)
+        grid = next(str(m.value) for m in at.markdown if "class='fl-fx'" in str(m.value))   # the fixture grid
+        tracked = grid.count("<th scope='row'>")                                         # a row per team
+        assert tracked == n, (preset, tracked)
     text = " ".join(str(m.value) for m in at.markdown)
     assert "below 0 = easier later" in text
 

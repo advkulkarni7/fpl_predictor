@@ -1,5 +1,6 @@
 """One figure per chip and GW (I-CH-1/2): chip_planner's per-GW formula, on the plan's squad once the
 6-GW plan exists, on today's squad before; bench upgrades on the plan's squad for the Bench Boost week."""
+from conftest import goto
 import pandas as pd
 import pytest
 
@@ -103,13 +104,13 @@ def test_one_chip_figure_on_my_squad_use_chips_home_and_the_ai_context(monkeypat
     seen = {}
     monkeypatch.setattr(p7, "analyst_status", lambda: {"llm_ready": True})
     monkeypatch.setattr(p7, "run_analyst", lambda **kw: seen.update(kw) or
-                        {"answer": "ok", "source_display": "", "confidence": ("x", 0)})
+                        {"answer": "ok", "sources": [], "busy": False})
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
 
     def page(name):
-        at.session_state["nav_page_radio"] = name
+        goto(at, name)
         at.run()
         assert not at.exception, [str(e.value) for e in at.exception]
         return html.unescape(" ".join(str(m.value) for m in at.markdown))

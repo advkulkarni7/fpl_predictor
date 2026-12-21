@@ -2,6 +2,8 @@
 from the result its call comes from."""
 import re
 
+from conftest import goto
+
 import pandas as pd
 import pytest
 
@@ -68,16 +70,16 @@ def test_the_captain_margin_is_measured_the_way_the_pick_is_made():
 
 
 def test_compare_rows_keep_their_units_and_mark_the_better_player():
-    a = pd.Series({"player_name": "Saka", "expected_pts": 6.1, "pts_5gw": 28.0, "price": 10.2, "value_5gw": 2.75,
+    a = pd.Series({"player_name": "Saka", "expected_pts": 6.1, "pts_horizon": 28.0, "price": 10.2, "value_horizon": 2.75,
                    "avg_difficulty": 2.6, "blank_gws": 0, "double_gws": 1})
-    b = pd.Series({"player_name": "Mbeumo", "expected_pts": 5.2, "pts_5gw": 24.5, "price": 7.9, "value_5gw": 3.10,
+    b = pd.Series({"player_name": "Mbeumo", "expected_pts": 5.2, "pts_horizon": 24.5, "price": 7.9, "value_horizon": 3.10,
                    "avg_difficulty": 3.4, "blank_gws": 1, "double_gws": 0})
     rows, facts = tm.compare_players(a, b)
     by = {r["label"]: r for r in rows}
-    assert by["Points over 5 GWs"]["better"] == "a" and by["Price"]["better"] == "b"
-    assert by["Points per £m, 5 GWs"]["better"] == "b" and by["Avg fixture difficulty"]["better"] == "a"
-    assert by["Price"]["a"] == "£10.2M" and by["Points over 5 GWs"]["a"] == "28.0"
-    assert facts == ["Saka: 3.5 more points over 5 GWs.", "Mbeumo: 0.35 more points per £m over 5 GWs."]
+    assert by["Points over 6 GWs"]["better"] == "a" and by["Price"]["better"] == "b"
+    assert by["Points per £m, 6 GWs"]["better"] == "b" and by["Avg fixture difficulty, next 5 GWs"]["better"] == "a"
+    assert by["Price"]["a"] == "£10.2M" and by["Points over 6 GWs"]["a"] == "28.0"
+    assert facts == ["Saka: 3.5 more points over 6 GWs.", "Mbeumo: 0.35 more points per £m over 6 GWs."]
     assert not any("%" in f for f in facts)
 
 
@@ -104,7 +106,7 @@ def test_no_page_shows_a_confidence_or_risk_figure(team):
     at.session_state["entry_gate_done"] = True
     for state in ("before the plan", "after the plan"):
         for page in (["Home", "My Squad"] + ["Transfer Planner"] if state == "after the plan" else []) + PAGES:
-            at.session_state["nav_page_radio"] = page
+            goto(at, page)
             at.run()
             assert not at.exception, (team, page, [str(e.value) for e in at.exception])
             found = MADE_UP.search(_page_text(at))
@@ -122,7 +124,7 @@ def test_my_squads_captain_lead_is_in_plain_words_with_an_info_mark():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "My Squad"
+    goto(at, "My Squad")
     at.run()
     assert not at.exception
     text = html.unescape(" ".join(str(m.value) for m in at.markdown))
@@ -139,17 +141,17 @@ def test_my_squads_bench_boost_box_matches_use_chips():
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = "Use Chips"
+    goto(at, "Use Chips")
     at.run()
     calls = next((f.value for f in at.dataframe if "Call" in f.value.columns), None)
     if calls is None or "Bench Boost" not in set(calls["Chip"]):
         pytest.skip("the live team has no Bench Boost")
     bb = calls[calls["Chip"] == "Bench Boost"].iloc[0]
-    at.session_state["nav_page_radio"] = "My Squad"
+    goto(at, "My Squad")
     at.run()
     assert not at.exception
     import html
-    text = html.unescape(" ".join(str(m.value) for m in at.markdown))
+    text = html.unescape(" ".join(str(m.value) for m in at.markdown)).replace("\u00a0", " ")   # A5's unit spaces
     box = re.search(r"<div class='rec-box'> <div class='kpi-label'>Bench Boost</div>.*?</ul>", text, re.S)
     assert box, "no Bench Boost box on My Squad"
     assert bb["Call"].upper() in box.group(0).upper() and bb["Why"] in box.group(0), (bb.to_dict(), box.group(0))

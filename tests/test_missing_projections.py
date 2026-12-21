@@ -3,7 +3,7 @@ in one line and shows what needs no projections (squad, money, chips, deadline).
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 
 
 @pytest.mark.smoke
@@ -19,10 +19,10 @@ def test_missing_projections_show_team_data_only(page, files, tmp_path, monkeypa
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = page
+    goto(at, page)
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert [str(i.value) for i in at.info] == ["Projections are missing right now; the next update will rebuild them."]
     squad = at.dataframe[0].value
     assert len(squad) == 15 and {"Player", "Club", "Sells for"} <= set(squad.columns)
-    assert any("Money available" in str(m.label) for m in at.metric)
+    assert any("kpi-label'>Money available<" in str(m.value) for m in at.markdown)      # its stat card (layout check S1)

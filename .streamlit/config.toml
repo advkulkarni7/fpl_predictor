@@ -1,15 +1,20 @@
-# Theme (track 1 step 2, 19 Dec 2026): dark for everyone, whatever the device's mode, until track 1 step 3
-# brings light mode back once every label reads at 4.5:1 in both themes (docs/PLAN.md, step 3 lists the
-# light colours). One [theme] table (no [theme.light]/[theme.dark]) means Streamlit doesn't follow the device.
-# Colours are the app's dark design tokens (fpl_dashboard.get_theme_tokens("dark")).
+# Theme: concept A, "Floodlit" (floodlit.py, 20 Dec 2026), dark for everyone whatever the device's mode.
+# One [theme] table (no [theme.light]/[theme.dark]) means Streamlit doesn't follow the device.
+# Archivo loads from Google Fonts here (checked in WebKit and Chromium); the commas in its URL are written
+# %2C so the fallback fonts can follow it in the list.
 
 [theme]
 base = "dark"
-primaryColor = "#27e8a7"
-backgroundColor = "#090e1a"
-secondaryBackgroundColor = "#111a2e"
-textColor = "#eaf2ff"
-borderColor = "#1f3459"
-linkColor = "#37b6ff"
-font = "sans-serif"
-baseRadius = "0.6rem"
+primaryColor = "#FFD45C"
+backgroundColor = "#0F1B33"
+secondaryBackgroundColor = "#17284D"
+textColor = "#F3F6FB"
+borderColor = "#2B3D66"
+linkColor = "#FFD45C"
+font = "Archivo:https://fonts.googleapis.com/css2?family=Archivo:wdth%2Cwght@62..125%2C100..900&display=swap, 'Helvetica Neue', Arial, sans-serif"
+baseRadius = "14px"
+# tables and code blocks in the Floodlit colours (layout check A6, C2: Streamlit's grey #1A1C24 showed)
+dataframeHeaderBackgroundColor = "#17284D"
+dataframeBorderColor = "#2B3D66"
+codeBackgroundColor = "#0F1B33"
+codeTextColor = "#F3F6FB"
