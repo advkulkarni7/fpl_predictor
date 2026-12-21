@@ -76,6 +76,62 @@ def test_the_news_view_shows_my_team_by_default_everyone_with_the_switch_and_one
     assert {r["player"] for r in news.view_rows(DATA, NOW, ELEMENTS, teams, None, 1)} == {"Saka", "Arsenal"}
 
 
+def google(pid, text, feed="google_news", **kw):
+    """A Google News fact (the outlet is the source shown, the feed says where it came from)."""
+    return {**fact(pid, text, source="AFP.com", link="https://news.google.com/a", **kw), "feed": feed,
+            "id": f"{feed}-{pid}-{text}"}
+
+
+def test_a_google_news_fact_on_its_own_shows_only_in_the_news_view_without_the_flag():
+    """Saka has no FPL flag, so 'out' would raise the flag line; from Google News alone it stays in the News
+    view, without the flag (Reddit is the same: neither is a direct source)."""
+    teams = bootstrap()["teams"]
+    for feed in ("google_news", "reddit"):
+        alone = {**news.empty(), "items": [google(1, "Saka: hamstring injury, out", feed=feed)]}
+        assert news.ahead_of_fpl(alone, [1], ELEMENTS, NOW) == []
+        assert news.player_news(alone, 1, NOW, None) == []
+        assert news.captain_news(alone, 1, 5, ELEMENTS, NOW) == ""
+        [row] = news.view_rows(alone, NOW, ELEMENTS, teams)
+        assert row["fact"] == "Saka: hamstring injury, out" and row["source"] == "AFP.com" and row["flag"] == ""
+
+
+@pytest.mark.parametrize("backer", [
+    {**fact(1, "Saka: hamstring, out", hours_ago=20, source="Guardian"), "feed": "guardian"},
+    {**fact(1, "Saka: Hamstring injury - Expected back 10 Jan", hours_ago=30), "feed": "fpl", "source": "FPL"},
+])
+def test_a_google_news_fact_shows_everywhere_once_fpl_or_a_direct_source_says_the_same(backer):
+    data = {**news.empty(), "items": [google(1, "Saka: hamstring injury, out"), backer]}
+    flag = "News may not be in FPL's flag yet (AFP.com)"
+    assert [(r["fact"], r["flag"]) for r in news.ahead_of_fpl(data, [1], ELEMENTS, NOW)] == \
+        [("Saka: hamstring injury, out", flag)]
+    assert news.player_news(data, 1, NOW, None)[0]["fact"] == "Saka: hamstring injury, out"
+    assert news.captain_news(data, 1, 5, ELEMENTS, NOW).startswith("Saka: hamstring injury, out \u00b7 AFP.com")
+    assert news.view_rows(data, NOW, ELEMENTS, bootstrap()["teams"])[0]["flag"] == flag
+
+
+def test_a_direct_source_saying_something_else_doesnt_back_a_google_news_fact():
+    """The same player but another status (doubtful), or another type: the Google fact stays in the News view."""
+    teams = bootstrap()["teams"]
+    for other in (fact(1, "Saka: hamstring injury, doubtful", hours_ago=20, status="doubtful"),
+                  fact(1, "Saka: rested", hours_ago=20, kind="rotation"),
+                  fact(7, "Odegaard: hamstring injury, out", hours_ago=20)):
+        data = {**news.empty(), "items": [google(1, "Saka: hamstring injury, out"), other]}
+        assert "Saka: hamstring injury, out" not in [r["fact"] for r in news.player_news(data, 1, NOW, None)]
+        assert not news.captain_news(data, 1, 5, ELEMENTS, NOW).startswith("Saka: hamstring injury, out")
+        assert "Saka: hamstring injury, out" not in [r["fact"] for r in news.ahead_of_fpl(data, [1], ELEMENTS, NOW)]
+        assert [r["flag"] for r in news.view_rows(data, NOW, ELEMENTS, teams)
+                if r["fact"] == "Saka: hamstring injury, out"] == [""]
+
+
+def test_the_direct_sources_are_fpl_and_the_outlets_own_feeds():
+    import importlib.util
+    from conftest import ROOT
+    spec = importlib.util.spec_from_file_location("collect_news_feeds", ROOT / "jobs" / "collect_news.py")
+    cn = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cn)
+    assert set(news.DIRECT_FEEDS) == {"fpl", "bbc", "sky", "guardian", "espn"} == {"fpl", *cn.FEEDS}
+
+
 def test_an_empty_or_missing_file_shows_nothing():
     for data in (news.empty(), news.load("does-not-exist.json")):
         assert news.ahead_of_fpl(data, [1], ELEMENTS, NOW) == [] and news.player_news(data, 1, NOW) == []

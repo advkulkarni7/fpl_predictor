@@ -291,4 +291,5 @@ def test_the_workflow_collects_news_on_every_run_and_commits_it():
     adds = next(line for line in commit.splitlines() if line.strip().startswith("for f in data/"))
     assert "data/news.json" in adds
     assert 'git push origin "HEAD:${GITHUB_REF_NAME}"' in commit         # the branch it runs on, never main
-    assert "group: precompute" in wf and "cancel-in-progress: false" in wf
+    # one group per branch: a run on a test branch never cancels, blocks or queues behind main's runs
+    assert "group: precompute-${{ github.ref }}" in wf and "cancel-in-progress: false" in wf
