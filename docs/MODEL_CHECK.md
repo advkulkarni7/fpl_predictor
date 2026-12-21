@@ -1247,3 +1247,38 @@ schedule, any chip in any week of the horizon, 60 s per solve), same starts and 
 - **Not shown** (the brief's bar is about 70% precision). Suggested: save FPL's
   `price_change_percent` and the first projection's likelihood in the data files for a few weeks,
   then backtest that (Decisions for Advait). Cells: `analysis/out/exp_price_watch*.csv`.
+
+# The odds path from The Odds API: match result only, next 1–2 GWs (`analysis/exp_odds_path.py`, 2026-12-21)
+
+The AI news step (item 5) gets odds from The Odds API when football-data lacks the next GW: the match result only (one market, so 1 credit a call), for every match it lists (usually the next two GWs), blended at the tested 75%. Checked against no odds and the tested blend (match result + over/under, 75%) before keeping it.
+
+- **Set-up:** football-data's history (market averages, a day before each match) for both odds versions; the new path uses the match result alone (`no_margin` + `market_lambdas` without over/under), on the same matches. Next GW: the two-season walk-forward (`backtest.run_v2`), each version through the app's production mix with v2's rescale refitted on 2025/26, ranked per GW × position cell. Two weeks ahead: `exp_horizon`'s cut data, GW k+1 made as of GW k (odds a little fresher than the API would have a week ahead), raw v2 ranked per start × position. Paired bootstrap 95% intervals.
+
+**Ranking (active players; mean rank correlation, then new − none and new − blend):**
+
+| Test | Season | Position | None | Blend | New | New − none | New − blend |
+|---|---|---|---|---|---|---|---|
+| Next GW | 2025/26 | GK | 0.3807 | 0.3751 | 0.3741 | −0.0066 (−0.0227 to +0.0098) | −0.0010 (−0.0081 to +0.0065) |
+| | | DEF | 0.4545 | 0.4616 | 0.4619 | +0.0074 (+0.0037 to +0.0108) | +0.0003 |
+| | | MID | 0.5324 | 0.5329 | 0.5337 | +0.0013 (+0.0003 to +0.0022) | +0.0008 (+0.0003 to +0.0014) |
+| | | FWD | 0.5639 | 0.5627 | 0.5659 | +0.0020 | +0.0033 (+0.0014 to +0.0053) |
+| | | All | 0.4829 | 0.4831 | 0.4839 | +0.0010 | +0.0008 |
+| Next GW | 2026/27 | GK | 0.2753 | 0.2847 | 0.2831 | +0.0078 | −0.0016 (−0.0195 to +0.0155) |
+| | | DEF | 0.4208 | 0.4136 | 0.4136 | −0.0072 (−0.0184 to +0.0018) | +0.0000 |
+| | | MID | 0.5409 | 0.5394 | 0.5401 | −0.0009 (−0.0020 to +0.0002) | +0.0006 |
+| | | FWD | 0.5690 | 0.5759 | 0.5777 | +0.0087 (+0.0007 to +0.0163) | +0.0017 |
+| | | All | 0.4515 | 0.4534 | 0.4536 | +0.0021 | +0.0002 |
+| 2 weeks ahead | 2025/26 | All (GK, DEF, MID, FWD) | 0.4157 | 0.4229 | 0.4235 | +0.0078 (FWD −0.0031) | +0.0006 (DEF −0.0005) |
+| 2 weeks ahead | 2026/27 | All | 0.3978 | 0.4023 | 0.4093 | +0.0114 (+0.0028 to +0.0213) | +0.0070 (+0.0019 to +0.0131) |
+
+- No difference is significantly worse, but a few positions are lower by point estimate (goalkeepers next GW against both, defenders and midfielders 2026/27 against no odds, forwards two weeks ahead against no odds, defenders two weeks ahead against the blend). By the strict reading used before ("priors only" was rejected on −0.0008 and −0.0020), that counts as worse, so the paired replay was run.
+
+**Paired replay** (the app's strategy, season_replay's starts, with and without chips; points per GW; each version with its own rescale):
+
+| Scope | Cells | None | Blend | New | New − none | New − blend |
+|---|---|---|---|---|---|---|
+| Both seasons | 20 | 56.80 | 58.09 | 58.31 | **+1.51 (+0.01 to +2.90)**, 13/20 | +0.22 (−0.51 to +1.00), 10/20 |
+| 2025/26 | 12 | 57.98 | 58.68 | 58.34 | +0.36 (−1.62 to +2.32), 6/12 | −0.34 (−1.27 to +0.52), 5/12 |
+| 2026/27 | 8 | 55.02 | 57.19 | 58.27 | +3.25 (+1.66 to +4.74), 7/8 | +1.08 (+0.12 to +2.28), 5/8 |
+
+**Verdict: kept.** Odds from the match result alone rank as well as the tested blend (no position significantly worse, the small dips inside the noise), are level with it in the replay (+0.22 pts/GW, −0.51 to +1.00) and beat no odds (+1.51, +0.01 to +2.90), which is what the app had while football-data lacked the next GW. Two weeks ahead the odds help a little too. Cells: `analysis/out/exp_odds_path.csv`, `exp_odds_path_replay.csv`, `exp_odds_path_replay_cells.csv` (the per-player predictions are left out of git: about 16 MB).

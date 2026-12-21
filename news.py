@@ -100,6 +100,21 @@ def has_phrase(text_norm: str, phrase: str) -> bool:
     return bool(p) and f" {p} " in f" {text_norm} "
 
 
+def says(text_norm: str, phrase: str) -> bool:
+    """The phrase is in normalised text and not negated: 'concern' in 'not a big concern' or 'no injury
+    concern', 'out' in 'not ruled out' don't count (NEGATIONS, NEGATION_FILLERS)."""
+    words, p = text_norm.split(), norm(phrase).split()
+    for k in range(len(words) - len(p) + 1) if p else ():
+        if words[k:k + len(p)] != p:
+            continue
+        j = k - 1
+        while j >= 0 and k - 1 - j < NEGATION_GAP and words[j] in NEGATION_FILLERS:
+            j -= 1
+        if not (j >= 0 and words[j] in NEGATIONS):
+            return True
+    return False
+
+
 def headline_key(headline: str) -> str:
     """The headline as compared for duplicates (the same story from several outlets)."""
     return norm(headline)
@@ -400,6 +415,14 @@ STATUS_WORDS = {
 # A fact may use these words only when its headline does ('Raya: injury, out' from 'Arsenal ... lose Raya to
 # injury', 'Shaw: fit' from 'Shaw and Maguire fitness update'): else it's dropped, even with the status cleared.
 FACT_STATUS_WORDS = ("out", "fit", "doubtful", "back in training")
+# A status word after one of these says the opposite ('not a big concern', 'no injury fears', 'not ruled out',
+# "isn't fit": n't is "t" once normalised) ...
+NEGATIONS = {"not", "no", "never", "t"}
+# ... with at most NEGATION_GAP of these words between them.
+NEGATION_FILLERS = {"a", "an", "the", "any", "big", "major", "serious", "real", "huge", "great", "significant",
+                    "immediate", "fresh", "new", "further", "long", "term", "injury", "fitness", "cause", "for",
+                    "much", "too", "of", "be", "been", "being", "ruled", "considered", "seen", "as"}
+NEGATION_GAP = 3
 
 
 def check_answer(entry: dict, item: dict, index: NameIndex) -> dict:
@@ -430,10 +453,10 @@ def _check(entry: dict, item: dict, index: NameIndex) -> tuple[dict, str]:
         return NO_FACT, f"player {player!r} not in the headline"
     if player and not has_phrase(norm(fact.split(":")[0]), player.split()[-1]):
         return NO_FACT, f"fact isn't about {player!r}"    # 'Burn: updates on Botman & Dedic' as Dedic's
-    if status and not any(has_phrase(head, w) for w in STATUS_WORDS[status]):
-        status = None                                    # the headline doesn't say it
+    if status and not any(says(head, w) for w in STATUS_WORDS[status]):
+        status = None                                    # the headline doesn't say it, or says the opposite
     for w in FACT_STATUS_WORDS:
-        if has_phrase(norm(fact), w) and not has_phrase(head, w):
+        if says(norm(fact), w) and not says(head, w):
             return NO_FACT, f"fact says {w!r}, the headline doesn't"
     club = entry.get("club") or None
     # the club field is only used to match the player, and only when the headline names it

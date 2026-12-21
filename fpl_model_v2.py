@@ -1011,6 +1011,11 @@ ODDS_API_MARKETS = "h2h"
 ODDS_API_REGIONS = "uk"
 ODDS_API_MIN_HOURS = 6.0
 _GOALS = np.arange(11)            # 0-10 goals each side: the score grid for the market's expected goals
+# Safety checks on every priced fixture before it's used (check_odds_rows); one that fails gets no odds and is
+# listed in pipeline_meta.json (model_v2.odds_checks).
+OVERROUND_RANGE = (0.98, 1.25)  # a bookmaker's implied chances add up to about 100-125% (its margin): else bad prices
+GOALS_RANGE = (0.2, 4.0)        # one side's implied goals in a Premier League match: outside it, the row is wrong
+KICKOFF_TOLERANCE_H = 48        # the odds' kickoff vs FPL's: a time zone or a small move, never the other leg
 
 
 def _club_ids(team_names: dict) -> dict:
@@ -1040,38 +1045,103 @@ def market_lambdas(p_home: float, p_away: float, p_over: float | None = None) ->
     return float(np.exp(r.x[0])), float(np.exp(r.x[1]))
 
 
+def no_margin(prices) -> np.ndarray | None:
+    """Chances from decimal prices (home, draw, away; or over, under) with the bookmaker's margin taken out;
+    None when a price is missing or 1.0 or less (not a real price), or the margin is outside OVERROUND_RANGE."""
+    try:
+        p = np.array([float(x) for x in prices])
+    except (TypeError, ValueError):
+        return None
+    if p.size == 0 or not np.all(np.isfinite(p)) or np.any(p <= 1.0):
+        return None
+    inv = 1 / p
+    return inv / inv.sum() if OVERROUND_RANGE[0] <= inv.sum() <= OVERROUND_RANGE[1] else None
+
+
+def _row(home, away, ids: dict, kickoff, res, over, source: str, **extra) -> dict:
+    """One priced fixture: the names as the source writes them, FPL's team ids (None if unknown), the kickoff,
+    the match-result chances (None when the prices failed no_margin) and the over-2.5 chance (or None)."""
+    h, a = ids.get(home), ids.get(away)
+    return {"home": home, "away": away, "team_h": int(h) if h else None, "team_a": int(a) if a else None,
+            "kickoff": kickoff, "p_home": float(res[0]) if res is not None else None,
+            "p_draw": float(res[1]) if res is not None else None, "p_away": float(res[2]) if res is not None else None,
+            "p_over": float(over[0]) if over is not None else None, "source": source, **extra}
+
+
+def _uk_kickoff(date, time) -> str | None:
+    """football-data's date and UK time ('26/12/2026', '12:30') as a UTC ISO time, or None."""
+    t = pd.to_datetime(f"{date} {time if isinstance(time, str) else '15:00'}", dayfirst=True, errors="coerce")
+    if pd.isna(t):
+        return None
+    t = t.tz_localize("Europe/London", ambiguous="NaT", nonexistent="NaT")
+    return None if pd.isna(t) else t.tz_convert("UTC").isoformat()
+
+
 def football_data_rows(csv_text: str, ids: dict) -> list[dict]:
-    """Premier League rows (E0) of football-data's fixtures.csv with match-result and over/under averages:
-    {team_h, team_a, p_home, p_draw, p_away, p_over, source}."""
+    """Premier League rows (E0) of football-data's fixtures.csv: its averages over all its bookmakers (AvgH/D/A,
+    Avg>2.5/<2.5) with the margin taken out (no_margin), as _row's."""
     d = pd.read_csv(io.StringIO(csv_text))
-    rows = []
-    for _, x in d[d["Div"] == "E0"].iterrows():
-        h, a = ids.get(x.HomeTeam), ids.get(x.AwayTeam)
-        if h and a and pd.notna(x.get("AvgH")) and pd.notna(x.get("Avg>2.5")):
-            inv = np.array([1 / x.AvgH, 1 / x.AvgD, 1 / x.AvgA]); inv /= inv.sum()
-            ou = np.array([1 / x["Avg>2.5"], 1 / x["Avg<2.5"]]); ou /= ou.sum()
-            rows.append({"team_h": int(h), "team_a": int(a), "p_home": float(inv[0]), "p_draw": float(inv[1]),
-                         "p_away": float(inv[2]), "p_over": float(ou[0]), "source": "football-data"})
-    return rows
+    return [_row(x.HomeTeam, x.AwayTeam, ids, _uk_kickoff(x.get("Date"), x.get("Time")),
+                 no_margin([x.get("AvgH"), x.get("AvgD"), x.get("AvgA")]),
+                 no_margin([x.get("Avg>2.5"), x.get("Avg<2.5")]), "football-data")
+            for _, x in d[d["Div"] == "E0"].iterrows()]
 
 
 def odds_api_rows(events: list, ids: dict) -> list[dict]:
-    """The Odds API's match-result (h2h) prices, averaged over bookmakers, as normalised chances:
-    {team_h, team_a, p_home, p_draw, p_away, p_over: None, source}."""
+    """The Odds API's match-result (h2h) prices: each bookmaker's chances with its margin taken out (no_margin;
+    a bookmaker whose prices fail is skipped), then averaged over the bookmakers, as _row's (bookmakers: how
+    many were averaged)."""
     rows = []
     for ev in events or []:
-        h, a = ids.get(ev.get("home_team")), ids.get(ev.get("away_team"))
-        hp, dp, ap = [], [], []
+        home, away = ev.get("home_team"), ev.get("away_team")
+        each = []
         for bk in ev.get("bookmakers", []) or []:
             for mk in bk.get("markets", []) or []:
                 o = {oc["name"]: oc["price"] for oc in mk.get("outcomes", []) or []}
-                if mk.get("key") == "h2h" and {ev["home_team"], ev["away_team"], "Draw"} <= set(o):
-                    hp.append(o[ev["home_team"]]); ap.append(o[ev["away_team"]]); dp.append(o["Draw"])
-        if h and a and hp:
-            inv = 1 / np.array([np.mean(hp), np.mean(dp), np.mean(ap)]); inv /= inv.sum()
-            rows.append({"team_h": int(h), "team_a": int(a), "p_home": float(inv[0]), "p_draw": float(inv[1]),
-                         "p_away": float(inv[2]), "p_over": None, "source": "the-odds-api"})
+                if mk.get("key") == "h2h" and {home, away, "Draw"} <= set(o):
+                    c = no_margin([o[home], o["Draw"], o[away]])
+                    if c is not None:
+                        each.append(c)
+        res = np.mean(each, axis=0) if each else None
+        rows.append(_row(home, away, ids, ev.get("commence_time"), res, None, "the-odds-api", bookmakers=len(each)))
     return rows
+
+
+def check_odds_rows(rows: list[dict], fixtures_df: pd.DataFrame, team_names: dict) -> tuple[list[dict], list[dict]]:
+    """The safety checks before a priced fixture is used: both clubs known and not the same; an upcoming FPL
+    fixture with home and away the same way round, kicking off within KICKOFF_TOLERANCE_H of FPL's time (a
+    swapped row would match the other leg, months away); prices that passed no_margin; implied goals
+    (market_lambdas) inside GOALS_RANGE. Returns (the rows that pass, with lam_h_mkt and lam_a_mkt;
+    [{fixture, source, why}] for the ones that fail). A row for a fixture that isn't upcoming (played) is
+    left out without a note."""
+    kick = {(int(f.team_h), int(f.team_a)): getattr(f, "kickoff_time", None) for f in fixtures_df.itertuples()}
+    kept, failed = [], []
+    for r in rows:
+        h, a = r.get("team_h"), r.get("team_a")
+        label = f"{r.get('home') or team_names.get(h, h)} v {r.get('away') or team_names.get(a, a)}"
+        why = None
+        if h is None or a is None:
+            why = "club name not known: " + ", ".join(n for n, t in ((r.get("home"), h), (r.get("away"), a)) if t is None)
+        elif h == a:
+            why = "the same club both sides"
+        elif (h, a) not in kick:
+            continue
+        else:
+            theirs = pd.to_datetime(r.get("kickoff"), utc=True, errors="coerce")
+            fpl = pd.to_datetime(kick[(h, a)], utc=True, errors="coerce")
+            if pd.notna(theirs) and pd.notna(fpl) and abs(theirs - fpl) > pd.Timedelta(hours=KICKOFF_TOLERANCE_H):
+                why = f"kicks off {theirs:%d %b %H:%M}, FPL has {fpl:%d %b %H:%M} UTC"
+            elif r.get("p_home") is None:
+                why = "no prices with a sensible bookmaker's margin"
+            else:
+                lh, la = market_lambdas(r["p_home"], r["p_away"], r.get("p_over"))
+                if not all(GOALS_RANGE[0] <= x <= GOALS_RANGE[1] for x in (lh, la)):
+                    why = f"implied goals {lh:.2f} v {la:.2f}, outside {GOALS_RANGE[0]}-{GOALS_RANGE[1]}"
+                else:
+                    kept.append({**r, "lam_h_mkt": lh, "lam_a_mkt": la})
+        if why:
+            failed.append({"fixture": label, "source": r.get("source"), "why": why})
+    return kept, failed
 
 
 def covers_gw(rows: list[dict], fixtures_df: pd.DataFrame, gw: int) -> bool:
@@ -1152,11 +1222,13 @@ def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, next_gw
     if not covers_gw(rows, fixtures_df, next_gw):
         have = {(r["team_h"], r["team_a"]) for r in rows}
         rows += [r for r in api.get("rows") or [] if (r["team_h"], r["team_a"]) not in have]
-    record = {"fetched_at": now.isoformat(), "next_gw": int(next_gw), "odds_api": api, "fixtures": []}
+    rows, failed = check_odds_rows(rows, fixtures_df, team_names)
+    record = {"fetched_at": now.isoformat(), "next_gw": int(next_gw), "odds_api": api, "fixtures": [],
+              "checks": {"used": len(rows), "failed": failed}}
+    if failed:
+        print(f"Match odds left out after the checks: {failed}")
     if not rows:
         return None, "none", record
-    rows = [{**r, "lam_h_mkt": lam[0], "lam_a_mkt": lam[1]}
-            for r in rows for lam in [market_lambdas(r["p_home"], r["p_away"], r.get("p_over"))]]
     mk = pd.DataFrame(rows)
     # Only fixtures that have not kicked off yet (fixtures_df is the unfinished ones), so last week's odds
     # never leak in.
@@ -1283,6 +1355,7 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     api = odds_record["odds_api"]
     info = {"weeks": weeks, "odds_source": source, "fixtures_with_odds": with_odds,
             "odds_api": {k: api[k] for k in ("called", "why", "credits_left", "credits_last", "last_call") if k in api},
+            "odds_checks": odds_record.get("checks", {}),       # the fixtures left out by the safety checks, and why
             "odds_record": odds_record,
             "news_returns": [{"player": v["name"], "news": v["news"], "return_gw": v["return_gw"]}
                              for v in m.live_overrides.values()]}
