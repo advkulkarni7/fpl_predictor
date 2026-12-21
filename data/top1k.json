@@ -1,0 +1,848 @@
+{
+ "fetched_at": "2026-12-21T23:31:03Z",
+ "gw": 16,
+ "league": 314,
+ "managers": 1000,
+ "players": {
+  "1": {
+   "captained": 0.0,
+   "owned": 36.3,
+   "started": 26.8
+  },
+  "10": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "105": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.1
+  },
+  "106": {
+   "captained": 0.0,
+   "owned": 8.2,
+   "started": 7.9
+  },
+  "109": {
+   "captained": 0.0,
+   "owned": 53.7,
+   "started": 51.4
+  },
+  "110": {
+   "captained": 0.0,
+   "owned": 0.6,
+   "started": 0.0
+  },
+  "111": {
+   "captained": 0.0,
+   "owned": 1.3,
+   "started": 0.0
+  },
+  "112": {
+   "captained": 0.0,
+   "owned": 48.8,
+   "started": 0.7
+  },
+  "115": {
+   "captained": 4.3,
+   "owned": 88.1,
+   "started": 87.8
+  },
+  "124": {
+   "captained": 0.3,
+   "owned": 88.9,
+   "started": 88.9
+  },
+  "127": {
+   "captained": 0.0,
+   "owned": 9.2,
+   "started": 8.9
+  },
+  "129": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "13": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.2
+  },
+  "138": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.1
+  },
+  "15": {
+   "captained": 0.1,
+   "owned": 17.3,
+   "started": 16.7
+  },
+  "154": {
+   "captained": 0.0,
+   "owned": 10.6,
+   "started": 9.8
+  },
+  "155": {
+   "captained": 0.0,
+   "owned": 0.6,
+   "started": 0.5
+  },
+  "156": {
+   "captained": 0.0,
+   "owned": 0.8,
+   "started": 0.8
+  },
+  "16": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.3
+  },
+  "165": {
+   "captained": 0.0,
+   "owned": 0.7,
+   "started": 0.2
+  },
+  "166": {
+   "captained": 0.0,
+   "owned": 65.0,
+   "started": 23.8
+  },
+  "171": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "173": {
+   "captained": 0.0,
+   "owned": 7.1,
+   "started": 0.1
+  },
+  "175": {
+   "captained": 0.0,
+   "owned": 0.7,
+   "started": 0.0
+  },
+  "176": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "183": {
+   "captained": 0.0,
+   "owned": 12.4,
+   "started": 0.4
+  },
+  "201": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.1
+  },
+  "211": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "212": {
+   "captained": 0.0,
+   "owned": 0.6,
+   "started": 0.0
+  },
+  "223": {
+   "captained": 0.0,
+   "owned": 1.3,
+   "started": 1.1
+  },
+  "226": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.1
+  },
+  "230": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "233": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.0
+  },
+  "236": {
+   "captained": 0.0,
+   "owned": 2.9,
+   "started": 0.9
+  },
+  "237": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.2
+  },
+  "249": {
+   "captained": 0.0,
+   "owned": 13.9,
+   "started": 2.5
+  },
+  "250": {
+   "captained": 0.0,
+   "owned": 3.2,
+   "started": 0.4
+  },
+  "251": {
+   "captained": 0.0,
+   "owned": 1.7,
+   "started": 0.0
+  },
+  "252": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.1
+  },
+  "254": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "259": {
+   "captained": 0.0,
+   "owned": 1.4,
+   "started": 0.0
+  },
+  "26": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.3
+  },
+  "268": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.0
+  },
+  "272": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.0
+  },
+  "273": {
+   "captained": 0.0,
+   "owned": 1.1,
+   "started": 0.0
+  },
+  "277": {
+   "captained": 0.0,
+   "owned": 2.2,
+   "started": 0.0
+  },
+  "279": {
+   "captained": 0.0,
+   "owned": 0.9,
+   "started": 0.0
+  },
+  "28": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.0
+  },
+  "280": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "282": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "286": {
+   "captained": 0.0,
+   "owned": 1.0,
+   "started": 0.0
+  },
+  "288": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "289": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "290": {
+   "captained": 0.0,
+   "owned": 2.2,
+   "started": 0.0
+  },
+  "301": {
+   "captained": 0.0,
+   "owned": 3.7,
+   "started": 0.0
+  },
+  "302": {
+   "captained": 0.0,
+   "owned": 3.0,
+   "started": 0.0
+  },
+  "304": {
+   "captained": 0.0,
+   "owned": 2.4,
+   "started": 0.0
+  },
+  "305": {
+   "captained": 0.0,
+   "owned": 0.8,
+   "started": 0.0
+  },
+  "31": {
+   "captained": 0.0,
+   "owned": 15.3,
+   "started": 0.9
+  },
+  "321": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "323": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "330": {
+   "captained": 0.0,
+   "owned": 4.6,
+   "started": 3.2
+  },
+  "332": {
+   "captained": 0.0,
+   "owned": 1.7,
+   "started": 0.7
+  },
+  "334": {
+   "captained": 0.0,
+   "owned": 84.5,
+   "started": 81.1
+  },
+  "336": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "345": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "346": {
+   "captained": 0.1,
+   "owned": 82.1,
+   "started": 78.6
+  },
+  "349": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "350": {
+   "captained": 0.0,
+   "owned": 0.8,
+   "started": 0.7
+  },
+  "356": {
+   "captained": 0.0,
+   "owned": 4.2,
+   "started": 0.0
+  },
+  "36": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.0
+  },
+  "362": {
+   "captained": 0.0,
+   "owned": 39.2,
+   "started": 12.1
+  },
+  "366": {
+   "captained": 0.0,
+   "owned": 74.5,
+   "started": 70.1
+  },
+  "368": {
+   "captained": 0.0,
+   "owned": 9.5,
+   "started": 6.7
+  },
+  "37": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "379": {
+   "captained": 0.1,
+   "owned": 5.9,
+   "started": 4.8
+  },
+  "384": {
+   "captained": 0.0,
+   "owned": 1.0,
+   "started": 0.5
+  },
+  "385": {
+   "captained": 0.0,
+   "owned": 18.9,
+   "started": 14.6
+  },
+  "391": {
+   "captained": 0.0,
+   "owned": 1.0,
+   "started": 0.7
+  },
+  "4": {
+   "captained": 0.0,
+   "owned": 30.0,
+   "started": 29.3
+  },
+  "40": {
+   "captained": 0.0,
+   "owned": 50.2,
+   "started": 43.9
+  },
+  "400": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.1
+  },
+  "411": {
+   "captained": 93.7,
+   "owned": 99.8,
+   "started": 99.8
+  },
+  "412": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.0
+  },
+  "414": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "423": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.0
+  },
+  "424": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "426": {
+   "captained": 0.0,
+   "owned": 23.9,
+   "started": 12.9
+  },
+  "427": {
+   "captained": 0.0,
+   "owned": 2.3,
+   "started": 0.0
+  },
+  "428": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "445": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.0
+  },
+  "448": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "449": {
+   "captained": 0.0,
+   "owned": 6.8,
+   "started": 1.3
+  },
+  "45": {
+   "captained": 0.0,
+   "owned": 0.6,
+   "started": 0.0
+  },
+  "453": {
+   "captained": 0.1,
+   "owned": 45.9,
+   "started": 27.3
+  },
+  "460": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "467": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "469": {
+   "captained": 0.0,
+   "owned": 0.7,
+   "started": 0.3
+  },
+  "472": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "473": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "474": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "480": {
+   "captained": 0.0,
+   "owned": 42.9,
+   "started": 40.9
+  },
+  "481": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.2
+  },
+  "495": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "496": {
+   "captained": 0.0,
+   "owned": 43.5,
+   "started": 1.4
+  },
+  "497": {
+   "captained": 0.0,
+   "owned": 9.7,
+   "started": 0.0
+  },
+  "499": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "5": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "502": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "503": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "504": {
+   "captained": 0.0,
+   "owned": 28.4,
+   "started": 28.0
+  },
+  "51": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "512": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "52": {
+   "captained": 0.0,
+   "owned": 1.1,
+   "started": 0.3
+  },
+  "526": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "529": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.1
+  },
+  "53": {
+   "captained": 0.0,
+   "owned": 16.2,
+   "started": 2.3
+  },
+  "533": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.2
+  },
+  "534": {
+   "captained": 0.0,
+   "owned": 1.0,
+   "started": 0.5
+  },
+  "539": {
+   "captained": 0.0,
+   "owned": 0.5,
+   "started": 0.0
+  },
+  "542": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.0
+  },
+  "552": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "555": {
+   "captained": 0.0,
+   "owned": 0.3,
+   "started": 0.0
+  },
+  "557": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.1
+  },
+  "558": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "560": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "564": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.0
+  },
+  "565": {
+   "captained": 0.0,
+   "owned": 1.3,
+   "started": 0.0
+  },
+  "566": {
+   "captained": 0.0,
+   "owned": 69.5,
+   "started": 68.6
+  },
+  "567": {
+   "captained": 0.0,
+   "owned": 0.5,
+   "started": 0.1
+  },
+  "57": {
+   "captained": 0.0,
+   "owned": 4.7,
+   "started": 2.6
+  },
+  "572": {
+   "captained": 0.0,
+   "owned": 2.0,
+   "started": 0.0
+  },
+  "579": {
+   "captained": 0.0,
+   "owned": 0.6,
+   "started": 0.4
+  },
+  "58": {
+   "captained": 0.0,
+   "owned": 1.5,
+   "started": 0.0
+  },
+  "586": {
+   "captained": 0.0,
+   "owned": 1.2,
+   "started": 0.0
+  },
+  "591": {
+   "captained": 0.0,
+   "owned": 0.5,
+   "started": 0.0
+  },
+  "593": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "597": {
+   "captained": 0.0,
+   "owned": 1.4,
+   "started": 0.4
+  },
+  "598": {
+   "captained": 0.0,
+   "owned": 1.3,
+   "started": 0.6
+  },
+  "6": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.2
+  },
+  "60": {
+   "captained": 0.1,
+   "owned": 25.3,
+   "started": 24.9
+  },
+  "601": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "61": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.4
+  },
+  "613": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "623": {
+   "captained": 0.0,
+   "owned": 5.4,
+   "started": 0.0
+  },
+  "625": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.0
+  },
+  "629": {
+   "captained": 0.0,
+   "owned": 0.8,
+   "started": 0.0
+  },
+  "64": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.1
+  },
+  "650": {
+   "captained": 0.0,
+   "owned": 0.6,
+   "started": 0.0
+  },
+  "667": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  },
+  "67": {
+   "captained": 0.0,
+   "owned": 0.8,
+   "started": 0.8
+  },
+  "671": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "68": {
+   "captained": 0.0,
+   "owned": 73.1,
+   "started": 71.9
+  },
+  "69": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.1
+  },
+  "70": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.4
+  },
+  "78": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "79": {
+   "captained": 1.2,
+   "owned": 21.7,
+   "started": 21.2
+  },
+  "8": {
+   "captained": 0.0,
+   "owned": 17.2,
+   "started": 6.7
+  },
+  "82": {
+   "captained": 0.0,
+   "owned": 1.6,
+   "started": 0.8
+  },
+  "85": {
+   "captained": 0.0,
+   "owned": 0.4,
+   "started": 0.1
+  },
+  "86": {
+   "captained": 0.0,
+   "owned": 0.5,
+   "started": 0.2
+  },
+  "87": {
+   "captained": 0.0,
+   "owned": 7.6,
+   "started": 1.5
+  },
+  "88": {
+   "captained": 0.0,
+   "owned": 0.7,
+   "started": 0.1
+  },
+  "91": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "94": {
+   "captained": 0.0,
+   "owned": 0.7,
+   "started": 0.0
+  },
+  "95": {
+   "captained": 0.0,
+   "owned": 4.8,
+   "started": 3.2
+  },
+  "96": {
+   "captained": 0.0,
+   "owned": 0.1,
+   "started": 0.0
+  },
+  "98": {
+   "captained": 0.0,
+   "owned": 0.2,
+   "started": 0.0
+  }
+ }
+}
