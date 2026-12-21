@@ -2781,6 +2781,14 @@ def _wide(html: str) -> str:
     return f"<div class='fl-wide'>{html}</div>"
 
 
+def notice_in_top_slot(text: str) -> None:
+    """A page's one plain line when it stops before a team loads (not started yet), in the page's top slot (under
+    Home's title): it comes with the page's CSS and in its place (an st.info showed first, unstyled and in
+    Streamlit's narrow column, and moved when the CSS applied: layout shift 0.133 on Settings, 21 Dec)."""
+    with TOP_SLOT:
+        st.markdown(_wide(ui_html.notice_html(text)), unsafe_allow_html=True)
+
+
 # Home: the title and the deadline at once (from FPL's next event), and on a first visit this session the
 # placeholder of the three cards under them, before the team's data loads and the plan is made (a few seconds the
 # first time), all one element in the page's top slot, so nothing in it moves when the CSS applies (layout check
@@ -3025,7 +3033,7 @@ except Exception as e:
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
     if isinstance(e, TeamNotStarted):
         # A real answer, not a failure: the squad is public only after the team's first deadline.
-        st.info(team_not_started_line(e, cached_bootstrap().get("events", [])))
+        notice_in_top_slot(team_not_started_line(e, cached_bootstrap().get("events", [])))
         _render_projections_without_team()
         show_status_without_team(cached_bootstrap().get("events", []))
         _stop()

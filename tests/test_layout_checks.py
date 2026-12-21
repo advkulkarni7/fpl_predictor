@@ -137,7 +137,7 @@ def test_nothing_is_drawn_unstyled_and_nothing_in_the_page_moves_when_the_css_ap
     assert ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) { position: absolute !important; '
             f"top: -{floodlit.STREAMLIT_TOP_PX}px;") in css
     assert ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap, '
-            '.st-key-entry_gate_card)) {\n  display: none') in css
+            '.st-key-entry_gate_card, .fl-notice)) {\n  display: none') in css
 
 
 def test_the_phones_tab_bar_is_drawn_once_the_page_is_on_a_sessions_first_run():
@@ -174,10 +174,44 @@ def test_the_phones_tab_bar_is_there_after_a_first_run_and_after_one_that_stops_
 
 def test_the_pages_that_stop_early_take_homes_placeholder_down_before_they_draw():
     load = SRC.split("data = load_all_data(int(team_id_input), team_refresh_n())")[1]
-    assert load.index("_clear_wait()") < load.index("st.info(team_not_started_line(")
+    assert load.index("_clear_wait()") < load.index("notice_in_top_slot(team_not_started_line(")
     assert load.index("_clear_wait()") < load.index("st.info(_line)")
     missing = SRC.split('if data.get("projections_missing"):')[1]
     assert missing.index("_clear_wait()") < missing.index("st.info(PROJECTIONS_MISSING_NOTICE)")
+
+
+@pytest.mark.smoke
+def test_the_not_started_notice_comes_with_the_css_in_the_pages_top_slot(monkeypatch, fresh_streamlit_cache):
+    """As an st.info it was painted before the CSS, in Streamlit's narrow column, and moved when the CSS applied:
+    layout shift 0.133 on Settings with the AI Analyst's tab (21 Dec)."""
+    import fpl_phase1_model as p1
+    from streamlit.testing.v1 import AppTest
+
+    def not_started(team_id, current_gw, history=None):
+        raise p1.TeamNotStarted(team_id, int(current_gw) + 1)
+    monkeypatch.setattr(p1, "fetch_transfer_info", not_started)
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.query_params["team_id"] = str(TEAM_ID)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    goto(at, "Settings")
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert not any("first gameweek" in str(i.value) for i in at.info)               # no st.info: painted early
+    notice = [str(m.value) for m in at.markdown if "fl-notice" in str(m.value) and "<style" not in str(m.value)]
+    assert len(notice) == 1 and notice[0].startswith("<div class='fl-wide'><div class='fl-notice'>")
+    assert "plays its first gameweek" in notice[0]
+    body = SRC.split("def notice_in_top_slot(")[1].split("\ndef ")[0]
+    assert "with TOP_SLOT:" in body                                                  # held with the CSS until it applies
+    assert ":not(:has(.fl-title, .fl-wait-wrap, .st-key-entry_gate_card, .fl-notice))" in floodlit.CSS   # shown there
+
+
+def test_the_ai_tab_case_stays_in_the_layout_check():
+    assert lc.NOT_STARTED_TEAM == 11452068 and lc.ANALYST_SHIFT_PAGES == ("settings", "season")
+    assert lc.ANALYST_SHIFT_SIZE == "1366" and lc.COLD_LOADS == 3
+    run = CHECKS_SRC[CHECKS_SRC.index("def run("):]
+    assert ('res["global"]["analyst_shift"] = check_cold_shift(pw, analyst_base, NOT_STARTED_TEAM, ANALYST_SHIFT_SIZE,'
+            in run)
 
 
 def test_the_team_free_tables_keep_their_height_while_streamlit_loads_them():

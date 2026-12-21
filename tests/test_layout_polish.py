@@ -178,5 +178,6 @@ def test_the_not_started_screen_has_its_data_status_and_one_way_of_writing_the_d
     at = _app()
     raw = _text(at)
     assert "Data as of" in raw or "Data age unknown" in raw                          # H14
-    info = " ".join(str(i.value) for i in at.info)
+    info = html.unescape(" ".join(str(m.value) for m in at.markdown
+                                  if "fl-notice" in str(m.value) and "<style" not in str(m.value)))   # the notice
     assert "plays its first gameweek" in info and not re.search(r"\d{4}-\d\d-\d\d \d\d:\d\d UTC", info)   # H15
