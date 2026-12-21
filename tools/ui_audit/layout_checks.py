@@ -245,7 +245,12 @@ TOP_BAR_JS = r"""() => { const bar = document.querySelector('.st-key-fl_topbar')
     return q.right > r + 1 || q.left < l - 1 || q.top < br.top - 1 || q.bottom > br.bottom + 1; })
     .map(e => 'outside: ' + ((e.innerText || '').trim() || e.getAttribute('href') || e.tagName).slice(0, 20));
   const cut = leaves.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => 'cut: ' + e.innerText.trim().slice(0, 20));
-  return (lines !== 1 ? [lines + ' lines'] : []).concat(out, cut); }"""
+  // cut off by a box inside the bar that hides what overflows it (the countdown pill, cut at 1366 px)
+  const hidden = [...new Set(boxes)].filter(e => { const q = e.getBoundingClientRect();
+    for (let x = e.parentElement; x && x !== bar; x = x.parentElement) { if (getComputedStyle(x).overflowX === 'visible') continue;
+      const c = x.getBoundingClientRect(); if (q.right > c.right + 1 || q.left < c.left - 1) return true; }
+    return false; }).map(e => 'clipped: ' + ((e.innerText || '').trim() || e.getAttribute('href') || e.tagName).slice(0, 20));
+  return (lines !== 1 ? [lines + ' lines'] : []).concat(out, cut, hidden); }"""
 
 TABS_JS = r"""() => [...document.querySelectorAll('[data-baseweb="tab-list"]')].filter(l => l.offsetParent).map(l => {
   const tabs = [...l.querySelectorAll('[role="tab"]')]; const ts = tabs.map(t => t.getBoundingClientRect().top).sort((a, b) => a - b);
@@ -340,14 +345,18 @@ def check_pages(pw, base: str, team: int, size: str, pages=PAGES) -> dict:
     return out
 
 
-def check_top_bar(pw, base: str, team: int) -> list[str]:
+def check_top_bar(pw, base: str, team: int, analyst: bool | None = None) -> list[str]:
     """The top bar at every width from 640 to 1920 px and at the phone sizes: one line, everything inside it
-    (across and up and down: a tab taller than the bar sticks out)."""
+    (across and up and down: a tab taller than the bar sticks out). analyst: whether the AI Analyst's tab must
+    be there (an app with its key set, one tab more) or not; None: either."""
     b, ctx = _context(pw, "1920")
     p = ctx.new_page()
     p.goto(_url(base, "", team))
     _idle(p)
     found = []
+    shown = p.evaluate("() => !!document.querySelector('.st-key-fl_nav_analyst')")
+    if analyst is not None and shown != analyst:
+        found.append(f"the AI Analyst's tab is {'missing' if analyst else 'there'} at {base}")
     for w in (*BAR_PHONE_WIDTHS, *BAR_WIDTHS):
         p.set_viewport_size({"width": w, "height": 800})
         time.sleep(0.25)
@@ -458,10 +467,11 @@ def check_other_teams(pw, base: str, teams, stub_base: str | None = None, stub_t
 
 
 def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = None, stub_team: int | None = None,
-        others=()) -> dict:
+        others=(), analyst_base: str | None = None) -> dict:
     """Every check: the page checks at each size, layout shift at the Chromium sizes, the top bar's widths, a
     player's Close on the phones, Home's first screen (and the stub weeks when a stub app is given), a bad ID,
-    the safe area, and the other teams and states (check_other_teams).
+    the safe area, and the other teams and states (check_other_teams); with analyst_base (the app with the AI
+    Analyst's key set) the top bar's widths again with its tab.
     {"sizes": {size: {page: {check: [problems]}}}, "global": {check: [problems]}}."""
     res: dict = {"sizes": {}, "global": {}}
     for size in sizes:
@@ -476,6 +486,8 @@ def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = No
                     res["sizes"][size]["home"]["first_screen"] += [f"stub {week}: {x}" for x in check_first_screen(
                         pw, stub_base, stub_team or team, size, f"stub={week}")]
     res["global"]["top_bar"] = check_top_bar(pw, base, team)
+    if analyst_base:
+        res["global"]["top_bar_analyst"] = check_top_bar(pw, analyst_base, team, analyst=True)
     res["global"]["bad_team_id"] = check_bad_team_id(pw, base)
     res["global"]["safe_area"] = check_safe_area(pw, base, team)
     for size, pages in check_other_teams(pw, base, others, stub_base, stub_team).items():
