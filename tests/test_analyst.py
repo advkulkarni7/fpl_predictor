@@ -17,11 +17,12 @@ def squad():
     rows = [(1, "Haaland", "Forward", 6.7, 30.0, 78.2, 13), (2, "Salah", "Midfielder", 6.1, 28.0, 40.0, 14),
             (3, "Saka", "Midfielder", 5.0, 26.0, 30.0, 1), (4, "Gabriel", "Defender", 5.5, 20.0, 35.0, 1),
             (5, "Pope", "Goalkeeper", 4.0, 18.0, 12.0, 17)]
-    df = pd.DataFrame(rows, columns=["player_id", "player_name", "position", "expected_pts", "pts_5gw",
+    df = pd.DataFrame(rows, columns=["player_id", "player_name", "position", "expected_pts", "pts_horizon",
                                      "selected_pct", "team_id"])
     df["predicted_pts"] = [1.0, 2.0, 3.0, 9.0, 4.0]       # the old model: the analyst must not use it
     df["price"], df["team_name"] = 6.0, "Club"
     df["start_gw16"], df["start_gw17"], df["start_gw18"] = [0.9, 0.8, 0.85, 0.7, 1.0], 0.8, 0.8
+    df["start_horizon"] = 0.8                              # Players' "Starts" (transfer_maths.add_value_columns)
     df["proj_gw16"], df["proj_gw17"] = df["expected_pts"], 5.0
     return df
 
@@ -85,8 +86,10 @@ def test_the_context_has_the_apps_calls_chips_and_rules(ai):
 def test_a_player_asked_about_comes_with_projections_start_chances_and_dated_news(ai):
     ask("Is Saka fit?")
     ctx = ai[0]["context"]
-    assert "=== PLAYER: Saka (in your squad, Club, Midfielder" in ctx and "App projections: GW16 5.00 pts" in ctx
-    assert "starts GW16 85%, GW17 80%, GW18 80%" in ctx
+    assert "=== PLAYER: Saka (in your squad, Club, Midfielder" in ctx
+    # the Players page's figures (pts_horizon from transfer_maths), never a sum of the weeks made here
+    assert ("App projections: GW16 5.0 pts, next 6 GWs 26.0 pts | chance of starting GW16: 85% (his details) | "
+            "starts over the next 6 GWs: 80% (Players)") in ctx
     assert "FPL news: Hamstring injury - 75% chance of playing (75% chance of playing) (FPL, 3h ago)" in ctx
     assert "News: Saka: hamstring injury, out for three weeks (BBC, 2h ago)" in ctx
 
@@ -97,7 +100,7 @@ def test_a_google_news_fact_on_its_own_isnt_sent_to_the_analyst():
     item = {**NEWS["items"][0], "id": "g", "feed": "google_news", "source": "AFP.com", "player_id": 1,
             "fact": "Haaland: knee injury, out", "headline": "Haaland out with knee injury"}
     text, sources = an.build_player_context(row, None, {**news.empty(), "items": [item]}, 15, NOW, in_squad=True)
-    assert "knee injury" not in text and "No news on Haaland" in text and sources == []
+    assert "knee injury" not in text and "No confirmed news on Haaland; there are unconfirmed" in text and sources == []
     backed = {**item, "id": "b", "feed": "bbc", "source": "BBC", "fact": "Haaland: knee, out"}
     text, _ = an.build_player_context(row, None, {**news.empty(), "items": [item, backed]}, 15, NOW, in_squad=True)
     assert "News: Haaland: knee injury, out (AFP.com, 2h ago)" in text
@@ -108,7 +111,48 @@ def test_a_fact_whose_headline_backs_no_status_isnt_sent_to_the_analyst():
     item = {**NEWS["items"][0], "id": "s", "player_id": 1, "type": "rotation", "status": None,
             "headline": "Man City team news: Haaland starts", "fact": "Haaland: starts"}
     text, sources = an.build_player_context(row, None, {**news.empty(), "items": [item]}, 15, NOW, in_squad=True)
-    assert "Haaland: starts" not in text and "No news on Haaland" in text and sources == []
+    assert "Haaland: starts" not in text and "No confirmed news on Haaland; there are unconfirmed" in text and sources == []
+
+
+def test_a_player_with_only_unconfirmed_reports_gets_a_pointer_to_the_news_view_not_the_reports(ai):
+    """Raya's 'injury, out' from AFP via Google News only (21 Dec): the analyst says there are unconfirmed
+    reports in the News view and never what they say; asked about the squad's injuries, he's included."""
+    gk = {**NEWS["items"][0], "id": "u", "feed": "google_news", "source": "AFP.com", "player_id": 5, "team_id": 17,
+          "headline": "Newcastle lose Pope to injury", "fact": "Pope: injury, out", "status": None}
+    data = {**news.empty(), "items": [gk]}
+    text, sources = an.build_player_context(squad().iloc[4], None, data, 15, NOW, in_squad=True)
+    assert "No confirmed news on Pope; there are unconfirmed reports in the News view." in text
+    assert "injury, out" not in text and "AFP" not in text and sources == []
+    assert news.unconfirmed_only(data, 5, NOW) and not news.unconfirmed_only(news.empty(), 5, NOW)
+    assert "start what you say about him with that sentence word for word" in an.SYSTEM_PROMPT
+    assert "never say what the reports might say" in an.SYSTEM_PROMPT
+    sq = squad()
+    xi = {"starting_xi": sq, "captain": sq.iloc[0], "vice_captain": sq.iloc[1], "bench": sq.head(0),
+          "formation": "4-4-2", "total_xpts": 50.0}
+    an.run_analyst("Any injury news on my players?", sq, sq, xi, 0.5, 1, [], 15, {}, bootstrap=bootstrap(),
+                   chip_plan="", calls={}, news_data=data, team_id=5558831, data_version="v9")
+    ctx = ai[-1]["context"]
+    assert "=== PLAYER: Pope" in ctx and "unconfirmed reports in the News view" in ctx and "AFP" not in ctx
+
+
+def test_the_transfer_part_quotes_the_transfers_pages_plan_cards():
+    """The same cards as the Transfers page (transfer_view.plan_cards), with its figures and words."""
+    import transfer_view as tv
+    import ui_html
+    cards = [tv.PlanCard("use", "Use now", "GW17: Isak \u2192 Calvert-Lewin", 321.3, 0.0, True, ""),
+             tv.PlanCard("roll", "Roll", "Roll the free transfer", 321.2, -0.1, False, ""),
+             tv.PlanCard("hit", "With a \u22124 hit", "GW17: Isak \u2192 Thiago, Hill \u2192 Gabriel", 322.0, 0.7, False,
+                         "Under the 2 pts a hit must gain")]
+    assert an.build_transfer_context(cards).splitlines() == [
+        "=== TRANSFERS PAGE (app): the plans over the next 6 GWs, hits taken off ===",
+        "Use now: 321.3 pts (Chosen) | next GW: GW17: Isak \u2192 Calvert-Lewin",
+        f"Roll: 321.2 pts ({ui_html.plan_gap_text(-0.1)}) | next GW: Roll the free transfer",
+        f"With a \u22124 hit: 322.0 pts ({ui_html.plan_gap_text(0.7)}) | next GW: GW17: Isak \u2192 Thiago, "
+        "Hill \u2192 Gabriel | why not chosen: Under the 2 pts a hit must gain"]
+    for card in cards[1:]:                    # the page's card says the same words
+        assert ui_html.plan_gap_text(card.gap) in ui_html.plan_card_html(card.title, card.first_line, card.total,
+                                                                         card.gap, card.chosen, card.note)
+    assert an.build_transfer_context(None) == "" and an.build_transfer_context([]) == ""
 
 
 def test_a_player_outside_the_squad_is_marked_so():
@@ -125,7 +169,7 @@ def test_no_recent_news_on_a_player_is_said(ai):
 def test_two_players_are_compared_with_the_scout_compares_rows(ai):
     ask("Haaland or Salah?")
     ctx = ai[0]["context"]
-    assert "=== COMPARISON (app): Haaland vs Salah ===" in ctx and "Haaland: 2.0 more points over 5 GWs." in ctx
+    assert "=== COMPARISON (app): Haaland vs Salah ===" in ctx and "Haaland: 2.0 more points over 6 GWs." in ctx
 
 
 def test_the_old_model_is_never_the_figure(ai):
@@ -137,7 +181,8 @@ def test_the_sources_used_each_have_their_time(ai):
     out = ask("Is Saka fit?")
     assert out["sources"] == [{"name": "The app's figures", "when": "20 Dec 12:53 UTC"},
                               {"name": "BBC", "when": "2h ago"}]          # the answer cites the BBC, not FPL
-    assert an.sources_used("No citations here.", out["sources"]) == out["sources"]
+    # an answer that cites no news lists the app's figures alone, never a source it didn't use
+    assert an.sources_used("No citations here.", out["sources"]) == [out["sources"][0]]
 
 
 def test_a_part_cut_for_length_takes_its_sources_with_it(ai, monkeypatch):

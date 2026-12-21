@@ -13,6 +13,11 @@ Run:
     tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py                 # everything
     tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py --configs phone390,laptop1366
     tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py --only edge      # entry/invalid IDs/URL tests
+    tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py --only layout --base http://localhost:8541 \
+        --stub http://localhost:8540 --stub-team 863740                          # the layout checks (layout_checks.py):
+                                                                                 # exits 1 when any finds a problem
+    options: --others 54837,863740,6624040,11452068 (the layout checks' other teams; 11452068 hadn't started)
+             --analyst-base http://localhost:8543 (the app run with GROQ_API_KEY set: the top bar with that tab)
     options: --base URL (default the staging app), --team 5558831, --no-controls, --no-axe
 
 What it does, per size (phone 390x844 WebKit and 360x800 Chromium with mobile emulation, laptop
@@ -42,11 +47,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(ROOT / "tools" / "ui_audit" / ".venv" / "browsers"))
 from playwright.sync_api import sync_playwright, Error as PWError, TimeoutError as PWTimeout  # noqa: E402
+import layout_checks  # noqa: E402  (beside this script: the layout check's checks)
 
 OUT = ROOT / "docs" / "ui_audit"
 SHOTS = OUT / "screenshots"
 BASE = "https://fplanalytics.streamlit.app"
 TEAM = 5558831
+OTHER_TEAMS = "54837,863740,6624040,11452068"   # the layout check's other teams (11452068: not started yet)
 # The step-B navigation (app_nav.py): page -> (tab in the bar, item under More, view switch label)
 NAV = {"Home": ("Home", None, None), "Transfers": ("Transfers", None, None),
        "Chips": ("Chips", None, None), "Players": ("Players", None, "Players"), "Fixtures": ("Players", None, "Fixtures"),
@@ -825,7 +832,13 @@ def main():
                     help="app address: the staging site, or e.g. http://localhost:8501 for a local run")
     ap.add_argument("--team", type=int, default=TEAM)
     ap.add_argument("--configs", default=",".join(CONFIGS))
-    ap.add_argument("--only", choices=["pages", "edge", "flows", "all"], default="all")
+    ap.add_argument("--only", choices=["pages", "edge", "flows", "layout", "all"], default="all")
+    ap.add_argument("--sizes", default=",".join(layout_checks.SIZES), help="the layout checks' sizes")
+    ap.add_argument("--stub", default=None, help="a stub app (week types no real team shows) for the layout checks")
+    ap.add_argument("--stub-team", type=int, default=None)
+    ap.add_argument("--others", default=OTHER_TEAMS, help="the layout checks' other teams and states, comma-separated")
+    ap.add_argument("--analyst-base", default=None,
+                    help="the app with the AI Analyst's key set: the layout checks sweep the top bar there too")
     ap.add_argument("--no-controls", action="store_true")
     ap.add_argument("--no-axe", action="store_true")
     ap.add_argument("--tag", default="", help="suffix for the results file (parallel runs)")
@@ -871,10 +884,22 @@ def main():
                 results["edge"] = edge_tests(pw, args)
             except Exception as e:
                 results["edge"] = {"error": str(e)[:300]}
+        if args.only in ("layout", "all"):
+            results["layout"] = layout_checks.run(pw, args.base, args.team, [s for s in args.sizes.split(",") if s],
+                                                  args.stub, args.stub_team,
+                                                  [int(t) for t in args.others.split(",") if t.strip()],
+                                                  args.analyst_base)
     results["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
     out = OUT / f"results{('_' + args.tag) if args.tag else ''}.json"
     out.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
     print("wrote", out)
+    if "layout" in results:
+        found = layout_checks.problems(results["layout"])
+        print(f"layout checks: {len(found)} problem(s)")
+        for line in found:
+            print("  " + line)
+        if found:
+            sys.exit(1)
 
 
 if __name__ == "__main__":

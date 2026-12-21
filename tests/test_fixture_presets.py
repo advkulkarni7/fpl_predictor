@@ -53,8 +53,9 @@ def test_fixture_planner_presets_track_6_and_3_teams():
         next(s for s in at.selectbox if s.label == "Team preset").set_value(preset)
         at.run()
         assert not at.exception, [str(e.value) for e in at.exception]
-        tracked = next(m for m in at.metric if m.label == "Teams Tracked")
-        assert int(tracked.value) == n, (preset, tracked.value)
+        grid = next(str(m.value) for m in at.markdown if "class='fl-fx'" in str(m.value))   # the fixture grid
+        tracked = grid.count("<th scope='row'>")                                         # a row per team
+        assert tracked == n, (preset, tracked)
     text = " ".join(str(m.value) for m in at.markdown)
     assert "below 0 = easier later" in text
 

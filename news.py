@@ -661,6 +661,14 @@ def player_news(data: dict, player_id: int, now: datetime, fpl_chance=None, limi
     return [news_row(it, now, fpl_chance) for it in rows[:limit]]
 
 
+def unconfirmed_only(data: dict, player_id: int, now: datetime) -> bool:
+    """The player has facts in the News view (last KEEP_DAYS) but none for decisions (facts(decisions=True)):
+    only unconfirmed reports, which the AI Analyst points to without repeating."""
+    pid = int(player_id)
+    return (any(it.get("player_id") == pid for it in facts(data, now))
+            and not any(it.get("player_id") == pid for it in facts(data, now, decisions=True)))
+
+
 def ahead_of_fpl(data: dict, squad_ids, elements: list[dict], now: datetime) -> list[dict]:
     """For Worth a look: each squad player's latest fact for decisions (facts) from the last RECENT_HOURS that
     is newer than FPL's last update for him (bootstrap's news_added), most recent first."""

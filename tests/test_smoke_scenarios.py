@@ -51,8 +51,7 @@ def _home_card(at, label: str) -> str:
 
 
 def _tp_call(at) -> str:
-    m = re.search(r"kpi-label'>Transfer Decision</div>.*?color:var\(--text\);'>([^<]*)</div>", _raw(at), re.S)
-    return m.group(1).strip() if m else ""
+    return _home_card(at, "Transfer")       # step D: Transfers' call card is Home's card
 
 
 def journey(at, backup: bool = False):

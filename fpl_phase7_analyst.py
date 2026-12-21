@@ -27,6 +27,8 @@ import pandas as pd
 
 import ai_client
 import news
+import transfer_maths as tm
+import ui_html
 
 try:
     import config as _cfg_mod
@@ -100,6 +102,8 @@ CONTEXT_MAX_CHARS = 7000            # ~1,800 tokens of context at most
 MAX_PLAYERS_IN_CONTEXT = 5
 FACTS_PER_PLAYER = 3                # a player's latest 3 news facts
 SQUAD_NEWS_MAX = 6                  # an injury question: up to 6 squad players with a flag or news
+# A player with only News-view facts (news.unconfirmed_only): the analyst points there and never repeats them
+UNCONFIRMED = "No confirmed news on {name}; there are unconfirmed reports in the News view."
 STALE_NEWS_HOURS = 48               # news older than this is called out as older
 DEADLINE_URGENT_HOURS = 3           # hours before deadline = urgent mode
 DEADLINE_CAUTION_HOURS = 24         # hours before deadline = caution mode
@@ -123,6 +127,7 @@ Rules:
 - Match odds in the context are the bookmakers' chances for the next GW; cite them like news, e.g. (bookmakers via football-data, 3h ago).
 - Every news fact you use names its source and time in brackets as the context gives them, e.g. (BBC, 2h ago) or (FPL, 3h ago). The app's figures are (app).
 - If the context has no recent news on a player you discuss, say "No news on <name> in the last 7 days."
+- If the context says "No confirmed news on <name>; there are unconfirmed reports in the News view.", start what you say about him with that sentence word for word, then answer from the app's figures and FPL's news for him as if there were no reports; never say what the reports might say or that they make him uncertain.
 - The app's calls (transfer, captain, chips) are for the next deadline and come first. If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
 - Never invent a figure, a fact, a player or a date that isn't in the context.
 - End with one bold bottom line."""
@@ -291,36 +296,16 @@ def build_calls_context(calls: dict | None, chip_plan: str, next_gw: int) -> str
     return "\n".join(lines)
 
 
-def build_transfer_context(transfers: dict | None) -> str:
-    """The Transfer Planner's numbers (transfer_maths): every gain is the change in the best XI's
-    points, re-picked after the move with the captain counted twice."""
-    t = transfers or {}
-    lines = ["=== TRANSFER ANALYSIS (app; gains = change in best-XI points, captain counted twice) ==="]
-    if t.get("recommendation"):
-        lines.append(f"Advice: {t['recommendation']} ({t.get('free_transfers', '?')} free transfers)")
-        for r in t.get("reasons", []):
-            lines.append(f"  - {r}")
-
-    def _move(m):
-        return (f"OUT {m['out_name']} → IN {m['in_name']} | Next GW {float(m['gain_next']):+.2f} pts | "
-                f"5 GWs {float(m['gain_5gw']):+.1f} pts | Cost {float(m['cost']):+.1f}M")
-
-    if t.get("best_next"):
-        lines.append("Best single move (next GW): " + _move(t["best_next"]))
-    if t.get("best_5gw") and t.get("best_5gw") != t.get("best_next"):
-        lines.append("Best single move over 5 GWs: " + _move(t["best_5gw"]))
-    p = t.get("best_pair")
-    if p:
-        hit_txt = f"after a -{int(p['hit'])} hit" if int(p["hit"]) else "no hit"
-        lines.append(f"Best 2 moves: {p['moves']} | Next GW {float(p['net_next']):+.2f} pts | "
-                     f"5 GWs {float(p['net_5gw']):+.1f} pts | {hit_txt}")
-    hits = t.get("hits") or []
-    if hits:
-        for h in hits[:3]:
-            lines.append(f"Hit option: {h['moves']} (-{int(h['hit'])}) | Next GW after hit {float(h['net_next']):+.2f} | "
-                         f"5 GWs after hit {float(h['net_5gw']):+.1f}")
-    elif int(t.get("free_transfers", 1) or 0) < 2:
-        lines.append("No move beats the best free option after a hit.")
+def build_transfer_context(cards: list | None) -> str:
+    """The plans on the Transfers page (transfer_view.plan_cards: the same cards, the same figures and words):
+    each plan's total over the plan's weeks with hits taken off, Chosen or its gap to the chosen plan, and what
+    it does next GW."""
+    if not cards:
+        return ""
+    lines = [f"=== TRANSFERS PAGE (app): the plans over the next {tm.HORIZON_GWS} GWs, hits taken off ==="]
+    for c in cards:
+        lines.append(f"{c.title}: {c.total:.1f} pts ({'Chosen' if c.chosen else ui_html.plan_gap_text(c.gap)})"
+                     f" | next GW: {c.first_line}" + (f" | why not chosen: {c.note}" if c.note else ""))
     return "\n".join(lines)
 
 
@@ -347,11 +332,13 @@ def build_player_context(row: pd.Series, element: dict | None, news_data: dict, 
     lines = [f"=== PLAYER: {name} ({'in your squad' if in_squad else 'not in your squad'}, "
              f"{row.get('team_name', '?')}, {row.get('position', '?')}, "
              f"£{float(row.get('price', 0) or 0):.1f}M, owned {row.get('selected_pct', '?')}%) ==="]
-    weeks = [g for g in range(nxt, nxt + 5) if f"proj_gw{g}" in row.index]
-    five = sum(float(row.get(f"proj_gw{g}") or 0) for g in weeks) if weeks else row.get("pts_5gw")
-    lines.append(f"App projections: GW{nxt} {_xpts(row):.2f} pts"
-                 + (f", next {len(weeks) or 5} GWs {float(five):.1f} pts" if five is not None and not pd.isna(five) else "")
-                 + " | starts " + ", ".join(f"GW{g} {_pct(row.get(f'start_gw{g}'))}" for g in range(nxt, nxt + 3)))
+    pts = pd.to_numeric(row.get("pts_horizon"), errors="coerce")          # transfer_maths.add_value_columns
+    # each figure as a page shows it: a squad player's details give his start chance next GW; Players' "Starts"
+    # is the average over the plan's weeks (transfer_maths.add_value_columns), for every player
+    lines.append(f"App projections: GW{nxt} {_xpts(row):.1f} pts"
+                 + (f", next {tm.HORIZON_GWS} GWs {float(pts):.1f} pts" if not pd.isna(pts) else "")
+                 + (f" | chance of starting GW{nxt}: {_pct(row.get(f'start_gw{nxt}'))} (his details)" if in_squad else "")
+                 + f" | starts over the next {tm.HORIZON_GWS} GWs: {_pct(row.get('start_horizon'))} (Players)")
     fpl_line, fpl_src = _fpl_news_line(element, now)
     lines.append(fpl_line)
     sources = [fpl_src] if fpl_src else []
@@ -361,6 +348,8 @@ def build_player_context(row: pd.Series, element: dict | None, news_data: dict, 
         for f in facts:
             lines.append(f"News: {f['fact']} ({f['source']}, {f['ago']})" + (f" [{f['flag']}]" if f["flag"] else ""))
             sources.append({"name": f["source"], "when": f["ago"]})
+    elif news.unconfirmed_only(news_data, int(row["player_id"]), now):
+        lines.append(UNCONFIRMED.format(name=name))      # never what they say: they're unconfirmed
     else:
         lines.append(f"No news on {name} in the last {news.KEEP_DAYS} days.")
     fx = [f"GW{g}: {row.get(f'gw{g}_opponent', '?')} ({'H' if row.get(f'gw{g}_home', 0) else 'A'})"
@@ -381,15 +370,15 @@ def build_odds_context(odds_data: dict | None, team_ids: set, team_names: dict,
     ago = news.ago_text((odds_data or {}).get("fetched_at"), now)
     src = " + ".join(sorted({f.get("source", "") for f in fixtures}))
     lines = [f"=== MATCH ODDS, GW{odds_data.get('next_gw', '?')} (bookmakers via {src}, {ago}) ==="]
-    lines += [f"{team_names.get(f['team_h'], f['team_h'])} v {team_names.get(f['team_a'], f['team_a'])}: "
-              f"home win {round(f['p_home'] * 100)}%, draw {round(f['p_draw'] * 100)}%, "
-              f"away win {round(f['p_away'] * 100)}%" for f in fixtures]
+    name = lambda t: team_names.get(t, t)   # noqa: E731  (each chance named by its club: "away win" was misread)
+    lines += [f"{name(f['team_h'])} v {name(f['team_a'])}: {name(f['team_h'])} win {round(f['p_home'] * 100)}%, "
+              f"draw {round(f['p_draw'] * 100)}%, {name(f['team_a'])} win {round(f['p_away'] * 100)}%"
+              for f in fixtures]
     return "\n".join(lines), {"name": f"Bookmaker odds ({src})", "when": ago, "cite": "bookmaker"}
 
 
 def build_comparison_context(rows: list[pd.Series]) -> str:
     """Two players side by side with the Scout compare's rows and facts (transfer_maths.compare_players)."""
-    import transfer_maths as tm
     if len(rows) < 2:
         return ""
     a, b = rows[0], rows[1]
@@ -430,7 +419,7 @@ def players_asked_about(question: str, index: news.NameIndex) -> list[int]:
 def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame, xi_result: dict,
                      bank_balance: float, free_transfers: int, available_chips: list, current_gw: int,
                      chance_map: dict, deadline_status: dict, bootstrap: dict | None = None,
-                     transfers: dict | None = None, chip_plan: str = "", calls: dict | None = None,
+                     plan_cards: list | None = None, chip_plan: str = "", calls: dict | None = None,
                      news_data: dict | None = None, data_time: str = "", odds_data: dict | None = None,
                      now: datetime | None = None) -> tuple[str, list[dict]]:
     """(the prompt's context, the sources it holds with their times). The app's figures first, then the
@@ -445,8 +434,8 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
               + build_calls_context(calls, chip_plan, current_gw + 1), app),
              (build_squad_context(my_team, xi_result, bank_balance, free_transfers, available_chips, current_gw), []),
              ("=== RULES ===\n" + RULES_2026_27, [])]
-    if (intent["about_transfer"] or intent["about_captain"]) and (calls or {}).get("transfer") != FREE_HIT_CALL:
-        parts.append((build_transfer_context(transfers), []))   # in a Free Hit week no single move applies (as Home)
+    if intent["about_transfer"] or intent["about_captain"]:
+        parts.append((build_transfer_context(plan_cards), []))
 
     rows = enriched_df.drop_duplicates("player_id").set_index(enriched_df.drop_duplicates("player_id")["player_id"].astype(int))
     wanted: list[int] = []
@@ -462,7 +451,8 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
     if intent["about_injury"]:
         flagged = [int(r["player_id"]) for _, r in my_team.iterrows()
                    if _chance(chance_map, r["player_id"]) < 100
-                   or news.player_news(news_data, int(r["player_id"]), now)]
+                   or news.player_news(news_data, int(r["player_id"]), now)
+                   or news.unconfirmed_only(news_data, int(r["player_id"]), now)]
         wanted += flagged[:SQUAD_NEWS_MAX]
     wanted = [p for p in dict.fromkeys(wanted) if p in rows.index][:MAX_PLAYERS_IN_CONTEXT]
     squad = set(my_team["player_id"].astype(int))
@@ -495,11 +485,11 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
 
 
 def sources_used(answer: str, sources: list[dict]) -> list[dict]:
-    """The sources the answer cites (by name, or a source's "cite" word), the app's figures always; all of
-    them when it cites none. Each as {name, when}."""
+    """The sources the answer cites (by name, or a source's "cite" word) and the app's figures always (alone
+    when it cites none: a source the answer didn't use is never listed). Each as {name, when}."""
     text = (answer or "").lower()
-    cited = [s for s in sources if s["name"] == "The app's figures" or s.get("cite", s["name"]).lower() in text]
-    return [{"name": s["name"], "when": s["when"]} for s in (cited if len(cited) > 1 else sources)]
+    return [{"name": s["name"], "when": s["when"]} for s in sources
+            if s["name"] == "The app's figures" or s.get("cite", s["name"]).lower() in text]
 
 
 # ─────────────────────────────────────────
@@ -593,7 +583,7 @@ def session_questions_left(asked: int, now: float | None = None) -> int:
 def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame, xi_result: dict,
                 bank_balance: float, free_transfers: int, available_chips: list, current_gw: int,
                 chance_map: dict, bootstrap: dict | None = None, chat_history: list | None = None,
-                transfers: dict | None = None, chip_plan: str = "", calls: dict | None = None,
+                plan_cards: list | None = None, chip_plan: str = "", calls: dict | None = None,
                 news_data: dict | None = None, team_id: int = 0, data_version: str = "",
                 data_time: str = "", odds_data: dict | None = None) -> dict:
     """An answer: {"answer", "sources": [{"name", "when"}], "busy", "cached", "tokens"}. A rate limit or a
@@ -608,7 +598,7 @@ def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame,
     deadline_status = get_deadline_status(bootstrap or {}, current_gw)
     context, sources = assemble_context(question, my_team, enriched_df, xi_result, bank_balance, free_transfers,
                                         available_chips, current_gw, chance_map, deadline_status, bootstrap,
-                                        transfers, chip_plan, calls, news_data, data_time, odds_data)
+                                        plan_cards, chip_plan, calls, news_data, data_time, odds_data)
     try:
         reply = (call_gemini if _provider() == "gemini" else call_groq)(question, context, chat_history)
     except ai_client.AIBusy as exc:
