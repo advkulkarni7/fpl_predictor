@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T18:36:56.732515+00:00",
+  "generated_at": "2026-12-21T04:03:40.239612+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -136,16 +136,16 @@
         "return_gw": 21
       }
     ],
-    "players_with_v2": 683
+    "players_with_v2": 686
   },
   "tracking": {
     "scored_gws": [],
     "snapshot": "gw17.csv",
     "flagged_positions": []
   },
-  "row_count_predictions": 683,
-  "row_count_fixture_scores": 683,
-  "row_count_history": 9950,
+  "row_count_predictions": 686,
+  "row_count_fixture_scores": 686,
+  "row_count_history": 9953,
   "files": {
     "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
