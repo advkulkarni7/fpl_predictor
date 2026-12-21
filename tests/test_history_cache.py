@@ -60,21 +60,38 @@ def _fake_api(monkeypatch, rounds, calls):
     monkeypatch.setattr(p1.time, "sleep", lambda s: None)
 
 
-def test_clubs_refetched_until_their_gameweek_is_checked(monkeypatch):
-    """FPL can change bonus, BPS and defensive points until it marks the GW data_checked."""
+def _fixtures(state3):
+    """Fixtures 1-2 finished; fixture 3 (A v B, GW3) 'upcoming', 'provisional' (finished_provisional only)
+    or 'finished'."""
+    played = {"started": True, "team_h_score": 1, "team_a_score": 0, "stats": [{"identifier": "goals_scored"}]}
+    f3 = (played if state3 != "upcoming"
+          else {"started": False, "team_h_score": None, "team_a_score": None, "stats": []})
+    return pd.DataFrame([{"id": 1, "event": 1, "team_h": 1, "team_a": 3, "kickoff_time": "2026-09-01T15:00:00Z",
+                          "finished": True, "finished_provisional": True, **played},
+                         {"id": 2, "event": 2, "team_h": 2, "team_a": 3, "kickoff_time": "2026-09-02T15:00:00Z",
+                          "finished": True, "finished_provisional": True, **played},
+                         {"id": 3, "event": 3, "team_h": 1, "team_a": 2, "kickoff_time": "2026-09-03T15:00:00Z",
+                          "finished": state3 == "finished", "finished_provisional": state3 != "upcoming", **f3}])
+
+
+def test_clubs_refetched_when_a_fixture_first_counts_and_once_more_when_finished(monkeypatch, tmp_path):
+    """A club's players are fetched when its match turns finished_provisional, and once more when FPL marks it
+    finished; not on the runs in between, nor after (data_checked or not)."""
     calls = []
-    rounds = {1: [1, 2, 3], 2: [1, 2, 3], 3: [1, 2], 4: [1, 2]}
+    rounds = {1: [1, 2], 2: [1, 2], 3: [1, 2], 4: [1, 2]}
     _fake_api(monkeypatch, rounds, calls)
-    fx = pd.DataFrame({"id": [1, 2, 3], "event": [1, 2, 3], "finished": [True, True, True],
-                       "kickoff_time": ["2026-09-01T15:00:00Z", "2026-09-02T15:00:00Z", "2026-09-03T15:00:00Z"],
-                       "team_h": [1, 1, 1], "team_a": [3, 3, 2]})
-    cached = p1._fetch_fresh_history(boot())           # holds fixture 3 (A v B, GW3) already
-    calls.clear()
-    full, n = p1.update_history_incremental(cached, boot(checked=False), fx)   # GW3 not checked yet
-    assert sorted(calls) == [1, 2, 3]                  # A (1, 2) and B (3) refetched although fixture 3 is cached
-    calls.clear()
-    full, n = p1.update_history_incremental(full, boot(checked=True), fx)      # GW3 checked: done
-    assert calls == [] and n == 0
+    monkeypatch.setattr(p1, "CACHE_FILE", str(tmp_path / "player_history_cache.csv"))
+    monkeypatch.setattr(p1, "check_cache_staleness", lambda *a: False)
+    monkeypatch.setattr(p1, "fetch_current_gw", lambda b: 3)
+    p1.build_player_history_df(boot(), fixtures_df=_fixtures("upcoming"))     # first run: everyone
+    rounds.update({1: [1, 2, 3], 2: [1, 2, 3], 3: [1, 2, 3]})
+    per_run = []
+    for state, checked in [("provisional", False), ("provisional", False), ("finished", False),
+                           ("finished", False), ("finished", True)]:
+        calls.clear()
+        p1.build_player_history_df(boot(checked=checked), fixtures_df=_fixtures(state))
+        per_run.append(sorted(calls))
+    assert per_run == [[1, 2, 3], [], [1, 2, 3], [], []]   # A (players 1, 2) and B (3); C (4) never
 
 
 def test_everyone_refetched_when_the_last_full_fetch_is_a_week_old(monkeypatch, tmp_path):

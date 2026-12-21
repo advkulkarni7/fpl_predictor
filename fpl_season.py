@@ -40,6 +40,13 @@ def counted_fixture_ids(fixtures: pd.DataFrame | Iterable[dict] | None) -> set[i
             and all(k not in f or _present(f.get(k)) for k in ("team_h_score", "team_a_score", "stats"))}
 
 
+def finished_fixture_ids(fixtures: pd.DataFrame | Iterable[dict] | None) -> set[int]:
+    """The fixtures FPL has marked finished (its figures processed), not just finished_provisional: the data
+    job fetches a club's history once more when one of its counted fixtures gets there."""
+    rows = fixtures.to_dict("records") if hasattr(fixtures, "to_dict") else fixtures
+    return {int(f["id"]) for f in rows or [] if _yes(f.get("finished"))}
+
+
 def prior_season(first_deadline: str) -> str:
     """'2025-26' for a season whose GW1 deadline is in 2026."""
     y = datetime.fromisoformat(str(first_deadline).replace("Z", "+00:00")).year

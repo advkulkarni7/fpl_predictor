@@ -611,11 +611,11 @@ Every hour the data job collects football news from free sources and the AI turn
 - [x] **The fix**: one helper, `fpl_season.counted_fixture_ids`. A fixture counts once FPL marks it `finished_provisional` (or `finished`) and its score and stats are present. A match in play, not started, or without stats counts nowhere. It is used in:
   - `fpl_model_v2._played` (the counted fixtures the player rows hold), so `load_live_data` (production), `load_data`, `load_vaastav_season` and `_load_last_season` build the team table and the player rows from exactly the same fixtures;
   - `fpl_model_v2.project_live`: the fixtures sent for odds are the ones not counted (was `finished != True`);
-  - `fpl_phase1_model._teams_to_refetch`: a newly counted fixture refetches its clubs (was `finished`); as before, they're refetched until FPL marks the GW `data_checked`;
+  - `fpl_phase1_model._teams_to_refetch`: a newly counted fixture refetches its clubs (was `finished`); see the refetch rule below;
   - `fpl_phase1_model._counted_rows`, in the incremental and the full fetch: the history cache keeps only rows of counted fixtures. The old model and `fpl_phase2_fixtures`' team form and difficulty work from that history.
   - **Not changed**, because they pick gameweeks rather than fixtures, or score finished and checked data: `fetch_current_gw`, `tracking.score_finished`, `jobs/precompute_due.py`, `fpl_dashboard.py` (events' `finished`), and the analysis scripts on past seasons (`backtest.py`, `walk_forward_v2.py`, `exp_cleansheets.py`, `retune.py`, `season_stats.py`).
   - `backend_reload` now lists `fpl_season` first, because both backend modules import it.
-  - **Cost**: during a gameweek the data job refetches each club once its match is provisional, and again each run until FPL checks the GW. That's up to all 20 clubs' players per run in that window, where before nothing was refetched until the GW was finished.
+  - **The refetch rule** (Advait, 21 Dec, replacing "refetch until FPL marks the GW `data_checked`"): a club's players are fetched when one of its fixtures first counts (provisional), and once more when FPL marks that fixture `finished`; not on the runs in between, nor after. The cache's notes (`player_history_cache.meta.json`, kept with the CSV by the workflow's cache) list the fixtures fetched before they were finished (`fetched_before_finished`, `_note_fetched_early`). A correction FPL makes after `finished` (up to `data_checked`) arrives with the weekly full fetch; until then `tracking.score_finished` scores a GW from the rows fetched at `finished`. So each club is fetched about twice a gameweek instead of every run from provisional to checked. Test: `test_clubs_refetched_when_a_fixture_first_counts_and_once_more_when_finished` (five runs through the real cache file; it fails on the rule before).
 - [x] **Tests** (`tests/test_counted_fixtures.py`; each fails on main's code):
   - the helper, on finished, provisional, in-play, provisional-without-stats and upcoming fixtures (as records, as a DataFrame, and with stats as CSV text);
   - a provisional fixture is in both tables, and one in play or without stats is in neither;
@@ -630,7 +630,7 @@ Every hour the data job collects football news from free sources and the AI turn
     - 54837: the transfers Van Hecke → De Cuyper, Kinsky → Tzolakis, Gibbs-White → Ødegaard (use now, +1.4) become Jacquet → Gabriel, Vuskovic → De Cuyper, B.Fernandes → Wirtz (a close call, 336.3 vs 335.9). Captain Haaland; no chips left.
     - 863740: unchanged (close call, Isak → Calvert-Lewin; captain Haaland; no chips left).
   - **Two-season ranking test**, with the fix: both seasons' v2 tables and the ranking are identical to main's (2025/26 All mix 0.483056, 2026/27 All mix 0.453426).
-  - **Suite**: 803 passed, 2 skipped (`pytest -n 4` at below-normal priority, exit 0). `test_backend_reload`'s pinned head of the list is now `fpl_season`, `fpl_phase1_model` (its dependency-order test passed as it was).
+  - **Suite**: 803 passed, 2 skipped (`pytest -n 4` at below-normal priority, exit 0); with the refetch rule, 804 passed, 2 skipped (exit 0). `test_backend_reload`'s pinned head of the list is now `fpl_season`, `fpl_phase1_model` (its dependency-order test passed as it was).
   - **The app** on run A's data: Home, Transfers and Chips for 5558831, 54837 and 863740 run without an exception (the calls above come from them).
 
 ## Season-start updates (each summer, before the GW1 deadline)
