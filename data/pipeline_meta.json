@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T15:53:54.715754+00:00",
+  "generated_at": "2026-12-21T20:37:59.382584+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,8 +17,19 @@
       23,
       24
     ],
-    "odds_source": "football-data",
-    "fixtures_with_odds": 0,
+    "odds_source": "football-data + the-odds-api",
+    "fixtures_with_odds": 21,
+    "odds_api": {
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 498,
+      "credits_last": 1,
+      "last_call": "2026-12-21T20:37:50.030748+00:00"
+    },
+    "odds_checks": {
+      "used": 22,
+      "failed": []
+    },
     "news_returns": [
       {
         "player": "Lindel\u00f6f",
@@ -145,7 +156,7 @@
   },
   "row_count_predictions": 686,
   "row_count_fixture_scores": 686,
-  "row_count_history": 9953,
+  "row_count_history": 10429,
   "files": {
     "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
     "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
@@ -165,17 +176,17 @@
   "news_facts": {
     "status": "ok",
     "model": "openai/gpt-oss-20b",
-    "sent": 40,
-    "tokens": 5491,
+    "sent": 33,
+    "tokens": 3472,
     "requests": 2,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
-    "facts": 35,
-    "no_fact": 2,
-    "irrelevant": 3,
-    "pending": 10,
-    "tokens_24h": 12886,
-    "requests_24h": 6,
-    "at": "2026-12-21T18:53:16+00:00"
+    "facts": 23,
+    "no_fact": 3,
+    "irrelevant": 7,
+    "pending": 0,
+    "tokens_24h": 16358,
+    "requests_24h": 8,
+    "at": "2026-12-21T20:37:59+00:00"
   }
 }
