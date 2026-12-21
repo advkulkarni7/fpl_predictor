@@ -119,6 +119,13 @@ def test_the_sources_used_each_have_their_time(ai):
     assert an.sources_used("No citations here.", out["sources"]) == out["sources"]
 
 
+def test_a_part_cut_for_length_takes_its_sources_with_it(ai, monkeypatch):
+    monkeypatch.setattr(an, "CONTEXT_MAX_CHARS", 1000)         # room for the calls, squad and rules, not Saka
+    out = ask("Is Saka fit?")
+    assert "=== PLAYER: Saka" not in ai[0]["context"]
+    assert out["sources"] == [{"name": "The app's figures", "when": "20 Dec 12:53 UTC"}]
+
+
 def test_an_answer_is_cached_per_question_team_and_data_version(ai):
     first = ask("Roll or use?")
     assert not first["cached"] and first["tokens"] == 2500

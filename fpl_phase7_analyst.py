@@ -120,6 +120,7 @@ DAY_USED = "The AI has used today's free allowance \u2013 try again tomorrow"
 SYSTEM_PROMPT = """You are the FPL analyst inside this app. Answer only from the context: the app's own figures, FPL's news and the news facts collected in the last 7 days.
 Rules:
 - Under 120 words, plain words, FPL short names.
+- Match odds in the context are the bookmakers' chances for the next GW; cite them like news, e.g. (bookmakers via football-data, 3h ago).
 - Every news fact you use names its source and time in brackets as the context gives them, e.g. (BBC, 2h ago) or (FPL, 3h ago). The app's figures are (app).
 - If the context has no recent news on a player you discuss, say "No news on <name> in the last 7 days."
 - The app's calls (transfer, captain, chips) are for the next deadline and come first. If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
@@ -369,6 +370,23 @@ def build_player_context(row: pd.Series, element: dict | None, news_data: dict, 
     return "\n".join(lines), sources
 
 
+def build_odds_context(odds_data: dict | None, team_ids: set, team_names: dict,
+                       now: datetime) -> tuple[str, dict | None]:
+    """The bookmakers' match-result chances for the next GW's fixtures of the given clubs (data/odds.json,
+    from the data job), and its source with how long ago; ('', None) when there are none."""
+    fixtures = [f for f in (odds_data or {}).get("fixtures", []) or []
+                if f.get("team_h") in team_ids or f.get("team_a") in team_ids]
+    if not fixtures:
+        return "", None
+    ago = news.ago_text((odds_data or {}).get("fetched_at"), now)
+    src = " + ".join(sorted({f.get("source", "") for f in fixtures}))
+    lines = [f"=== MATCH ODDS, GW{odds_data.get('next_gw', '?')} (bookmakers via {src}, {ago}) ==="]
+    lines += [f"{team_names.get(f['team_h'], f['team_h'])} v {team_names.get(f['team_a'], f['team_a'])}: "
+              f"home win {round(f['p_home'] * 100)}%, draw {round(f['p_draw'] * 100)}%, "
+              f"away win {round(f['p_away'] * 100)}%" for f in fixtures]
+    return "\n".join(lines), {"name": f"Bookmaker odds ({src})", "when": ago, "cite": "bookmaker"}
+
+
 def build_comparison_context(rows: list[pd.Series]) -> str:
     """Two players side by side with the Scout compare's rows and facts (transfer_maths.compare_players)."""
     import transfer_maths as tm
@@ -413,7 +431,7 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
                      bank_balance: float, free_transfers: int, available_chips: list, current_gw: int,
                      chance_map: dict, deadline_status: dict, bootstrap: dict | None = None,
                      transfers: dict | None = None, chip_plan: str = "", calls: dict | None = None,
-                     news_data: dict | None = None, data_time: str = "",
+                     news_data: dict | None = None, data_time: str = "", odds_data: dict | None = None,
                      now: datetime | None = None) -> tuple[str, list[dict]]:
     """(the prompt's context, the sources it holds with their times). The app's figures first, then the
     players the question is about, each with FPL's news and the collected facts."""
@@ -421,13 +439,14 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
     news_data = news_data or news.empty()
     elements = {int(e["id"]): e for e in (bootstrap or {}).get("elements", []) or []}
     intent = detect_question_intent(question)
-    parts = [f"[{deadline_context_text(deadline_status)} Data: {data_time or 'unknown'}]\n"
-             + build_calls_context(calls, chip_plan, current_gw + 1),
-             build_squad_context(my_team, xi_result, bank_balance, free_transfers, available_chips, current_gw),
-             "=== RULES ===\n" + RULES_2026_27]
-    sources = [{"name": "The app's figures", "when": data_time or "the latest data"}]
+    app = [{"name": "The app's figures", "when": data_time or "the latest data"}]
+    # (text, the sources it holds): a part cut for length takes its sources with it
+    parts = [(f"[{deadline_context_text(deadline_status)} Data: {data_time or 'unknown'}]\n"
+              + build_calls_context(calls, chip_plan, current_gw + 1), app),
+             (build_squad_context(my_team, xi_result, bank_balance, free_transfers, available_chips, current_gw), []),
+             ("=== RULES ===\n" + RULES_2026_27, [])]
     if (intent["about_transfer"] or intent["about_captain"]) and (calls or {}).get("transfer") != FREE_HIT_CALL:
-        parts.append(build_transfer_context(transfers))       # in a Free Hit week no single move applies (as Home)
+        parts.append((build_transfer_context(transfers), []))   # in a Free Hit week no single move applies (as Home)
 
     rows = enriched_df.drop_duplicates("player_id").set_index(enriched_df.drop_duplicates("player_id")["player_id"].astype(int))
     wanted: list[int] = []
@@ -448,20 +467,24 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
     wanted = [p for p in dict.fromkeys(wanted) if p in rows.index][:MAX_PLAYERS_IN_CONTEXT]
     squad = set(my_team["player_id"].astype(int))
     if intent["about_injury"] and not any(p in squad for p in wanted):
-        parts.append(f"No squad player has an FPL flag or news in the last {news.KEEP_DAYS} days.")
+        parts.append((f"No squad player has an FPL flag or news in the last {news.KEEP_DAYS} days.", []))
     for pid in wanted:
-        text, used = build_player_context(rows.loc[pid], elements.get(pid), news_data, current_gw, now, pid in squad)
-        parts.append(text)
-        sources += used
+        parts.append(build_player_context(rows.loc[pid], elements.get(pid), news_data, current_gw, now, pid in squad))
     named_rows = [rows.loc[p] for p in named if p in rows.index]
     if len(named_rows) >= 2:
-        parts.append(build_comparison_context(named_rows[:2]))
+        parts.append((build_comparison_context(named_rows[:2]), []))
+    clubs = {int(e.get("team") or 0) for p, e in elements.items() if p in wanted}
+    odds_text, odds_src = build_odds_context(odds_data, clubs, {int(t["id"]): t.get("name", "")
+                                                                for t in (bootstrap or {}).get("teams", [])}, now)
+    if odds_text:
+        parts.append((odds_text, [odds_src]))
 
-    context = ""
-    for part in parts:                       # the app's figures first; later parts are cut if too long
+    context, sources = "", []
+    for part, used in parts:                 # the app's figures first; later parts are cut if too long
         if len(context) + len(part) + 2 > CONTEXT_MAX_CHARS:
             break
         context = f"{context}\n\n{part}" if context else part
+        sources += used
     seen, unique = set(), []
     for s in sources:
         key = (s["name"], s["when"])
@@ -472,10 +495,11 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
 
 
 def sources_used(answer: str, sources: list[dict]) -> list[dict]:
-    """The sources the answer cites (by name), the app's figures always; all of them when it cites none."""
+    """The sources the answer cites (by name, or a source's "cite" word), the app's figures always; all of
+    them when it cites none. Each as {name, when}."""
     text = (answer or "").lower()
-    cited = [s for s in sources if s["name"] == "The app's figures" or s["name"].lower() in text]
-    return cited if len(cited) > 1 else sources
+    cited = [s for s in sources if s["name"] == "The app's figures" or s.get("cite", s["name"]).lower() in text]
+    return [{"name": s["name"], "when": s["when"]} for s in (cited if len(cited) > 1 else sources)]
 
 
 # ─────────────────────────────────────────
@@ -571,7 +595,7 @@ def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame,
                 chance_map: dict, bootstrap: dict | None = None, chat_history: list | None = None,
                 transfers: dict | None = None, chip_plan: str = "", calls: dict | None = None,
                 news_data: dict | None = None, team_id: int = 0, data_version: str = "",
-                data_time: str = "") -> dict:
+                data_time: str = "", odds_data: dict | None = None) -> dict:
     """An answer: {"answer", "sources": [{"name", "when"}], "busy", "cached", "tokens"}. A rate limit or a
     timeout gives the one busy line (never an exception); answers are cached per question, team and data
     version."""
@@ -584,7 +608,7 @@ def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame,
     deadline_status = get_deadline_status(bootstrap or {}, current_gw)
     context, sources = assemble_context(question, my_team, enriched_df, xi_result, bank_balance, free_transfers,
                                         available_chips, current_gw, chance_map, deadline_status, bootstrap,
-                                        transfers, chip_plan, calls, news_data, data_time)
+                                        transfers, chip_plan, calls, news_data, data_time, odds_data)
     try:
         reply = (call_gemini if _provider() == "gemini" else call_groq)(question, context, chat_history)
     except ai_client.AIBusy as exc:

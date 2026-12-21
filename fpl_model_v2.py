@@ -1002,72 +1002,172 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
     return Data(bootstrap, fx, pm, tm, ls_tm, ls_player, team_names, deadlines, players, season=season)
 
 
-def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, odds_api_key: str | None = None):
-    """Expected goals implied by upcoming EPL odds, per fixture id (or None if no source has any).
-    Sources, in order: football-data.co.uk fixtures.csv (E0 rows), then The Odds API if a key is set."""
-    import io
-    import requests
-    from scipy.optimize import minimize as _min
+FOOTBALL_DATA_URL = "https://www.football-data.co.uk/fixtures.csv"
+ODDS_API_URL = "https://api.the-odds-api.com/v4/sports/soccer_epl/odds"
+# The Odds API's free plan: 500 credits a month, reset on the 1st; a call costs markets x regions credits.
+# One market (match result) and one region: 1 credit a call; at most one call every 6 hours and only when
+# football-data has no odds for the next GW, so at most 4 a day (124 in a 31-day month).
+ODDS_API_MARKETS = "h2h"
+ODDS_API_REGIONS = "uk"
+ODDS_API_MIN_HOURS = 6.0
+_GOALS = np.arange(11)            # 0-10 goals each side: the score grid for the market's expected goals
 
-    name_to_id = {v: k for k, v in team_names.items()}
-    alias = {"Man United": "Man Utd", "Manchester United": "Man Utd", "Tottenham": "Spurs",
-             "Tottenham Hotspur": "Spurs", "Coventry": "Coventry City", "Hull": "Hull City",
-             "Ipswich": "Ipswich Town", "Manchester City": "Man City", "Nottingham Forest": "Nott'm Forest",
-             "Newcastle United": "Newcastle", "Brighton and Hove Albion": "Brighton", "Leeds United": "Leeds",
-             "Wolverhampton Wanderers": "Wolves", "West Ham United": "West Ham", "AFC Bournemouth": "Bournemouth",
-             "Sunderland AFC": "Sunderland"}
-    tid = lambda n: name_to_id.get(alias.get(n, n))
-    g = np.arange(11)
 
-    def lambdas(ph, pa, po):
-        def loss(x):
-            grid = np.outer(poisson.pmf(g, np.exp(x[0])), poisson.pmf(g, np.exp(x[1])))
-            over = grid[(g[:, None] + g[None, :]) >= 3].sum()
-            return (np.tril(grid, -1).sum() - ph) ** 2 + (np.triu(grid, 1).sum() - pa) ** 2 + (over - po) ** 2
-        r = _min(loss, np.log([1.4, 1.1]), method="Nelder-Mead")
-        return float(np.exp(r.x[0])), float(np.exp(r.x[1]))
+def _club_ids(team_names: dict) -> dict:
+    """{a name the odds sources use: FPL team id}: FPL's names and news.CLUB_ALIASES."""
+    import news
+    out = {v: k for k, v in team_names.items()}
+    for fpl_name, aliases in news.CLUB_ALIASES.items():
+        if fpl_name in out:
+            out.update({a: out[fpl_name] for a in aliases})
+    return out
 
+
+def market_lambdas(p_home: float, p_away: float, p_over: float | None = None) -> tuple[float, float]:
+    """Expected goals (home, away) whose Poisson scores give the market's home and away win chances (and its
+    over-2.5 chance when known). From the match result alone the draw chance sets the total: on 2025/26's
+    380 matches that scored the actual results as well as the fit with over/under (log-likelihood per match
+    -2.877 vs -2.878; analysis in docs/PLAN.md, item 5)."""
+    g = _GOALS
+
+    def loss(x):
+        grid = np.outer(poisson.pmf(g, np.exp(x[0])), poisson.pmf(g, np.exp(x[1])))
+        out = (np.tril(grid, -1).sum() - p_home) ** 2 + (np.triu(grid, 1).sum() - p_away) ** 2
+        if p_over is not None:
+            out += (grid[(g[:, None] + g[None, :]) >= 3].sum() - p_over) ** 2
+        return out
+    r = minimize(loss, np.log([1.4, 1.1]), method="Nelder-Mead")
+    return float(np.exp(r.x[0])), float(np.exp(r.x[1]))
+
+
+def football_data_rows(csv_text: str, ids: dict) -> list[dict]:
+    """Premier League rows (E0) of football-data's fixtures.csv with match-result and over/under averages:
+    {team_h, team_a, p_home, p_draw, p_away, p_over, source}."""
+    d = pd.read_csv(io.StringIO(csv_text))
     rows = []
-    try:  # football-data.co.uk
-        r = requests.get("https://www.football-data.co.uk/fixtures.csv", timeout=30)
-        r.raise_for_status()
-        d = pd.read_csv(io.StringIO(r.content.decode("utf-8-sig", errors="replace")))
-        for _, x in d[d["Div"] == "E0"].iterrows():
-            h, a = tid(x.HomeTeam), tid(x.AwayTeam)
-            if h and a and pd.notna(x.get("AvgH")) and pd.notna(x.get("Avg>2.5")):
-                inv = np.array([1 / x.AvgH, 1 / x.AvgD, 1 / x.AvgA]); inv /= inv.sum()
-                ou = np.array([1 / x["Avg>2.5"], 1 / x["Avg<2.5"]]); ou /= ou.sum()
-                rows.append((h, a, *lambdas(inv[0], inv[2], ou[0]), "football-data"))
+    for _, x in d[d["Div"] == "E0"].iterrows():
+        h, a = ids.get(x.HomeTeam), ids.get(x.AwayTeam)
+        if h and a and pd.notna(x.get("AvgH")) and pd.notna(x.get("Avg>2.5")):
+            inv = np.array([1 / x.AvgH, 1 / x.AvgD, 1 / x.AvgA]); inv /= inv.sum()
+            ou = np.array([1 / x["Avg>2.5"], 1 / x["Avg<2.5"]]); ou /= ou.sum()
+            rows.append({"team_h": int(h), "team_a": int(a), "p_home": float(inv[0]), "p_draw": float(inv[1]),
+                         "p_away": float(inv[2]), "p_over": float(ou[0]), "source": "football-data"})
+    return rows
+
+
+def odds_api_rows(events: list, ids: dict) -> list[dict]:
+    """The Odds API's match-result (h2h) prices, averaged over bookmakers, as normalised chances:
+    {team_h, team_a, p_home, p_draw, p_away, p_over: None, source}."""
+    rows = []
+    for ev in events or []:
+        h, a = ids.get(ev.get("home_team")), ids.get(ev.get("away_team"))
+        hp, dp, ap = [], [], []
+        for bk in ev.get("bookmakers", []) or []:
+            for mk in bk.get("markets", []) or []:
+                o = {oc["name"]: oc["price"] for oc in mk.get("outcomes", []) or []}
+                if mk.get("key") == "h2h" and {ev["home_team"], ev["away_team"], "Draw"} <= set(o):
+                    hp.append(o[ev["home_team"]]); ap.append(o[ev["away_team"]]); dp.append(o["Draw"])
+        if h and a and hp:
+            inv = 1 / np.array([np.mean(hp), np.mean(dp), np.mean(ap)]); inv /= inv.sum()
+            rows.append({"team_h": int(h), "team_a": int(a), "p_home": float(inv[0]), "p_draw": float(inv[1]),
+                         "p_away": float(inv[2]), "p_over": None, "source": "the-odds-api"})
+    return rows
+
+
+def covers_gw(rows: list[dict], fixtures_df: pd.DataFrame, gw: int) -> bool:
+    """Some row prices a fixture of the given GW."""
+    fx = fixtures_df[fixtures_df["event"] == gw]
+    pairs = {(int(h), int(a)) for h, a in zip(fx["team_h"], fx["team_a"])}
+    return any((r["team_h"], r["team_a"]) in pairs for r in rows)
+
+
+def odds_api_due(last_call: str | None, now: pd.Timestamp) -> bool:
+    """The Odds API may be called: never called, or the last call was ODDS_API_MIN_HOURS or more ago."""
+    try:
+        last = pd.Timestamp(last_call)
+    except (TypeError, ValueError):
+        return True
+    if pd.isna(last):
+        return True
+    last = last.tz_localize("UTC") if last.tzinfo is None else last
+    return (now - last) >= pd.Timedelta(hours=ODDS_API_MIN_HOURS)
+
+
+def _football_data_text() -> str:
+    """football-data.co.uk's upcoming fixtures with odds, as text."""
+    import requests
+    r = requests.get(FOOTBALL_DATA_URL, timeout=30)
+    r.raise_for_status()
+    return r.content.decode("utf-8-sig", errors="replace")
+
+
+def _odds_api_call(key: str, ids: dict) -> tuple[list[dict], dict]:
+    """One call (1 credit): the rows and the credits from the response headers."""
+    import requests
+    r = requests.get(ODDS_API_URL, params={"apiKey": key, "regions": ODDS_API_REGIONS, "markets": ODDS_API_MARKETS,
+                                           "oddsFormat": "decimal"}, timeout=30)
+    r.raise_for_status()
+    credits = {k: int(r.headers[h]) for k, h in (("credits_left", "x-requests-remaining"),
+                                                   ("credits_used", "x-requests-used"),
+                                                   ("credits_last", "x-requests-last"))
+               if str(r.headers.get(h, "")).strip().isdigit()}
+    return odds_api_rows(r.json(), ids), credits
+
+
+def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, next_gw: int,
+                            odds_api_key: str | None = None, saved: dict | None = None, now=None,
+                            fetch_football_data=None, call_odds_api=None):
+    """(the market's expected goals per fixture id or None, its source, the odds record for data/odds.json).
+
+    football-data.co.uk first (match result + over/under). Only when it has no odds for the next GW: The Odds
+    API (match result, one region), at most once every ODDS_API_MIN_HOURS; between calls the last call's
+    prices (saved: the previous data/odds.json) are used again for the fixtures not yet played."""
+    import requests
+    now = pd.Timestamp(now or pd.Timestamp.now(tz="UTC"))
+    ids = _club_ids(team_names)
+    saved_api = (saved or {}).get("odds_api") or {}
+    api = {k: saved_api[k] for k in ("last_call", "credits_left", "credits_used", "credits_last", "rows")
+           if k in saved_api}
+    api.update({"called": False})
+    rows: list[dict] = []
+    try:
+        rows = football_data_rows((fetch_football_data or _football_data_text)(), ids)
     except (requests.RequestException, ValueError, KeyError, AttributeError) as exc:
         print(f"Match odds from football-data.co.uk unavailable: {exc}")
-    if not rows and odds_api_key:
-        try:  # The Odds API: one call, h2h + totals (2 credits)
-            r = requests.get("https://api.the-odds-api.com/v4/sports/soccer_epl/odds",
-                             params={"apiKey": odds_api_key, "regions": "uk", "markets": "h2h,totals",
-                                     "oddsFormat": "decimal"}, timeout=30)
-            r.raise_for_status()
-            for ev in r.json():
-                h, a = tid(ev["home_team"]), tid(ev["away_team"])
-                hp, dp, ap, ov, un = [], [], [], [], []
-                for bk in ev.get("bookmakers", []):
-                    for mk in bk.get("markets", []):
-                        o = {oc["name"]: oc for oc in mk["outcomes"]}
-                        if mk["key"] == "h2h" and {ev["home_team"], ev["away_team"], "Draw"} <= set(o):
-                            hp.append(o[ev["home_team"]]["price"]); ap.append(o[ev["away_team"]]["price"]); dp.append(o["Draw"]["price"])
-                        if mk["key"] == "totals" and "Over" in o and o["Over"].get("point") == 2.5:
-                            ov.append(o["Over"]["price"]); un.append(o["Under"]["price"])
-                if h and a and hp and ov:
-                    inv = 1 / np.array([np.mean(hp), np.mean(dp), np.mean(ap)]); inv /= inv.sum()
-                    ou = 1 / np.array([np.mean(ov), np.mean(un)]); ou /= ou.sum()
-                    rows.append((h, a, *lambdas(inv[0], inv[2], ou[0]), "the-odds-api"))
+    if covers_gw(rows, fixtures_df, next_gw):
+        api["why"] = "football-data has the next GW's odds"
+    elif not odds_api_key:
+        api["why"] = "no ODDS_API_KEY"
+    elif odds_api_due(api.get("last_call"), now):
+        try:
+            got, credits = (call_odds_api or _odds_api_call)(odds_api_key, ids)
+            api.update({"called": True, "last_call": now.isoformat(), "rows": got, **credits,
+                        "why": "football-data has no odds for the next GW"})
+            print(f"The Odds API: {len(got)} fixtures, credits left {credits.get('credits_left')}")
         except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-            print(f"Match odds from The Odds API unavailable: {type(exc).__name__}")   # no URL: it has the key
+            api["why"] = f"call failed ({type(exc).__name__})"       # no URL in the log: it has the key
+            print(f"Match odds from The Odds API unavailable: {type(exc).__name__}")
+    else:
+        api["why"] = f"last call under {ODDS_API_MIN_HOURS:.0f} h ago: its prices are used again"
+    if not covers_gw(rows, fixtures_df, next_gw):
+        have = {(r["team_h"], r["team_a"]) for r in rows}
+        rows += [r for r in api.get("rows") or [] if (r["team_h"], r["team_a"]) not in have]
+    record = {"fetched_at": now.isoformat(), "next_gw": int(next_gw), "odds_api": api, "fixtures": []}
     if not rows:
-        return None, "none"
-    mk = pd.DataFrame(rows, columns=["team_h", "team_a", "lam_h_mkt", "lam_a_mkt", "source"])
-    out = fixtures_df[["id", "team_h", "team_a"]].merge(mk, on=["team_h", "team_a"], how="left")
-    # Only fixtures that have not kicked off yet, so last week's odds never leak in.
-    return out.set_index("id")[["lam_h_mkt", "lam_a_mkt"]], mk["source"].iloc[0]
+        return None, "none", record
+    rows = [{**r, "lam_h_mkt": lam[0], "lam_a_mkt": lam[1]}
+            for r in rows for lam in [market_lambdas(r["p_home"], r["p_away"], r.get("p_over"))]]
+    mk = pd.DataFrame(rows)
+    # Only fixtures that have not kicked off yet (fixtures_df is the unfinished ones), so last week's odds
+    # never leak in.
+    out = fixtures_df[["id", "event", "team_h", "team_a"]].merge(mk, on=["team_h", "team_a"], how="left")
+    used = out.dropna(subset=["lam_h_mkt"])
+    record["fixtures"] = [{"gw": int(f.event), "team_h": int(f.team_h), "team_a": int(f.team_a),
+                           "p_home": round(f.p_home, 3), "p_draw": round(f.p_draw, 3), "p_away": round(f.p_away, 3),
+                           "source": f.source} for f in used.itertuples()
+                          if pd.notna(f.event) and int(f.event) == int(next_gw)]
+    sources = sorted(set(used["source"])) or sorted(set(mk["source"]))
+    return out.set_index("id")[["lam_h_mkt", "lam_a_mkt"]], " + ".join(sources), record
 
 
 def ppg90_live(history_df: pd.DataFrame, bootstrap: dict) -> pd.Series:
@@ -1149,12 +1249,15 @@ def return_ramp(info: dict, k: int) -> float:
 
 
 def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.DataFrame, next_gw: int,
-                 prior_dir: Path, odds_api_key: str | None = None, n_weeks: int = N_WEEKS) -> tuple[pd.DataFrame, dict]:
+                 prior_dir: Path, odds_api_key: str | None = None, n_weeks: int = N_WEEKS,
+                 odds_saved: dict | None = None) -> tuple[pd.DataFrame, dict]:
     """v2 projections per player for next_gw .. next_gw + n_weeks - 1 (as of the next deadline).
 
-    Returns (per-player frame with v2_gw{g}, v2_lo, v2_hi for the next GW; info dict)."""
+    Returns (per-player frame with v2_gw{g}, v2_lo, v2_hi for the next GW; info dict, whose "odds_record" is
+    data/odds.json's contents). odds_saved: the previous data/odds.json (The Odds API's 6-hour rule)."""
     data = load_live_data(bootstrap, fixtures_df, history_df, prior_dir)
-    odds, source = upcoming_market_lambdas(fixtures_df[fixtures_df["finished"] != True], data.team_names, odds_api_key)
+    odds, source, odds_record = upcoming_market_lambdas(fixtures_df[fixtures_df["finished"] != True], data.team_names,
+                                                        next_gw, odds_api_key, odds_saved)
     data.odds = odds
     m = ModelV2(data)
     # Live-only: FPL news return dates ("Expected back 27 Dec") replace the generic recovery ramp.
@@ -1177,7 +1280,10 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
         if gw == next_gw:
             out["v2_lo"] = per["lo"].reindex(out.index).fillna(0.0)
             out["v2_hi"] = per["hi"].reindex(out.index).fillna(0.0)
+    api = odds_record["odds_api"]
     info = {"weeks": weeks, "odds_source": source, "fixtures_with_odds": with_odds,
+            "odds_api": {k: api[k] for k in ("called", "why", "credits_left", "credits_last", "last_call") if k in api},
+            "odds_record": odds_record,
             "news_returns": [{"player": v["name"], "news": v["news"], "return_gw": v["return_gw"]}
                              for v in m.live_overrides.values()]}
     return out, info
