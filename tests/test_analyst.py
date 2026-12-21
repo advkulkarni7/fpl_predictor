@@ -94,16 +94,16 @@ def test_a_player_asked_about_comes_with_projections_start_chances_and_dated_new
     assert "News: Saka: hamstring injury, out for three weeks (BBC, 2h ago)" in ctx
 
 
-def test_a_google_news_fact_on_its_own_isnt_sent_to_the_analyst():
-    """Only the News view shows a Google News fact that FPL or a direct source doesn't back."""
+def test_an_unconfirmed_fact_on_its_own_isnt_sent_to_the_analyst():
+    """Only the News view shows an unconfirmed fact (Reddit) that FPL or a direct source doesn't back."""
     row = squad().iloc[0]
-    item = {**NEWS["items"][0], "id": "g", "feed": "google_news", "source": "AFP.com", "player_id": 1,
+    item = {**NEWS["items"][0], "id": "g", "feed": "reddit", "source": "r/FantasyPL", "player_id": 1,
             "fact": "Haaland: knee injury, out", "headline": "Haaland out with knee injury"}
     text, sources = an.build_player_context(row, None, {**news.empty(), "items": [item]}, 15, NOW, in_squad=True)
     assert "knee injury" not in text and "No confirmed news on Haaland; there are unconfirmed" in text and sources == []
     backed = {**item, "id": "b", "feed": "bbc", "source": "BBC", "fact": "Haaland: knee, out"}
     text, _ = an.build_player_context(row, None, {**news.empty(), "items": [item, backed]}, 15, NOW, in_squad=True)
-    assert "News: Haaland: knee injury, out (AFP.com, 2h ago)" in text
+    assert "News: Haaland: knee injury, out (r/FantasyPL, 2h ago)" in text
 
 
 def test_a_fact_whose_headline_backs_no_status_isnt_sent_to_the_analyst():
@@ -115,14 +115,14 @@ def test_a_fact_whose_headline_backs_no_status_isnt_sent_to_the_analyst():
 
 
 def test_a_player_with_only_unconfirmed_reports_gets_a_pointer_to_the_news_view_not_the_reports(ai):
-    """Raya's 'injury, out' from AFP via Google News only (21 Dec): the analyst says there are unconfirmed
-    reports in the News view and never what they say; asked about the squad's injuries, he's included."""
-    gk = {**NEWS["items"][0], "id": "u", "feed": "google_news", "source": "AFP.com", "player_id": 5, "team_id": 17,
+    """An 'injury, out' from Reddit only: the analyst says there are unconfirmed reports in the News view and
+    never what they say; asked about the squad's injuries, he's included."""
+    gk = {**NEWS["items"][0], "id": "u", "feed": "reddit", "source": "r/FantasyPL", "player_id": 5, "team_id": 17,
           "headline": "Newcastle lose Pope to injury", "fact": "Pope: injury, out", "status": None}
     data = {**news.empty(), "items": [gk]}
     text, sources = an.build_player_context(squad().iloc[4], None, data, 15, NOW, in_squad=True)
     assert "No confirmed news on Pope; there are unconfirmed reports in the News view." in text
-    assert "injury, out" not in text and "AFP" not in text and sources == []
+    assert "injury, out" not in text and "FantasyPL" not in text and sources == []
     assert news.unconfirmed_only(data, 5, NOW) and not news.unconfirmed_only(news.empty(), 5, NOW)
     assert "start what you say about him with that sentence word for word" in an.SYSTEM_PROMPT
     assert "never say what the reports might say" in an.SYSTEM_PROMPT
@@ -132,7 +132,7 @@ def test_a_player_with_only_unconfirmed_reports_gets_a_pointer_to_the_news_view_
     an.run_analyst("Any injury news on my players?", sq, sq, xi, 0.5, 1, [], 15, {}, bootstrap=bootstrap(),
                    chip_plan="", calls={}, news_data=data, team_id=5558831, data_version="v9")
     ctx = ai[-1]["context"]
-    assert "=== PLAYER: Pope" in ctx and "unconfirmed reports in the News view" in ctx and "AFP" not in ctx
+    assert "=== PLAYER: Pope" in ctx and "unconfirmed reports in the News view" in ctx and "FantasyPL" not in ctx
 
 
 def test_the_transfer_part_quotes_the_transfers_pages_plan_cards():

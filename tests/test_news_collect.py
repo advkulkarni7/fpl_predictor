@@ -155,7 +155,9 @@ def test_only_headlines_naming_a_player_with_news_words_go_to_the_ai():
 
 def test_merge_keeps_new_items_worth_a_fact_once_and_drops_the_same_story_from_another_outlet():
     idx = news.name_index(bootstrap())
-    found = news.parse_rss(BBC_RSS, "bbc", "BBC") + news.parse_rss(GOOGLE_RSS, "google_news", "Google News")
+    # the two outlets' copies, as a dated feed lists them (Google News's own items are left out: news.dated)
+    found = news.parse_rss(BBC_RSS, "bbc", "BBC") + news.parse_rss(GOOGLE_RSS, "sky", "Sky Sports")
+    assert news.merge([], news.parse_rss(GOOGLE_RSS, "google_news", "Google News"), idx, NOW) == []
     items = news.merge([], found, idx, NOW)
     heads = [i["headline"] for i in items]
     assert heads.count("Gabriel injury blow for Arsenal ahead of Brentford trip") == 1
@@ -166,8 +168,8 @@ def test_merge_keeps_new_items_worth_a_fact_once_and_drops_the_same_story_from_a
 
 
 def test_prune_keeps_a_week_and_at_most_600_items_facts_first():
-    old = {"id": "old", "headline": "x", "published": news.iso(NOW - timedelta(days=8)), "state": "fact"}
-    many = [{"id": str(i), "headline": str(i), "published": news.iso(NOW - timedelta(minutes=i)),
+    old = {"id": "old", "feed": "bbc", "headline": "x", "published": news.iso(NOW - timedelta(days=8)), "state": "fact"}
+    many = [{"id": str(i), "feed": "bbc", "headline": str(i), "published": news.iso(NOW - timedelta(minutes=i)),
              "state": "fact" if i % 2 else "pending"} for i in range(700)]
     kept = news.prune([old] + many, NOW)
     assert len(kept) == news.MAX_ITEMS and "old" not in {k["id"] for k in kept}
