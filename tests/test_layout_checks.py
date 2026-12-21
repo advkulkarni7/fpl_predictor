@@ -50,6 +50,74 @@ def test_the_checks_also_cover_the_other_teams_and_states():
     assert set(lc.STUB_PAGES) <= set(lc.PAGES)
 
 
+# ── A2, A3: the top bar at its own height, everything inside it ───────────────────────────────────────
+
+def test_the_top_bar_keeps_its_height_in_its_slot():
+    # in the bars' slot Streamlit's flex: 1 1 0% shrank the bar to 37 px and the 44 px tabs stuck out of it
+    bar = floodlit.CSS.split(".st-key-fl_topbar { position: sticky;")[1].split("}")[0]
+    assert f"height: {floodlit.BAR_PX}px" in bar and "flex: 0 0 auto !important" in bar
+    assert floodlit.BAR_PX >= floodlit.TAP_PX
+
+
+def test_the_top_bar_check_looks_up_and_down_and_at_the_phone_sizes():
+    assert "q.top < br.top - 1" in lc.TOP_BAR_JS and "q.bottom > br.bottom + 1" in lc.TOP_BAR_JS
+    assert '[data-testid="stPageLink"] a' in lc.TOP_BAR_JS                     # the tab's pill, not only its text
+    assert "BAR_PHONE_WIDTHS" in CHECKS_SRC.split("def check_top_bar(")[1].split("\ndef ")[0]
+    assert all(lc.SIZES[str(w)][3] for w in lc.BAR_PHONE_WIDTHS)
+
+
+# ── A1 on a first visit: Streamlit's raw-HTML chunk loads after the first elements can arrive ────────────────
+# (Chrome measured 0.1-0.78 on Home at 360 and 1024 px with a fresh browser: the bars and Home's title drew before
+# the CSS applied, and the page's block, the bars and the title moved when it did)
+
+def test_nothing_is_drawn_unstyled_and_nothing_in_the_page_moves_when_the_css_applies():
+    top = SRC.split('TOP_SLOT = st.container(key="fl_top", height=1, border=False)')
+    assert len(top) == 2 and top[1].lstrip().startswith("with TOP_SLOT:\n    st.markdown(floodlit.one_style(")
+    assert 'with st.container(key="fl_bars", height=1, border=False):' in SRC              # held at 1 px
+    head = SRC.split('if section == "home":\n    with TOP_SLOT:')[1].split("\ndef ")[0]
+    assert "_head.markdown(_wide(HOME_HEAD_HTML + (ui_html.plan_wait_html(" in head        # one element
+    clear = SRC.split("def _clear_wait() -> None:")[1].split("\ndef ")[0]
+    assert "PLAN_WAIT.markdown(_wide(HOME_HEAD_HTML)" in clear                             # the title stays
+    css = floodlit.CSS
+    block = '[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"]'
+    assert f"{block} > *, .fl-wide {{ max-width: none !important;" in css                  # widened from inside
+    assert '[data-testid="stMainBlockContainer"] { padding-bottom: 48px !important; }' in css  # Streamlit's top kept
+    assert f'{block} > [data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{\n  width: 100% !important; margin-left: 0 !important; }}' in css
+    assert ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) { position: absolute !important; '
+            f"top: -{floodlit.STREAMLIT_TOP_PX}px;") in css
+    assert '[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap)) { display: none' in css
+
+
+def test_the_phones_tab_bar_is_drawn_once_the_page_is_on_a_sessions_first_run():
+    assert SRC.count("draw_bottom_bar()") == 3 + 1                         # its def, at once, in _stop, at the end
+    assert 'if st.session_state.get("_bottom_bar_seen"):' in SRC.split("HEADER_SLOT, BOTTOM_SLOT = render_nav_bars(")[1][:120]
+    assert "draw_bottom_bar()" in SRC.split("def _stop() -> None:")[1].split("\n    st.stop()")[0]
+    assert SRC.rstrip().endswith("draw_bottom_bar()         # on a session's first run, once the page is drawn")
+    after_bars = SRC.split("HEADER_SLOT, BOTTOM_SLOT = render_nav_bars(")[1]
+    assert after_bars.count("\n    st.stop()") == 1 and "st.stop()\n" not in after_bars.replace(
+        "\n    st.stop()\n", "", 1)                                         # every exit goes through _stop
+
+
+@pytest.mark.smoke
+@pytest.mark.parametrize("started", [True, False])
+def test_the_phones_tab_bar_is_there_after_a_first_run_and_after_one_that_stops_early(monkeypatch, started):
+    import fpl_phase1_model as p1
+    from streamlit.testing.v1 import AppTest
+    if not started:
+        def not_started(team_id, current_gw, history=None):
+            raise p1.TeamNotStarted(team_id, int(current_gw) + 1)
+        monkeypatch.setattr(p1, "fetch_transfer_info", not_started)
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.query_params["team_id"] = str(TEAM_ID)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    labels = [str(p.proto.label) for p in at.get("page_link")]
+    assert labels.count("More") == 1 and labels.count("Home") == 2, labels   # the bottom bar's five tabs, once
+    assert at.session_state["_bottom_bar_seen"]
+
+
 # ── A1 on the not-started screen (11452068): nothing drawn under Home's placeholder, tables at their height ──
 
 def test_the_pages_that_stop_early_take_homes_placeholder_down_before_they_draw():

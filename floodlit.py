@@ -54,6 +54,7 @@ PLAN_CARD_PX = 240          # a Transfers plan card's narrowest width: four fit 
 CONTENT_MAX_PX = 1200       # laptop content at most 1200 px wide, centred (the design brief)
 SIDE_PX = 24                # space beside the content on a laptop or tablet
 PHONE_SIDE_PX = 20          # and on a phone (the design brief's 20 px phone padding)
+STREAMLIT_TOP_PX = 96       # Streamlit's own space above the page's first element (6rem), kept (layout check A1)
 STAT_MIN_PX = 132           # a Money card figure's width: '£103.3M' at 22 px (about 110 px) plus room
 RISE_MS = 600               # cards rise in over 600 ms (none under reduce-motion)
 
@@ -97,17 +98,33 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {{
 [data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style:only-child) {{ display: none !important; }}
 header[data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
 [data-testid="stExpandSidebarButton"] {{ display: none !important; }}
-/* the content at most CONTENT_MAX_PX wide, centred. Streamlit draws its main box in the centred layout (736 px)
-   before anything else arrives; the box stays exactly there and its content is widened from inside it, so nothing
-   moves when the page config or this CSS arrives (layout check A1: the wide layout moved the box 315 px on a
-   laptop). 50% - half the content's width centres it in the box, which is centred in the window. */
-[data-testid="stMainBlockContainer"] {{ padding: 0 0 48px !important; }}
-[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {{ max-width: none !important;
+/* the content at most CONTENT_MAX_PX wide, centred. Streamlit draws its main box and the block in it in the centred
+   layout (736 px, 96 px down) before this CSS arrives, and on a first visit the CSS waits for Streamlit's raw-HTML
+   chunk; the box and the block stay exactly there and each element in the block is widened, so the block never
+   moves (layout check A1: Chrome counts a block that moves, even with nothing visible in it yet; the wide layout
+   moved the box 315 px on a laptop). 50% - half the content's width centres it in the block, centred in the window.
+   The page starts in Streamlit's own place, STREAMLIT_TOP_PX down; the bars lie over the space above it. */
+[data-testid="stMainBlockContainer"] {{ padding-bottom: 48px !important; }}
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {{ position: relative; }}
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > *, .fl-wide {{ max-width: none !important;
   width: min({CONTENT_MAX_PX - 2 * SIDE_PX}px, calc(100vw - {2 * SIDE_PX}px)) !important;
   margin-left: calc(50% - min({CONTENT_MAX_PX // 2 - SIDE_PX}px, calc(50vw - {SIDE_PX}px))) !important; }}
+/* the page's top slot (this CSS, and Home's title and placeholder) and the bars' slot: Streamlit holds both at 1 px
+   (st.container(height=1)) until this CSS applies, so nothing shows unstyled on a first visit, while this CSS waits
+   for Streamlit's raw-HTML chunk. The top slot then grows where Streamlit put it (it never moves; on the other pages
+   it holds only this CSS and goes); the bars' slot goes over the space above the page, out of its flow */
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{ flex: 0 0 auto !important; height: auto !important; }}
+/* the top slot keeps Streamlit's own place and width; what's in it is widened from inside its HTML (.fl-wide),
+   which is drawn new once this CSS applies, so nothing there moves either */
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{
+  width: 100% !important; margin-left: 0 !important; }}
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap)) {{ display: none !important; }}
+.st-key-fl_top {{ overflow: visible !important; }}
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) {{ position: absolute !important; top: -{STREAMLIT_TOP_PX}px; left: 0;
+  height: auto !important; z-index: 999980; }}
 /* type: page title 32/38 800, card titles 15/22 600, big numbers 22/28 800, body 16/22, labels 13/18 */
 .stApp h1, .fl-title {{ font-size: 32px !important; line-height: 38px !important; font-weight: 800 !important;
-  font-stretch: 118%; letter-spacing: 0 !important; color: var(--fl-text) !important; margin: 8px 0 4px !important; padding: 0 !important; }}
+  font-stretch: 118%; letter-spacing: 0 !important; color: var(--fl-text) !important; margin: 0 0 4px !important; padding: 0 !important; }}
 .stApp h2, .stApp h3 {{ font-weight: 700 !important; font-stretch: 112%; color: var(--fl-text) !important; letter-spacing: 0 !important; }}
 .stApp h2 {{ font-size: 22px !important; line-height: 28px !important; }}
 .stApp h3 {{ font-size: 16px !important; line-height: 22px !important; }}
@@ -418,12 +435,13 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) {{ background: var(--fl-accent); border-color: var(--fl-accent); }}
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) p {{ color: var(--fl-on-accent) !important; }}
 /* the top tab bar (laptop) and the bottom tab bar (phone) */
-/* the bars sit in a slot reserved at the top of the page: the slot sticks */
+/* sticky since step B, but Streamlit's wrappers have never let the bars stick (staging neither): they scroll away */
 [data-testid="stVerticalBlock"]:has(> .st-key-fl_topbar), .st-key-fl_bars {{ position: sticky; top: 0; z-index: 999980; }}
-.st-key-fl_bars {{ min-height: {BAR_PX + BAR_GAP_PX}px; }}
+.st-key-fl_bars {{ min-height: {BAR_PX + BAR_GAP_PX}px; overflow: visible !important;
+  gap: 0 !important; }}   /* no gap for the phone bar's empty slot (it's fixed at the foot) */
 .st-key-fl_topbar {{ position: sticky; top: 0; z-index: 999980; background: rgba(15,27,51,0.94); backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--fl-border); margin: 0 -24px {BAR_GAP_PX}px; padding: 0 24px !important;
-  height: {BAR_PX}px; box-sizing: border-box;
+  height: {BAR_PX}px; box-sizing: border-box; flex: 0 0 auto !important;   /* Streamlit's flex: 1 1 0% shrank it to 37 px */
   width: calc(100% + 48px) !important; max-width: none !important;
   align-items: center !important; gap: 4px !important; flex-wrap: nowrap !important; }}
 .st-key-fl_topbar > div {{ width: auto !important; flex: 0 0 auto !important; }}
@@ -467,8 +485,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   border-radius: 20px !important; background: var(--fl-card) !important; border: 1px solid var(--fl-border) !important; }}
 [class*="st-key-fl_more_"] [data-testid="stPageLink"] a p {{ font-size: 16px !important; font-weight: 700 !important; }}
 @media (max-width: {PHONE_MAX_PX}px) {{
-  [data-testid="stMainBlockContainer"] {{ padding: 0 0 112px !important; }}
-  [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {{ width: calc(100vw - {2 * PHONE_SIDE_PX}px) !important;
+  [data-testid="stMainBlockContainer"] {{ padding-bottom: 112px !important; }}
+  [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > *, .fl-wide {{ width: calc(100vw - {2 * PHONE_SIDE_PX}px) !important;
     margin-left: calc(50% - 50vw + {PHONE_SIDE_PX}px) !important; }}
   .st-key-fl_topbar {{ margin: 0 -20px {BAR_GAP_PX}px; padding: 0 20px !important; width: calc(100% + 40px) !important; }}
   .st-key-fl_topbar > div:not(:last-child) {{ display: none !important; }}

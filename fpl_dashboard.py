@@ -1546,8 +1546,7 @@ def render_entry_gate():
         unsafe_allow_html=True,
     )
 
-    st.markdown("<div style='height:min(8vh,80px);'></div>", unsafe_allow_html=True)
-    left, center, right = st.columns(ENTRY_COLUMNS)
+    left, center, right = st.columns(ENTRY_COLUMNS)    # under Streamlit's own space at the top (floodlit.CSS)
     with center:
         with st.container(key="entry_gate_card"):
             _bad_id = str(st.query_params.get("team_id", "") or "").strip()
@@ -2537,11 +2536,15 @@ import plotly.io as pio   # noqa: E402
 pio.templates["floodlit"] = go.layout.Template(layout={**PLOTLY_THEME, "legend": {"font": {"size": 13}},
                                                        "hoverlabel": {"font": {"size": 13}}})
 pio.templates.default = "plotly_dark+floodlit"
-# every style in one block, the page's first element (layout check A1): st.markdown, whose renderer is in
-# Streamlit's main bundle, so the CSS applies the moment it arrives (st.html waits for its own chunk to load, and on a
-# cold start the page drew unstyled first); floodlit.CSS hides the block, a block of only CSS takes no room
-st.markdown(floodlit.one_style(BASE_CSS, global_styles_css(ui_tokens), dropdown_css(ui_tokens), floodlit.CSS),
-            unsafe_allow_html=True)
+# every style in one block, the page's first element (layout check A1). On a first visit it applies only once
+# Streamlit's raw-HTML chunk has loaded (st.html waits for its own chunk the same way), so it goes in the page's top
+# slot, which Streamlit holds at 1 px until the CSS applies (st.container(height=1)): its loading placeholder never
+# shows, and nothing shows unstyled. Home's title and placeholder go in the same slot; floodlit.CSS lets the slot
+# grow where Streamlit put it, so it never moves, and hides it on the other pages (it holds only the CSS there).
+TOP_SLOT = st.container(key="fl_top", height=1, border=False)
+with TOP_SLOT:
+    st.markdown(floodlit.one_style(BASE_CSS, global_styles_css(ui_tokens), dropdown_css(ui_tokens), floodlit.CSS),
+                unsafe_allow_html=True)
 
 # Settings' values live in its widgets' keys; saved again here so they survive while Settings isn't open
 # (Streamlit drops a widget's value on a run that doesn't draw it).
@@ -2628,11 +2631,12 @@ def team_header(team_id: int) -> str:
                                     entry.get("summary_overall_rank"), gw, countdown, deadline_txt, tone)
 
 
-def render_nav_bars(active_section: str, team_id: int) -> DeltaGenerator:
+def render_nav_bars(active_section: str, team_id: int) -> tuple[DeltaGenerator, DeltaGenerator]:
     """The top tab bar (laptop: the app's name, the tabs with More's pages as tabs of their own, the team's
-    header on the right; phone: the team's header only) and the phone's bottom tab bar (the five tabs). Every
-    link keeps the team in the URL. Returns the header's slot: the team's name, points and countdown go in once
-    FPL's entry has loaded, inside a bar already drawn (nothing moves: layout check A1)."""
+    header on the right; phone: the team's header only) and the slot of the phone's bottom tab bar
+    (draw_bottom_bar). Every link keeps the team in the URL. Returns the header's slot (the team's name, points
+    and countdown go in once FPL's entry has loaded, inside a bar already drawn: nothing moves, layout check A1)
+    and the bottom bar's."""
     qp = team_link_params(team_id)
     st.html(floodlit.active_tab_css(app_nav.bar_tab(active_section), active_section))     # CSS only: no room taken
     with st.container(key="fl_topbar", horizontal=True):
@@ -2643,12 +2647,30 @@ def render_nav_bars(active_section: str, team_id: int) -> DeltaGenerator:
                 st.page_link(NAV_PAGES[k], label=app_nav.SECTION[k].title, query_params=qp,
                              help=app_nav.SECTION[k].title)    # the tooltip when only its icon shows
         header = st.empty()
-    with st.container(key="fl_bottombar", horizontal=True):
+    return header, st.empty()
+
+
+BOTTOM_SLOT = None          # the phone's tab bar's slot, in the bars (render_nav_bars)
+BOTTOM_DRAWN = False        # drawn this run
+
+
+def draw_bottom_bar() -> None:
+    """The phone's bottom tab bar (the five tabs), into its slot, once a run. On a session's first run it's drawn
+    only once the page is (the script's end, or _stop()): on a first visit floodlit.CSS waits for Streamlit's
+    raw-HTML chunk, and a bar drawn before it sits in the page's flow and then goes to the foot of the screen,
+    which Chrome counts as a layout shift even while the bar is hidden (layout check A1). Later runs draw it at
+    once, in place of the last run's."""
+    global BOTTOM_DRAWN
+    if BOTTOM_SLOT is None or BOTTOM_DRAWN:
+        return
+    BOTTOM_DRAWN = True
+    st.session_state["_bottom_bar_seen"] = True
+    qp = team_link_params(team_id_input)
+    with BOTTOM_SLOT.container(key="fl_bottombar", horizontal=True):
         for s in app_nav.SECTIONS:
             if s.in_bar:
                 with st.container(key=f"fl_tab_{s.key}"):
                     st.page_link(NAV_PAGES[s.key], label=s.title, icon=s.icon, query_params=qp)
-    return header
 
 
 if st.session_state.get("show_team_id_help", False):
@@ -2662,45 +2684,68 @@ if team_id_input <= 0:
     st.warning("Team ID is not set. Enter your FPL Team ID in Settings and click GO.")
     st.stop()
 
-# the tab bars first, at once; the team's header fills in once FPL's entry has loaded (floodlit.CSS gives the bars
-# their height from the start, so nothing moves: layout check A1)
-with st.container(key="fl_bars"):
-    HEADER_SLOT = render_nav_bars(section, team_id_input)
+# the tab bars at once; the team's header fills in once FPL's entry has loaded. Streamlit holds their slot at 1 px
+# until floodlit.CSS applies and lays it over the space above the page, so nothing shows unstyled and nothing in the
+# page moves (on a first visit the CSS waits for Streamlit's raw-HTML chunk: layout check A1)
+with st.container(key="fl_bars", height=1, border=False):
+    HEADER_SLOT, BOTTOM_SLOT = render_nav_bars(section, team_id_input)
+if st.session_state.get("_bottom_bar_seen"):      # not the session's first run (draw_bottom_bar)
+    draw_bottom_bar()
+
+
+def _wide(html: str) -> str:
+    """HTML for the page's top slot, widened to the content's width from inside (floodlit's .fl-wide: the slot
+    keeps Streamlit's own place and width, so it never moves, layout check A1)."""
+    return f"<div class='fl-wide'>{html}</div>"
+
 
 # Home: the title and the deadline at once (from FPL's next event), and on a first visit this session the
-# placeholder of the three cards, before the team's data loads and the plan is made (a few seconds the first
-# time); the data status fills in under the deadline. _stop() clears the placeholder on any early exit.
-PLAN_WAIT = HOME_STATUS = None
+# placeholder of the three cards under them, before the team's data loads and the plan is made (a few seconds the
+# first time), all one element in the page's top slot, so nothing in it moves when the CSS applies (layout check
+# A1); the data status fills in under it. _stop() clears the placeholder on any early exit.
+PLAN_WAIT = HOME_STATUS = None     # Home's title with the placeholder (while it's up), and the data status's slot
+HOME_HEAD_HTML = ""                # Home's title and deadline, which stay when the placeholder goes
 HOME_HEAD_DONE = False
 if section == "home":
-    try:
-        _next_ev = next((e for e in cached_bootstrap().get("events", []) if e.get("is_next")), None)
-    except (requests.RequestException, ValueError) as exc:
-        logging.getLogger(__name__).warning("Next event for Home's title unavailable: %s", exc)
-        _next_ev = None
-    if _next_ev:
-        _early_deadline = (_coerce_snapshot_datetime(str(_next_ev["deadline_time"]).replace("Z", "+00:00"))
-                           if _next_ev.get("deadline_time") else None)
-        st.markdown(f"<h1 class='fl-title'>Gameweek {int(_next_ev['id'])}</h1>"
-                    + (f"<div class='fl-deadline'>{_safe_text(ui_html.deadline_long_text(_early_deadline, st.context.timezone))}"
-                       "</div>" if _early_deadline else ""), unsafe_allow_html=True)
-        HOME_STATUS = st.empty()
-        HOME_HEAD_DONE = True
-    if team_id_input not in st.session_state.get("_planned_teams", set()):
-        PLAN_WAIT = st.empty()
-        PLAN_WAIT.markdown(ui_html.plan_wait_html(planner.HORIZON), unsafe_allow_html=True)
+    with TOP_SLOT:         # the page's top slot, with the CSS: it grows where Streamlit put it (layout check A1)
+        try:
+            _next_ev = next((e for e in cached_bootstrap().get("events", []) if e.get("is_next")), None)
+        except (requests.RequestException, ValueError) as exc:
+            logging.getLogger(__name__).warning("Next event for Home's title unavailable: %s", exc)
+            _next_ev = None
+        if _next_ev:
+            _early_deadline = (_coerce_snapshot_datetime(str(_next_ev["deadline_time"]).replace("Z", "+00:00"))
+                               if _next_ev.get("deadline_time") else None)
+            HOME_HEAD_HTML = (f"<h1 class='fl-title'>Gameweek {int(_next_ev['id'])}</h1>"
+                              + (f"<div class='fl-deadline'>{_safe_text(ui_html.deadline_long_text(_early_deadline, st.context.timezone))}"
+                                 "</div>" if _early_deadline else ""))
+        _waiting = team_id_input not in st.session_state.get("_planned_teams", set())
+        _head = st.empty()
+        if HOME_HEAD_HTML or _waiting:
+            _head.markdown(_wide(HOME_HEAD_HTML + (ui_html.plan_wait_html(planner.HORIZON) if _waiting else "")),
+                           unsafe_allow_html=True)
+        if _waiting:
+            PLAN_WAIT = _head
+        if HOME_HEAD_HTML:
+            HOME_STATUS = st.empty()
+            HOME_HEAD_DONE = True
 
 
 def _clear_wait() -> None:
-    """Take Home's placeholder down: before a page that stops early draws (not started, FPL down, no projections),
-    so what it draws isn't pushed up when the placeholder goes (layout check A1)."""
-    if PLAN_WAIT is not None:
+    """Take Home's placeholder down (its title and deadline stay): before a page that stops early draws (not
+    started, FPL down, no projections), so what it draws isn't pushed up when the placeholder goes (layout check A1)."""
+    if PLAN_WAIT is None:
+        return
+    if HOME_HEAD_HTML:
+        PLAN_WAIT.markdown(_wide(HOME_HEAD_HTML), unsafe_allow_html=True)
+    else:
         PLAN_WAIT.empty()
 
 
 def _stop() -> None:
-    """st.stop(), clearing Home's placeholder first."""
+    """st.stop(), clearing Home's placeholder first and drawing the phone's tab bar (draw_bottom_bar)."""
     _clear_wait()
+    draw_bottom_bar()
     st.stop()
 
 
@@ -2793,7 +2838,7 @@ def show_status_without_team(events: list | None) -> None:
     _, meta = _precompute_is_fresh(PRECOMPUTE_META_PATH, PRECOMPUTE_FIXTURE_SCORES_PATH)
     line = f"<div class='fl-small'>{_safe_text(data_status_text(meta, events))}</div>"
     if section == "home" and HOME_STATUS is not None:
-        HOME_STATUS.markdown(line, unsafe_allow_html=True)
+        HOME_STATUS.markdown(_wide(line), unsafe_allow_html=True)
     else:
         st.markdown(line.replace("fl-small", "fl-foot"), unsafe_allow_html=True)
 
@@ -2948,7 +2993,7 @@ _deadline_txt, _deadline_tone = (deadline_status(_deadline_at, datetime.now(time
                                  if _deadline_at else ("", "ok"))
 _title = f"Gameweek {int(data['current_gw']) + 1}" if section == "home" else app_nav.SECTION[section].title
 if section == "home" and HOME_HEAD_DONE:     # the title and deadline went up before the data: the status now
-    HOME_STATUS.markdown(f"<div class='fl-small'>{_safe_text(data_as_of)}</div>", unsafe_allow_html=True)
+    HOME_STATUS.markdown(_wide(f"<div class='fl-small'>{_safe_text(data_as_of)}</div>"), unsafe_allow_html=True)
 elif section == "home":     # the deadline in the viewer's time, then the data status
     st.markdown(f"<h1 class='fl-title'>{_safe_text(_title)}</h1>"
                 + (f"<div class='fl-deadline'>{_safe_text(ui_html.deadline_long_text(_deadline_at, st.context.timezone))}"
@@ -3137,7 +3182,10 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
             wait.markdown(ui_html.plan_wait_html(planner.HORIZON), unsafe_allow_html=True)
         store[key] = make_week_plan(my_team, others, float(bank_balance), int(free_transfers), chip_info_json,
                                     int(current_gw) + 1, not ON_BACKUP_MODEL, schedule)
-        wait.empty()
+        if wait is PLAN_WAIT:
+            _clear_wait()
+        else:
+            wait.empty()
         while len(store) > PLAN_STORE_SIZE:
             store.popitem(last=False)
     result = store.get(key)
@@ -3158,7 +3206,7 @@ week_plan, week_planned = None, False
 if page in PLAN_PAGES:
     week_plan, chip_plan, week_planned = week_plan_and_chips(chip_plan, compute=True)
 if PLAN_WAIT is not None:      # the plan is ready (made or stored): Home's cards replace the placeholder
-    PLAN_WAIT.empty()
+    _clear_wait()
     st.session_state.setdefault("_planned_teams", set()).add(team_id_input)
 PLAYER_NAMES = dict(zip(pd.concat([my_team, others])["player_id"], pd.concat([my_team, others])["player_name"]))
 # Triple Captain counts only in the week the chip plan plays it (owning the chip isn't enough), as the
@@ -4169,7 +4217,7 @@ elif page == "Fixture Planner":
     )
     if not future_gws:
         st.warning("No upcoming gameweeks found in fixture data.")
-        st.stop()
+        _stop()
     default_start = future_gws[0]
     default_end = future_gws[min(len(future_gws) - 1, 4)]
 
@@ -4212,7 +4260,7 @@ elif page == "Fixture Planner":
     gws = [gw for gw in future_gws if gw_start <= gw <= gw_end]
     if not gws:
         st.info("Selected GW range contains no fixtures. Pick a wider range.")
-        st.stop()
+        _stop()
 
     if show_all_teams:
         display_teams = teams_df2["name"].tolist()
@@ -5526,7 +5574,7 @@ elif page == "AI Analyst":
     if not ANALYST_AVAILABLE:
         logging.getLogger(__name__).warning(f"AI Analyst unavailable: {ANALYST_ERROR}")
         st.info("The AI Analyst isn't available right now.")
-        st.stop()
+        _stop()
 
     if "analyst_messages" not in st.session_state:
         st.session_state["analyst_messages"] = []
@@ -5565,7 +5613,7 @@ elif page == "AI Analyst":
 
     if not analyst_status().get("llm_ready", False):
         st.info("The AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets.")
-        st.stop()
+        _stop()
 
     # ── 2. Chat thread ─────────────────────────────────────────────────────────
     for _msg in st.session_state["analyst_messages"]:
@@ -5696,4 +5744,5 @@ elif page == "AI Analyst":
 
 if section != "home":     # Home gives the data status under the deadline
     st.markdown(f"<div class='fl-foot'>{_safe_text(data_as_of)}</div>", unsafe_allow_html=True)
+draw_bottom_bar()         # on a session's first run, once the page is drawn
 
