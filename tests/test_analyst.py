@@ -97,7 +97,7 @@ def test_a_google_news_fact_on_its_own_isnt_sent_to_the_analyst():
     item = {**NEWS["items"][0], "id": "g", "feed": "google_news", "source": "AFP.com", "player_id": 1,
             "fact": "Haaland: knee injury, out", "headline": "Haaland out with knee injury"}
     text, sources = an.build_player_context(row, None, {**news.empty(), "items": [item]}, 15, NOW, in_squad=True)
-    assert "knee injury" not in text and "No news on Haaland" in text and sources == []
+    assert "knee injury" not in text and "No confirmed news on Haaland; there are unconfirmed" in text and sources == []
     backed = {**item, "id": "b", "feed": "bbc", "source": "BBC", "fact": "Haaland: knee, out"}
     text, _ = an.build_player_context(row, None, {**news.empty(), "items": [item, backed]}, 15, NOW, in_squad=True)
     assert "News: Haaland: knee injury, out (AFP.com, 2h ago)" in text
@@ -108,7 +108,28 @@ def test_a_fact_whose_headline_backs_no_status_isnt_sent_to_the_analyst():
     item = {**NEWS["items"][0], "id": "s", "player_id": 1, "type": "rotation", "status": None,
             "headline": "Man City team news: Haaland starts", "fact": "Haaland: starts"}
     text, sources = an.build_player_context(row, None, {**news.empty(), "items": [item]}, 15, NOW, in_squad=True)
-    assert "Haaland: starts" not in text and "No news on Haaland" in text and sources == []
+    assert "Haaland: starts" not in text and "No confirmed news on Haaland; there are unconfirmed" in text and sources == []
+
+
+def test_a_player_with_only_unconfirmed_reports_gets_a_pointer_to_the_news_view_not_the_reports(ai):
+    """Raya's 'injury, out' from AFP via Google News only (21 Dec): the analyst says there are unconfirmed
+    reports in the News view and never what they say; asked about the squad's injuries, he's included."""
+    gk = {**NEWS["items"][0], "id": "u", "feed": "google_news", "source": "AFP.com", "player_id": 5, "team_id": 17,
+          "headline": "Newcastle lose Pope to injury", "fact": "Pope: injury, out", "status": None}
+    data = {**news.empty(), "items": [gk]}
+    text, sources = an.build_player_context(squad().iloc[4], None, data, 15, NOW, in_squad=True)
+    assert "No confirmed news on Pope; there are unconfirmed reports in the News view." in text
+    assert "injury, out" not in text and "AFP" not in text and sources == []
+    assert news.unconfirmed_only(data, 5, NOW) and not news.unconfirmed_only(news.empty(), 5, NOW)
+    assert "start what you say about him with that sentence word for word" in an.SYSTEM_PROMPT
+    assert "never say what the reports might say" in an.SYSTEM_PROMPT
+    sq = squad()
+    xi = {"starting_xi": sq, "captain": sq.iloc[0], "vice_captain": sq.iloc[1], "bench": sq.head(0),
+          "formation": "4-4-2", "total_xpts": 50.0}
+    an.run_analyst("Any injury news on my players?", sq, sq, xi, 0.5, 1, [], 15, {}, bootstrap=bootstrap(),
+                   chip_plan="", calls={}, news_data=data, team_id=5558831, data_version="v9")
+    ctx = ai[-1]["context"]
+    assert "=== PLAYER: Pope" in ctx and "unconfirmed reports in the News view" in ctx and "AFP" not in ctx
 
 
 def test_a_player_outside_the_squad_is_marked_so():
@@ -137,7 +158,8 @@ def test_the_sources_used_each_have_their_time(ai):
     out = ask("Is Saka fit?")
     assert out["sources"] == [{"name": "The app's figures", "when": "20 Dec 12:53 UTC"},
                               {"name": "BBC", "when": "2h ago"}]          # the answer cites the BBC, not FPL
-    assert an.sources_used("No citations here.", out["sources"]) == out["sources"]
+    # an answer that cites no news lists the app's figures alone, never a source it didn't use
+    assert an.sources_used("No citations here.", out["sources"]) == [out["sources"][0]]
 
 
 def test_a_part_cut_for_length_takes_its_sources_with_it(ai, monkeypatch):
