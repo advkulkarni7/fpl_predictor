@@ -2,18 +2,22 @@
 (run by capture.py --only layout) have their helpers tested here, and what needs no browser is checked on every page
 with AppTest, so none of the layout check's mistakes can come back unseen."""
 import html
+import os
 import re
 import sys
+from pathlib import Path
 
 import pytest
 
 import floodlit
+import photos
 from conftest import ROOT, TEAM_ID, goto
 
 sys.path.insert(0, str(ROOT / "tools" / "ui_audit"))
 import layout_checks as lc  # noqa: E402
 
 SRC = (ROOT / "fpl_dashboard.py").read_text(encoding="utf-8")
+DATA_DIR = Path(os.environ.get("FPL_DATA_DIR") or ROOT / "data")    # the data the app under test reads
 CHECKS_SRC = (ROOT / "tools" / "ui_audit" / "layout_checks.py").read_text(encoding="utf-8")
 CAPTURE_SRC = (ROOT / "tools" / "ui_audit" / "capture.py").read_text(encoding="utf-8")
 # every kind of mistake in the layout check's section 4, by the name its check goes by
@@ -21,7 +25,8 @@ REPORT_CHECKS = ("phone_row_links", "column_holes", "layout_shift", "top_bar", "
                  "broken_images", "chart_text", "table_scroll", "old_style", "details_close", "split_units",
                  "off_palette", "off_scale_type", "small_taps", "status_line", "gaps", "first_screen",
                  "bad_team_id", "safe_area")
-PAGES = ["Home", "Transfer Planner", "Use Chips", "Scout", "Fixture Planner", "Season Tracker", "Settings", "More"]
+PAGES = ["Home", "Transfer Planner", "Use Chips", "Scout", "Fixture Planner", "Player", "Season Tracker", "Settings",
+         "More"]
 
 
 # ── every kind of mistake has its check, and capture.py fails on them ─────────────────────────────
@@ -55,21 +60,49 @@ def test_the_checks_also_cover_the_other_teams_and_states():
 
 def test_the_top_bar_keeps_its_height_in_its_slot():
     # in the bars' slot Streamlit's flex: 1 1 0% shrank the bar to 37 px and the 44 px tabs stuck out of it
-    bar = floodlit.CSS.split(".st-key-fl_topbar { position: sticky;")[1].split("}")[0]
+    bar = floodlit.CSS.split(".st-key-fl_topbar { z-index: 999980;")[1].split("}")[0]   # the bar's own rule
     assert f"height: {floodlit.BAR_PX}px" in bar and "flex: 0 0 auto !important" in bar
     assert floodlit.BAR_PX >= floodlit.TAP_PX
 
 
-def test_the_top_bar_leaves_room_for_the_ai_analysts_tab():
-    # with an AI key the bar gets a seventh tab: at 1366 px the countdown pill was cut off (staging)
+def test_the_top_bar_reads_fpl_analytics_wherever_the_tab_names_show():
+    """21 Dec: the full name wherever it fits, with the AI Analyst's tab too (it read "FPL" at every width with it);
+    shortened only in width bands below where the tabs show their names (measured with a 20-character team name)."""
     import app_nav
     css = floodlit.CSS
-    assert ".st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b { display: none; }" in css     # "FPL" only
-    assert ".st-key-fl_topbar:has(.st-key-fl_nav_analyst) > div:first-child { display: none !important; }" in css
+    short = re.findall(r"@media ([^{]*)\{\s*\.st-key-fl_topbar[^{]*\.fl-brand b \{ display: none; \}", css)
+    assert short and css.count(".fl-brand b { display: none; }") == len(short)    # only inside width bands
+    gone = re.findall(r"@media ([^{]*)\{\s*\.st-key-fl_topbar[^{]*> div:first-child \{ display: none !important; \}", css)
+    for media in short + gone:
+        widths = [int(w) for w in re.findall(r"max-width: (\d+)px", media)]
+        assert widths and max(widths) < floodlit.TOPBAR_LABELS_PX, media             # never where the names show
     assert ".st-key-fl_nav_analyst { min-width:" in css                    # its width kept while it loads (A1)
     assert set(floodlit.TAB_WIDTHS_PX) >= set(app_nav.laptop_tabs(True))
-    assert "flex-shrink: 0" in css.split(".fpl-header .fl-pill {")[1].split("}")[0]   # the countdown never gives way
-    assert "overflow: hidden" in css.split(".fl-hdr-who {")[1].split("}")[0]           # the name ends in "..." first
+    assert "overflow: hidden" in css.split(".fl-hdr-who {")[1].split("}")[0]           # a long team name ends in "..."
+
+
+def test_the_top_bar_stays_at_the_top_on_laptops_and_the_phones_header_scrolls_away():
+    # it never stuck (Streamlit's wrappers): fixed from 640 px up, in line with the content; phones unchanged
+    css = floodlit.CSS
+    rule = ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) { position: fixed !important; top: 0 !important; '
+            'left: auto !important;')
+    at = css.index(rule)
+    assert css.rfind(f"@media (min-width: {floodlit.PHONE_MAX_PX + 1}px)", 0, at) > css.rfind("@media (max-width", 0, at)
+    assert f"calc((min({floodlit.STREAMLIT_BOX_PX}px, 100vw)" in css[at:].split("}")[0]   # in line with the content
+    assert "position: sticky" not in css                          # the old rules that never worked are gone
+    phone = css.split(f"@media (max-width: {floodlit.PHONE_MAX_PX}px)")
+    assert all("position: fixed" not in part.split(".st-key-fl_topbar", 1)[-1].split("}")[0] for part in phone[1:])
+
+
+def test_the_scrolled_bar_rule():
+    ok = {"top": 0, "left": 83, "right": 1283, "scrolled": 600, "title": 107}
+    assert lc.sticky_problems(1366, ok, phone=False) == []
+    assert lc.sticky_problems(1366, {**ok, "top": -600}, phone=False) == ["1366 px: the top bar scrolled away (top -600)"]
+    assert lc.sticky_problems(1366, {**ok, "left": 90}, phone=False)[0].startswith("1366 px: the top bar isn't in line")
+    assert lc.sticky_problems(390, {**ok, "top": -600}, phone=True) == []
+    assert lc.sticky_problems(390, ok, phone=True) == ["390 px: the phone's header stayed at the top (0)"]
+    assert lc.sticky_problems(1366, {**ok, "scrolled": 0}, phone=False)[0].startswith("1366 px: the page didn't scroll")
+    assert "sticky_problems(w, p.evaluate(STICKY_JS)" in CHECKS_SRC.split("def check_top_bar(")[1].split("\ndef ")[0]
 
 
 def test_the_top_bar_check_sweeps_with_the_ai_analysts_tab_and_finds_what_is_clipped():
@@ -108,7 +141,7 @@ def test_nothing_is_drawn_unstyled_and_nothing_in_the_page_moves_when_the_css_ap
     assert ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) { position: absolute !important; '
             f"top: -{floodlit.STREAMLIT_TOP_PX}px;") in css
     assert ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap, '
-            '.st-key-entry_gate_card)) {\n  display: none') in css
+            '.st-key-entry_gate_card, .fl-notice)) {\n  display: none') in css
 
 
 def test_the_phones_tab_bar_is_drawn_once_the_page_is_on_a_sessions_first_run():
@@ -145,10 +178,44 @@ def test_the_phones_tab_bar_is_there_after_a_first_run_and_after_one_that_stops_
 
 def test_the_pages_that_stop_early_take_homes_placeholder_down_before_they_draw():
     load = SRC.split("data = load_all_data(int(team_id_input), team_refresh_n())")[1]
-    assert load.index("_clear_wait()") < load.index("st.info(team_not_started_line(")
+    assert load.index("_clear_wait()") < load.index("notice_in_top_slot(team_not_started_line(")
     assert load.index("_clear_wait()") < load.index("st.info(_line)")
     missing = SRC.split('if data.get("projections_missing"):')[1]
     assert missing.index("_clear_wait()") < missing.index("st.info(PROJECTIONS_MISSING_NOTICE)")
+
+
+@pytest.mark.smoke
+def test_the_not_started_notice_comes_with_the_css_in_the_pages_top_slot(monkeypatch, fresh_streamlit_cache):
+    """As an st.info it was painted before the CSS, in Streamlit's narrow column, and moved when the CSS applied:
+    layout shift 0.133 on Settings with the AI Analyst's tab (21 Dec)."""
+    import fpl_phase1_model as p1
+    from streamlit.testing.v1 import AppTest
+
+    def not_started(team_id, current_gw, history=None):
+        raise p1.TeamNotStarted(team_id, int(current_gw) + 1)
+    monkeypatch.setattr(p1, "fetch_transfer_info", not_started)
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.query_params["team_id"] = str(TEAM_ID)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    goto(at, "Settings")
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert not any("first gameweek" in str(i.value) for i in at.info)               # no st.info: painted early
+    notice = [str(m.value) for m in at.markdown if "fl-notice" in str(m.value) and "<style" not in str(m.value)]
+    assert len(notice) == 1 and notice[0].startswith("<div class='fl-wide'><div class='fl-notice'>")
+    assert "plays its first gameweek" in notice[0]
+    body = SRC.split("def notice_in_top_slot(")[1].split("\ndef ")[0]
+    assert "with TOP_SLOT:" in body                                                  # held with the CSS until it applies
+    assert ":not(:has(.fl-title, .fl-wait-wrap, .st-key-entry_gate_card, .fl-notice))" in floodlit.CSS   # shown there
+
+
+def test_the_ai_tab_case_stays_in_the_layout_check():
+    assert lc.NOT_STARTED_TEAM == 11452068 and lc.ANALYST_SHIFT_PAGES == ("settings", "season")
+    assert lc.ANALYST_SHIFT_SIZE == "1366" and lc.COLD_LOADS == 3
+    run = CHECKS_SRC[CHECKS_SRC.index("def run("):]
+    assert ('res["global"]["analyst_shift"] = check_cold_shift(pw, analyst_base, NOT_STARTED_TEAM, ANALYST_SHIFT_SIZE,'
+            in run)
 
 
 def test_the_team_free_tables_keep_their_height_while_streamlit_loads_them():
@@ -160,7 +227,7 @@ def test_the_team_free_tables_keep_their_height_while_streamlit_loads_them():
 
 def test_the_checks_cover_every_size_page_and_stub_week_the_layout_check_used():
     assert set(lc.SIZES) == {"360", "390", "430", "768", "1024", "1366", "1440", "1920"}
-    assert set(lc.PAGES) == {"home", "transfers", "chips", "players", "fixtures", "season", "settings", "more"}
+    assert set(lc.PAGES) == {"home", "transfers", "chips", "players", "fixtures", "player", "season", "settings", "more"}
     assert set(lc.STUB_WEEKS) == {"roll", "close", "hit", "wildcard", "bb", "tc"} and set(lc.FIT_SIZES) == {"390", "1366"}
     assert min(lc.BAR_WIDTHS) == 640 and max(lc.BAR_WIDTHS) == 1920
 
@@ -228,7 +295,59 @@ def test_every_page_shows_the_data_status_once_no_photo_and_phone_rows_without_l
     status = raw.count("Data as of") + raw.count("Data age unknown") + sum(
         ("Data as of" in str(c.value)) for c in at.caption)
     assert status == 1, (page, status)                                                   # G1, H14
-    assert "<img" not in raw, page                                                       # T1
+    ok_photos, ok_logos = photos.load_status(DATA_DIR / "photos.json")
+    allowed = {photos.photo_url(c) for c in ok_photos} | {photos.badge_url(c) for c in ok_logos}
+    srcs = set(re.findall(r"<img [^>]*src='([^']+)'", raw))
+    assert srcs <= allowed, (page, srcs - allowed)          # T1: only images the data job found load (step 2b)
     for rows in (m for m in md if "class='fl-rows'" in m):
         assert not re.search(r"https?://|data:image", rows), (page, rows[:200])          # F1, P1
     assert not at.metric, page                                                           # S1, F3
+
+# ── Images the page's requests load (ImageWatch): this page's only, and none still loading ─────────────────
+
+class _FakePage:
+    """Playwright's page events, delivered by hand."""
+    def __init__(self):
+        self.handlers, self.waited = {}, 0
+
+    def on(self, event, fn):
+        self.handlers[event] = fn
+
+    def emit(self, event, x):
+        self.handlers[event](x)
+
+    def wait_for_timeout(self, ms):
+        self.waited += ms
+
+
+class _Request:
+    def __init__(self, url, kind="image"):
+        self.url, self.resource_type = url, kind
+
+
+class _Response:
+    def __init__(self, request, status):
+        self.request, self.status, self.url = request, status, request.url
+
+
+def test_image_watch_counts_this_pages_images_and_any_still_loading():
+    page = _FakePage()
+    watch = lc.ImageWatch(page)
+    before = _Request("https://img/before.png")
+    page.emit("request", before)
+    watch.clear()                                  # the next page
+    page.emit("requestfailed", before)             # cut off by leaving the page before: not this page's
+    ok, gone, missing, slow = (_Request(f"https://img/{n}.png") for n in ("ok", "gone", "404", "slow"))
+    script = _Request("https://app/a.js", kind="script")
+    for rq in (ok, gone, missing, slow, script):
+        page.emit("request", rq)
+    page.emit("requestfinished", ok)
+    page.emit("requestfailed", gone)
+    page.emit("response", _Response(missing, 404))
+    page.emit("requestfinished", missing)
+    page.emit("requestfailed", script)             # not an image
+    assert watch.settle(page, timeout=0.3) == ["404 https://img/404.png", "failed https://img/gone.png",
+                                               "still loading after 0.3 s: https://img/slow.png"]
+    assert page.waited > 0                         # it waited for the slow one before calling it
+    page.emit("requestfinished", slow)
+    assert watch.settle(page, timeout=0.3)[-1].startswith("failed")   # loaded now: only the real failures remain

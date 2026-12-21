@@ -7,7 +7,7 @@ import pytest
 
 import ai_client
 import news
-from test_news_collect import NOW, bootstrap, cn, fake_fetch, files, no_pause  # noqa: F401  (fixtures)
+from test_news_collect import NOW, bootstrap, cn, fake_fetch, files  # noqa: F401  (fixtures)
 
 
 def item(headline, i=1, hours_ago=1):
@@ -137,11 +137,11 @@ def test_the_same_words_without_a_negation_still_count():
     assert news.says("saka not a big concern", "concern") is False and news.says("big concern", "concern")
 
 
-def test_the_direct_sources_headlines_go_to_the_ai_before_google_news():
-    google = [{**item(f"Saka google {k}", 10 + k, hours_ago=k / 10), "feed": "google_news"} for k in (1, 2, 3)]
+def test_the_direct_sources_headlines_go_to_the_ai_before_the_others():
+    others = [{**item(f"Saka reddit {k}", 10 + k, hours_ago=k / 10), "feed": "reddit"} for k in (1, 2, 3)]
     direct = [{**item(f"Saka {f} news", 20 + k, hours_ago=5 + k), "feed": f} for k, f in enumerate(("espn", "bbc"))]
-    order = [it["headline"] for it in news.to_send(google + direct, NOW)]
-    assert order == ["Saka espn news", "Saka bbc news", "Saka google 1", "Saka google 2", "Saka google 3"]
+    order = [it["headline"] for it in news.to_send(others + direct, NOW)]
+    assert order == ["Saka espn news", "Saka bbc news", "Saka reddit 1", "Saka reddit 2", "Saka reddit 3"]
     assert "out, fit, doubtful or back in training only if the headline uses them" in news.FACTS_PROMPT
 
 

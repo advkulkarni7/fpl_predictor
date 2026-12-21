@@ -124,7 +124,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           # Add each artifact only if it was written (a missing path would fail git add).
-          for f in data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/model_metrics.json data/model_tracking.csv data/team_difficulty.json data/price_changes.csv data/news.json data/odds.json; do
+          for f in data/fpl_predictions.csv data/player_fixture_scores.csv data/pipeline_meta.json data/model_metrics.csv data/model_metrics.json data/model_tracking.csv data/team_difficulty.json data/price_changes.csv data/news.json data/odds.json data/photos.json data/fixture_details.csv; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           # Each GW's final pre-deadline projections, for weekly accuracy tracking.
@@ -140,5 +140,27 @@ jobs:
           fi
           # Pick up any commits pushed while this run was working, so the push
           # is a fast-forward instead of being rejected.
+          git pull --rebase origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      # Once a gameweek, after its deadline: what the top 1,000 own, start and captain (data/top1k.json, display
+      # only; jobs/collect_top1k.py). After the projections' commit, so it never delays or fails them: other runs
+      # only read bootstrap. A failed fetch keeps the last file, is noted in pipeline_meta.json's "top1k" and the
+      # next run tries again; precompute.py keeps that note when it rewrites the file.
+      - name: Collect the top 1,000
+        continue-on-error: true
+        run: python3 jobs/collect_top1k.py
+
+      - name: Commit the top 1,000
+        continue-on-error: true
+        run: |
+          for f in data/top1k.json data/pipeline_meta.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
+          if git diff --cached --quiet; then
+            echo "No top 1,000 changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: refresh the top 1,000"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

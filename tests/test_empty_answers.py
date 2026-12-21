@@ -79,6 +79,7 @@ def test_a_team_that_has_not_played_a_gw_yet_says_when_it_starts(monkeypatch, fr
 
     at = _run(monkeypatch, fetch_entry_history=lambda t: {"current": [], "past": [], "chips": []},
               fetch_transfers=lambda t: [], fetch_my_team=no_picks)
-    infos = " ".join(str(i.value) for i in at.info)
+    infos = " ".join(str(m.value) for m in at.markdown
+                     if "fl-notice" in str(m.value) and "<style" not in str(m.value))   # the not-started notice
     assert "first gameweek" in infos and "after that deadline" in infos, infos
     assert len(at.dataframe) == 4                               # the top projected players meanwhile
