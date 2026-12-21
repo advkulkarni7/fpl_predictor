@@ -1328,6 +1328,11 @@ def inject_global_styles(tokens: dict):
             color: {tokens["muted"]} !important;
             opacity: 0.95 !important;
         }}
+        /* the send button: Streamlit's is 32 px, the app's tap targets are at least 44 px */
+        [data-testid="stChatInputSubmitButton"] {{
+            min-width: 44px !important;
+            min-height: 44px !important;
+        }}
         [data-testid="stSpinner"] {{
             color: {tokens["primary"]} !important;
         }}
