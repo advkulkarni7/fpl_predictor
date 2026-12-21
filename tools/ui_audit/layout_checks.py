@@ -118,6 +118,7 @@ def problems(results: dict) -> list[str]:
 PAGE_JS = r"""(cfg) => {
   const vw = innerWidth, vh = innerHeight, phone = vw < 640;
   const vis = e => { if (!e || !e.getBoundingClientRect) return false; const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
+    const shut = e.closest && e.closest('details'); if (shut && !shut.open && !e.closest('summary')) return false;   // in a closed expander
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
   const desc = e => { if (!e) return ''; const key = [...(e.classList || [])].find(c => c.startsWith('st-key-'));
     const tid = e.getAttribute && e.getAttribute('data-testid'); const txt = (e.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40);

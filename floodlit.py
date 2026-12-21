@@ -337,7 +337,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 /* Streamlit's own parts in the Floodlit colours (layout check A6): expander headers, loading placeholders */
 [data-testid="stExpander"] summary, [data-testid="stExpander"] summary:hover, [data-testid="stExpander"] details[open] > summary {{
   background: var(--fl-card) !important; }}
-[data-testid="stSkeleton"] {{ background: var(--fl-border) !important; }}
+[data-testid="stSkeleton"], [data-testid="stSkeleton"] * {{ background: var(--fl-border) !important; }}
 /* a multiselect shows every chip it holds, never cutting one off (layout check F4) */
 .stMultiSelect [data-baseweb="select"] > div, .stMultiSelect [data-baseweb="select"] > div > div:first-child {{
   max-height: none !important; overflow: visible !important; }}
