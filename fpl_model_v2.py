@@ -29,6 +29,8 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 from scipy.stats import poisson
+
+from fpl_season import counted_fixture_ids
 from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parent
@@ -70,7 +72,7 @@ class Data:
     boot: dict | None             # FPL bootstrap (current season only; None for past seasons)
     fixtures: pd.DataFrame        # this season, all fixtures
     pm: pd.DataFrame              # this season player-match rows
-    tm: pd.DataFrame              # this season team-match rows (finished)
+    tm: pd.DataFrame              # this season team-match rows (played: the same fixtures as pm, _played)
     ls_tm: pd.DataFrame           # last season team-match rows
     ls_player: pd.DataFrame       # last season per-player aggregates (by this season's id)
     team_names: dict
@@ -79,6 +81,14 @@ class Data:
     odds: pd.DataFrame = None     # per fixture id: lam_h_mkt, lam_a_mkt (optional)
     season: str = ""              # e.g. "2026-27"
     other_fx: pd.DataFrame = None # non-PL fixtures of PL clubs: team (id), kickoff, comp, europe (item 8)
+
+
+def _played(fx: pd.DataFrame, pm: pd.DataFrame) -> set[int]:
+    """The fixtures the team table and the player rows are both built from: FPL counts them (fpl_season.
+    counted_fixture_ids: finished_provisional or finished, with score and stats) and the player rows hold
+    them. A fixture on one side only would count a player's saves, goals or chances without his team's totals
+    (or a team's goals without its players' xG)."""
+    return counted_fixture_ids(fx) & set(pd.to_numeric(pm["fixture"], errors="coerce").dropna().astype(int))
 
 
 def load_data() -> Data:
@@ -107,9 +117,12 @@ def load_data() -> Data:
     pm["team"] = np.where(pm["was_home"], pm["fixture"].map(fx_by_id["team_h"]),
                           pm["fixture"].map(fx_by_id["team_a"])).astype(int)
 
-    # Team-match rows from finished fixtures, team xG = sum of players' xG.
+    # Team-match rows from the played fixtures (_played: the same set as the player rows), team xG = sum of
+    # players' xG.
+    played = _played(fx, pm)
+    pm = pm[pm["fixture"].isin(played)].copy()
     xg = pm.groupby(["fixture", "team"])["expected_goals"].sum()
-    done = fx[fx["finished"] == True]
+    done = fx[fx["id"].isin(played)]
     tm = []
     for _, f in done.iterrows():
         for home in (True, False):
@@ -157,9 +170,11 @@ def load_vaastav_season(season: str, prior_season: str) -> Data:
     m["kickoff"] = pd.to_datetime(m["kickoff_time"], utc=True)
     pm = m.dropna(subset=["team", "pos"]).copy()
     pm["team"] = pm["team"].astype(int)
+    played = _played(fx, pm)
+    pm = pm[pm["fixture"].isin(played)].copy()
     xg = pm.groupby(["fixture", "team"])["expected_goals"].sum()
     tm = []
-    for _, f in fx[fx["finished"] == True].iterrows():
+    for _, f in fx[fx["id"].isin(played)].iterrows():
         for home in (True, False):
             t, o = (f.team_h, f.team_a) if home else (f.team_a, f.team_h)
             tm.append({"fixture": f.id, "event": f.event, "kickoff": f.kickoff, "team": t, "opp": o,
@@ -185,9 +200,11 @@ def _load_last_season(players, ls_dir):
     m["expected_goals"] = m["expected_goals"].astype(float)
     m["expected_assists"] = m["expected_assists"].astype(float)
     m["kickoff"] = pd.to_datetime(m["kickoff_time"], utc=True)
+    played = _played(fxl, m)
+    m = m[m["fixture"].isin(played)].copy()
     xg = m.groupby(["fixture", "team"])["expected_goals"].sum()
     rows = []
-    for _, f in fxl[fxl["finished"] == True].iterrows():
+    for _, f in fxl[fxl["id"].isin(played)].iterrows():
         for home in (True, False):
             t, o = (f.team_h, f.team_a) if home else (f.team_a, f.team_h)
             tname, oname = ls_names[t], ls_names[o]
@@ -1041,9 +1058,13 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
                           pm["fixture"].map(fx_by_id["team_a"]))
     pm = pm.dropna(subset=["team"]).copy()
     pm["team"] = pm["team"].astype(int)
+    # the same fixtures on both sides (_played): a match FPL marks finished_provisional is in the player rows
+    # before it is "finished", and a match still in play is in neither
+    played = _played(fx, pm)
+    pm = pm[pm["fixture"].astype(int).isin(played)].copy()
     xg = pm.groupby(["fixture", "team"])["expected_goals"].sum()
     tm = []
-    for _, f in fx[fx["finished"] == True].iterrows():
+    for _, f in fx[fx["id"].isin(played)].iterrows():
         for home in (True, False):
             t, o = (f.team_h, f.team_a) if home else (f.team_a, f.team_h)
             tm.append({"fixture": f.id, "event": f.event, "kickoff": f.kickoff, "team": t, "opp": o, "home": home,
@@ -1286,8 +1307,8 @@ def upcoming_market_lambdas(fixtures_df: pd.DataFrame, team_names: dict, next_gw
     if not rows:
         return None, "none", record
     mk = pd.DataFrame(rows)
-    # Only fixtures that have not kicked off yet (fixtures_df is the unfinished ones), so last week's odds
-    # never leak in.
+    # Only fixtures that have not been played (fixtures_df: those fpl_season.counted_fixture_ids doesn't count),
+    # so last week's odds never leak in.
     out = fixtures_df[["id", "event", "team_h", "team_a"]].merge(mk, on=["team_h", "team_a"], how="left")
     used = out.dropna(subset=["lam_h_mkt"])
     record["fixtures"] = [{"gw": int(f.event), "team_h": int(f.team_h), "team_a": int(f.team_a),
@@ -1384,7 +1405,8 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     Returns (per-player frame with v2_gw{g}, v2_lo, v2_hi for the next GW; info dict, whose "odds_record" is
     data/odds.json's contents). odds_saved: the previous data/odds.json (The Odds API's 6-hour rule)."""
     data = load_live_data(bootstrap, fixtures_df, history_df, prior_dir)
-    odds, source, odds_record = upcoming_market_lambdas(fixtures_df[fixtures_df["finished"] != True], data.team_names,
+    upcoming = fixtures_df[~fixtures_df["id"].isin(counted_fixture_ids(fixtures_df))]   # not played yet (or in play)
+    odds, source, odds_record = upcoming_market_lambdas(upcoming, data.team_names,
                                                         next_gw, odds_api_key, odds_saved)
     data.odds = odds
     m = ModelV2(data)
