@@ -801,10 +801,11 @@ def why_number_html(why: dict | None, short: dict, gw: int, missing: str) -> str
 def player_details_html(name: str, shirt: str, club: str, position: str, price: float, sell: float | None,
                         start: str, flag: str, news: str, fixtures: list[tuple[str, str, str]],
                         points: list[tuple[str, str]], news_rows: list[dict] | None = None, logo: str = "",
-                        why: list[str] | None = None) -> str:
+                        why: list[str] | None = None, top1k: str = "") -> str:
     """A player's details on Home's pitch: club and position, price now and selling price, start chance and
-    FPL's flag, the next 3 fixtures with FPL's difficulty in words, projected points for the next 3 GWs, and
-    his latest news facts (news.player_news) with their sources and times."""
+    FPL's flag, how many of the top 1,000 own him (top1k.owned_line, when there is one), the next 3 fixtures with
+    FPL's difficulty in words, projected points for the next 3 GWs, and his latest news facts (news.player_news)
+    with their sources and times."""
     why_html = ("<div class='fl-card-title'>Why this captain</div>"
                 + "".join(f"<div class='fl-small'>{safe_text(nowrap_units(t))}</div>" for t in why)) if why else ""
     latest = ("<div class='fl-card-title'>Latest news</div><ul class='fl-list'>"
@@ -820,6 +821,7 @@ def player_details_html(name: str, shirt: str, club: str, position: str, price: 
             f"<div class='fl-line'>{safe_text(start)}"
             + (f" \u00b7 <span class='fl-warn'>{safe_text(flag)}</span>" if flag else "") + "</div>"
             + (f"<div class='fl-small'>{safe_text(news)}</div>" if news else "")
+            + (f"<div class='fl-small'>{safe_text(nowrap_units(top1k))}</div>" if top1k else "")
             + f"<div class='fl-cols'><div><div class='fl-card-title'>Next 3 fixtures</div><ul class='fl-list'>{fx}</ul></div>"
             f"<div><div class='fl-card-title'>Projected points</div><ul class='fl-list'>{pts}</ul></div></div>{why_html}{latest}</div>")
 
