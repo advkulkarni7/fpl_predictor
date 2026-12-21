@@ -102,7 +102,7 @@ for _import_attempt in range(2):
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, deadline_status, team_label,
-                             captain_gap_text, safety_left_out_text, free_hit_list_html, free_hit_copy_text,
+                             captain_gap_text, safety_left_out_text, free_hit_list_html,
                              chip_weeks_html, age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text,
                              free_hit_record_html)
         BACKEND_AVAILABLE = True
@@ -4671,8 +4671,6 @@ elif page == "Use Chips":
                     caption(f"No legal bench fits what the best XI leaves, so this XI leaves "
                                f"£{_fh.extra_reserve:.1f}M more for the bench; the figure above is the best XI's.")
                 st.markdown(free_hit_list_html(_fh_rows, START_HELP.format(gw=_fh_gw)), unsafe_allow_html=True)
-                with st.expander("Copy the list"):
-                    st.code(free_hit_copy_text(_fh_rows, int(_fh_gw), _fh_sum), language=None, wrap_lines=True)
                 caption(f"The best XI by projected points within your money less £{chip_planner.FH_BENCH_RESERVE:.1f}M, "
                            "then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; "
                            f"the bench in autosub order. {ui_rotation_text.capitalize()}: a start chance under "
