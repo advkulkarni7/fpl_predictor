@@ -65,16 +65,20 @@ def test_the_top_bar_keeps_its_height_in_its_slot():
     assert floodlit.BAR_PX >= floodlit.TAP_PX
 
 
-def test_the_top_bar_leaves_room_for_the_ai_analysts_tab():
-    # with an AI key the bar gets a seventh tab: at 1366 px the countdown pill was cut off (staging)
+def test_the_top_bar_reads_fpl_analytics_wherever_the_tab_names_show():
+    """21 Dec: the full name wherever it fits, with the AI Analyst's tab too (it read "FPL" at every width with it);
+    shortened only in width bands below where the tabs show their names (measured with a 20-character team name)."""
     import app_nav
     css = floodlit.CSS
-    assert ".st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b { display: none; }" in css     # "FPL" only
-    assert ".st-key-fl_topbar:has(.st-key-fl_nav_analyst) > div:first-child { display: none !important; }" in css
+    short = re.findall(r"@media ([^{]*)\{\s*\.st-key-fl_topbar[^{]*\.fl-brand b \{ display: none; \}", css)
+    assert short and css.count(".fl-brand b { display: none; }") == len(short)    # only inside width bands
+    gone = re.findall(r"@media ([^{]*)\{\s*\.st-key-fl_topbar[^{]*> div:first-child \{ display: none !important; \}", css)
+    for media in short + gone:
+        widths = [int(w) for w in re.findall(r"max-width: (\d+)px", media)]
+        assert widths and max(widths) < floodlit.TOPBAR_LABELS_PX, media             # never where the names show
     assert ".st-key-fl_nav_analyst { min-width:" in css                    # its width kept while it loads (A1)
     assert set(floodlit.TAB_WIDTHS_PX) >= set(app_nav.laptop_tabs(True))
-    assert "flex-shrink: 0" in css.split(".fpl-header .fl-pill {")[1].split("}")[0]   # the countdown never gives way
-    assert "overflow: hidden" in css.split(".fl-hdr-who {")[1].split("}")[0]           # the name ends in "..." first
+    assert "overflow: hidden" in css.split(".fl-hdr-who {")[1].split("}")[0]           # a long team name ends in "..."
 
 
 def test_the_top_bar_stays_at_the_top_on_laptops_and_the_phones_header_scrolls_away():

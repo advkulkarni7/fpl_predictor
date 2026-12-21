@@ -144,7 +144,7 @@ def test_the_top_bar_never_wraps_and_shows_icons_only_where_names_dont_fit():
     bar_rules = [r for r in re.findall(r"[^{}]*\.st-key-fl_topbar[^{}]*\{[^{}]*\}", css)]
     assert not any("flex-wrap: wrap" in r for r in bar_rules), "the top bar wraps again"
     assert f"(max-width: {floodlit.TOPBAR_LABELS_PX - 1}px)" in css and "clip-path: inset(50%)" in css
-    h = ui_html.team_header_html("Dexter", 1, 913, 1895538, 17, "6d 2h", "", "ok")
+    h = ui_html.team_header_html("Dexter", 1, 16, 61, False, 17, 51.9, 1895538)
     assert "<span class='fl-hdr-who'><span class='hdr-team'" in h      # the name over its points: a short header
 
 
