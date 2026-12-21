@@ -89,6 +89,15 @@ def test_the_details_card_leaves_room_below_it_for_its_buttons():
     assert f".st-key-fl_details .fl-details {{ margin: 0 0 {floodlit.MARKDOWN_PULL_PX}px !important; }}" in floodlit.CSS
 
 
+def test_the_pickers_height_is_held_while_it_loads():
+    """Its placeholder is shorter than the picker: the cards below moved (layout shift 0.102 at 360 px, 21 Dec)."""
+    import floodlit
+    from conftest import ROOT
+    assert f".st-key-fl_player_pick {{ min-height: {floodlit.PLAYER_PICK_PX}px; }}" in floodlit.CSS
+    src = (ROOT / "fpl_dashboard.py").read_text(encoding="utf-8")
+    assert src.index('st.container(key="fl_player_pick")') < src.index('st.selectbox("Player"')
+
+
 def test_the_player_page_is_a_linked_view_of_players():
     assert app_nav.page_of("players", "player") == "Player"
     assert "player" not in dict(app_nav.VIEWS["players"])                              # not in the switch

@@ -58,6 +58,7 @@ PHONE_SIDE_PX = 20          # and on a phone (the design brief's 20 px phone pad
 STREAMLIT_TOP_PX = 96       # Streamlit's own space above the page's first element (6rem), kept (layout check A1)
 STREAMLIT_BOX_PX = 736      # Streamlit's centred main box (46rem), which the page's block sits in
 MARKDOWN_PULL_PX = 16       # Streamlit's markdown block has margin-bottom: -16px (it trims a paragraph's margin)
+PLAYER_PICK_PX = 72         # the player page's picker, its label and box (measured 72 px from 360 to 1366 px)
 STREAMLIT_SIDE_PX = 16      # and its padding each side (1rem)
 STAT_MIN_PX = 132           # a Money card figure's width: '£103.3M' at 22 px (about 110 px) plus room
 RISE_MS = 600               # cards rise in over 600 ms (none under reduce-motion)
@@ -216,6 +217,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .st-key-fl_home_captain .kpi-label {{ padding-right: 96px; }}
 .fl-why-caps {{ display: grid; gap: 10px; margin: 6px 0 {4 + MARKDOWN_PULL_PX}px; }}   /* the card's last block: room for the pull */
 .fl-why-cap {{ border-top: 1px solid var(--fl-border); padding-top: 8px; }}
+/* the player page: its picker keeps its full height while it loads, so the cards below don't move (layout shift) */
+.st-key-fl_player_pick {{ min-height: {PLAYER_PICK_PX}px; }}
 /* a player's details on the pitch: Close at the panel's top right (layout check H3) */
 .st-key-fl_details {{ position: relative; gap: 8px !important; margin: 4px 0 8px; }}
 .st-key-fl_details [class*="st-key-fl_close_"] {{ position: absolute !important; top: 14px; right: 14px; z-index: 2; width: auto !important; }}
