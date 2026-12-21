@@ -744,8 +744,63 @@ def expected_points(rows: pd.DataFrame, live: bool = False) -> pd.DataFrame:
     xg60 = r["share_xg"] * r["lam_for"] * min_60 / 90.0
     xgsub = r["share_xg"] * r["lam_for"] * min_sub / 90.0
     r["p_goal"] = r["p_60"] * (1 - np.exp(-xg60)) + p_sub * (1 - np.exp(-xgsub))
+    xa60 = r["share_xa"] * r["lam_for"] * min_60 / 90.0
+    xasub = r["share_xa"] * r["lam_for"] * min_sub / 90.0
+    r["p_assist"] = r["p_60"] * (1 - np.exp(-xa60)) + p_sub * (1 - np.exp(-xasub))
     r["p_cs_team"] = cs
     return r
+
+
+POINT_PARTS = ("pts_app", "pts_goals", "pts_assists", "pts_cs", "pts_gc", "pts_saves", "pts_dc", "pts_bonus",
+               "pts_cards")      # expected_points' components, which add up to xpts
+RECENT_GAMES = 6                 # an opponent's goals and expected goals conceded over its last 6 games
+LAST_SCORES = 5                  # a player's last 5 FPL scores
+DETAIL_MIN_APP = 0.05            # fixture details only for players with at least a 5% chance to play
+
+
+def team_recent_defence(tm: pd.DataFrame, n: int = RECENT_GAMES) -> pd.DataFrame:
+    """Per team (index), its goals conceded (gc), expected goals conceded (xgc) and games over its last n finished
+    games, from the model's team-match rows."""
+    if tm is None or tm.empty:
+        return pd.DataFrame(columns=["gc", "xgc", "games"])
+    last = tm.sort_values("kickoff").groupby("team").tail(n)
+    return last.groupby("team").agg(gc=("conceded", "sum"), xgc=("xg_opp", "sum"), games=("conceded", "size"))
+
+
+def last_scores(pm: pd.DataFrame, n: int = LAST_SCORES) -> pd.Series:
+    """Per player (index), his last n matches' FPL points, oldest first, as '2 8 1 6 13' (games he was in the
+    squad for, minutes or not)."""
+    if pm is None or pm.empty or "total_points" not in pm.columns:
+        return pd.Series(dtype=str)
+    pts = pd.to_numeric(pm["total_points"], errors="coerce")
+    last = pm.assign(_p=pts).dropna(subset=["_p"]).sort_values("kickoff").groupby("player_id").tail(n)
+    return last.groupby("player_id")["_p"].apply(lambda s: " ".join(str(int(v)) for v in s))
+
+
+def fixture_details(r: pd.DataFrame, lam: pd.DataFrame, gw: int, defence: pd.DataFrame, scores: pd.Series) -> pd.DataFrame:
+    """The model's numbers behind each player-fixture of GW gw: his team's expected goals for and against and its
+    clean-sheet chance, his opponent's goals and expected goals conceded over its last RECENT_GAMES, his chance to
+    start, play, score and assist, expected saves, points by component (POINT_PARTS, adding up to xpts) and his last
+    LAST_SCORES scores. Players with under DETAIL_MIN_APP chance to play are left out."""
+    if r is None or r.empty:
+        return pd.DataFrame()
+    fx = lam.set_index("id")
+    home = r["was_home"].astype(bool).to_numpy()
+    opp = np.where(home, r["fixture"].map(fx["team_a"]), r["fixture"].map(fx["team_h"]))
+    out = pd.DataFrame({
+        "gw": int(gw), "fixture": r["fixture"].astype(int), "player_id": r["player_id"].astype(int),
+        "team": r["team"].astype(int), "opp": pd.Series(opp, index=r.index).astype("Int64"), "home": home.astype(int),
+        "team_xg": r["lam_for"], "team_xga": r["lam_against"], "team_cs": cs_prob(r["lam_against"]),
+        "p_start": r["p_start"], "p_app": r["p_app"], "p_score": r["p_goal"], "p_assist": r["p_assist"],
+        "xg": r["xg"], "xa": r["xa"], "exp_saves": np.where(r["pos"] == "GKP", r["exp_saves"], 0.0),
+        **{c: r[c] for c in POINT_PARTS}, "xpts": r["xpts"],
+    })
+    d = defence.reindex(out["opp"].astype(float)).reset_index(drop=True) if len(defence) else None
+    out["opp_gc6"] = d["gc"].to_numpy() if d is not None else np.nan
+    out["opp_xgc6"] = d["xgc"].to_numpy() if d is not None else np.nan
+    out["opp_games6"] = d["games"].to_numpy() if d is not None else np.nan
+    out["last5"] = out["player_id"].map(scores).fillna("")
+    return out[out["p_app"] >= DETAIL_MIN_APP].round(3).reset_index(drop=True)
 
 
 def simulate_quantiles(r: pd.DataFrame, seed: int = 0, q=(0.10, 0.90)) -> pd.DataFrame:
@@ -939,6 +994,7 @@ ODDS_WEIGHT = 0.75
 # (analysis/exp_horizon_scale.py, docs/MODEL_CHECK.md "Wrap-up"). Week 1 is GW+1 itself.
 HORIZON_SCALE = {2: 0.972, 3: 0.967, 4: 0.931, 5: 0.938, 6: 0.936, 7: 0.912, 8: 0.903}
 N_WEEKS = 8
+DETAIL_WEEKS = 6       # the fixture details cover the plan's 6 GWs (planner.HORIZON)
 
 # Each source is put on the actual-points scale before mixing, per position:
 # points = a + b * prediction for players with minutes in their last 3 GWs (zero stays zero),
@@ -1361,9 +1417,12 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     mm = fit_minutes_models(m.feat, next_gw)
     out = pd.DataFrame(index=data.players.index)
     with_odds = 0
+    defence, scores, details = team_recent_defence(data.tm), last_scores(data.pm), []
     for gw in weeks:
         r, lam = m.predict_gw(gw, live=True, minutes_models=mm, as_of_gw=next_gw,
                               odds_weight=ODDS_WEIGHT if odds is not None else 0.0)
+        if gw < next_gw + DETAIL_WEEKS:
+            details.append(fixture_details(r, lam, gw, defence, scores))
         if odds is not None:
             with_odds += int(odds.reindex(lam["id"])["lam_h_mkt"].notna().sum())
         per = r.groupby("player_id").agg(x=("xpts", "sum"), lo=("lo", "sum"), hi=("hi", "sum"),
@@ -1379,6 +1438,7 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
             "odds_api": {k: api[k] for k in ("called", "why", "credits_left", "credits_last", "last_call") if k in api},
             "odds_checks": odds_record.get("checks", {}),       # the fixtures left out by the safety checks, and why
             "odds_record": odds_record,
+            "fixture_details": pd.concat(details, ignore_index=True) if details else pd.DataFrame(),   # not for the meta
             "news_returns": [{"player": v["name"], "news": v["news"], "return_gw": v["return_gw"]}
                              for v in m.live_overrides.values()]}
     return out, info

@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+APP_NAME = "FPL Analytics"     # the app's name wherever it shows: browser tab, top bar, entry screen, page foot
+
 
 @dataclass(frozen=True)
 class Section:
@@ -31,10 +33,12 @@ SECTIONS = (
 SECTION = {s.key: s for s in SECTIONS}
 MORE_ITEMS = ("season", "settings", "analyst")          # under More, in this order
 VIEWS = {"players": (("players", "Players"), ("fixtures", "Fixtures"), ("news", "News"))}
+LINKED_VIEWS = {"players": ("player",)}     # views a link opens (a player's page: ?view=player&player=ID), not in the switch
 # The page code each section and view runs (fpl_dashboard.py's page names).
 PAGE_OF = {("home", None): "Home",
            ("transfers", None): "Transfer Planner", ("chips", None): "Use Chips",
            ("players", "players"): "Scout", ("players", "fixtures"): "Fixture Planner", ("players", "news"): "News",
+           ("players", "player"): "Player",
            ("more", None): "More", ("season", None): "Season Tracker", ("settings", None): "Settings",
            ("analyst", None): "AI Analyst"}
 WHERE = {page: key for key, page in PAGE_OF.items()}    # page name -> (section, view)
@@ -42,18 +46,33 @@ WHERE["My Squad"] = ("home", None)                       # My Squad's sections a
 
 
 def view_of(section: str, requested: str | None) -> str | None:
-    """The view a section shows: the one asked for (?view=) when the section has it, else its first;
-    None for a section without views."""
+    """The view a section shows: the one asked for (?view=) when the section has it (in its switch or opened by a
+    link), else its first; None for a section without views."""
     views = VIEWS.get(section)
     if not views:
         return None
-    keys = [k for k, _ in views]
+    keys = [k for k, _ in views] + list(LINKED_VIEWS.get(section, ()))
     return requested if requested in keys else keys[0]
 
 
 def page_of(section: str, view: str | None) -> str:
     """The page code for a section and view (Home's first view for anything unknown)."""
     return PAGE_OF.get((section, view_of(section, view)), "Home")
+
+
+def player_page_params(player_id: int) -> dict[str, str]:
+    """The URL's view and player for a player's page under Players (the team's ID goes with them, as everywhere)."""
+    return {"view": "player", "player": str(int(player_id))}
+
+
+def picked_row(selection) -> int | None:
+    """The row a table's tap picked: st.dataframe's selection ({"cells": [(row, column)], "rows": [row]}), the
+    first picked cell's row, else the first picked row; None when nothing is picked."""
+    sel = selection or {}
+    cells, rows = list(sel.get("cells") or []), list(sel.get("rows") or [])
+    if cells:
+        return int(cells[0][0])
+    return int(rows[0]) if rows else None
 
 
 def bar_tab(section: str) -> str:
@@ -66,9 +85,14 @@ def more_items(analyst_ready: bool) -> list[str]:
     return [k for k in MORE_ITEMS if k != "analyst" or analyst_ready]
 
 
+LAPTOP_GEAR = "settings"     # on laptops Settings is the gear at the bar's right end, after the team's name; not a tab
+
+
 def laptop_tabs(analyst_ready: bool) -> list[str]:
-    """The laptop's top bar: the tabs, with More's pages as tabs of their own (no menu to open)."""
-    return [s.key for s in SECTIONS if s.in_bar and s.key != "more"] + more_items(analyst_ready)
+    """The laptop's top bar: the tabs, with More's pages as tabs of their own (no menu to open), Settings aside (it's
+    the gear, LAPTOP_GEAR)."""
+    return [s.key for s in SECTIONS if s.in_bar and s.key != "more"] + [
+        k for k in more_items(analyst_ready) if k != LAPTOP_GEAR]
 
 
 FPL_ENTRY_LINK = re.compile(r"/entry/(\d+)")    # fantasy.premierleague.com/entry/<ID>/event/16

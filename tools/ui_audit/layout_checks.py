@@ -6,10 +6,13 @@ unit-tested in tests/test_layout_checks.py.
   phone_row_links    F1/P1  a phone row titled with a web address, or showing one
   column_holes       H1/T6/F5  a column ending 100+ px above its neighbour, with more columns under it
   layout_shift       A1     Chromium's layout shift over 0.1 on a first load
-  top_bar            A2/A3  the top bar on more than one line, or anything outside it, at any width 640-1920
+  top_bar            A2/A3  the top bar on more than one line, or anything outside it, at any width 640-1920; and
+                            scrolled, the bar not at the top on a laptop (or not in line), or still there on a phone
   tab_rows           A4     a tab row on two lines, or its underline not under the selected tab
   card_overflow      H2/A3  text sticking out of its card
-  broken_images      T1     an image that didn't load (or any player photo)
+  broken_images      T1     an image that didn't load: on the page, or any image request of the page that failed,
+                            answered 400+ or was still loading IMAGE_WAIT_S after the page was idle (the tables draw
+                            theirs on a canvas, where the page can't see them)
   chart_text         F2/P2/S4/S5  chart labels overlapping each other or cut by the chart's edge
   table_scroll       T2/H12 a laptop table hiding columns behind a sideways scroll
   old_style          T3/F3/S1/C2/E2  Streamlit's metric cards, capitals or spaced-out labels, a coloured edge stripe
@@ -21,10 +24,14 @@ unit-tested in tests/test_layout_checks.py.
   status_line        G1/H14 the data status missing or shown twice on a page
   gaps               H5/T5/T7/S3  a 100+ px empty stretch, or a section title closer than 12 px to the block above
   first_screen       H10/H11  Home's three calls not all above the fold (390x844, 1366x768), stub weeks included
+  row_opens          (21 Dec)  a Players list row's tap not opening the player's page with the team, or Reload or
+                            Back losing the page or the team (390, 1366)
   bad_team_id        E3     a link with a bad team ID that doesn't say so
   safe_area          A9     the phone's tab bar not padded for the iPhone home bar
   other_teams        all    the page checks for other teams and states (not started, the entry screen, a bad ID,
                             the stub weeks) at 390 and 1366, and those teams' layout shift
+  analyst_shift      (21 Dec)  with the AI Analyst's tab: layout shift over 0.1 on any of 3 cold loads of Settings
+                            and Season for a team that hasn't started (1366)
 """
 from __future__ import annotations
 
@@ -47,17 +54,31 @@ CLS_LIMIT = 0.1             # Chromium's layout shift on a first load ("good" by
 LINE_TOLERANCE_PX = 8       # items whose tops differ by less than this are on the same line
 UNIT_WORDS = ("pts", "xPts", "GWs", "GW", "owned", "left")
 BAR_WIDTHS = range(640, 1921, 40)   # the top bar is checked at every one of these widths
-BAR_PHONE_WIDTHS = (360, 390, 430)  # and at the phone sizes, where it holds the team's name and the countdown
+BAR_PHONE_WIDTHS = (360, 390, 430)  # and at the phone sizes, where it holds the team's name and figures
+STICKY_WIDTHS = (640, 768, 1366, 1920)   # the top bar stays at the top when the page scrolls (laptops and tablets)
+STICKY_SCROLL_PX = 600              # how far the page is scrolled for that check
+SIDE_PX = 24                        # the bar reaches this far past the content on each side (floodlit.SIDE_PX)
+PHONE_GONE_PX = 30                  # a phone's header has scrolled away once its top is this far above the screen
+IMAGE_WAIT_S = 15                   # a page's images must finish loading within this after the page is idle (FPL's
+                                    # image server took up to ~5 s on 21 Dec; leaving a page earlier cut them off)
 SIZES = {   # name: (width, height, browser, phone)
     "360": (360, 800, "chromium", True), "390": (390, 844, "webkit", True), "430": (430, 932, "webkit", True),
     "768": (768, 1024, "chromium", False), "1024": (1024, 768, "chromium", False), "1366": (1366, 768, "chromium", False),
     "1440": (1440, 900, "chromium", False), "1920": (1920, 1080, "chromium", False)}
 PAGES = {"home": "", "transfers": "transfers", "chips": "chips", "players": "players",
-         "fixtures": "players?view=fixtures", "season": "season", "settings": "settings", "more": "more"}
+         "fixtures": "players?view=fixtures", "player": "players?view=player",     # (the captain's page)
+         "season": "season", "settings": "settings", "more": "more"}
 FIT_SIZES = ("390", "1366")  # Home's three calls must be on the first screen at these sizes
 STUB_WEEKS = ("roll", "close", "hit", "wildcard", "bb", "tc")   # week types no real team may show (a local stub)
 STUB_PAGES = ("home", "transfers", "chips")   # the pages a stub week changes
 OTHER_SHIFT_SIZES = ("360", "1366")   # the other teams' layout shift: Chromium's phone and laptop (WebKit can't measure it)
+NOT_STARTED_TEAM = 11452068         # a team whose first GW is still to come (capture.OTHER_TEAMS): every page stops early
+ANALYST_SHIFT_PAGES = ("settings", "season")   # with the AI Analyst's tab, its pages' cold loads shifted by 0.133 once
+ANALYST_SHIFT_SIZE = "1366"         # (Settings, 21 Dec: the not-started notice painted before the CSS)
+COLD_LOADS = 3                      # cold first loads of each such page, each in a new browser
+ROW_TAPPED = 2                      # the Players list's row the row check taps (the third: off the table's first edge)
+GRID_ROW_PX = 35                    # Streamlit's table header and row height
+GRID_NAME_X_PX = 88                 # into a row's Player cell: past the photo column (fpl_dashboard.PHOTO_COL_PX, 48)
 
 
 # ── pure helpers (unit-tested) ──────────────────────────────────────────────────────────────────────
@@ -245,12 +266,33 @@ TOP_BAR_JS = r"""() => { const bar = document.querySelector('.st-key-fl_topbar')
     return q.right > r + 1 || q.left < l - 1 || q.top < br.top - 1 || q.bottom > br.bottom + 1; })
     .map(e => 'outside: ' + ((e.innerText || '').trim() || e.getAttribute('href') || e.tagName).slice(0, 20));
   const cut = leaves.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => 'cut: ' + e.innerText.trim().slice(0, 20));
-  // cut off by a box inside the bar that hides what overflows it (the countdown pill, cut at 1366 px)
+  // cut off by a box inside the bar that hides what overflows it (the header's figures, clipped at 700 px once)
   const hidden = [...new Set(boxes)].filter(e => { const q = e.getBoundingClientRect();
     for (let x = e.parentElement; x && x !== bar; x = x.parentElement) { if (getComputedStyle(x).overflowX === 'visible') continue;
       const c = x.getBoundingClientRect(); if (q.right > c.right + 1 || q.left < c.left - 1) return true; }
     return false; }).map(e => 'clipped: ' + ((e.innerText || '').trim() || e.getAttribute('href') || e.tagName).slice(0, 20));
   return (lines !== 1 ? [lines + ' lines'] : []).concat(out, cut, hidden); }"""
+
+# after the page has scrolled: where the bar is, and where the page title is (the bar lines up with the content)
+STICKY_JS = r"""() => { const bar = document.querySelector('.st-key-fl_topbar'); const t = document.querySelector('.fl-title');
+  const m = document.querySelector('[data-testid="stMain"]'); if (!bar || !m) return null; const r = bar.getBoundingClientRect();
+  return {top: r.top, left: r.left, right: r.right, scrolled: m.scrollTop, title: t ? t.getBoundingClientRect().left : null}; }"""
+
+
+def sticky_problems(w: int, at: dict | None, phone: bool) -> list[str]:
+    """What's wrong with the top bar after the page scrolled STICKY_SCROLL_PX: on a laptop it must still be at the top
+    and in line with the content (its sides SIDE_PX past the title's left edge); on a phone it scrolls away."""
+    if at is None:
+        return [f"{w} px: no top bar or no page to scroll"]
+    if at["scrolled"] < STICKY_SCROLL_PX / 2:
+        return [f"{w} px: the page didn't scroll ({at['scrolled']:.0f} px)"]
+    if phone:
+        return [] if at["top"] < -PHONE_GONE_PX else [f"{w} px: the phone's header stayed at the top ({at['top']:.0f})"]
+    out = [] if abs(at["top"]) <= 1 else [f"{w} px: the top bar scrolled away (top {at['top']:.0f})"]
+    if at["title"] is not None and abs(at["left"] + SIDE_PX - at["title"]) > 2:
+        out.append(f"{w} px: the top bar isn't in line with the content ({at['left']:.0f} + {SIDE_PX} vs {at['title']:.0f})")
+    return out
+
 
 TABS_JS = r"""() => [...document.querySelectorAll('[data-baseweb="tab-list"]')].filter(l => l.offsetParent).map(l => {
   const tabs = [...l.querySelectorAll('[role="tab"]')]; const ts = tabs.map(t => t.getBoundingClientRect().top).sort((a, b) => a - b);
@@ -317,12 +359,56 @@ def _context(pw, size: str, cls: bool = False):
     return b, ctx
 
 
+class ImageWatch:
+    """The image requests of the page shown (what PAGE_JS can't see, as the tables draw their images on a canvas):
+    those that fail or answer 400+, and those still loading. clear() before each page: a request the page before
+    started, cut off by leaving it, isn't this page's; settle() waits for this page's images."""
+
+    def __init__(self, page):
+        self.failed: list[str] = []
+        self.pending: dict = {}         # this page's image requests not finished yet: request -> URL
+        page.on("request", self._start)
+        page.on("requestfinished", self._end)
+        page.on("requestfailed", self._fail)
+        page.on("response", self._response)
+
+    def _start(self, rq) -> None:
+        if rq.resource_type == "image":
+            self.pending[rq] = rq.url
+
+    def _end(self, rq) -> None:
+        self.pending.pop(rq, None)
+
+    def _fail(self, rq) -> None:
+        if self.pending.pop(rq, None) is not None:
+            self.failed.append(f"failed {rq.url[:90]}")
+
+    def _response(self, r) -> None:
+        if r.request.resource_type == "image" and r.status >= 400 and r.request in self.pending:
+            self.failed.append(f"{r.status} {r.url[:90]}")
+
+    def clear(self) -> None:
+        """A new page: forget the last page's images (those still loading are cut off, not this page's)."""
+        self.failed.clear()
+        self.pending.clear()
+
+    def settle(self, page, timeout: float = IMAGE_WAIT_S) -> list[str]:
+        """Wait up to timeout s for this page's images; then every problem: failed, 400+, or still loading."""
+        t0 = time.time()
+        while self.pending and time.time() - t0 < timeout:
+            page.wait_for_timeout(200)          # (Playwright delivers the request events while it waits)
+        late = [f"still loading after {timeout:g} s: {u[:90]}" for u in self.pending.values()]
+        return sorted(set(self.failed)) + late
+
+
 def check_pages(pw, base: str, team: int, size: str, pages=PAGES) -> dict:
     """The page checks (PAGE_JS) on every page at one size, and the tab rows on the pages that have them."""
     b, ctx = _context(pw, size)
     p = ctx.new_page()
+    images = ImageWatch(p)
     out = {}
     for name, path in pages.items():
+        images.clear()
         p.goto(_url(base, path, team))
         _idle(p)
         found = p.evaluate(PAGE_JS, {**page_config(), "statusOptional": name == "more"})
@@ -340,6 +426,7 @@ def check_pages(pw, base: str, team: int, size: str, pages=PAGES) -> dict:
                 r = rows[k] if k < len(rows) else None
                 if r and (r["lines"] > 1 or not r["under"]):
                     found["tab_rows"].append(f"{r['sel']}: {r['lines']} lines, underline {'under' if r['under'] else 'not under'} it")
+        found["broken_images"] = found.get("broken_images", []) + images.settle(p)   # the tabs' images too
         out[name] = found
     b.close()
     return out
@@ -361,6 +448,12 @@ def check_top_bar(pw, base: str, team: int, analyst: bool | None = None) -> list
         p.set_viewport_size({"width": w, "height": 800})
         time.sleep(0.25)
         found += [f"{w} px {x}" for x in p.evaluate(TOP_BAR_JS)]
+    for w in (BAR_PHONE_WIDTHS[1], *STICKY_WIDTHS):      # scrolled: stays on a laptop, scrolls away on a phone
+        p.set_viewport_size({"width": w, "height": 800})
+        p.evaluate(f"() => {{ const m = document.querySelector('[data-testid=\"stMain\"]'); if (m) m.scrollTop = {STICKY_SCROLL_PX}; }}")
+        time.sleep(0.4)
+        found += sticky_problems(w, p.evaluate(STICKY_JS), w in BAR_PHONE_WIDTHS)
+        p.evaluate("() => { const m = document.querySelector('[data-testid=\"stMain\"]'); if (m) m.scrollTop = 0; }")
     b.close()
     return found
 
@@ -398,6 +491,57 @@ def check_details_close(pw, base: str, team: int, size: str) -> list[str]:
       const r = c.getBoundingClientRect(); const bar = document.querySelector('.st-key-fl_bottombar');
       const lim = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : innerHeight;
       return r.top < 0 || r.bottom > lim ? [`Close at ${Math.round(r.top)}-${Math.round(r.bottom)}, visible ${Math.round(lim)}`] : []; }""")
+    b.close()
+    return found
+
+
+def check_cold_shift(pw, base: str, team: int | str, size: str, pages, loads: int = COLD_LOADS) -> list[str]:
+    """check_layout_shift on loads cold first loads of each page (a new browser each time): a shift that shows on
+    some loads only (what's painted before the CSS applies depends on how fast Streamlit's chunks arrive)."""
+    found = []
+    for k in range(loads):
+        found += [f"load {k + 1}: {x}" for x in check_layout_shift(pw, base, team, size, {p: PAGES[p] for p in pages})]
+    return found
+
+
+def check_row_opens(pw, base: str, team: int, size: str) -> list[str]:
+    """A tap on a row of the Players list (phone: its card; laptop: a cell) opens that player's page with the team
+    in the URL; Reload keeps the page and the team; Back goes back to the list, the team kept."""
+    b, ctx = _context(pw, size)
+    p = ctx.new_page()
+    p.goto(_url(base, PAGES["players"], team))
+    _idle(p)
+    p.get_by_role("tab", name="Table").first.click()
+    _idle(p, settle=1.5)
+    phone = SIZES[size][3]
+    rows = p.locator('[class*="st-key-fl_rowlink_"]')
+    grid = p.locator('[class*="st-key-fl_wide_"] [data-testid="stDataFrame"]').last
+    if (phone and rows.count() <= ROW_TAPPED) or (not phone and grid.count() == 0):
+        b.close()
+        return ["the Players list has no row to tap"]
+    if phone:
+        target = rows.nth(ROW_TAPPED)
+        target.scroll_into_view_if_needed()
+        target.click()
+    else:
+        grid.scroll_into_view_if_needed()
+        box = grid.bounding_box()
+        p.mouse.click(box["x"] + GRID_NAME_X_PX, box["y"] + GRID_ROW_PX * (ROW_TAPPED + 1) + GRID_ROW_PX / 2)
+    _idle(p, settle=1.5)
+    on_page = "() => /This season/.test(document.body.innerText) && !!document.querySelector('[data-testid=stSelectbox]')"
+    found, url = [], p.url
+    if not (re.search(r"[?&]view=player\b", url) and re.search(r"[?&]player=\d+", url) and f"team_id={team}" in url
+            and p.evaluate(on_page)):
+        found.append(f"a row's tap left {url} (the player's page and the team expected)")
+    p.reload()
+    _idle(p, settle=1.5)
+    if p.url != url or not p.evaluate(on_page):
+        found.append(f"reload: {p.url}, the player's page {'kept' if p.evaluate(on_page) else 'lost'}")
+    p.go_back()
+    _idle(p, settle=1.5)
+    if "view=player" in p.url or f"team_id={team}" not in p.url or not p.evaluate(
+            "() => /Explorer Controls/.test(document.body.innerText) && !/This season/.test(document.body.innerText)"):
+        found.append(f"back: {p.url} (the list and the team expected)")
     b.close()
     return found
 
@@ -449,13 +593,16 @@ def check_other_teams(pw, base: str, teams, stub_base: str | None = None, stub_t
     for size in FIT_SIZES:
         b, ctx = _context(pw, size)
         p = ctx.new_page()
+        images = ImageWatch(p)
         for name, url_base, team, extra, pages in states:
             for page, path in pages.items():
+                images.clear()
                 p.goto(_url(url_base, path, team, extra))
                 _idle(p)
                 optional = name in ("entry", "abc") or page == "more"   # no data status before a team loads
-                out.setdefault(size, {})[f"{name}/{page}"] = p.evaluate(
-                    PAGE_JS, {**page_config(), "statusOptional": optional})
+                found = p.evaluate(PAGE_JS, {**page_config(), "statusOptional": optional})
+                found["broken_images"] = found.get("broken_images", []) + images.settle(p)
+                out.setdefault(size, {})[f"{name}/{page}"] = found
         b.close()
     for size in OTHER_SHIFT_SIZES:
         for t in teams:
@@ -480,6 +627,7 @@ def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = No
         if SIZES[size][3]:
             res["sizes"][size]["home"]["details_close"] = check_details_close(pw, base, team, size)
         if size in FIT_SIZES:
+            res["sizes"][size]["players"]["row_opens"] = check_row_opens(pw, base, team, size)
             res["sizes"][size]["home"]["first_screen"] = check_first_screen(pw, base, team, size)
             if stub_base:
                 for week in STUB_WEEKS:
@@ -488,6 +636,8 @@ def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = No
     res["global"]["top_bar"] = check_top_bar(pw, base, team)
     if analyst_base:
         res["global"]["top_bar_analyst"] = check_top_bar(pw, analyst_base, team, analyst=True)
+        res["global"]["analyst_shift"] = check_cold_shift(pw, analyst_base, NOT_STARTED_TEAM, ANALYST_SHIFT_SIZE,
+                                                          ANALYST_SHIFT_PAGES)
     res["global"]["bad_team_id"] = check_bad_team_id(pw, base)
     res["global"]["safe_area"] = check_safe_area(pw, base, team)
     for size, pages in check_other_teams(pw, base, others, stub_base, stub_team).items():

@@ -190,7 +190,8 @@ def nav_to(page, name: str, mobile: bool) -> dict:
     t0 = time.time()
     try:
         if current_path(page) != want or name == "More":
-            if not mobile:      # laptops: every page is a tab of its own (More's pages too)
+            if not mobile:      # laptops: every page is a tab of its own (More's pages too; Settings is the gear
+                                # after the team's name, with the same key, so the same selector finds it)
                 link = page.locator(f".st-key-fl_topbar .st-key-fl_nav_{SECTION_PATH[item or tab] or 'home'} a")
                 if not link.count():
                     return {"ok": False, "taps": taps, "seconds": None}

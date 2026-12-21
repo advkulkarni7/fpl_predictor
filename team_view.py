@@ -76,3 +76,16 @@ def worth_a_look(squad: pd.DataFrame, start: dict, fpl_chance: dict, min_start: 
         if reasons:
             rows.append((key, str(r.player_name), "; ".join(reasons)))
     return [(n, why) for _, n, why in sorted(rows, key=lambda t: (t[0], t[1]))]
+
+
+def header_figures(entry: dict, events: list) -> dict:
+    """The header's figures from FPL's entry/{id}/ and its events: {"gw": the latest GW (the entry's current_event),
+    "gw_points": FPL's own points for it (summary_event_points: the live total while it's played), "live": its
+    matches still being played (the event isn't finished), "next_gw": the next deadline's GW, "rank": the overall
+    rank}. None where FPL gave nothing (a team that hasn't played a GW has no current_event)."""
+    gw = entry.get("current_event")
+    latest = next((e for e in events or [] if e.get("id") == gw), None)
+    nxt = next((e for e in events or [] if e.get("is_next")), None)
+    return {"gw": gw, "gw_points": entry.get("summary_event_points"),
+            "live": latest is not None and not latest.get("finished", False),
+            "next_gw": (nxt or {}).get("id"), "rank": entry.get("summary_overall_rank")}
