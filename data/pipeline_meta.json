@@ -152,5 +152,30 @@
     "model_metrics_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.csv",
     "model_metrics_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.json",
     "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
+  },
+  "news_sources": {
+    "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
+    "guardian": "ok",
+    "espn": "ok",
+    "google_news": "ok",
+    "reddit": "skipped (no keys)"
+  },
+  "news_facts": {
+    "status": "ok",
+    "model": "openai/gpt-oss-20b",
+    "sent": 11,
+    "tokens": 1764,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 8,
+    "no_fact": 1,
+    "irrelevant": 2,
+    "pending": 0,
+    "tokens_24h": 18666,
+    "requests_24h": 9,
+    "at": "2026-12-21T20:53:15+00:00"
   }
 }
