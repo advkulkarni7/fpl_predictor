@@ -93,7 +93,8 @@ def test_the_player_page_is_a_linked_view_of_players():
 
 def _every_player_details(next_gw: int, pids: list[int]) -> pd.DataFrame:
     d = pd.DataFrame({"gw": next_gw, "player_id": pids, "opp": 1, "home": 1, "p_start": 0.9, "p_score": 0.4,
-                      "p_assist": 0.2, "team_cs": 0.3, "exp_saves": 0.0, "pts_app": 1.9, "pts_goals": 1.5,
+                      "p_assist": 0.2, "team_cs": 0.3, "exp_saves": 0.0, "team_xg": 1.6, "opp_gc6": 9,
+                      "opp_xgc6": 8.0, "opp_games6": 6, "pts_app": 1.9, "pts_goals": 1.5,
                       "pts_assists": 0.6, "pts_cs": 0.0, "pts_gc": 0.0, "pts_saves": 0.0, "pts_dc": 0.0,
                       "pts_bonus": 0.5, "pts_cards": -0.1, "last5": "1 2 3 4 5"})
     d["xpts"] = d[list(player_view.PART_LABELS)].sum(axis=1)

@@ -8,6 +8,7 @@ import warnings
 import pandas as pd
 import pytest
 
+import captain_view
 import fpl_model_v2
 import fpl_phase1_model as p1
 import photos
@@ -113,6 +114,7 @@ def test_precompute_writes_the_files_the_app_reads(tmp_path, monkeypatch):
     # the newer outputs also land here, never in the repo's data/ (a run used to write them there)
     details = pd.read_csv(data / "fixture_details.csv")
     assert sorted(details["gw"].unique()) == [4] and set(details["player_id"]) <= set(scores["player_id"])
+    assert set(captain_view.DETAIL_COLUMNS) <= set(details.columns)          # everything the pages read
     parts = details[list(fpl_model_v2.POINT_PARTS)].sum(axis=1)
     assert (parts - details["xpts"]).abs().max() < 0.01                    # the parts add up to the model's figure
     assert (details.groupby("player_id").size() == 2).loc[lambda s: s].index.isin(
