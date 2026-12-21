@@ -71,6 +71,7 @@ import app_nav     # noqa: E402  pure modules (no other local imports): the sect
 import floodlit    # noqa: E402
 import shirts      # noqa: E402
 import team_view   # noqa: E402
+import news        # noqa: E402  the news facts (display only: no figure or call uses them)
 
 for _import_attempt in range(2):
     try:
@@ -118,7 +119,7 @@ import planner
 
 try:
     from fpl_phase7_analyst import (
-        run_analyst, QUICK_QUESTIONS,
+        run_analyst, QUICK_QUESTIONS, SESSION_QUESTIONS, session_questions_left,
         analyst_status, generate_proactive_alerts,
         get_deadline_status,
     )
@@ -1327,6 +1328,11 @@ def inject_global_styles(tokens: dict):
             color: {tokens["muted"]} !important;
             opacity: 0.95 !important;
         }}
+        /* the send button: Streamlit's is 32 px, the app's tap targets are at least 44 px */
+        [data-testid="stChatInputSubmitButton"] {{
+            min-width: 44px !important;
+            min-height: 44px !important;
+        }}
         [data-testid="stSpinner"] {{
             color: {tokens["primary"]} !important;
         }}
@@ -1442,6 +1448,23 @@ def render_settings_page(money_md: str, data_status: str) -> None:
     issue = ("https://github.com/advkulkarni7/fpl_predictor/issues/new?title=" + _q("Problem in the app")
              + "&body=" + _q("Page:\nWhat happened:\n\nWhat I expected:\n"))
     st.link_button("Report a problem", issue)
+
+
+def render_news_view() -> None:
+    """Players · News: the data job's latest facts, each with its source, time and link; my team's players
+    unless the switch shows everyone, and a club filter (display only: nothing here changes a call)."""
+    clubs = {t["name"]: int(t["id"]) for t in sorted(bootstrap.get("teams", []), key=lambda t: t["name"])}
+    _l, _r = st.columns([1, 1])
+    everyone = _l.toggle("All players", key="fl_news_all")
+    club = _r.selectbox("Club", ["All clubs", *clubs], key="fl_news_club")
+    rows = news.view_rows(NEWS, NEWS_NOW, players_raw, bootstrap.get("teams", []),
+                          None if everyone else my_team["player_id"], clubs.get(club))
+    if not rows:
+        st.markdown("<div class='fl-small'>No news facts here from the last 7 days.</div>", unsafe_allow_html=True)
+        return
+    with st.container(key="fl_wide_news"):          # the table on laptops; phones get the rows below
+        st.markdown(ui_html.news_table_html(rows), unsafe_allow_html=True)
+    st.markdown(ui_html.news_rows_html(rows), unsafe_allow_html=True)
 
 
 def render_more_page() -> None:
@@ -1701,6 +1724,36 @@ def load_team_difficulty() -> dict:
     """The current data files' team ratings, or {} (then FPL's own difficulty is used)."""
     p = PRECOMPUTE_TEAM_DIFFICULTY_PATH
     return _team_difficulty(str(p), p.stat().st_mtime) if p.exists() else {}
+
+
+@st.cache_data(show_spinner=False)
+def _news_file(path: str, mtime: float) -> dict:
+    """data/news.json, keyed on the file's time so an hourly news commit is picked up."""
+    return news.load(path)
+
+
+def load_news() -> dict:
+    """The data job's news facts, or an empty file's contents (then no page shows news)."""
+    p = PRECOMPUTE_DIR / news.NEWS_FILE
+    return _news_file(str(p), p.stat().st_mtime) if p.exists() else news.empty()
+
+
+@st.cache_data(show_spinner=False)
+def _odds_file(path: str, mtime: float) -> dict:
+    """data/odds.json (the next GW's match odds the projections used), keyed on the file's time."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        logging.getLogger(__name__).warning(f"Odds file unreadable: {e}")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load_odds() -> dict:
+    """The data job's match odds for the AI Analyst, or {} (then it has none)."""
+    p = PRECOMPUTE_DIR / "odds.json"
+    return _odds_file(str(p), p.stat().st_mtime) if p.exists() else {}
+
 
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
     if not data_path.exists():
@@ -3133,7 +3186,7 @@ xi_result    = data["xi_result"]
 chip_info    = data["chip_info"]
 
 # FPL's short names (web_name) everywhere (QA B10); names two players share get the club's
-# short code. The full name stays in full_name for the AI Analyst's news search.
+# short code.
 _short_name = {e["id"]: e.get("web_name") or "" for e in bootstrap.get("elements", [])}
 _team_short = {t["id"]: t.get("short_name", "") for t in bootstrap.get("teams", [])}
 _elem_team = {e["id"]: e.get("team") for e in bootstrap.get("elements", [])}
@@ -3147,23 +3200,8 @@ def _with_short_names(df):
     if not isinstance(df, pd.DataFrame) or "player_id" not in df.columns or "player_name" not in df.columns:
         return df
     out = df.copy()
-    if "full_name" not in out.columns:
-        out["full_name"] = out["player_name"]
-    out["player_name"] = out["player_id"].map(_display_names).fillna(out["full_name"])
+    out["player_name"] = out["player_id"].map(_display_names).fillna(out["player_name"])
     return out
-
-
-def _with_full_names(df):
-    """Frames for the AI Analyst: full names back in player_name (better news search)."""
-    if isinstance(df, pd.DataFrame) and "full_name" in df.columns:
-        return df.assign(player_name=df["full_name"])
-    if isinstance(df, pd.Series) and "full_name" in df.index:
-        out = df.copy()
-        out["player_name"] = out["full_name"]
-        return out
-    if isinstance(df, dict):
-        return {k: _with_full_names(v) for k, v in df.items()}
-    return df
 
 
 enriched_df = _with_short_names(enriched_df)
@@ -3317,6 +3355,7 @@ except Exception:
 players_raw = bootstrap["elements"]
 news_map = {p["id"]: p.get("news", "") for p in players_raw}
 chance_map = {p["id"]: p.get("chance_of_playing_next_round") for p in players_raw}
+NEWS, NEWS_NOW = load_news(), datetime.now(timezone.utc)     # the data job's news facts (display only)
 ownership_map = {p["id"]: float(p.get("selected_by_percent", 0)) for p in players_raw}
 
 teams_df = pd.DataFrame(bootstrap["teams"])
@@ -3516,8 +3555,11 @@ if page == "Home":
                                  query_params=qp_team)
     with _top_r:
         with st.container(key="fl_home_captain"):
-            st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick),
-                                               [(captain_sub, CAP_EV_HELP), _vice_line]), unsafe_allow_html=True)
+            st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick), [
+                (captain_sub, CAP_EV_HELP), _vice_line,
+                news.captain_news(NEWS, top_cap_home["player_id"] if top_cap_home is not None else None,
+                                  _vice["player_id"] if _vice is not None else None, players_raw, NEWS_NOW)]),
+                        unsafe_allow_html=True)
         with st.container(key="fl_home_chip"):
             st.markdown(ui_html.call_card_html(_chip_label, _chip_action, [_chip_sub], value_color=_chip_color),
                         unsafe_allow_html=True)
@@ -3562,8 +3604,8 @@ if page == "Home":
             PLAYER_NAMES.get(pid, str(row["player_name"])), shirts.shirt_svg(_elem_club.get(pid), 44),
             str(row.get("team_name", "")), str(row.get("position", "")), float(row.get("price", 0) or 0),
             float(sell) if sell is not None else None, ui_html.start_text(start_chance(row)),
-            ui_html.fpl_flag_text(chance_map.get(pid)), str(news_map.get(pid) or ""), fixtures, points),
-            unsafe_allow_html=True)
+            ui_html.fpl_flag_text(chance_map.get(pid)), str(news_map.get(pid) or ""), fixtures, points,
+            news.player_news(NEWS, pid, NEWS_NOW, chance_map.get(pid))), unsafe_allow_html=True)
         _c1, _c2 = st.columns(2)
         if _c1.button("Plan a transfer", key=f"fl_plan_{pid}", type="primary", width="stretch"):
             st.session_state["transfer_focus_player"] = row["player_name"]
@@ -3597,8 +3639,9 @@ if page == "Home":
                 _details(int(_picked))
     with _mid_r:
         _start_map = {int(r["player_id"]): start_chance(r) for _, r in my_team.iterrows()}
-        st.markdown(ui_html.worth_a_look_html(team_view.worth_a_look(my_team, _start_map, chance_map,
-                                                                     tm.VALUE_MIN_START)), unsafe_allow_html=True)
+        st.markdown(ui_html.worth_a_look_html(
+            team_view.worth_a_look(my_team, _start_map, chance_map, tm.VALUE_MIN_START),
+            news.ahead_of_fpl(NEWS, my_team["player_id"], players_raw, NEWS_NOW)), unsafe_allow_html=True)
         _value_now = (track_squad_value(transfer_info.get("value_history", [])) or {}).get("current_value")
         st.markdown(ui_html.money_card_html(bank_balance, _value_now, money_available, MONEY_AVAILABLE_HELP,
                                             free_transfers), unsafe_allow_html=True)
@@ -6053,121 +6096,62 @@ elif page == "Settings":
 elif page == "More":
     render_more_page()
 
+elif page == "News":
+    render_news_view()
+
 elif page == "AI Analyst":
+    # The analyst answers from the app's figures, FPL's news and the collected news facts (fpl_phase7_analyst),
+    # naming a source and time for each fact. Shown under More only with a key (app_nav.more_items).
     if not ANALYST_AVAILABLE:
         logging.getLogger(__name__).warning(f"AI Analyst unavailable: {ANALYST_ERROR}")
         st.info("The AI Analyst isn't available right now.")
         st.stop()
+    st.session_state.setdefault("analyst_messages", [])
+    st.session_state.setdefault("analyst_asked", 0)
 
-    if "analyst_messages" not in st.session_state:
-        st.session_state["analyst_messages"] = []
-
-    # ── 1. Proactive alerts — first thing, no clutter ──────────────────────────
-    _analyst_deadline = {}
-    if get_deadline_status:
-        try:
-            _analyst_deadline = get_deadline_status(bootstrap, current_gw) or {}
-        except Exception:
-            _analyst_deadline = {}
-    try:
-        _proactive_alerts = generate_proactive_alerts(
-            my_team=my_team,
-            xi_result=xi_result,
-            news_map=news_map,
-            chance_map=chance_map,
-            chip_info=chip_info,
-            deadline_status=_analyst_deadline,
-            current_gw=current_gw,
-        )
-    except Exception:
-        _proactive_alerts = []
-
-    if _proactive_alerts:
-        for _alert in _proactive_alerts[:5]:
-            _level   = str(_alert.get("level", "info")).lower()
-            _title   = str(_alert.get("title", "Alert"))
-            _message = str(_alert.get("message", ""))
-            if _level == "critical":
-                st.error(f"{_title}: {_message}")
-            elif _level == "warning":
-                st.warning(f"{_title}: {_message}")
-            else:
-                st.info(f"{_title}: {_message}")
-
+    # Alerts first, before any question
+    _alerts = generate_proactive_alerts(my_team, xi_result, news_map, chance_map, chip_info,
+                                        get_deadline_status(bootstrap, current_gw), current_gw)
+    if _alerts:
+        st.markdown(ui_html.alerts_html(_alerts[:5]), unsafe_allow_html=True)
     if not analyst_status().get("llm_ready", False):
         st.info("The AI Analyst is off: it needs an AI key (GROQ_API_KEY) in the app's secrets.")
         st.stop()
 
-    # ── 2. Chat thread ─────────────────────────────────────────────────────────
+    # The conversation: each answer with the sources it used and their times
     for _msg in st.session_state["analyst_messages"]:
         with st.chat_message(_msg["role"]):
             st.markdown(_msg["content"])
-            if _msg["role"] == "assistant" and _msg.get("sources_display"):
-                with st.expander("Sources & Confidence", expanded=False):
-                    st.markdown(_msg["sources_display"])
-                    _conf_label = _msg.get("confidence_label", "?")
-                    _conf_score = _msg.get("confidence_score", 0)
-                    _conf_color = (
-                        "var(--primary)" if _conf_label == "HIGH"
-                        else "var(--warning)" if _conf_label == "MEDIUM"
-                        else "var(--danger)"
-                    )
-                    st.markdown(
-                        f"<div class='kpi-block' style='display:inline-block;padding:0.5rem 1rem;'>"
-                        f"<div class='kpi-label'>Source Confidence</div>"
-                        f"<div style='color:{_conf_color};font-weight:800;font-size:1.2rem;'>"
-                        f"{_conf_label} ({_conf_score:.0f}%)</div></div>",
-                        unsafe_allow_html=True,
-                    )
+            if _msg.get("sources"):
+                st.markdown(ui_html.sources_html(_msg["sources"]), unsafe_allow_html=True)
 
-    # ── 3. Quick question chips — all visible, no expander ────────────────────
-    # The DGW question only when a double gameweek is coming
-    _dgw_coming = any(int(g.get("gw", 0) or 0) > int(current_gw) for g in (chip_info or {}).get("dgw_gws", []) or [])
-    _questions = [q for q in QUICK_QUESTIONS if _dgw_coming or "DGW" not in q]
+    _left = session_questions_left(st.session_state["analyst_asked"])
     _quick_q = None
-    if _questions:
-        _qq_cols = st.columns(4)
-        for _qi, _q in enumerate(_questions[:8]):
-            with _qq_cols[_qi % 4]:
-                if st.button(_q, width="stretch", key=f"qq_{_qi}"):
-                    _quick_q = _q
+    with st.container(key="fl_quick_questions"):
+        _qq_cols = st.columns(3)
+        for _qi, _q in enumerate(QUICK_QUESTIONS):
+            if _qq_cols[_qi % 3].button(_q, width="stretch", key=f"qq_{_qi}", disabled=_left <= 0):
+                _quick_q = _q
+    st.markdown(ui_html.questions_left_html(_left, SESSION_QUESTIONS), unsafe_allow_html=True)
+    if st.session_state["analyst_messages"] and st.button("Clear the conversation", key="clear_chat"):
+        st.session_state["analyst_messages"] = []
+        st.rerun()
+    st.markdown("<style>.main .block-container{padding-bottom:8rem!important;}</style>",   # room for the input
+                unsafe_allow_html=True)
 
-    # ── 4. Clear button — only when thread has messages ────────────────────────
-    if st.session_state["analyst_messages"]:
-        _cleft, _cmid, _cright = st.columns([3, 1, 3])
-        with _cmid:
-            if st.button("Clear", key="clear_chat", width="stretch"):
-                st.session_state["analyst_messages"] = []
-                st.rerun()
-
-
-    # ── 6. Padding for sticky chat input ──────────────────────────────────────
-    st.markdown(
-        "<style>.main .block-container{padding-bottom:8rem!important;}"
-        "@media(max-width:980px){.main .block-container{padding-bottom:7rem!important;}}"
-        "</style>",
-        unsafe_allow_html=True,
-    )
-
-    # ── 7. Chat input (sticky bottom) + answer pipeline ───────────────────────
-    _user_input = st.chat_input("Ask anything about your squad, transfers, captain, injuries...")
-    _question   = _quick_q or _user_input or st.session_state.pop("_pending_ai_question", None)
-
-    if _question:
+    _user_input = st.chat_input("Ask about your squad, transfers, captain, injuries...", disabled=_left <= 0)
+    _question = _quick_q or _user_input or st.session_state.pop("_pending_ai_question", None)
+    if _question and _left > 0:
         st.session_state["analyst_messages"].append({"role": "user", "content": _question})
         st.session_state["analyst_messages"] = st.session_state["analyst_messages"][-30:]
-
-        _llm_history = [
-            {"role": m["role"], "content": m["content"]}
-            for m in st.session_state["analyst_messages"][:-1]
-        ]
-        week_plan, chip_plan, _planned = week_plan_and_chips(chip_plan, compute=False)    # the stored plan, if any
+        _history = [{"role": m["role"], "content": m["content"]} for m in st.session_state["analyst_messages"][:-1]]
+        # the same plan, calls and figures as Home and the Transfer Planner (made here if no page made it yet)
+        week_plan, chip_plan, _planned = week_plan_and_chips(chip_plan, compute=True)
+        _calls, _analyst_transfers = {}, None
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
             _trec, _treasons = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
-                                                    week_plan, PLAYER_NAMES)
-            if not _planned:    # as on Home: no roll-or-use verdict until the 6-GW plan exists
-                _trec = "NO PLAN YET (the 6-GW plan on the Transfer Planner makes the roll-or-use call)"
+                                                 week_plan, PLAYER_NAMES)
             _tpairs = _topts.get("pairs")
             _thits = (_topts.get("hits") or {}).get("options")
             _analyst_transfers = {
@@ -6176,53 +6160,40 @@ elif page == "AI Analyst":
                 "best_pair": _tpairs.iloc[0].to_dict() if isinstance(_tpairs, pd.DataFrame) and not _tpairs.empty else None,
                 "hits": _thits.to_dict("records") if isinstance(_thits, pd.DataFrame) else [],
             }
+            _first = planner.best_plan(week_plan).first if week_plan else None
+            _cap, _vc = xi_result.get("captain"), xi_result.get("vice_captain")
+            _calls = {"transfer": _trec,
+                      "move": planner.first_week_line(week_plan, PLAYER_NAMES) if week_plan else "",
+                      "why": _treasons[0] if _treasons else "",
+                      "move_ids": [x for move in (_first.moves if _first else []) for x in move],
+                      "captain": (f"{_cap['player_name']} ({_xpts(_cap):.2f} xPts, captain score "
+                                  f"{float(_cap.get('captain_ev', 0) or 0):.1f})") if _cap is not None else "",
+                      "vice": str(_vc["player_name"]) if _vc is not None else ""}
         except Exception:
             logging.getLogger(__name__).exception("Transfer numbers for the analyst failed")
-            _analyst_transfers = None
-
-        with st.spinner("Fetching live data and consulting the analyst..."):
+        with st.spinner("Asking the analyst..."):
             try:
                 _result = run_analyst(
-                    question=_question,
-                    my_team=_with_full_names(my_team),
-                    others=_with_full_names(others),
-                    enriched_df=_with_full_names(enriched_df),
-                    xi_result=_with_full_names(xi_result),
-                    bank_balance=bank_balance,
-                    free_transfers=free_transfers,
-                    available_chips=available_chips,
-                    current_gw=current_gw,
-                    news_map=news_map,
-                    chance_map=chance_map,
-                    bootstrap=bootstrap,
-                    chat_history=_llm_history,
-                    transfers=_analyst_transfers,
-                    chip_plan=chip_plan_summary(chip_plan, gains=True),
-                )
-                _clabel, _cscore = _result["confidence"]
-                st.session_state["analyst_messages"].append({
-                    "role":             "assistant",
-                    "content":          _result["answer"],
-                    "sources_display":  _result["source_display"],
-                    "confidence_label": _clabel,
-                    "confidence_score": _cscore,
-                })
-            except Exception as _ae:
-                logging.getLogger(__name__).exception(f"Analyst failed: {_ae}")
-                st.session_state["analyst_messages"].append({
-                    "role":             "assistant",
-                    "content":          "Sorry, the analyst couldn't answer just now. Please try again in a minute.",
-                    "sources_display":  "",
-                    "confidence_label": "LOW",
-                    "confidence_score": 0,
-                })
+                    question=_question, my_team=my_team, enriched_df=enriched_df, xi_result=xi_result,
+                    bank_balance=bank_balance, free_transfers=free_transfers, available_chips=available_chips,
+                    current_gw=current_gw, chance_map=chance_map, bootstrap=bootstrap, chat_history=_history,
+                    transfers=_analyst_transfers, chip_plan=chip_plan_summary(chip_plan, gains=True), calls=_calls,
+                    news_data=NEWS, team_id=int(team_id_input or 0), odds_data=load_odds(),
+                    data_version=(f"{(snapshot_meta or {}).get('created_at', '')}|{NEWS.get('updated')}"
+                                  f"|{load_odds().get('fetched_at')}"),
+                    data_time=(runtime_freshness["created_at"].strftime("%d %b %H:%M UTC") if runtime_freshness else ""))
+            except (KeyError, ValueError, TypeError, AttributeError, IndexError):
+                logging.getLogger(__name__).exception("Analyst failed")
+                _result = {"answer": "The AI couldn't answer just now \u2013 try again in a minute", "sources": [],
+                           "busy": True}
+        if not _result.get("busy"):
+            st.session_state["analyst_asked"] += 1     # a busy or failed answer doesn't count
+        st.session_state["analyst_messages"].append(
+            {"role": "assistant", "content": _result["answer"], "sources": _result.get("sources") or []})
         st.rerun()
 
-    st.caption(
-        "Powered by Groq (Llama 3.3 70B) · "
-        "Grounded in live FPL + news data · "
-        "Always verify before deadline"
-    )
+    st.caption("Answers come from the app's figures and the news collected in the last 7 days, each fact with "
+               "its source and time. Check before the deadline.")
 
 
 if section != "home":     # Home gives the data status under the deadline

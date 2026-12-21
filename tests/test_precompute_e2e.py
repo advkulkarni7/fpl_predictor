@@ -68,12 +68,15 @@ def _run(tmp_path, monkeypatch, variant=None):
     monkeypatch.setattr(p1, "fetch_player_history", lambda pid, retries=1: by_player.get(pid, []))
     monkeypatch.setattr(p1.time, "sleep", lambda s: None)
     monkeypatch.setattr(fpl_model_v2, "fetch_prior", lambda season, dest: prior)
+    # football-data too (it was fetched live, and its real clubs aren't the synthetic ones); no Odds API key
+    monkeypatch.setattr(fpl_model_v2, "_football_data_text", lambda: "Div,Date,Time,HomeTeam,AwayTeam\n")
+    monkeypatch.delenv("ODDS_API_KEY", raising=False)
     data = tmp_path / "data"
     data.mkdir()
     for name, f in [("PREDICTIONS_CSV", "fpl_predictions.csv"), ("FIXTURE_SCORES_CSV", "player_fixture_scores.csv"),
                     ("PIPELINE_META_JSON", "pipeline_meta.json"), ("MODEL_METRICS_CSV", "model_metrics.csv"),
                     ("MODEL_METRICS_JSON", "model_metrics.json"), ("TEAM_DIFFICULTY_JSON", "team_difficulty.json"),
-                    ("PRICE_CHANGES_CSV", "price_changes.csv")]:
+                    ("PRICE_CHANGES_CSV", "price_changes.csv"), ("ODDS_JSON", "odds.json")]:
         monkeypatch.setattr(precompute, name, data / f)
     monkeypatch.setattr(tracking, "DATA_DIR", data)
     monkeypatch.setattr(tracking, "PROJ_DIR", data / "projections")
@@ -102,6 +105,8 @@ def test_precompute_writes_the_files_the_app_reads(tmp_path, monkeypatch):
     assert club.loc["Club1", "proj_gw4"].mean() > club.loc["Club2", "proj_gw4"].mean()
     assert "error" not in meta["tracking"], meta["tracking"]   # (no snapshot: the synthetic GW4 deadline has passed)
     assert len(pd.read_csv(data / "price_changes.csv")) == 20  # first run: every player
+    assert json.loads((data / "odds.json").read_text())["next_gw"] == 4   # here, never the repo's data/
+    assert meta["model_v2"]["odds_checks"] == {"used": 0, "failed": []}     # the odds checks reach the meta
 
 
 def test_a_blank_next_gw_projects_zero(tmp_path, monkeypatch):

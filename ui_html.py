@@ -442,20 +442,107 @@ def money_card_html(bank: float, team_value: float | None, available: float, ava
     return f"<div class='fpl-card fl-card'><div class='fl-card-title'>Money</div><div class='fl-stats'>{cells}</div></div>"
 
 
-def worth_a_look_html(rows: list[tuple[str, str]]) -> str:
-    """Home's 'Worth a look': each player with a plain reason, or a line saying there is nobody."""
-    body = ("".join(f"<li><span class='fl-dot' aria-hidden='true'></span><b>{safe_text(n)}</b>: {safe_text(why)}</li>"
-                    for n, why in rows)
-            if rows else "<li>Nobody below the likely-starter line or flagged by FPL.</li>")
+def worth_a_look_html(rows: list[tuple[str, str]], news_rows: list[dict] | None = None) -> str:
+    """Home's 'Worth a look': each player with a plain reason, then news on the squad that FPL hasn't caught
+    up with (news.ahead_of_fpl), or a line saying there is nobody."""
+    body = "".join(f"<li><span class='fl-dot' aria-hidden='true'></span><b>{safe_text(n)}</b>: {safe_text(why)}</li>"
+                   for n, why in rows)
+    body += "".join(f"<li><span class='fl-dot' aria-hidden='true'></span>{news_fact_html(r)}</li>"
+                    for r in news_rows or [])
     return (f"<div class='fpl-card fl-card'><div class='fl-card-title'>Worth a look</div>"
-            f"<ul class='fl-list'>{body}</ul></div>")
+            f"<ul class='fl-list'>{body or '<li>Nobody below the likely-starter line or flagged by FPL.</li>'}"
+            "</ul></div>")
+
+
+def news_fact_html(row: dict) -> str:
+    """One news fact: the name before its colon in bold, the source and how long ago in small type, and the
+    line for news FPL's flag doesn't show yet."""
+    fact = str(row.get("fact") or "")
+    name, sep, rest = fact.partition(": ")
+    text = f"<b>{safe_text(name)}</b>: {safe_text(rest)}" if sep else safe_text(fact)
+    when = " \u00b7 ".join(x for x in (row.get("source"), row.get("ago")) if x)
+    return (text + (f" <span class='fl-small'>\u00b7 {safe_text(when)}</span>" if when else "")
+            + (f"<div class='fl-small fl-warn'>{safe_text(row['flag'])}</div>" if row.get("flag") else ""))
+
+
+NEWS_STYLE = ("<style>.fl-news{width:100%;border-collapse:collapse;font-size:15px;line-height:21px}"
+              ".fl-news th{text-align:left;color:var(--fl-text-2);font-weight:600;font-size:13px;padding:6px 10px;"
+              "border-bottom:1px solid var(--fl-border)}.fl-news td{vertical-align:top;padding:8px 10px;"
+              "border-bottom:1px solid var(--fl-border);color:var(--fl-text);overflow-wrap:anywhere}"
+              ".fl-news td.fl-nowrap{white-space:nowrap}"
+              ".fl-row a.fl-read{display:inline-block;min-height:44px;min-width:44px;line-height:44px}</style>")
+
+
+def _link(url: str) -> str:
+    """'Read' linking to the story (web pages only), or a dash."""
+    return (f"<a class='fl-read' href='{safe_text(url)}' target='_blank' rel='noopener noreferrer'>Read</a>"
+            if str(url or "").startswith(("https://", "http://")) else "\u2014")
+
+
+def news_table_html(rows: list[dict]) -> str:
+    """The News view on a laptop: a table that wraps (nothing cut off): player, the fact, FPL's flag, source,
+    when, link."""
+    head = "".join(f"<th>{h}</th>" for h in ("Player", "News", "FPL", "Source", "When", "Link"))
+    body = "".join(
+        f"<tr><td>{safe_text(r['player'])}<div class='fl-small'>{safe_text(r['club'])}</div></td>"
+        f"<td>{news_fact_html({**r, 'source': '', 'ago': ''})}</td><td class='fl-nowrap'>{safe_text(r['fpl'])}</td>"
+        f"<td>{safe_text(r['source'])}</td><td class='fl-nowrap'>{safe_text(r['ago'])}</td>"
+        f"<td class='fl-nowrap'>{_link(r['link'])}</td></tr>" for r in rows)
+    return f"{NEWS_STYLE}<table class='fl-news'><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def news_rows_html(rows: list[dict]) -> str:
+    """The News view on a phone: one card per fact (no sideways scroll): the player and club, the fact, then
+    FPL's flag, the source, when and the link."""
+    out = [f"<div class='fl-row'><div class='fl-row-title'>{safe_text(r['player'])} "
+           f"<span class='fl-small'>{safe_text(r['club'])}</span></div>"
+           f"<div>{news_fact_html({**r, 'source': '', 'ago': ''})}</div>"
+           f"<span class='fl-kv'><span class='k'>FPL</span> {safe_text(r['fpl'])}</span>"
+           f"<span class='fl-kv'>{safe_text(r['source'])} \u00b7 {safe_text(r['ago'])}</span>"
+           f"<span class='fl-kv'>{_link(r['link'])}</span></div>" for r in rows]
+    return NEWS_STYLE + "<div class='fl-rows'>" + "".join(out) + "</div>"
+
+
+# ── The AI Analyst (Floodlit look) ───────────────────────────────────────────────────────────────
+
+def alerts_html(alerts: list[dict]) -> str:
+    """The analyst's alerts as one Floodlit card: a dot (orange for critical and warning) and the words."""
+    dot = "<span class='fl-dot' aria-hidden='true'></span>"
+    items = "".join(
+        f"<li>{dot if a.get('level') in ('critical', 'warning') else ''}"
+        f"<b>{safe_text(a.get('title', ''))}</b>: {safe_text(a.get('message', ''))}</li>" for a in alerts)
+    return f"<div class='fpl-card fl-card'><div class='fl-card-title'>Worth knowing</div><ul class='fl-list'>{items}</ul></div>"
+
+
+def sources_html(sources: list[dict]) -> str:
+    """'Sources used: The app's figures (data 20 Dec 12:53 UTC) · BBC (2h ago) · FPL (3h ago)' under an answer."""
+    parts = [f"{safe_text(s.get('name', ''))} ({safe_text(s.get('when', ''))})" if s.get("when")
+             else safe_text(s.get("name", "")) for s in sources]
+    return f"<div class='fl-small'>Sources used: {' &middot; '.join(parts)}</div>" if parts else ""
+
+
+QUESTIONS_HELP = ("The AI runs on a free allowance shared by everyone: each visit gets up to {cap} questions, "
+                  "fewer when the day's allowance runs low. A busy answer doesn't count.")
+
+
+def questions_left_html(left: int, cap: int) -> str:
+    """How many questions this visit has left, with an ⓘ on why there's a number."""
+    help_txt = safe_text(QUESTIONS_HELP.format(cap=int(cap)))
+    if left <= 0:
+        text = "No questions left for now: the free AI allowance is shared. Try again later."
+    else:
+        text = f"{int(left)} question{'s' if left != 1 else ''} left on this visit"
+    return f"<div class='fl-small' title='{help_txt}' style='cursor:help;'>{safe_text(text)} &#9432;</div>"
 
 
 def player_details_html(name: str, shirt: str, club: str, position: str, price: float, sell: float | None,
                         start: str, flag: str, news: str, fixtures: list[tuple[str, str, str]],
-                        points: list[tuple[str, str]]) -> str:
+                        points: list[tuple[str, str]], news_rows: list[dict] | None = None) -> str:
     """A player's details on Home's pitch: club and position, price now and selling price, start chance and
-    FPL's flag, the next 3 fixtures with FPL's difficulty in words, and projected points for the next 3 GWs."""
+    FPL's flag, the next 3 fixtures with FPL's difficulty in words, projected points for the next 3 GWs, and
+    his latest news facts (news.player_news) with their sources and times."""
+    latest = ("<div class='fl-card-title'>Latest news</div><ul class='fl-list'>"
+              + "".join(f"<li>{news_fact_html(r)}</li>" for r in news_rows) + "</ul>") if news_rows else ""
     fx = "".join(f"<li><span class='fl-small'>{safe_text(g)}</span> {safe_text(opp)} "
                  f"<span class='fl-fdr'>{safe_text(d)}</span></li>" for g, opp, d in fixtures)
     pts = "".join(f"<li><span class='fl-small'>{safe_text(g)}</span> <b>{safe_text(p)}</b></li>" for g, p in points)
@@ -468,7 +555,7 @@ def player_details_html(name: str, shirt: str, club: str, position: str, price: 
             + (f" \u00b7 <span class='fl-warn'>{safe_text(flag)}</span>" if flag else "") + "</div>"
             + (f"<div class='fl-small'>{safe_text(news)}</div>" if news else "")
             + f"<div class='fl-cols'><div><div class='fl-card-title'>Next 3 fixtures</div><ul class='fl-list'>{fx}</ul></div>"
-            f"<div><div class='fl-card-title'>Projected points</div><ul class='fl-list'>{pts}</ul></div></div></div>")
+            f"<div><div class='fl-card-title'>Projected points</div><ul class='fl-list'>{pts}</ul></div></div>{latest}</div>")
 
 
 def plan_wait_html(horizon: int) -> str:

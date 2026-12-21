@@ -26,6 +26,7 @@ What it does, per size (phone 390x844 WebKit and 360x800 Chromium with mobile em
 Edge tests: no team_id, invalid team_ids, two other real teams, reload, back/forward, URL reopen.
 Navigation (step B, 20 Dec 2026): the top tab bar on laptops, the bottom tab bar on phones, More's items
 (Season, Settings, the AI Analyst with its key), the Home and Players view switches (app_nav.py).
+News (21 Dec 2026): the Players · News view, and on Home a player's details panel (tap the first player).
 Also measured: text under 13 px, text contrast under 4.5:1, boxes that hide content behind a sideways scroll.
 """
 from __future__ import annotations
@@ -49,11 +50,12 @@ TEAM = 5558831
 # The step-B navigation (app_nav.py): page -> (tab in the bar, item under More, view switch label)
 NAV = {"Home": ("Home", None, None), "Transfers": ("Transfers", None, None),
        "Chips": ("Chips", None, None), "Players": ("Players", None, "Players"), "Fixtures": ("Players", None, "Fixtures"),
+       "News": ("Players", None, "News"),
        "Season": ("More", "Season", None), "Settings": ("More", "Settings", None), "More": ("More", None, None),
        "AI Analyst": ("More", "AI Analyst", None)}
 SECTION_PATH = {"Home": "", "Transfers": "transfers", "Chips": "chips", "Players": "players", "More": "more",
                 "Season": "season", "Settings": "settings", "AI Analyst": "analyst"}
-PAGES = ["Home", "Transfers", "Chips", "Players", "Fixtures", "Season", "Settings", "More", "AI Analyst"]
+PAGES = ["Home", "Transfers", "Chips", "Players", "Fixtures", "News", "Season", "Settings", "More", "AI Analyst"]
 AXE_URL = "https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.2/axe.min.js"
 
 CONFIGS = {
@@ -516,6 +518,28 @@ def attach_logs(page, store: dict):
     page.on("response", lambda r: store["failed"].append({"url": r.url[:160], "status": r.status}) if r.status >= 400 else None)
 
 
+def player_details(page, name: str) -> dict:
+    """Home: tap the first player on the pitch, screenshot his details panel (news facts included), close it."""
+    btn = page.locator("[class*='st-key-fl_pitch_'] .stButton button").first
+    try:
+        t0 = time.time()
+        btn.click(timeout=15000)
+        time.sleep(0.6)
+        secs = wait_idle(page)
+        panel = page.locator(".fl-details").first
+        panel.scroll_into_view_if_needed(timeout=15000)
+        page.screenshot(path=str(SHOTS / f"home_{name}_player-details{SUFFIX}.png"))
+        text = panel.inner_text(timeout=5000)
+        btn.click(timeout=15000)          # close it again
+        time.sleep(0.6)
+        wait_idle(page)
+        page.evaluate("window.scrollTo(0, 0)")
+        return {"ok": True, "seconds": round(time.time() - t0, 2) if secs is not None else None,
+                "has_news": "Latest news" in text, "text": text[:1500]}
+    except (PWError, PWTimeout) as e:
+        return {"ok": False, "fail": str(e)[:200]}
+
+
 def run_config(pw, name: str, args, axe_src) -> dict:
     cfg = CONFIGS[name]
     mobile = cfg.get("is_mobile", False)
@@ -554,6 +578,8 @@ def run_config(pw, name: str, args, axe_src) -> dict:
         m["url"] = page.url
         shot_full(page, SHOTS / f"{base}_full.png", vp)
         entry = {"nav": nav, "measure": m, "text": page_text(page)[:12000]}
+        if pg == "Home" and state == "default":
+            entry["player_details"] = player_details(page, name)
         if not args.no_axe and state == "default" and name in ("phone390", "laptop1366", "phone390-dark", "laptop1366-dark"):
             entry["axe"] = run_axe(page, axe_src)
         # rerun time: same page again (a click with no change)
