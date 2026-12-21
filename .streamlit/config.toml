@@ -13,3 +13,8 @@ borderColor = "#2B3D66"
 linkColor = "#FFD45C"
 font = "Archivo:https://fonts.googleapis.com/css2?family=Archivo:wdth%2Cwght@62..125%2C100..900&display=swap, 'Helvetica Neue', Arial, sans-serif"
 baseRadius = "14px"
+# tables and code blocks in the Floodlit colours (layout check A6, C2: Streamlit's grey #1A1C24 showed)
+dataframeHeaderBackgroundColor = "#17284D"
+dataframeBorderColor = "#2B3D66"
+codeBackgroundColor = "#0F1B33"
+codeTextColor = "#F3F6FB"

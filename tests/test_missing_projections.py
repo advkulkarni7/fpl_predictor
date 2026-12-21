@@ -25,4 +25,4 @@ def test_missing_projections_show_team_data_only(page, files, tmp_path, monkeypa
     assert [str(i.value) for i in at.info] == ["Projections are missing right now; the next update will rebuild them."]
     squad = at.dataframe[0].value
     assert len(squad) == 15 and {"Player", "Club", "Sells for"} <= set(squad.columns)
-    assert any("Money available" in str(m.label) for m in at.metric)
+    assert any("kpi-label'>Money available<" in str(m.value) for m in at.markdown)      # its stat card (layout check S1)

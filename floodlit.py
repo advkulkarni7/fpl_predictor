@@ -5,6 +5,8 @@ laptop; only the layout changes below PHONE_MAX_PX (the bottom tab bar, the comp
 """
 from __future__ import annotations
 
+import re
+
 # Colours (the design brief's values)
 PAGE = "#0F1B33"            # page background
 CARD = "#17284D"            # cards
@@ -20,9 +22,41 @@ WARN_TEXT = "#FFB98A"       # a warning's words
 GLOW = ("radial-gradient(55% 38% at 6% -6%, rgba(255,236,170,0.20), transparent 72%), "
         "radial-gradient(55% 38% at 94% -6%, rgba(255,236,170,0.14), transparent 72%)")
 FONT = "Archivo, 'Helvetica Neue', Arial, sans-serif"   # Archivo comes from .streamlit/config.toml
+# FPL's fixture difficulty colours (fantasy.premierleague.com's fixture ticker), 1 easiest to 5 hardest:
+# (cell, text on it)
+FDR_COLOURS = {1: ("#375523", "#FFFFFF"), 2: ("#01FC7A", "#0F1B33"), 3: ("#E7E7E7", "#0F1B33"),
+               4: ("#FF1751", "#FFFFFF"), 5: ("#80072D", "#FFFFFF")}
 
 PHONE_MAX_PX = 639          # the phone layout: under 640 px wide
+TOPBAR_LABELS_PX = 1180     # the top bar shows its tabs' names from this width (narrower: icons; one line either way)
+TOPBAR_BRAND_PX = 900       # and the brand in full from this width (narrower: "FPL")
+# the top bar's tabs with their names (measured in Chromium at 16 px; WebKit's are a little narrower)
+TAB_WIDTHS_PX = {"home": 94, "transfers": 120, "chips": 93, "players": 106, "season": 107, "settings": 112,
+                 "analyst": 125}   # each tab with its name (measured), the AI Analyst's when its key is set
+TAB_WIDTH_CSS = "".join(f"  .st-key-fl_nav_{k} {{ min-width: {v}px; }}\n" for k, v in TAB_WIDTHS_PX.items())
+TOPBAR_META_PX = 700        # and the team's points and rank under its name from this width
 TAP_PX = 44                 # every control at least 44 px tall
+SLIDER_KNOB_PX = 12         # Streamlit's own slider knob (its value label is placed for this size)
+BAR_PX = 60                 # the top bar's height (laptop: the 44 px tabs; phone: the team's name over its points)
+BAR_GAP_PX = 12             # space under the top bar
+BOTTOM_BAR_PX = 56          # the phone's tab bar: its 56 px tabs (plus 4 px above and the safe area below)
+SAFE_MIN_PX = 8             # space under the phone's tab bar when the browser reports no safe area
+PITCH_TILE_PX = 108         # a pitch tile: the 32 px shirt and three lines of label (name, fixture and points, start)
+PITCH_TILE_PHONE_PX = 116   # on a phone a name can take two lines
+SELECT_PX = 72              # a select box with its label (measured)
+INPUT_PX = 68               # a text or number box, or a slider, with its label (measured)
+INPUT_TWO_LINE_PX = 88      # a number box whose label takes two lines on a phone (measured)
+RADIO_PHONE_PX = 96         # Fixtures' two-option radio on a phone (measured)
+KPI_MIN_PX = 150            # a stat card's narrowest width: four fit 720 px (a tablet), two a phone
+SETTINGS_MAX_PX = 560       # Settings' column on a laptop: its boxes at a readable width
+LINK_PX = 48                # a page link's slot in a card: the 44 px link and its 4 px margin (measured)
+TOP_TABLE_PX = 397          # a top-projections table: its header and 10 rows, Streamlit's own height for them (measured)
+PLAN_CARD_PX = 240          # a Transfers plan card's narrowest width: four fit a laptop's row, one a phone's
+CONTENT_MAX_PX = 1200       # laptop content at most 1200 px wide, centred (the design brief)
+SIDE_PX = 24                # space beside the content on a laptop or tablet
+PHONE_SIDE_PX = 20          # and on a phone (the design brief's 20 px phone padding)
+STREAMLIT_TOP_PX = 96       # Streamlit's own space above the page's first element (6rem), kept (layout check A1)
+STAT_MIN_PX = 132           # a Money card figure's width: '£103.3M' at 22 px (about 110 px) plus room
 RISE_MS = 600               # cards rise in over 600 ms (none under reduce-motion)
 
 
@@ -65,13 +99,37 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {{
 [data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"] > style:only-child) {{ display: none !important; }}
 header[data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
 [data-testid="stExpandSidebarButton"] {{ display: none !important; }}
-.main .block-container, [data-testid="stMainBlockContainer"] {{ padding: 0 24px 48px !important; max-width: 1200px; }}
+/* the content at most CONTENT_MAX_PX wide, centred. Streamlit draws its main box and the block in it in the centred
+   layout (736 px, 96 px down) before this CSS arrives, and on a first visit the CSS waits for Streamlit's raw-HTML
+   chunk; the box and the block stay exactly there and each element in the block is widened, so the block never
+   moves (layout check A1: Chrome counts a block that moves, even with nothing visible in it yet; the wide layout
+   moved the box 315 px on a laptop). 50% - half the content's width centres it in the block, centred in the window.
+   The page starts in Streamlit's own place, STREAMLIT_TOP_PX down; the bars lie over the space above it. */
+[data-testid="stMainBlockContainer"] {{ padding-bottom: 48px !important; }}
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {{ position: relative; }}
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > *, .fl-wide {{ max-width: none !important;
+  width: min({CONTENT_MAX_PX - 2 * SIDE_PX}px, calc(100vw - {2 * SIDE_PX}px)) !important;
+  margin-left: calc(50% - min({CONTENT_MAX_PX // 2 - SIDE_PX}px, calc(50vw - {SIDE_PX}px))) !important; }}
+/* the page's top slot (this CSS, and Home's title and placeholder) and the bars' slot: Streamlit holds both at 1 px
+   (st.container(height=1)) until this CSS applies, so nothing shows unstyled on a first visit, while this CSS waits
+   for Streamlit's raw-HTML chunk. The top slot then grows where Streamlit put it (it never moves; on the other pages
+   it holds only this CSS and goes); the bars' slot goes over the space above the page, out of its flow */
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{ flex: 0 0 auto !important; height: auto !important; }}
+/* the top slot keeps Streamlit's own place and width; what's in it is widened from inside its HTML (.fl-wide),
+   which is drawn new once this CSS applies, so nothing there moves either */
+[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{
+  width: 100% !important; margin-left: 0 !important; }}
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap, .st-key-entry_gate_card)) {{
+  display: none !important; }}
+.st-key-fl_top {{ overflow: visible !important; }}
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) {{ position: absolute !important; top: -{STREAMLIT_TOP_PX}px; left: 0;
+  height: auto !important; z-index: 999980; }}
 /* type: page title 32/38 800, card titles 15/22 600, big numbers 22/28 800, body 16/22, labels 13/18 */
 .stApp h1, .fl-title {{ font-size: 32px !important; line-height: 38px !important; font-weight: 800 !important;
-  font-stretch: 118%; letter-spacing: 0 !important; color: var(--fl-text) !important; margin: 8px 0 4px !important; padding: 0 !important; }}
+  font-stretch: 118%; letter-spacing: 0 !important; color: var(--fl-text) !important; margin: 0 0 4px !important; padding: 0 !important; }}
 .stApp h2, .stApp h3 {{ font-weight: 700 !important; font-stretch: 112%; color: var(--fl-text) !important; letter-spacing: 0 !important; }}
-.stApp h2 {{ font-size: 24px !important; line-height: 30px !important; }}
-.stApp h3 {{ font-size: 20px !important; line-height: 26px !important; }}
+.stApp h2 {{ font-size: 22px !important; line-height: 28px !important; }}
+.stApp h3 {{ font-size: 16px !important; line-height: 22px !important; }}
 .stApp p, .stApp li {{ font-size: 16px; line-height: 22px; color: var(--fl-text); }}
 .kpi-label, .section-header, .fl-card-title {{ font-size: 15px !important; line-height: 22px !important; font-weight: 600 !important;
   letter-spacing: 0 !important; text-transform: none !important; color: var(--fl-text-2) !important; font-family: var(--fl-font) !important; }}
@@ -128,36 +186,74 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-side {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; }}
 .fl-side-text {{ display: inline-flex; flex-direction: column; }}
 .fl-tag {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); font-weight: 700; }}
-.fl-pname {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
-.fl-arrow {{ font-size: 20px; color: var(--fl-accent); padding: 0 4px; }}
+.fl-pname {{ font-size: 16px; line-height: 22px; font-weight: 700; color: var(--fl-text); }}
+.fl-arrow {{ font-size: 16px; color: var(--fl-accent); padding: 0 4px; }}
 .fl-hit {{ align-self: flex-start; padding: 2px 12px; border: 1px solid var(--fl-warn-dot); color: var(--fl-warn); font-size: 13px; font-weight: 700; }}
-[class*="st-key-fl_home_"] [data-testid="stPageLink"] a {{ padding: 0 12px !important; border-radius: 999px !important; }}
-[class*="st-key-fl_home_"] [data-testid="stPageLink"] a p {{ color: var(--fl-accent) !important; font-weight: 700 !important; }}
+[class*="st-key-fl_home_"] [data-testid="stPageLink"] a, .st-key-fl_tp_call [data-testid="stPageLink"] a {{
+  padding: 0 12px !important; border-radius: 999px !important; }}
+[class*="st-key-fl_home_"] [data-testid="stPageLink"] a p, .st-key-fl_tp_call [data-testid="stPageLink"] a p {{
+  color: var(--fl-accent) !important; font-weight: 700 !important; }}
 .fl-card-title {{ margin: 8px 0 6px; }}
-.st-key-fl_home_links {{ margin-top: -6px !important; }}
+/* Home's three calls: the card is the keyed container, so its link sits inside it (layout check H5) */
+.st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip, .st-key-fl_tp_call, .st-key-fl_tp_focus {{
+  background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 28px; padding: 18px 20px 10px !important;
+  gap: 4px !important; animation: fl-rise {RISE_MS}ms cubic-bezier(.2,.7,.2,1) both; }}
+.st-key-fl_home_transfer .home-decision-card, .st-key-fl_home_captain .home-decision-card,
+.st-key-fl_home_chip .home-decision-card, .st-key-fl_tp_call .home-decision-card {{ background: none !important; border: 0 !important; border-radius: 0 !important;
+  padding: 0 !important; animation: none !important; }}
+.st-key-fl_home_transfer [data-testid="stPageLink"], .st-key-fl_home_chip [data-testid="stPageLink"],
+.st-key-fl_tp_call [data-testid="stPageLink"] {{ margin-left: -12px; }}
+/* Home: one pair of columns (laptop: transfer card and pitch | captain, chip, Worth a look, Money) */
+.st-key-fl_home_grid [data-testid="stHorizontalBlock"] {{ align-items: flex-start !important; gap: 16px !important; }}
+.st-key-fl_home_grid [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{ gap: 16px !important; }}
+/* a player's details on the pitch: Close at the panel's top right (layout check H3) */
+.st-key-fl_details {{ position: relative; gap: 8px !important; margin: 4px 0 8px; }}
+.st-key-fl_details [class*="st-key-fl_close_"] {{ position: absolute !important; top: 14px; right: 14px; z-index: 2; width: auto !important; }}
+.st-key-fl_details .fl-details {{ margin: 0 !important; }}
+.st-key-fl_details .fl-details-head {{ padding-right: 112px; }}
 @media (max-width: {PHONE_MAX_PX}px) {{
-  .home-decision-card {{ padding: 14px 16px !important; }}
+  .st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip, .st-key-fl_tp_call, .st-key-fl_tp_focus {{
+    padding: 14px 16px 6px !important; }}
   .fl-move-text {{ display: none !important; }}       /* the Out -> In rows say the same */
   .fl-moves {{ margin-top: 8px; gap: 6px; }}
-  .st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip {{ gap: 4px !important; }}
+  /* the three calls first, in order, then the pitch and the rest: the columns' wrappers step aside */
+  .st-key-fl_home_grid > div > [data-testid="stHorizontalBlock"] {{ flex-direction: column !important; }}
+  .st-key-fl_home_grid > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+  .st-key-fl_home_grid > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{
+    display: contents !important; }}
+  .st-key-fl_home_grid div:has(> .st-key-fl_home_transfer) {{ order: 1; }}
+  .st-key-fl_home_grid div:has(> .st-key-fl_home_captain) {{ order: 2; }}
+  .st-key-fl_home_grid div:has(> .st-key-fl_home_chip) {{ order: 3; }}
+  .st-key-fl_home_grid div:has(> .st-key-fl_home_team) {{ order: 4; }}
+  .st-key-fl_home_grid div:has(> .st-key-fl_home_side) {{ order: 5; }}
 }}
-.fl-stats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }}
+/* the Money card: two figures a row when they fit, else one (layout check H2: it overflowed at 768 px) */
+.fl-stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax({STAT_MIN_PX}px, 1fr)); gap: 12px; margin-top: 8px; }}
+.fl-stat {{ min-width: 0; }}
 .fl-list {{ list-style: none; margin: 6px 0 0; padding: 0; }}
 .fl-list li {{ font-size: 16px; line-height: 22px; color: var(--fl-text); margin: 0 0 8px; }}
 .fl-dot {{ display: inline-block; width: 10px; height: 10px; border-radius: 999px; background: var(--fl-warn-dot); margin-right: 8px; }}
 .fl-warn {{ color: var(--fl-warn); font-weight: 700; }}
 .fl-details {{ border: 1px solid var(--fl-accent) !important; margin: 4px 0 8px; }}
 .fl-details-head {{ display: flex; align-items: center; gap: 12px; }}
-.fl-pname-big {{ font-size: 20px; line-height: 26px; font-weight: 700; color: var(--fl-text); }}
+.fl-pname-big {{ font-size: 22px; line-height: 28px; font-weight: 700; color: var(--fl-text); }}
 .fl-line {{ font-size: 16px; line-height: 22px; margin-top: 8px; color: var(--fl-text); }}
 .fl-cols {{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }}
 .fl-fdr {{ color: var(--fl-text-2); font-size: 13px; }}
 /* the pitch: one row per line, never wrapping; each player a real button with his shirt */
-[class*="st-key-fl_pitch_"] {{ flex-wrap: nowrap !important; justify-content: center !important; gap: 4px !important;
+[class*="st-key-fl_pitch_"] {{ flex-wrap: nowrap !important; justify-content: center !important; gap: 8px !important;
+  align-items: stretch !important;
   background: var(--fl-card); border: 1px dashed var(--fl-dashed); border-radius: 20px; padding: 6px 4px !important; margin-bottom: 6px; }}
 [class*="st-key-fl_pitch_"] > div {{ flex: 1 1 0 !important; min-width: 0 !important; max-width: 132px !important; width: auto !important; }}
-[class*="st-key-fl_pl_"] button {{ width: 100% !important; min-height: 92px !important; padding: 40px 2px 6px !important;
-  border-radius: 14px !important; white-space: pre-line !important; }}
+/* every tile in a row as tall as the tallest, and that height from the first paint (before its label is drawn):
+   layout check H7, A1 */
+[class*="st-key-fl_pl_"] {{ min-height: {PITCH_TILE_PX}px; }}
+[class*="st-key-fl_pl_"] .stButton, [class*="st-key-fl_pl_"] .stButton > div {{ height: 100%; }}
+[class*="st-key-fl_pl_"] button {{ width: 100% !important; height: 100% !important; min-height: {PITCH_TILE_PX}px !important;
+  padding: 40px 2px 6px !important; border-radius: 14px !important; white-space: pre-line !important; align-items: flex-start !important; justify-content: center !important; }}
+@media (max-width: {PHONE_MAX_PX}px) {{
+  [class*="st-key-fl_pl_"], [class*="st-key-fl_pl_"] button {{ min-height: {PITCH_TILE_PHONE_PX}px !important; }}
+}}
 [class*="st-key-fl_pl_"] button[kind="primary"], [class*="st-key-fl_pl_"] button[data-testid="stBaseButton-primary"] {{
   outline: 3px solid var(--fl-accent) !important; outline-offset: -3px; }}
 [class*="st-key-fl_pitch_"] [class*="st-key-fl_pl_"] button[data-testid="stBaseButton-primary"] *,
@@ -177,8 +273,141 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-row .fl-row-title {{ font-weight: 700; font-size: 16px; line-height: 22px; color: var(--fl-text); }}
 .fl-row .fl-kv {{ display: inline-block; max-width: 100%; margin: 4px 16px 0 0; font-size: 13px; line-height: 18px;
   color: var(--fl-text); overflow-wrap: anywhere; }}
-/* tab lists wrap instead of hiding tabs behind a sideways scroll */
-[data-baseweb="tab-list"] {{ flex-wrap: wrap !important; overflow: visible !important; }}
+/* tab rows on one line, the underline under the selected tab (layout check A4): the names are short enough for a
+   360 px phone; a longer row scrolls sideways inside itself rather than wrapping, which misplaces the underline */
+[data-baseweb="tab-list"] {{ flex-wrap: nowrap !important; overflow-x: auto !important; scrollbar-width: none; gap: 20px !important; }}
+[data-baseweb="tab-list"]::-webkit-scrollbar {{ display: none; }}
+[data-baseweb="tab-list"] [role="tab"] {{ flex: 0 0 auto; padding: 0 !important; min-width: {TAP_PX}px; justify-content: center; }}
+@media (max-width: {PHONE_MAX_PX}px) {{ [data-baseweb="tab-list"] {{ gap: 16px !important; }} }}
+/* labelled inputs keep their height while Streamlit loads them (its placeholder is 44 px), so nothing under them
+   moves on a first visit (layout check A1). Heights measured: a select or slider with its label 68-72 px, a radio
+   of two long options on a phone 96 px, a number box whose label takes two lines on a phone 88 px. */
+.st-key-fp_preset, .st-key-fp_sort, [class*="st-key-fp_teams_"], .st-key-fixture_compare_teams, .st-key-uc_fh_gw {{
+  min-height: {SELECT_PX}px; }}
+.st-key-fp_gws, .st-key-cfg_team_id_text, .st-key-cfg_bank_override, .st-key-cfg_free_transfers {{ min-height: {INPUT_PX}px; }}
+@media (max-width: {PHONE_MAX_PX}px) {{
+  .st-key-cfg_bank_override, .st-key-cfg_free_transfers {{ min-height: {INPUT_TWO_LINE_PX}px; }}
+  .st-key-fp_rate_for {{ min-height: {RADIO_PHONE_PX}px; }}
+}}
+/* stat cards (ui_html.stat_cards_html): one grid, as many a row as fit, none alone when all fit (P3) */
+.fl-kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax({KPI_MIN_PX}px, 1fr)); gap: 12px; margin: 4px 0 12px; }}
+.fl-kpis .kpi-block {{ background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 14px; padding: 12px 16px;
+  min-width: 0; text-align: left; }}
+.fl-kpis .kpi-value {{ overflow-wrap: anywhere; }}
+.fl-kpis .kpi-delta {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); }}
+/* Transfers (step D): Plan a transfer's replacements, the plan cards, close calls and why this transfer */
+/* the not-started and FPL-down tables at their final height while Streamlit loads them (layout check A1) */
+.st-key-fl_top_proj [class*="st-key-fl_wide_"] {{ min-height: {TOP_TABLE_PX}px; }}
+/* a card's link at its final height while Streamlit loads it (its placeholder is taller: layout check A1) */
+.st-key-fl_tp_call > [data-testid="stElementContainer"]:last-child:not(:first-child),
+.st-key-fl_home_chip > [data-testid="stElementContainer"]:last-child:not(:first-child) {{ height: {LINK_PX}px;
+  margin: 0 !important; }}   /* Streamlit adds -6 px margins only once the link has drawn: none, from the start */
+.st-key-fl_tp_focus {{ padding-bottom: 14px !important; gap: 12px !important; }}
+.st-key-fl_tp_focus .kpi-label {{ margin-bottom: 6px; }}
+[class*="st-key-fl_tp_rep_"] {{ align-items: center !important; gap: 12px !important; border-top: 1px solid var(--fl-border);
+  padding-top: 12px !important; flex-wrap: nowrap !important; }}
+[class*="st-key-fl_tp_rep_"] > div:first-child {{ flex: 1 1 auto !important; min-width: 0 !important; width: auto !important; }}
+[class*="st-key-fl_tp_rep_"] > div:last-child {{ flex: 0 0 auto !important; width: auto !important; }}
+.st-key-fl_tp_plans {{ flex-wrap: wrap !important; gap: 16px !important; align-items: stretch !important; }}
+.st-key-fl_tp_plans > div {{ flex: 1 1 {PLAN_CARD_PX}px !important; min-width: 0 !important; width: auto !important; }}
+[class*="st-key-fl_tp_plan_"] {{ gap: 8px !important; height: 100%; }}
+[class*="st-key-fl_tp_plan_"] .fl-plan {{ flex: 1 1 auto; }}
+.fl-plan {{ border-radius: 20px !important; padding: 16px 18px !important; height: 100%; box-sizing: border-box; }}
+.fl-plan-chosen {{ border-color: var(--fl-accent) !important; }}
+.fl-plan-head {{ display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }}
+.fl-plan-head .fl-card-title {{ margin: 0; color: var(--fl-text) !important; }}
+.fl-chosen {{ padding: 2px 12px; background: var(--fl-accent); color: var(--fl-on-accent); font-size: 13px; line-height: 18px;
+  font-weight: 700; white-space: nowrap; }}
+.fl-gap {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); font-weight: 600; white-space: nowrap; }}
+.fl-plan .fl-big {{ margin-top: 8px; }}
+.fl-why {{ margin: 0 0 4px; }}
+/* the plan week by week (ui_html.week_plan_html): a table whose moves wrap; on a phone one card per GW */
+.fl-weeks table {{ width: 100%; border-collapse: separate; border-spacing: 0; background: var(--fl-card);
+  border: 1px solid var(--fl-border); border-radius: 20px; overflow: hidden; }}
+.fl-weeks th, .fl-weeks td {{ border: 0 !important; border-bottom: 1px solid var(--fl-border) !important; padding: 10px 12px !important;
+  font-size: 16px; line-height: 22px; text-align: left; vertical-align: top; color: var(--fl-text); background: none !important; }}
+.fl-weeks thead th {{ font-size: 13px; line-height: 18px; color: var(--fl-text-2); font-weight: 600; }}
+.fl-weeks tbody th {{ font-weight: 700; white-space: nowrap; }}
+.fl-weeks tbody tr:last-child th, .fl-weeks tbody tr:last-child td {{ border-bottom: 0 !important; }}
+.fl-weeks td[data-k="Moves"] {{ width: 45%; }}
+.fl-weeks td[data-k="Free transfers"], .fl-weeks td[data-k="Points"], .fl-weeks td[data-k="Hit"] {{ text-align: right; white-space: nowrap; }}
+.fl-why-heads {{ display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
+  margin-bottom: 8px; }}
+.fl-why-who {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; }}
+.fl-why table {{ width: 100%; border-collapse: collapse; table-layout: fixed; }}
+.fl-why th, .fl-why td {{ border: 0 !important; border-bottom: 1px solid var(--fl-border) !important; padding: 8px 6px !important;
+  font-size: 13px; line-height: 18px; text-align: left; color: var(--fl-text); background: none !important; }}
+.fl-why thead th {{ color: var(--fl-text-2); font-weight: 600; }}
+.fl-why th[scope="row"] {{ width: 56px; color: var(--fl-text-2); font-weight: 600; }}
+.fl-why tfoot th, .fl-why tfoot td {{ border-bottom: 0 !important; }}
+.fl-why td b {{ font-size: 15px; margin-left: 4px; }}
+@media (max-width: {PHONE_MAX_PX}px) {{
+  [class*="st-key-fl_tp_rep_"] {{ flex-wrap: wrap !important; }}
+  [class*="st-key-fl_tp_rep_"] > div:first-child, [class*="st-key-fl_tp_rep_"] > div:last-child {{ flex: 1 1 100% !important; }}
+  .st-key-fl_tp_plans > div {{ flex: 1 1 100% !important; }}
+  .fl-weeks table {{ background: none; border: 0; border-radius: 0; }}
+  .fl-weeks thead {{ display: none; }}
+  .fl-weeks tbody tr {{ display: block; background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 14px;
+    padding: 10px 14px; margin: 0 0 8px; }}
+  .fl-weeks tbody th, .fl-weeks tbody td {{ display: inline-block; border: 0 !important; padding: 2px 16px 0 0 !important; width: auto !important;
+    text-align: left !important; white-space: normal !important; font-size: 13px; line-height: 18px; }}
+  .fl-weeks tbody th {{ display: block; font-size: 16px; line-height: 22px; }}
+  .fl-weeks tbody td::before {{ content: attr(data-k) " "; color: var(--fl-text-2); }}
+  .fl-weeks tbody td[data-k="Moves"] {{ display: block; }}
+  .fl-weeks tbody td.fl-empty {{ display: none; }}
+}}
+/* Streamlit's own parts in the Floodlit colours (layout check A6): expander headers, loading placeholders */
+[data-testid="stExpander"] summary, [data-testid="stExpander"] summary:hover, [data-testid="stExpander"] details[open] > summary {{
+  background: var(--fl-card) !important; }}
+[data-testid="stSkeleton"] {{ background: var(--fl-border) !important; }}
+[data-testid="stSkeleton"] * {{ background: inherit !important; }}   /* its bar too, not Streamlit's grey */
+/* a multiselect shows every chip it holds, never cutting one off (layout check F4) */
+.stMultiSelect [data-baseweb="select"] > div, .stMultiSelect [data-baseweb="select"] > div > div:first-child {{
+  max-height: none !important; overflow: visible !important; }}
+/* FPL's difficulty word stays with its number ("2 easy": layout check H4) */
+.fl-fdr {{ white-space: nowrap; }}
+/* number boxes with the same border as text boxes (layout check G2) */
+.stNumberInput [data-baseweb="input"], .stTextInput [data-baseweb="input"] {{ border: 1px solid var(--fl-border) !important; }}
+/* the slider's knob: a 44 px target with the visible 20 px knob drawn inside it (layout check A10) */
+[data-baseweb="slider"] [role="slider"] {{ width: {TAP_PX}px !important; height: {TAP_PX}px !important; background: transparent !important;
+  box-shadow: none !important; border: 0 !important; display: flex; align-items: center; justify-content: center; }}
+[data-baseweb="slider"] [role="slider"]::after {{ content: ""; width: 20px; height: 20px; border-radius: 999px; background: var(--fl-accent);
+  box-shadow: 0 0 0 3px var(--fl-page); }}
+/* its value label stays where it was over the 12 px knob: half the knob's growth lower */
+[data-baseweb="slider"] [role="slider"] [data-testid="stSliderThumbValue"] {{ margin-top: {(TAP_PX - SLIDER_KNOB_PX) // 2}px; }}
+/* the dialog's close button at least 44 px (layout check G4) */
+[data-testid="stDialog"] button[aria-label="Close"] {{ min-width: {TAP_PX}px !important; min-height: {TAP_PX}px !important; }}
+/* Settings: one readable column on a laptop (layout check G3: very wide boxes) */
+.st-key-fl_settings {{ max-width: {SETTINGS_MAX_PX}px; }}
+/* help icons beside labels: a 44 px target around the 16 px icon (layout check G5) */
+[data-testid="stTooltipIcon"], [data-testid="stTooltipIcon"] > div {{ min-width: {TAP_PX}px; min-height: {TAP_PX}px;
+  display: inline-flex !important; align-items: center; justify-content: center; }}
+/* Streamlit's divider: a quiet rule, not a 100 px gap (layout check: gaps) */
+[data-testid="stMarkdownContainer"] hr, .stApp hr {{ margin: 8px 0 !important; border-color: var(--fl-border) !important; }}
+/* a one-off script's 0 px frame (scrolling a panel into view) takes no room and no gap */
+[data-testid="stElementContainer"]:has(iframe[height="0"]) {{ position: absolute !important; width: 0; height: 0; overflow: hidden; }}
+/* a player's name with his club's shirt (ui_html.identity_html) */
+.entity-line {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}
+.entity-line .fl-shirt {{ flex: 0 0 auto; }}
+.fl-pname-sm {{ font-size: 16px; line-height: 22px; font-weight: 700; color: var(--fl-text); overflow-wrap: anywhere; }}
+/* the fixture difficulty grid (ui_html.fixture_grid_html): FPL's colours, every GW on a 360 px phone */
+.fl-fx table {{ width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; margin: 0 0 8px; }}
+.fl-fx th, .fl-fx td {{ border: 0 !important; background-clip: padding-box; }}
+.fl-fx th[scope="row"] {{ vertical-align: middle; }}
+.fl-fx th {{ font-size: 13px; line-height: 18px; font-weight: 600; color: var(--fl-text-2); text-align: center; padding: 0 0 4px; }}
+.fl-fx th[scope="row"] {{ width: 160px; text-align: left; font-size: 16px; line-height: 22px; font-weight: 700; color: var(--fl-text); }}
+.fl-fx thead th:first-child {{ width: 160px; text-align: left; }}
+.fl-fx td {{ height: 44px; text-align: center; vertical-align: middle; font-size: 13px; line-height: 16px; font-weight: 700;
+  border-radius: 14px; padding: 2px; overflow-wrap: anywhere; }}
+.fl-fx td.fl-fx-blank {{ background: var(--fl-card); border: 1px dashed var(--fl-dashed); color: var(--fl-text-2); }}
+.fl-fx-short {{ display: none; }}
+.fl-fx-key {{ display: inline-block; min-width: 22px; padding: 0 4px; margin: 0 2px; border-radius: 999px; text-align: center; font-weight: 700; }}
+@media (max-width: {PHONE_MAX_PX}px) {{
+  .fl-fx th[scope="row"], .fl-fx thead th:first-child {{ width: 44px; font-size: 13px; line-height: 18px; }}
+  .fl-fx-long {{ display: none; }}
+  .fl-fx-short {{ display: inline; }}
+  .fl-fx table {{ border-spacing: 2px; }}
+}}
 /* the sticky top bar and the phone's tab bar never cover what the browser scrolls to */
 [data-testid="stMain"], section.main {{ scroll-padding-top: 88px; scroll-padding-bottom: 96px; }}
 .fl-row .fl-kv .k {{ color: var(--fl-text-2); margin-right: 4px; }}
@@ -187,8 +416,6 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .stApp code {{ font-size: 13px !important; color: var(--fl-text) !important; background: var(--fl-page) !important; }}
 [data-testid="stSliderTickBarMin"], [data-testid="stSliderTickBarMax"], [data-testid="stSliderThumbValue"] {{
   color: var(--fl-text-2) !important; font-size: 13px !important; }}
-/* slider thumbs keep Streamlit's size (their value labels sit above them) with a 44 px tap area around them */
-[data-baseweb="slider"] [role="slider"]::before {{ content: ""; position: absolute; inset: -16px; }}
 [data-testid="stHeaderActionElements"], .stApp h1 a[href^="#"], .stApp h2 a[href^="#"], .stApp h3 a[href^="#"] {{ display: none !important; }}
 [data-testid="stTooltipHoverTarget"] {{ min-width: {TAP_PX}px; min-height: {TAP_PX}px; display: inline-flex !important; align-items: center; justify-content: center; }}
 /* number boxes are typed into (their +/- buttons have no names for screen readers) */
@@ -210,27 +437,52 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) {{ background: var(--fl-accent); border-color: var(--fl-accent); }}
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) p {{ color: var(--fl-on-accent) !important; }}
 /* the top tab bar (laptop) and the bottom tab bar (phone) */
-/* the bars sit in a slot reserved at the top of the page: the slot sticks */
-[data-testid="stVerticalBlock"]:has(> .st-key-fl_topbar) {{ position: sticky; top: 0; z-index: 999980; }}
+/* sticky since step B, but Streamlit's wrappers have never let the bars stick (staging neither): they scroll away */
+[data-testid="stVerticalBlock"]:has(> .st-key-fl_topbar), .st-key-fl_bars {{ position: sticky; top: 0; z-index: 999980; }}
+.st-key-fl_bars {{ min-height: {BAR_PX + BAR_GAP_PX}px; overflow: visible !important;
+  gap: 0 !important; }}   /* no gap for the phone bar's empty slot (it's fixed at the foot) */
 .st-key-fl_topbar {{ position: sticky; top: 0; z-index: 999980; background: rgba(15,27,51,0.94); backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--fl-border); margin: 0 -24px 12px; padding: 8px 24px !important;
+  -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--fl-border); margin: 0 -24px {BAR_GAP_PX}px; padding: 0 24px !important;
+  height: {BAR_PX}px; box-sizing: border-box; flex: 0 0 auto !important;   /* Streamlit's flex: 1 1 0% shrank it to 37 px */
   width: calc(100% + 48px) !important; max-width: none !important;
   align-items: center !important; gap: 4px !important; flex-wrap: nowrap !important; }}
 .st-key-fl_topbar > div {{ width: auto !important; flex: 0 0 auto !important; }}
-.st-key-fl_topbar .fl-brand {{ font-weight: 800; font-stretch: 112%; font-size: 18px; line-height: 22px; color: var(--fl-text); white-space: nowrap; margin-right: 8px; }}
+.st-key-fl_topbar .fl-brand {{ font-weight: 800; font-stretch: 112%; font-size: 16px; line-height: 22px; color: var(--fl-text); white-space: nowrap; margin-right: 8px; }}
 .st-key-fl_topbar .fl-brand b {{ color: var(--fl-accent); }}
 .st-key-fl_topbar [data-testid="stPageLink"] a {{
   border-radius: 999px !important; padding: 0 12px !important; background: transparent !important; border: 1px solid transparent !important;
   display: flex; align-items: center; }}
 .st-key-fl_topbar [data-testid="stPageLink"] a p, .st-key-fl_topbar [data-testid="stPageLink"] a span {{ color: var(--fl-text) !important; font-size: 16px !important; font-weight: 600 !important; }}
 .st-key-fl_topbar [data-testid="stPageLink"] a:hover {{ background: rgba(255,212,92,0.10) !important; }}
-.st-key-fl_topbar > div:last-child {{ margin-left: auto !important; }}
-@media (min-width: 640px) and (max-width: 1180px) {{ .st-key-fl_topbar {{ flex-wrap: wrap !important; }} }}
-.fpl-header {{ display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; justify-content: flex-end; color: var(--fl-text-2);
+.st-key-fl_topbar > div:last-child {{ margin-left: auto !important; flex: 0 1 auto !important; min-width: 0 !important; }}
+.st-key-fl_topbar [data-testid="stPageLink"] a {{ padding: 0 10px !important; }}
+/* one line from 640 px up (layout check A2, A3): below 1180 px the tabs show their icons only (the names stay for
+   screen readers and as tooltips) and below 900 px the brand is just "FPL"; the team's name shortens last */
+@media (min-width: 640px) and (max-width: {TOPBAR_LABELS_PX - 1}px) {{
+  .st-key-fl_topbar [data-testid="stPageLink"] a {{ width: {TAP_PX}px; padding: 0 !important; justify-content: center; }}
+  .st-key-fl_topbar [data-testid="stPageLink"] a p {{ position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }}
+}}
+@media (min-width: 640px) and (max-width: {TOPBAR_BRAND_PX - 1}px) {{ .st-key-fl_topbar .fl-brand b {{ display: none; }} }}
+/* with the AI Analyst's tab the named tabs and the header need the brand's room at every width: "FPL" only (the
+   bar is at most CONTENT_MAX_PX wide, so no wider screen gives it more) */
+.st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b {{ display: none; }}
+@media (min-width: 640px) and (max-width: {TOPBAR_META_PX - 1}px) {{   /* and none at all below 700 px, for the name */
+  .st-key-fl_topbar:has(.st-key-fl_nav_analyst) > div:first-child {{ display: none !important; }} }}
+/* each tab keeps its width while Streamlit loads its link (a 16 px placeholder before: the tabs after it jumped, A1) */
+@media (min-width: {TOPBAR_LABELS_PX}px) {{
+{TAB_WIDTH_CSS}}}
+@media (min-width: 640px) and (max-width: {TOPBAR_META_PX - 1}px) {{ .st-key-fl_topbar .fl-meta {{ display: none; }} }}
+.fpl-header {{ display: flex; align-items: center; gap: 6px 12px; flex-wrap: nowrap; min-width: 0; justify-content: flex-end; color: var(--fl-text-2);
   font-size: 13px; line-height: 18px; background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important;
   border-radius: 0 !important; }}
 .fpl-header .hdr-team {{ color: var(--fl-text); font-weight: 700; font-size: 16px; line-height: 22px; }}
-.fpl-header .fl-pill {{ padding: 4px 12px; border: 1px solid var(--fl-border); background: var(--fl-card); color: var(--fl-text); font-weight: 700; white-space: nowrap; }}
+.fl-hdr-who {{ display: inline-flex; flex-direction: column; flex: 0 1 auto; min-width: 0; overflow: hidden; }}
+@media (min-width: 640px) {{ .st-key-fl_topbar .fl-hdr-who {{ align-items: flex-end; }} }}
+.fl-hdr-who .hdr-team, .fl-hdr-who .fl-meta {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }}
+/* the countdown never gives way: a long team name or rank ends in an ellipsis first */
+.fpl-header .fl-pill {{ padding: 4px 12px; border: 1px solid var(--fl-border); background: var(--fl-card); color: var(--fl-text); font-weight: 700;
+  white-space: nowrap; flex-shrink: 0; }}
 .fpl-header .fl-pill.hdr-amber, .fpl-header .fl-pill.hdr-red {{ border-color: var(--fl-warn-dot); color: var(--fl-warn); }}
 .fpl-header .fl-pill.hdr-passed {{ color: var(--fl-text-2); }}
 .st-key-fl_bottombar {{ display: none !important; }}
@@ -242,15 +494,18 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   border-radius: 20px !important; background: var(--fl-card) !important; border: 1px solid var(--fl-border) !important; }}
 [class*="st-key-fl_more_"] [data-testid="stPageLink"] a p {{ font-size: 16px !important; font-weight: 700 !important; }}
 @media (max-width: {PHONE_MAX_PX}px) {{
-  .main .block-container, [data-testid="stMainBlockContainer"] {{ padding: 0 20px 112px !important; }}
-  .st-key-fl_topbar {{ margin: 0 -20px 12px; padding: 10px 20px !important; width: calc(100% + 40px) !important; }}
+  [data-testid="stMainBlockContainer"] {{ padding-bottom: 112px !important; }}
+  [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > *, .fl-wide {{ width: calc(100vw - {2 * PHONE_SIDE_PX}px) !important;
+    margin-left: calc(50% - 50vw + {PHONE_SIDE_PX}px) !important; }}
+  .st-key-fl_topbar {{ margin: 0 -20px {BAR_GAP_PX}px; padding: 0 20px !important; width: calc(100% + 40px) !important; }}
   .st-key-fl_topbar > div:not(:last-child) {{ display: none !important; }}
   .st-key-fl_topbar > div:last-child {{ margin-left: 0 !important; width: 100% !important; flex: 1 1 auto !important; }}
   .fpl-header {{ justify-content: space-between; }}
   .fpl-header .fl-pill {{ margin-left: auto; }}
   .st-key-fl_bottombar {{ display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
-    background: rgba(15,27,51,0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    border-top: 1px solid var(--fl-border); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) !important;
+    background: var(--fl-page); border-top: 1px solid var(--fl-border);   /* solid: nothing shows through (A8) */
+    height: {BOTTOM_BAR_PX}px; box-sizing: content-box;    /* its size from the first paint (A1) */
+    padding: 4px 4px max({SAFE_MIN_PX}px, env(safe-area-inset-bottom)) !important;   /* clear of the iPhone home bar (A9) */
     gap: 0 !important; flex-wrap: nowrap !important; justify-content: space-around !important; }}
   .st-key-fl_bottombar > div {{ flex: 1 1 0 !important; width: auto !important; min-width: 0 !important; }}
   .st-key-fl_bottombar [class*="st-key-fl_tab_"], .st-key-fl_bottombar [class*="st-key-fl_tab_"] > div,
@@ -269,6 +524,11 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   *, *::before, *::after {{ animation: none !important; transition: none !important; scroll-behavior: auto !important; }}
 }}
 </style>"""
+
+
+def one_style(*blocks: str) -> str:
+    """Several <style> blocks as one, for the page's first element (CSS hides an element that holds only CSS)."""
+    return "<style>" + "\n".join(re.sub(r"</?style>", "", b) for b in blocks) + "</style>"
 
 
 def active_tab_css(phone_tab: str, laptop_tab: str) -> str:

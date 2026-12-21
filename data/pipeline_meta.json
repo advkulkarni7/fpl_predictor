@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T04:20:18.424395+00:00",
+  "generated_at": "2026-12-21T04:03:40.239612+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,15 +17,8 @@
       23,
       24
     ],
-    "odds_source": "football-data + the-odds-api",
-    "fixtures_with_odds": 21,
-    "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
-      "credits_left": 499,
-      "credits_last": 1,
-      "last_call": "2026-12-21T04:20:11.623173+00:00"
-    },
+    "odds_source": "football-data",
+    "fixtures_with_odds": 0,
     "news_returns": [
       {
         "player": "Lindel\u00f6f",
@@ -159,30 +152,5 @@
     "model_metrics_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.csv",
     "model_metrics_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.json",
     "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
-  },
-  "news_sources": {
-    "fpl": "ok",
-    "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
-    "espn": "ok",
-    "google_news": "ok",
-    "reddit": "skipped (no keys)"
-  },
-  "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 703,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
-    "budget_requests_24h": 50,
-    "facts": 1,
-    "no_fact": 0,
-    "irrelevant": 0,
-    "pending": 0,
-    "tokens_24h": 7395,
-    "requests_24h": 4,
-    "at": "2026-12-21T04:20:18+00:00"
   }
 }
