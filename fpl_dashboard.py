@@ -78,6 +78,7 @@ import floodlit    # noqa: E402
 import shirts      # noqa: E402
 import photos      # noqa: E402  FPL's photos and logos, where they load (data/photos.json)
 import team_view   # noqa: E402
+import captain_view   # noqa: E402  Why this captain, from the data job's fixture details
 import transfer_view   # noqa: E402
 import news        # noqa: E402  the news facts (display only: no figure or call uses them)
 
@@ -1645,6 +1646,13 @@ PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
 PRECOMPUTE_TEAM_DIFFICULTY_PATH = PRECOMPUTE_DIR / "team_difficulty.json"
 PHOTOS_PATH = PRECOMPUTE_DIR / "photos.json"          # which FPL photos and club logos load (the data job, photos.py)
+FIXTURE_DETAILS_PATH = PRECOMPUTE_DIR / "fixture_details.csv"   # the model's numbers per player-fixture (the data job)
+
+
+@st.cache_data(show_spinner=False)
+def _fixture_details(path: str, mtime: float) -> pd.DataFrame:
+    """captain_view.load_details, read again when the data job writes the file."""
+    return captain_view.load_details(Path(path))
 
 
 @st.cache_data(show_spinner=False)
@@ -3453,6 +3461,14 @@ if page == "Home":
     # best; the armband's sum, the vice-captain, any start warning and the safe and differential picks sit behind
     # its ⓘ (a start warning is also in Worth a look).
     top_cap_home = xi_result.get("captain") if xi_result else None   # tm.pick_xi: top Cap EV in the XI
+    # Why this captain (display only): the XI's top options on the captain score, with the data job's numbers
+    _xi_home = xi_result.get("starting_xi") if xi_result else None
+    _cap_options = (captain_view.captain_options(_xi_home, pick_points_col(_xi_home))
+                    if _xi_home is not None and not _xi_home.empty else [])
+    _why_cap = {r["pid"]: r for r in captain_view.why_rows(
+        _fixture_details(str(FIXTURE_DETAILS_PATH),
+                         FIXTURE_DETAILS_PATH.stat().st_mtime if FIXTURE_DETAILS_PATH.exists() else 0.0),
+        _cap_options, NEXT_GW, team_short_map)}
     _vice = xi_result.get("vice_captain") if xi_result else None
     if top_cap_home is not None and not bool(top_cap_home.get("is_blank_next_gw", False) or False):
         captain_pick = str(top_cap_home["player_name"])
@@ -3602,6 +3618,16 @@ if page == "Home":
                 news.captain_news(NEWS, top_cap_home["player_id"] if top_cap_home is not None else None,
                                   _vice["player_id"] if _vice is not None else None, players_raw, NEWS_NOW)]),
                         unsafe_allow_html=True)
+            _why_open = bool(st.session_state.get("fl_why_cap")) and bool(_cap_options)
+            if _why_open:
+                st.markdown(ui_html.why_captain_html([_why_cap[p] for p in _cap_options], PLAYER_NAMES,
+                                                     int(top_cap_home["player_id"]) if top_cap_home is not None else None),
+                            unsafe_allow_html=True)
+            if _cap_options:     # at the card's top right (floodlit.CSS): it adds no height to the closed card
+                st.button("Hide" if _why_open else "Why?", key="fl_why_cap_btn", type="tertiary",
+                          icon=":material/close:" if _why_open else ":material/help:",
+                          help="Why this captain: the top options' fixtures, chances and form",
+                          on_click=lambda: st.session_state.update(fl_why_cap=not st.session_state.get("fl_why_cap")))
         with st.container(key="fl_home_chip"):
             st.markdown(ui_html.call_card_html(_chip_label, _chip_action, [_chip_sub], value_color=_chip_color),
                         unsafe_allow_html=True)
@@ -3660,7 +3686,9 @@ if page == "Home":
             float(sell) if sell is not None else None, ui_html.start_text(start_chance(row)),
             ui_html.fpl_flag_text(chance_map.get(pid)), str(news_map.get(pid) or ""), fixtures, points,
             news.player_news(NEWS, pid, NEWS_NOW, chance_map.get(pid)),
-            logo=LOGO_BY_CLUB.get(str(row.get("team_name", "")), "")), unsafe_allow_html=True)
+            logo=LOGO_BY_CLUB.get(str(row.get("team_name", "")), ""),
+            why=ui_html.why_captain_lines(_why_cap[pid]) if pid in _why_cap and _why_cap[pid]["fixtures"] else None),
+            unsafe_allow_html=True)
         if st.button("Plan a transfer", key=f"fl_plan_{pid}", type="primary", width="stretch"):
             st.session_state["transfer_focus_player"] = row["player_name"]
             st.session_state["_scroll_top"] = True     # Transfers opens at its top, the focus panel first

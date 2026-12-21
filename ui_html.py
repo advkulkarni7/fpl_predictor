@@ -713,12 +713,51 @@ def questions_left_html(left: int, cap: int) -> str:
     return f"<div class='fl-small' title='{help_txt}' style='cursor:help;'>{safe_text(text)} &#9432;</div>"
 
 
+WHY_CAPTAIN_MISSING = "The numbers behind each option come with the next data update."
+
+
+def why_captain_lines(row: dict) -> list[str]:
+    """One option's lines for Why this captain (captain_view.why_rows): per fixture next GW, the opponent and venue
+    with his team's expected goals and his chance to score, then the opponent's goals and expected goals conceded over
+    its last games; then his last scores. 'No game next GW' in a blank."""
+    lines = []
+    for f in row.get("fixtures", []):
+        venue = "H" if f["home"] else "A"
+        lines.append(f"v {f['opp']} ({venue}) \u00b7 his team's expected goals {f['team_xg']:.1f} \u00b7 "
+                     f"{round(100 * f['p_score'])}% to score")
+        if f.get("opp_games"):
+            lines.append(f"{f['opp']} conceded {f['opp_gc']} (expected {f['opp_xgc']:.1f}) in their last {f['opp_games']}")
+    if not row.get("fixtures"):
+        lines.append("No game next GW")
+    scores = str(row.get("last5") or "").split()
+    if scores:      # fewer than 5 for a player with fewer games: the label says how many
+        lines.append(f"Last {len(scores)} scores: " + " \u00b7 ".join(scores))
+    return lines
+
+
+def why_captain_html(rows: list[dict], names: dict, captain_id: int | None) -> str:
+    """Why this captain: the top options (best first, the pick marked C), each with why_captain_lines; one plain line
+    when the data job hasn't written the details yet. Display only."""
+    if not any(r.get("fixtures") or r.get("last5") for r in rows):
+        return f"<div class='fl-small'>{safe_text(WHY_CAPTAIN_MISSING)}</div>"
+    items = []
+    for r in rows:
+        mark = " <span class='fl-tag'>C</span>" if r["pid"] == captain_id else ""
+        body = "".join(f"<div class='fl-small'>{safe_text(nowrap_units(t))}</div>" for t in why_captain_lines(r))
+        items.append(f"<div class='fl-why-cap'><div class='fl-pname-sm'>{safe_text(names.get(r['pid'], str(r['pid'])))}"
+                     f"{mark}</div>{body}</div>")
+    return "<div class='fl-why-caps'>" + "".join(items) + "</div>"
+
+
 def player_details_html(name: str, shirt: str, club: str, position: str, price: float, sell: float | None,
                         start: str, flag: str, news: str, fixtures: list[tuple[str, str, str]],
-                        points: list[tuple[str, str]], news_rows: list[dict] | None = None, logo: str = "") -> str:
+                        points: list[tuple[str, str]], news_rows: list[dict] | None = None, logo: str = "",
+                        why: list[str] | None = None) -> str:
     """A player's details on Home's pitch: club and position, price now and selling price, start chance and
     FPL's flag, the next 3 fixtures with FPL's difficulty in words, projected points for the next 3 GWs, and
     his latest news facts (news.player_news) with their sources and times."""
+    why_html = ("<div class='fl-card-title'>Why this captain</div>"
+                + "".join(f"<div class='fl-small'>{safe_text(nowrap_units(t))}</div>" for t in why)) if why else ""
     latest = ("<div class='fl-card-title'>Latest news</div><ul class='fl-list'>"
               + "".join(f"<li>{news_fact_html(r)}</li>" for r in news_rows) + "</ul>") if news_rows else ""
     fx = "".join(f"<li><span class='fl-small'>{safe_text(g)}</span> {safe_text(opp)} "
@@ -733,7 +772,7 @@ def player_details_html(name: str, shirt: str, club: str, position: str, price: 
             + (f" \u00b7 <span class='fl-warn'>{safe_text(flag)}</span>" if flag else "") + "</div>"
             + (f"<div class='fl-small'>{safe_text(news)}</div>" if news else "")
             + f"<div class='fl-cols'><div><div class='fl-card-title'>Next 3 fixtures</div><ul class='fl-list'>{fx}</ul></div>"
-            f"<div><div class='fl-card-title'>Projected points</div><ul class='fl-list'>{pts}</ul></div></div>{latest}</div>")
+            f"<div><div class='fl-card-title'>Projected points</div><ul class='fl-list'>{pts}</ul></div></div>{why_html}{latest}</div>")
 
 
 def plan_wait_html(horizon: int) -> str:
