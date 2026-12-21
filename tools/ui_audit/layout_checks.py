@@ -23,6 +23,8 @@ unit-tested in tests/test_layout_checks.py.
   first_screen       H10/H11  Home's three calls not all above the fold (390x844, 1366x768), stub weeks included
   bad_team_id        E3     a link with a bad team ID that doesn't say so
   safe_area          A9     the phone's tab bar not padded for the iPhone home bar
+  other_teams        all    the page checks for other teams and states (not started, the entry screen, a bad ID,
+                            the stub weeks) at 390 and 1366, and those teams' layout shift
 """
 from __future__ import annotations
 
@@ -53,6 +55,8 @@ PAGES = {"home": "", "transfers": "transfers", "chips": "chips", "players": "pla
          "fixtures": "players?view=fixtures", "season": "season", "settings": "settings", "more": "more"}
 FIT_SIZES = ("390", "1366")  # Home's three calls must be on the first screen at these sizes
 STUB_WEEKS = ("roll", "close", "hit", "wildcard", "bb", "tc")   # week types no real team may show (a local stub)
+STUB_PAGES = ("home", "transfers", "chips")   # the pages a stub week changes
+OTHER_SHIFT_SIZES = ("360", "1366")   # the other teams' layout shift: Chromium's phone and laptop (WebKit can't measure it)
 
 
 # ── pure helpers (unit-tested) ──────────────────────────────────────────────────────────────────────
@@ -417,10 +421,39 @@ def check_safe_area(pw, base: str, team: int) -> list[str]:
     return [] if pad and pad >= 8 else [f"the tab bar's bottom padding is {pad}px"]
 
 
-def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = None, stub_team: int | None = None) -> dict:
+def check_other_teams(pw, base: str, teams, stub_base: str | None = None, stub_team: int | None = None) -> dict:
+    """The page checks for the other teams and states at FIT_SIZES (each team's pages, the entry screen, a bad ID
+    and, with a stub app, the stub weeks' pages), and each team's layout shift at OTHER_SHIFT_SIZES.
+    {size: {"state/page": {check: [problems]}}}, the shape run() gives under "sizes"."""
+    states = [(str(t), base, t, "", PAGES) for t in teams]
+    states += [("entry", base, None, "", {"home": ""}), ("abc", base, "abc", "", {"home": ""})]
+    if stub_base:
+        states += [(f"stub-{w}", stub_base, stub_team, f"stub={w}", {k: PAGES[k] for k in STUB_PAGES})
+                   for w in STUB_WEEKS]
+    out: dict = {}
+    for size in FIT_SIZES:
+        b, ctx = _context(pw, size)
+        p = ctx.new_page()
+        for name, url_base, team, extra, pages in states:
+            for page, path in pages.items():
+                p.goto(_url(url_base, path, team, extra))
+                _idle(p)
+                optional = name in ("entry", "abc") or page == "more"   # no data status before a team loads
+                out.setdefault(size, {})[f"{name}/{page}"] = p.evaluate(
+                    PAGE_JS, {**page_config(), "statusOptional": optional})
+        b.close()
+    for size in OTHER_SHIFT_SIZES:
+        for t in teams:
+            out.setdefault(size, {})[f"{t}/pages"] = {"layout_shift": check_layout_shift(pw, base, t, size)}
+    return out
+
+
+def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = None, stub_team: int | None = None,
+        others=()) -> dict:
     """Every check: the page checks at each size, layout shift at the Chromium sizes, the top bar's widths, a
-    player's Close on the phones, Home's first screen (and the stub weeks when a stub app is given), a bad ID and
-    the safe area. {"sizes": {size: {page: {check: [problems]}}}, "global": {check: [problems]}}."""
+    player's Close on the phones, Home's first screen (and the stub weeks when a stub app is given), a bad ID,
+    the safe area, and the other teams and states (check_other_teams).
+    {"sizes": {size: {page: {check: [problems]}}}, "global": {check: [problems]}}."""
     res: dict = {"sizes": {}, "global": {}}
     for size in sizes:
         res["sizes"][size] = check_pages(pw, base, team, size)
@@ -436,4 +469,6 @@ def run(pw, base: str, team: int, sizes=tuple(SIZES), stub_base: str | None = No
     res["global"]["top_bar"] = check_top_bar(pw, base, team)
     res["global"]["bad_team_id"] = check_bad_team_id(pw, base)
     res["global"]["safe_area"] = check_safe_area(pw, base, team)
+    for size, pages in check_other_teams(pw, base, others, stub_base, stub_team).items():
+        res["sizes"].setdefault(size, {}).update(pages)
     return res

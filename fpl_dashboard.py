@@ -2691,10 +2691,16 @@ if section == "home":
         PLAN_WAIT.markdown(ui_html.plan_wait_html(planner.HORIZON), unsafe_allow_html=True)
 
 
-def _stop() -> None:
-    """st.stop(), clearing Home's placeholder first."""
+def _clear_wait() -> None:
+    """Take Home's placeholder down: before a page that stops early draws (not started, FPL down, no projections),
+    so what it draws isn't pushed up when the placeholder goes (layout check A1)."""
     if PLAN_WAIT is not None:
         PLAN_WAIT.empty()
+
+
+def _stop() -> None:
+    """st.stop(), clearing Home's placeholder first."""
+    _clear_wait()
     st.stop()
 
 
@@ -2792,6 +2798,9 @@ def show_status_without_team(events: list | None) -> None:
         st.markdown(line.replace("fl-small", "fl-foot"), unsafe_allow_html=True)
 
 
+TOP_PLAYERS = 10    # players per position in the team-free projections (floodlit.TOP_TABLE_PX fits 10)
+
+
 def _render_projections_without_team():
     """What needs no team and no FPL call: the latest precomputed projections, top 10 per position."""
     path = PRECOMPUTE_DIR / "player_fixture_scores.csv"
@@ -2817,16 +2826,19 @@ def _render_projections_without_team():
         p["player_name"] = p["player_id"].map(web).fillna(p["player_name"])
     if "team_id" in p.columns:
         p["team_name"] = p["team_id"].map(short).fillna(p["team_name"])
-    # two tables a row on laptops, each through show_table (stacked rows on phones: layout check H12, H13)
+    # two tables a row on laptops, each through show_table (stacked rows on phones: layout check H12, H13), at a
+    # fixed height that floodlit.CSS keeps while Streamlit loads them, so nothing below jumps (layout check A1)
     st.markdown("<div class='fl-card-title'>Top projected players next GW</div>", unsafe_allow_html=True)
-    for pair in (tm.POS[:2], tm.POS[2:]):
-        for c, pos in zip(st.columns(2, gap="medium"), pair):
-            with c:
-                st.markdown(f"<div class='fl-card-title'>{_safe_text(pos)}s</div>", unsafe_allow_html=True)
-                g = p[p["position"] == pos].nlargest(10, "expected_pts")
-                show_table(g[["player_name", "team_name", "expected_pts"]].rename(
-                    columns={"player_name": "Player", "team_name": "Team", "expected_pts": "xPts"}).round(2),
-                    hide_index=True, width="stretch", column_config={"xPts": st.column_config.NumberColumn(format="%.2f")})
+    with st.container(key="fl_top_proj"):
+        for pair in (tm.POS[:2], tm.POS[2:]):
+            for c, pos in zip(st.columns(2, gap="medium"), pair):
+                with c:
+                    st.markdown(f"<div class='fl-card-title'>{_safe_text(pos)}s</div>", unsafe_allow_html=True)
+                    g = p[p["position"] == pos].nlargest(TOP_PLAYERS, "expected_pts")
+                    show_table(g[["player_name", "team_name", "expected_pts"]].rename(
+                        columns={"player_name": "Player", "team_name": "Team", "expected_pts": "xPts"}).round(2),
+                        hide_index=True, width="stretch", height=floodlit.TOP_TABLE_PX,
+                        column_config={"xPts": st.column_config.NumberColumn(format="%.2f")})
 
 
 PROJECTIONS_MISSING_NOTICE = "Projections are missing right now; the next update will rebuild them."
@@ -2882,6 +2894,7 @@ try:
         raise _ft_error
     data = load_all_data(int(team_id_input), team_refresh_n())
 except Exception as e:
+    _clear_wait()
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
     if isinstance(e, TeamNotStarted):
         # A real answer, not a failure: the squad is public only after the team's first deadline.
@@ -2908,6 +2921,7 @@ except Exception as e:
 _save_last_team_id(team_id_input)   # the URL always carries the team shown, however it was chosen
 
 if data.get("projections_missing"):
+    _clear_wait()
     st.info(PROJECTIONS_MISSING_NOTICE)
     _render_team_without_projections(data)
     _stop()

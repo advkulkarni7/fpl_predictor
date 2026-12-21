@@ -16,6 +16,7 @@ Run:
     tools/ui_audit/.venv/Scripts/python tools/ui_audit/capture.py --only layout --base http://localhost:8541 \
         --stub http://localhost:8540 --stub-team 863740                          # the layout checks (layout_checks.py):
                                                                                  # exits 1 when any finds a problem
+    options: --others 54837,863740,6624040,11452068 (the layout checks' other teams; 11452068 hadn't started)
     options: --base URL (default the staging app), --team 5558831, --no-controls, --no-axe
 
 What it does, per size (phone 390x844 WebKit and 360x800 Chromium with mobile emulation, laptop
@@ -50,6 +51,7 @@ OUT = ROOT / "docs" / "ui_audit"
 SHOTS = OUT / "screenshots"
 BASE = "https://fplanalytics.streamlit.app"
 TEAM = 5558831
+OTHER_TEAMS = "54837,863740,6624040,11452068"   # the layout check's other teams (11452068: not started yet)
 # The step-B navigation (app_nav.py): page -> (tab in the bar, item under More, view switch label)
 NAV = {"Home": ("Home", None, None), "Transfers": ("Transfers", None, None),
        "Chips": ("Chips", None, None), "Players": ("Players", None, "Players"), "Fixtures": ("Players", None, "Fixtures"),
@@ -807,6 +809,7 @@ def main():
     ap.add_argument("--sizes", default=",".join(layout_checks.SIZES), help="the layout checks' sizes")
     ap.add_argument("--stub", default=None, help="a stub app (week types no real team shows) for the layout checks")
     ap.add_argument("--stub-team", type=int, default=None)
+    ap.add_argument("--others", default=OTHER_TEAMS, help="the layout checks' other teams and states, comma-separated")
     ap.add_argument("--no-controls", action="store_true")
     ap.add_argument("--no-axe", action="store_true")
     ap.add_argument("--tag", default="", help="suffix for the results file (parallel runs)")
@@ -854,7 +857,8 @@ def main():
                 results["edge"] = {"error": str(e)[:300]}
         if args.only in ("layout", "all"):
             results["layout"] = layout_checks.run(pw, args.base, args.team, [s for s in args.sizes.split(",") if s],
-                                                  args.stub, args.stub_team)
+                                                  args.stub, args.stub_team,
+                                                  [int(t) for t in args.others.split(",") if t.strip()])
     results["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
     out = OUT / f"results{('_' + args.tag) if args.tag else ''}.json"
     out.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
