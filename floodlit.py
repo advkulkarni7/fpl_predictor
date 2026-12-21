@@ -31,7 +31,8 @@ PHONE_MAX_PX = 639          # the phone layout: under 640 px wide
 TOPBAR_LABELS_PX = 1180     # the top bar shows its tabs' names from this width (narrower: icons; one line either way)
 TOPBAR_BRAND_PX = 900       # and the brand in full from this width (narrower: "FPL")
 # the top bar's tabs with their names (measured in Chromium at 16 px; WebKit's are a little narrower)
-TAB_WIDTHS_PX = {"home": 94, "transfers": 120, "chips": 93, "players": 106, "season": 107, "settings": 112}
+TAB_WIDTHS_PX = {"home": 94, "transfers": 120, "chips": 93, "players": 106, "season": 107, "settings": 112,
+                 "analyst": 125}   # each tab with its name (measured), the AI Analyst's when its key is set
 TAB_WIDTH_CSS = "".join(f"  .st-key-fl_nav_{k} {{ min-width: {v}px; }}\n" for k, v in TAB_WIDTHS_PX.items())
 TOPBAR_META_PX = 700        # and the team's points and rank under its name from this width
 TAP_PX = 44                 # every control at least 44 px tall
@@ -463,6 +464,11 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
     clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }}
 }}
 @media (min-width: 640px) and (max-width: {TOPBAR_BRAND_PX - 1}px) {{ .st-key-fl_topbar .fl-brand b {{ display: none; }} }}
+/* with the AI Analyst's tab the named tabs and the header need the brand's room at every width: "FPL" only (the
+   bar is at most CONTENT_MAX_PX wide, so no wider screen gives it more) */
+.st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b {{ display: none; }}
+@media (min-width: 640px) and (max-width: {TOPBAR_META_PX - 1}px) {{   /* and none at all below 700 px, for the name */
+  .st-key-fl_topbar:has(.st-key-fl_nav_analyst) > div:first-child {{ display: none !important; }} }}
 /* each tab keeps its width while Streamlit loads its link (a 16 px placeholder before: the tabs after it jumped, A1) */
 @media (min-width: {TOPBAR_LABELS_PX}px) {{
 {TAB_WIDTH_CSS}}}
@@ -471,10 +477,12 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   font-size: 13px; line-height: 18px; background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important;
   border-radius: 0 !important; }}
 .fpl-header .hdr-team {{ color: var(--fl-text); font-weight: 700; font-size: 16px; line-height: 22px; }}
-.fl-hdr-who {{ display: inline-flex; flex-direction: column; min-width: 0; }}
+.fl-hdr-who {{ display: inline-flex; flex-direction: column; flex: 0 1 auto; min-width: 0; overflow: hidden; }}
 @media (min-width: 640px) {{ .st-key-fl_topbar .fl-hdr-who {{ align-items: flex-end; }} }}
-.fl-hdr-who .hdr-team, .fl-hdr-who .fl-meta {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-.fpl-header .fl-pill {{ padding: 4px 12px; border: 1px solid var(--fl-border); background: var(--fl-card); color: var(--fl-text); font-weight: 700; white-space: nowrap; }}
+.fl-hdr-who .hdr-team, .fl-hdr-who .fl-meta {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }}
+/* the countdown never gives way: a long team name or rank ends in an ellipsis first */
+.fpl-header .fl-pill {{ padding: 4px 12px; border: 1px solid var(--fl-border); background: var(--fl-card); color: var(--fl-text); font-weight: 700;
+  white-space: nowrap; flex-shrink: 0; }}
 .fpl-header .fl-pill.hdr-amber, .fpl-header .fl-pill.hdr-red {{ border-color: var(--fl-warn-dot); color: var(--fl-warn); }}
 .fpl-header .fl-pill.hdr-passed {{ color: var(--fl-text-2); }}
 .st-key-fl_bottombar {{ display: none !important; }}

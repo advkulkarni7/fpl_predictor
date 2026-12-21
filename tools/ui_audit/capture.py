@@ -17,6 +17,7 @@ Run:
         --stub http://localhost:8540 --stub-team 863740                          # the layout checks (layout_checks.py):
                                                                                  # exits 1 when any finds a problem
     options: --others 54837,863740,6624040,11452068 (the layout checks' other teams; 11452068 hadn't started)
+             --analyst-base http://localhost:8543 (the app run with GROQ_API_KEY set: the top bar with that tab)
     options: --base URL (default the staging app), --team 5558831, --no-controls, --no-axe
 
 What it does, per size (phone 390x844 WebKit and 360x800 Chromium with mobile emulation, laptop
@@ -810,6 +811,8 @@ def main():
     ap.add_argument("--stub", default=None, help="a stub app (week types no real team shows) for the layout checks")
     ap.add_argument("--stub-team", type=int, default=None)
     ap.add_argument("--others", default=OTHER_TEAMS, help="the layout checks' other teams and states, comma-separated")
+    ap.add_argument("--analyst-base", default=None,
+                    help="the app with the AI Analyst's key set: the layout checks sweep the top bar there too")
     ap.add_argument("--no-controls", action="store_true")
     ap.add_argument("--no-axe", action="store_true")
     ap.add_argument("--tag", default="", help="suffix for the results file (parallel runs)")
@@ -858,7 +861,8 @@ def main():
         if args.only in ("layout", "all"):
             results["layout"] = layout_checks.run(pw, args.base, args.team, [s for s in args.sizes.split(",") if s],
                                                   args.stub, args.stub_team,
-                                                  [int(t) for t in args.others.split(",") if t.strip()])
+                                                  [int(t) for t in args.others.split(",") if t.strip()],
+                                                  args.analyst_base)
     results["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
     out = OUT / f"results{('_' + args.tag) if args.tag else ''}.json"
     out.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")

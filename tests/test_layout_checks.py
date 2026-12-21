@@ -60,6 +60,24 @@ def test_the_top_bar_keeps_its_height_in_its_slot():
     assert floodlit.BAR_PX >= floodlit.TAP_PX
 
 
+def test_the_top_bar_leaves_room_for_the_ai_analysts_tab():
+    # with an AI key the bar gets a seventh tab: at 1366 px the countdown pill was cut off (staging)
+    import app_nav
+    css = floodlit.CSS
+    assert ".st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b { display: none; }" in css     # "FPL" only
+    assert ".st-key-fl_topbar:has(.st-key-fl_nav_analyst) > div:first-child { display: none !important; }" in css
+    assert ".st-key-fl_nav_analyst { min-width:" in css                    # its width kept while it loads (A1)
+    assert set(floodlit.TAB_WIDTHS_PX) >= set(app_nav.laptop_tabs(True))
+    assert "flex-shrink: 0" in css.split(".fpl-header .fl-pill {")[1].split("}")[0]   # the countdown never gives way
+    assert "overflow: hidden" in css.split(".fl-hdr-who {")[1].split("}")[0]           # the name ends in "..." first
+
+
+def test_the_top_bar_check_sweeps_with_the_ai_analysts_tab_and_finds_what_is_clipped():
+    assert "'clipped: '" in lc.TOP_BAR_JS
+    assert "check_top_bar(pw, analyst_base, team, analyst=True)" in CHECKS_SRC.split("def run(")[1]
+    assert "--analyst-base" in CAPTURE_SRC and "args.analyst_base" in CAPTURE_SRC
+
+
 def test_the_top_bar_check_looks_up_and_down_and_at_the_phone_sizes():
     assert "q.top < br.top - 1" in lc.TOP_BAR_JS and "q.bottom > br.bottom + 1" in lc.TOP_BAR_JS
     assert '[data-testid="stPageLink"] a' in lc.TOP_BAR_JS                     # the tab's pill, not only its text
