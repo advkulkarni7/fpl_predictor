@@ -56,6 +56,8 @@ CONTENT_MAX_PX = 1200       # laptop content at most 1200 px wide, centred (the 
 SIDE_PX = 24                # space beside the content on a laptop or tablet
 PHONE_SIDE_PX = 20          # and on a phone (the design brief's 20 px phone padding)
 STREAMLIT_TOP_PX = 96       # Streamlit's own space above the page's first element (6rem), kept (layout check A1)
+STREAMLIT_BOX_PX = 736      # Streamlit's centred main box (46rem), which the page's block sits in
+STREAMLIT_SIDE_PX = 16      # and its padding each side (1rem)
 STAT_MIN_PX = 132           # a Money card figure's width: '£103.3M' at 22 px (about 110 px) plus room
 RISE_MS = 600               # cards rise in over 600 ms (none under reduce-motion)
 
@@ -462,11 +464,14 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
     clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }}
 }}
 @media (min-width: 640px) and (max-width: {TOPBAR_BRAND_PX - 1}px) {{ .st-key-fl_topbar .fl-brand b {{ display: none; }} }}
-/* on laptops the top bar stays at the top while the page scrolls under it: fixed at the top, across where the page puts
-   it (left and right stay auto: in line with the content, a scrollbar or not) and as wide as the content and its
-   sides; the phone's header scrolls away with the page (stMain's scroll padding keeps what's scrolled to clear of it) */
-@media (min-width: {PHONE_MAX_PX + 1}px) {{
-  .st-key-fl_topbar {{ position: fixed !important; top: 0; width: min({CONTENT_MAX_PX}px, 100vw) !important; }}
+/* on laptops the top bar stays at the top while the page scrolls under it: the bars' slot is fixed at the top, across
+   where the page puts it (left auto: in line with the content, a scrollbar or not), so the bar moves with its slot
+   when this CSS applies (a bar fixed on its own counted as a layout shift of its own); the phone's header scrolls away
+   with the page (stMain's scroll padding keeps what's scrolled to clear of the bar) */
+@media (min-width: {PHONE_MAX_PX + 1}px) {{   /* its margin restated against Streamlit's box, as a fixed box's % is the window's */
+  [data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) {{ position: fixed !important; top: 0 !important; left: auto !important;
+    margin-left: calc((min({STREAMLIT_BOX_PX}px, 100vw) - {2 * STREAMLIT_SIDE_PX}px) / 2
+                      - min({CONTENT_MAX_PX // 2 - SIDE_PX}px, calc(50vw - {SIDE_PX}px))) !important; }}
 }}
 /* with the AI Analyst's tab the named tabs and the header need the brand's room at every width: "FPL" only (the
    bar is at most CONTENT_MAX_PX wide, so no wider screen gives it more) */

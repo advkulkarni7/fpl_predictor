@@ -75,8 +75,11 @@ def test_the_top_bar_leaves_room_for_the_ai_analysts_tab():
 def test_the_top_bar_stays_at_the_top_on_laptops_and_the_phones_header_scrolls_away():
     # it never stuck (Streamlit's wrappers): fixed from 640 px up, in line with the content; phones unchanged
     css = floodlit.CSS
-    fixed = css.split(f"@media (min-width: {floodlit.PHONE_MAX_PX + 1}px) {{\n  .st-key-fl_topbar {{ position: fixed")
-    assert len(fixed) == 2 and fixed[1].startswith(f" !important; top: 0; width: min({floodlit.CONTENT_MAX_PX}px, 100vw)")
+    rule = ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) { position: fixed !important; top: 0 !important; '
+            'left: auto !important;')
+    at = css.index(rule)
+    assert css.rfind(f"@media (min-width: {floodlit.PHONE_MAX_PX + 1}px)", 0, at) > css.rfind("@media (max-width", 0, at)
+    assert f"calc((min({floodlit.STREAMLIT_BOX_PX}px, 100vw)" in css[at:].split("}")[0]   # in line with the content
     assert "position: sticky" not in css                          # the old rules that never worked are gone
     phone = css.split(f"@media (max-width: {floodlit.PHONE_MAX_PX}px)")
     assert all("position: fixed" not in part.split(".st-key-fl_topbar", 1)[-1].split("}")[0] for part in phone[1:])
