@@ -121,6 +121,24 @@ def test_the_player_page_is_a_linked_view_of_players():
     assert app_nav.view_of("players", "player") == "player"
 
 
+def test_a_tapped_row_gives_the_players_page_in_the_url():
+    assert app_nav.player_page_params(411) == {"view": "player", "player": "411"}
+    assert app_nav.picked_row({"cells": [(2, "Player")], "rows": []}) == 2             # a laptop's tap on a cell
+    assert app_nav.picked_row({"cells": [], "rows": [5]}) == 5
+    assert app_nav.picked_row({"cells": [], "rows": []}) is None and app_nav.picked_row(None) is None
+
+
+def test_the_row_check_is_part_of_the_layout_check():
+    import sys
+
+    from conftest import ROOT
+    sys.path.insert(0, str(ROOT / "tools" / "ui_audit"))
+    import layout_checks as lc
+    src = (ROOT / "tools" / "ui_audit" / "layout_checks.py").read_text(encoding="utf-8")
+    run = src[src.index("def run("):]
+    assert 'res["sizes"][size]["players"]["row_opens"] = check_row_opens(' in run and callable(lc.check_row_opens)
+
+
 # ── The page (AppTest) ─────────────────────────────────────────────────────────────────────────────────
 
 def _every_player_details(next_gw: int, pids: list[int]) -> pd.DataFrame:
@@ -201,3 +219,31 @@ def test_home_opens_a_players_page_from_his_details(monkeypatch, fresh_streamlit
     assert "This season" in raw and f"Why this number: GW{nxt}" in raw
     pick = next(s for s in at.selectbox if str(s.key).startswith("fl_pick_player_"))
     assert str(pick.value) == pid                                                      # his page, not the captain's
+
+
+@pytest.mark.smoke
+def test_a_row_of_the_players_list_opens_his_page_with_the_team(monkeypatch, fresh_streamlit_cache):
+    from streamlit.proto import Arrow_pb2
+    from streamlit.testing.v1 import AppTest
+
+    from conftest import ROOT, TEAM_ID, goto
+    nxt, every, b = _bootstrap()
+    monkeypatch.setattr(captain_view, "load_details", lambda path: _every_player_details(nxt, every))
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.query_params["team_id"] = str(TEAM_ID)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    goto(at, "Scout")
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    picks = [d for d in at.dataframe if Arrow_pb2.Arrow.SINGLE_CELL in d.proto.selection_mode]
+    assert len(picks) == 1                                    # the list: a laptop's tap on any cell picks its row
+    rows = [x for x in at.button if (x.key or "").startswith("fl_rowbtn_")]
+    assert len(rows) == ui_html.PHONE_TABLE_ROWS              # a phone: a button over each card it shows
+    pid = rows[2].key.rsplit("_", 1)[1]
+    rows[2].click().run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert at.query_params["view"] == ["player"] and at.query_params["player"] == [pid]
+    assert at.query_params["team_id"] == [str(TEAM_ID)]       # the team stays in the URL
+    pick = next(s for s in at.selectbox if str(s.key).startswith("fl_pick_player_"))
+    assert str(pick.value) == pid and "This season" in " ".join(str(m.value) for m in at.markdown)

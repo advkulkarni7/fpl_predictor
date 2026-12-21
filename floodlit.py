@@ -57,9 +57,11 @@ SIDE_PX = 24                # space beside the content on a laptop or tablet
 PHONE_SIDE_PX = 20          # and on a phone (the design brief's 20 px phone padding)
 STREAMLIT_TOP_PX = 96       # Streamlit's own space above the page's first element (6rem), kept (layout check A1)
 STREAMLIT_BOX_PX = 736      # Streamlit's centred main box (46rem), which the page's block sits in
+STREAMLIT_SIDE_PX = 16      # and its padding each side (1rem)
+STREAMLIT_GAP_PX = 16       # Streamlit's space between a block's elements (1rem)
 MARKDOWN_PULL_PX = 16       # Streamlit's markdown block has margin-bottom: -16px (it trims a paragraph's margin)
 PLAYER_PICK_PX = 72         # the player page's picker, its label and box (measured 72 px from 360 to 1366 px)
-STREAMLIT_SIDE_PX = 16      # and its padding each side (1rem)
+ROW_GAP_PX = 8              # between a phone table's row cards (.fl-row's margin)
 STAT_MIN_PX = 132           # a Money card figure's width: '£103.3M' at 22 px (about 110 px) plus room
 RISE_MS = 600               # cards rise in over 600 ms (none under reduce-motion)
 
@@ -282,7 +284,14 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 @keyframes fl-shimmer {{ from {{ background-position: 200% 0; }} to {{ background-position: -200% 0; }} }}
 /* tables: Streamlit's grid on laptops; the same rows as stacked cards on phones (show_table) */
 .fl-rows {{ display: none; }}
-.fl-row {{ background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 14px; padding: 10px 14px; margin: 0 0 8px; }}
+.fl-row {{ background: var(--fl-card); border: 1px solid var(--fl-border); border-radius: 14px; padding: 10px 14px; margin: 0 0 {ROW_GAP_PX}px; }}
+/* rows that open a player's page (show_table's on_row): on a phone, a button the card's size lies over each card */
+[class*="st-key-fl_rowlink_"] {{ display: none !important; margin-bottom: {ROW_GAP_PX - STREAMLIT_GAP_PX}px; }}   /* as close as other rows */
+[class*="st-key-fl_rowlink_"] .fl-row {{ margin: 0 0 {MARKDOWN_PULL_PX}px; }}   /* the card fills its box: the pull */
+[class*="st-key-fl_rowlink_"] [class*="st-key-fl_rowbtn_"] {{ position: absolute !important; inset: 0; z-index: 2;
+  width: auto !important; margin: 0 !important; }}
+[class*="st-key-fl_rowlink_"] [class*="st-key-fl_rowbtn_"] button {{ position: absolute !important; inset: 0;
+  width: 100% !important; height: 100% !important; opacity: 0; cursor: pointer; }}   /* past Streamlit's wrappers */
 .fl-row .fl-row-title {{ font-weight: 700; font-size: 16px; line-height: 22px; color: var(--fl-text); }}
 .fl-row .fl-kv {{ display: inline-block; max-width: 100%; margin: 4px 16px 0 0; font-size: 13px; line-height: 18px;
   color: var(--fl-text); overflow-wrap: anywhere; }}
@@ -538,6 +547,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   .st-key-fl_bottombar [data-testid="stPageLink"] a {{ width: 100% !important; min-width: {TAP_PX}px !important; }}
   [class*="st-key-fl_wide_"] {{ display: none !important; }}
   .fl-rows {{ display: block; }}
+  [class*="st-key-fl_rowlink_"] {{ display: flex !important; position: relative; }}
   .st-key-fl_bottombar [data-testid="stPageLink"] a {{ flex-direction: column !important; justify-content: center; align-items: center;
     gap: 2px; min-height: 56px !important; padding: 4px 2px !important; background: transparent !important; border-radius: 14px !important; }}
   .st-key-fl_bottombar [data-testid="stPageLink"] a p, .st-key-fl_bottombar [data-testid="stPageLink"] a span {{
