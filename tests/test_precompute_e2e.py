@@ -10,6 +10,7 @@ import pytest
 
 import fpl_model_v2
 import fpl_phase1_model as p1
+import photos
 import precompute
 import tracking
 from test_transfers_dgw import _synthetic_season
@@ -71,12 +72,14 @@ def _run(tmp_path, monkeypatch, variant=None):
     # football-data too (it was fetched live, and its real clubs aren't the synthetic ones); no Odds API key
     monkeypatch.setattr(fpl_model_v2, "_football_data_text", lambda: "Div,Date,Time,HomeTeam,AwayTeam\n")
     monkeypatch.delenv("ODDS_API_KEY", raising=False)
+    monkeypatch.setattr(photos, "check_urls", lambda urls: {k: True for k in urls})   # FPL's image server: not here
     data = tmp_path / "data"
     data.mkdir()
     for name, f in [("PREDICTIONS_CSV", "fpl_predictions.csv"), ("FIXTURE_SCORES_CSV", "player_fixture_scores.csv"),
                     ("PIPELINE_META_JSON", "pipeline_meta.json"), ("MODEL_METRICS_CSV", "model_metrics.csv"),
                     ("MODEL_METRICS_JSON", "model_metrics.json"), ("TEAM_DIFFICULTY_JSON", "team_difficulty.json"),
-                    ("PRICE_CHANGES_CSV", "price_changes.csv"), ("ODDS_JSON", "odds.json")]:
+                    ("PRICE_CHANGES_CSV", "price_changes.csv"), ("ODDS_JSON", "odds.json"),
+                    ("FIXTURE_DETAILS_CSV", "fixture_details.csv"), ("PHOTOS_JSON", "photos.json")]:
         monkeypatch.setattr(precompute, name, data / f)
     monkeypatch.setattr(tracking, "DATA_DIR", data)
     monkeypatch.setattr(tracking, "PROJ_DIR", data / "projections")
@@ -107,6 +110,14 @@ def test_precompute_writes_the_files_the_app_reads(tmp_path, monkeypatch):
     assert len(pd.read_csv(data / "price_changes.csv")) == 20  # first run: every player
     assert json.loads((data / "odds.json").read_text())["next_gw"] == 4   # here, never the repo's data/
     assert meta["model_v2"]["odds_checks"] == {"used": 0, "failed": []}     # the odds checks reach the meta
+    # the newer outputs also land here, never in the repo's data/ (a run used to write them there)
+    details = pd.read_csv(data / "fixture_details.csv")
+    assert sorted(details["gw"].unique()) == [4] and set(details["player_id"]) <= set(scores["player_id"])
+    parts = details[list(fpl_model_v2.POINT_PARTS)].sum(axis=1)
+    assert (parts - details["xpts"]).abs().max() < 0.01                    # the parts add up to the model's figure
+    assert (details.groupby("player_id").size() == 2).loc[lambda s: s].index.isin(
+        scores.loc[scores["team_name"] == "Club1", "player_id"]).all()     # two rows only for club 1's double
+    assert "photos_ok" in json.loads((data / "photos.json").read_text())   # (the synthetic players have no photos)
 
 
 def test_a_blank_next_gw_projects_zero(tmp_path, monkeypatch):
