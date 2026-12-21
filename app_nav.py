@@ -85,9 +85,14 @@ def more_items(analyst_ready: bool) -> list[str]:
     return [k for k in MORE_ITEMS if k != "analyst" or analyst_ready]
 
 
+LAPTOP_GEAR = "settings"     # on laptops Settings is the gear at the bar's right end, after the team's name; not a tab
+
+
 def laptop_tabs(analyst_ready: bool) -> list[str]:
-    """The laptop's top bar: the tabs, with More's pages as tabs of their own (no menu to open)."""
-    return [s.key for s in SECTIONS if s.in_bar and s.key != "more"] + more_items(analyst_ready)
+    """The laptop's top bar: the tabs, with More's pages as tabs of their own (no menu to open), Settings aside (it's
+    the gear, LAPTOP_GEAR)."""
+    return [s.key for s in SECTIONS if s.in_bar and s.key != "more"] + [
+        k for k in more_items(analyst_ready) if k != LAPTOP_GEAR]
 
 
 FPL_ENTRY_LINK = re.compile(r"/entry/(\d+)")    # fantasy.premierleague.com/entry/<ID>/event/16

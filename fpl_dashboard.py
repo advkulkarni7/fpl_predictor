@@ -105,7 +105,7 @@ for _import_attempt in range(2):
         import ui_html
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
-                             start_text, fpl_flag_text, deadline_status, team_label,
+                             start_text, fpl_flag_text, team_label,
                              captain_gap_text, safety_left_out_text, free_hit_list_html,
                              chip_weeks_html, age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text,
                              free_hit_record_html)
@@ -825,8 +825,8 @@ def global_styles_css(tokens: dict) -> str:
         .fpl-header .hdr-page {{ font-size: 22px; font-weight: 800; color: {tokens["text"]}; }}
         .fpl-header .hdr-team {{ font-weight: 700; color: {tokens["text"]}; }}
         .fpl-header .hdr-item + .hdr-item::before {{ content: "\\00b7"; margin-right: 0.9rem; color: {tokens["line_strong"]}; }}
-        .fpl-header .hdr-amber, .fpl-header .hdr-waiting, .fpl-header .hdr-unknown {{ color: {tokens["warning"]}; font-weight: 700; }}
-        .fpl-header .hdr-red, .fpl-header .hdr-stale, .fpl-header .hdr-passed {{ color: {tokens["danger"]}; font-weight: 700; }}
+        .fpl-header .hdr-waiting, .fpl-header .hdr-unknown {{ color: {tokens["warning"]}; font-weight: 700; }}
+        .fpl-header .hdr-stale {{ color: {tokens["danger"]}; font-weight: 700; }}
         .fpl-header .hdr-fresh {{ color: {tokens["primary"]}; }}
         /* badges ("Starts 85%", roles) off the dark-green pitch take the theme's colours */
         .xi-role:not(.cap):not(.vc):not(.blank):not(.dgw):not(.lineup-board .xi-role) {{
@@ -2690,35 +2690,28 @@ def _entry_or_empty(team_id: int) -> dict:
         return {}
 
 
-def team_header(team_id: int) -> str:
-    """The team's header (ui_html.team_header_html): name, FPL's overall points and rank, the countdown
-    to the next deadline in the viewer's time."""
+def team_header(team_id: int, projected: float | None = None) -> str:
+    """The team's header (ui_html.team_header_html): name, FPL's points for the latest GW from the entry (live while
+    its matches are played: FPL's own running total), your XI's projection for the next GW (projected: once the
+    team's data has loaded, header_projection) and FPL's overall rank."""
     entry = _entry_or_empty(team_id)
     try:
         events = cached_bootstrap().get("events", [])
     except (requests.RequestException, ValueError) as exc:
-        logging.getLogger(__name__).warning("Deadline for the header unavailable: %s", exc)
+        logging.getLogger(__name__).warning("Gameweeks for the header unavailable: %s", exc)
         events = []
-    nxt = next((e for e in events if e.get("is_next")), None)
-    gw, countdown, deadline_txt, tone = int((nxt or {}).get("id") or 0), "", "", "ok"
-    deadline = (_coerce_snapshot_datetime(str(nxt["deadline_time"]).replace("Z", "+00:00"))
-                if nxt and nxt.get("deadline_time") else None)
-    if deadline:
-        now = datetime.now(timezone.utc)
-        deadline_txt, tone = deadline_status(deadline, now, st.context.timezone)
-        left = (deadline - now).total_seconds() / 60.0
-        countdown = "deadline passed" if left < 0 else ui_html.countdown_text(left)
+    f = team_view.header_figures(entry, events)
     name = str(entry.get("name") or "").strip() or None
-    return ui_html.team_header_html(team_label(name, team_id), team_id, entry.get("summary_overall_points"),
-                                    entry.get("summary_overall_rank"), gw, countdown, deadline_txt, tone)
+    return ui_html.team_header_html(team_label(name, team_id), team_id, f["gw"], f["gw_points"], f["live"],
+                                    f["next_gw"], projected, f["rank"])
 
 
 def render_nav_bars(active_section: str, team_id: int) -> tuple[DeltaGenerator, DeltaGenerator]:
     """The top tab bar (laptop: the app's name, the tabs with More's pages as tabs of their own, the team's
-    header on the right; phone: the team's header only) and the slot of the phone's bottom tab bar
-    (draw_bottom_bar). Every link keeps the team in the URL. Returns the header's slot (the team's name, points
-    and countdown go in once FPL's entry has loaded, inside a bar already drawn: nothing moves, layout check A1)
-    and the bottom bar's."""
+    header on the right, then Settings' gear; phone: the team's header only) and the slot of the phone's bottom tab
+    bar (draw_bottom_bar). Every link keeps the team in the URL. Returns the header's slot (the team's name and
+    figures go in once FPL's entry has loaded, inside a bar already drawn: nothing moves, layout check A1) and the
+    bottom bar's."""
     qp = team_link_params(team_id)
     st.html(floodlit.active_tab_css(app_nav.bar_tab(active_section), active_section))     # CSS only: no room taken
     with st.container(key="fl_topbar", horizontal=True):
@@ -2728,7 +2721,14 @@ def render_nav_bars(active_section: str, team_id: int) -> tuple[DeltaGenerator, 
             with st.container(key=f"fl_nav_{k}"):
                 st.page_link(NAV_PAGES[k], label=app_nav.SECTION[k].title, query_params=qp,
                              help=app_nav.SECTION[k].title)    # the tooltip when only its icon shows
-        header = st.empty()
+        # the team's header, then Settings as a gear (its name only for screen readers and the tooltip; phones keep
+        # Settings under More); lit like a tab while Settings is open (floodlit.active_tab_css)
+        with st.container(key="fl_hdr", horizontal=True):
+            header = st.empty()
+            gear = app_nav.LAPTOP_GEAR
+            with st.container(key=f"fl_nav_{gear}"):
+                st.page_link(NAV_PAGES[gear], label=app_nav.SECTION[gear].title, query_params=qp,
+                             help=app_nav.SECTION[gear].title)
     return header, st.empty()
 
 
@@ -3079,8 +3079,6 @@ _next_event = next((e for e in (data.get("bootstrap") or {}).get("events", [])
                     if e.get("id") == int(data["current_gw"]) + 1), None)
 _deadline_at = (_coerce_snapshot_datetime(str(_next_event["deadline_time"]).replace("Z", "+00:00"))
                 if _next_event and _next_event.get("deadline_time") else None)
-_deadline_txt, _deadline_tone = (deadline_status(_deadline_at, datetime.now(timezone.utc), st.context.timezone)
-                                 if _deadline_at else ("", "ok"))
 _title = f"Gameweek {int(data['current_gw']) + 1}" if section == "home" else app_nav.SECTION[section].title
 if section == "home" and HOME_HEAD_DONE:     # the title and deadline went up before the data: the status now
     HOME_STATUS.markdown(_wide(f"<div class='fl-small'>{_safe_text(data_as_of)}</div>"), unsafe_allow_html=True)
@@ -3235,6 +3233,19 @@ chip_plan = cached_chip_plan(
 # transfer advice without chip weeks, until the next update brings v2 back.
 if chip_plan and ON_BACKUP_MODEL:
     chip_plan = {**chip_plan, "this_gw": None, "backup": True}
+
+
+def header_projection() -> float | None:
+    """Your current XI's projected points for the next GW, best lineup and captain twice, as Use Chips writes "your
+    XI" (chip_planner.xi_projection, with that GW's Free Hit XI when the chip plan has one); None without a squad."""
+    if my_team is None or my_team.empty:
+        return None
+    fh = ((chip_plan or {}).get("free_hit") or {}).get(NEXT_GW)
+    fh_best = float(fh.points) if fh is not None and not fh.squad.empty else None
+    return chip_planner.xi_projection(my_team, NEXT_GW, NEXT_GW, fh_best)
+
+
+HEADER_SLOT.markdown(team_header(team_id_input, header_projection()), unsafe_allow_html=True)   # now with it
 # The week-by-week plan (transfers, rolls, hits, chips) takes 5-10 s the first time: Home, the Transfer
 # Planner and Use Chips make it, once per team and data version, and all three show the same stored plan
 # (the AI Analyst reads it when it has been made). A placeholder shows while it works; no quicker answer
