@@ -15,7 +15,8 @@ def test_five_tabs_and_more_holds_season_settings_and_the_analyst_only_with_its_
     assert [s.key for s in app_nav.SECTIONS if s.in_bar] == ["home", "transfers", "chips", "players", "more"]
     assert app_nav.more_items(False) == ["season", "settings"]
     assert app_nav.more_items(True) == ["season", "settings", "analyst"]
-    assert app_nav.laptop_tabs(False) == ["home", "transfers", "chips", "players", "season", "settings"]
+    assert app_nav.laptop_tabs(False) == ["home", "transfers", "chips", "players", "season"]   # Settings: the gear
+    assert app_nav.laptop_tabs(True) == ["home", "transfers", "chips", "players", "season", "analyst"]
     assert app_nav.bar_tab("season") == "more" and app_nav.bar_tab("chips") == "chips"
 
 
@@ -41,15 +42,13 @@ def test_a_typed_id_or_a_pasted_fpl_link(text, team):
 
 # ── The team's header ──────────────────────────────────────────────────────────────────────────────
 
-def test_the_team_header_has_name_points_rank_and_the_countdown():
-    h = ui_html.team_header_html("Dexter", 5558831, 913, 1895538, 17, "6d 2h",
-                                 "Deadline Sat 26 Dec 06:00 \u00b7 6d 2h left", "ok")
+def test_the_team_header_is_one_element_with_the_name_over_its_figures():
+    h = ui_html.team_header_html("Dexter", 5558831, 16, 61, False, 17, 51.9, 1895538)
     assert "class='fpl-header'" in h and "\n" not in h
     assert "class='hdr-team' title='Team 5558831'>Dexter</span>" in h
-    assert "913 pts \u00b7 Rank 1,895,538" in h and "GW17 \u00b7 6d 2h" in h and "hdr-ok" in h
-    # FPL gave no points or rank yet: no empty separators
-    h2 = ui_html.team_header_html("Team 1", 1, None, 0, 17, "", "", "ok")
-    assert "fl-meta" not in h2 and ">GW17<" in h2
+    # FPL gave no points or rank yet, and the data hasn't loaded: no empty separators
+    h2 = ui_html.team_header_html("Team 1", 1, None, None, False, 17, None, 0)
+    assert "fl-meta" not in h2
 
 
 def test_money_line_says_transfers_in_words():

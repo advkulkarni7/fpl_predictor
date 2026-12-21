@@ -29,12 +29,30 @@ FDR_COLOURS = {1: ("#375523", "#FFFFFF"), 2: ("#01FC7A", "#0F1B33"), 3: ("#E7E7E
 
 PHONE_MAX_PX = 639          # the phone layout: under 640 px wide
 TOPBAR_LABELS_PX = 1180     # the top bar shows its tabs' names from this width (narrower: icons; one line either way)
-TOPBAR_BRAND_PX = 900       # and the brand in full from this width (narrower: "FPL")
+# the brand in full wherever it fits beside the tabs and the header (measured 21 Dec in Chromium with a 20-character
+# team name and the longest figures line, "GW38 123 pts · GW38 projected 123.4 · Rank 12.3M"):
+TOPBAR_BRAND_PX = 770       # without the AI Analyst's tab: "FPL" from TOPBAR_META_PX (the figures show) to here
+TOPBAR_FPL_AI_PX = 680      # with it: "FPL" below this, where the team's name needs the room
+TOPBAR_NO_BRAND_AI_PX = 740  # no brand from TOPBAR_META_PX to here, where even "FPL" leaves the figures too little
+TOPBAR_BRAND_AI_PX = 820    # and "FPL" from there to here
 # the top bar's tabs with their names (measured in Chromium at 16 px; WebKit's are a little narrower)
-TAB_WIDTHS_PX = {"home": 94, "transfers": 120, "chips": 93, "players": 106, "season": 107, "settings": 112,
-                 "analyst": 125}   # each tab with its name (measured), the AI Analyst's when its key is set
+TAB_WIDTHS_PX = {"home": 87, "transfers": 112, "chips": 86, "players": 98, "season": 99,
+                 "analyst": 117}   # each tab with its name (measured), the AI Analyst's when its key is set
 TAB_WIDTH_CSS = "".join(f"  .st-key-fl_nav_{k} {{ min-width: {v}px; }}\n" for k, v in TAB_WIDTHS_PX.items())
 TOPBAR_META_PX = 700        # and the team's points and rank under its name from this width
+TAB_PAD_PX = 6              # a named tab's padding each side (10 before: the full name and header need the room)
+GEAR_KEY = "settings"       # Settings' gear after the team's name (app_nav.LAPTOP_GEAR)
+GEAR_ICON_PX = 20           # the gear's size, as the tabs' icons
+GEAR_SVG = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M19.14 12.94c.04"
+            "-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2"
+            ".39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24"
+            "-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s"
+            ".02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 "
+            "2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-"
+            ".22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6"
+            " 3.6-1.62 3.6-3.6 3.6z'/></svg>")   # Material Icons' "settings" (Apache 2.0), as Streamlit's icon draws it
+HDR_FULL_RANK_PX = 329      # the header's room (left of the gear) for its figures with the rank in full: the longest
+                            # line, "GW38 123 pts · GW38 projected 123.4 · Rank 12,345,678", measured 329 px; less: '1.94M'
 TAP_PX = 44                 # every control at least 44 px tall
 SLIDER_KNOB_PX = 12         # Streamlit's own slider knob (its value label is placed for this size)
 BAR_PX = 60                 # the top bar's height (laptop: the 44 px tabs; phone: the team's name over its points)
@@ -481,16 +499,35 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   display: flex; align-items: center; }}
 .st-key-fl_topbar [data-testid="stPageLink"] a p, .st-key-fl_topbar [data-testid="stPageLink"] a span {{ color: var(--fl-text) !important; font-size: 16px !important; font-weight: 600 !important; }}
 .st-key-fl_topbar [data-testid="stPageLink"] a:hover {{ background: rgba(255,212,92,0.10) !important; }}
-.st-key-fl_topbar > div:last-child {{ margin-left: auto !important; flex: 0 1 auto !important; min-width: 0 !important; }}
-.st-key-fl_topbar [data-testid="stPageLink"] a {{ padding: 0 10px !important; }}
+/* the team's header, then Settings' gear: the bar's room left, at its right end; the header's own width (the room
+   left of the gear) picks the rank's form */
+.st-key-fl_topbar > div:last-child {{ margin-left: auto !important; flex: 1 1 0 !important; min-width: 0 !important; }}
+.st-key-fl_hdr {{ justify-content: flex-end !important; align-items: center !important; gap: 8px !important;
+  flex-wrap: nowrap !important; }}
+.st-key-fl_hdr > div:first-child {{ flex: 1 1 0 !important; min-width: 0 !important; width: auto !important;
+  container: fl-hdr / inline-size; }}
+.st-key-fl_hdr > div:last-child {{ flex: 0 0 auto !important; width: auto !important; }}
+.st-key-fl_topbar [data-testid="stPageLink"] a {{ padding: 0 {TAB_PAD_PX}px !important; }}
+/* Settings' gear (laptop): an icon button, 44 px, named "Settings" for screen readers and as the tooltip. The gear is
+   drawn here (a mask in the text's colour): Streamlit's icon is a font ligature whose text, "settings", joined the
+   link's name, so it's left out */
+.st-key-fl_nav_{GEAR_KEY} [data-testid="stPageLink"] a {{ width: {TAP_PX}px; min-width: {TAP_PX}px; height: {TAP_PX}px;
+  padding: 0 !important; justify-content: center; }}
+.st-key-fl_nav_{GEAR_KEY} [data-testid="stPageLink"] a p {{ position: absolute !important; width: 1px; height: 1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }}
+.st-key-fl_nav_{GEAR_KEY} [data-testid="stPageLink"] a > span:has([data-testid="stIconMaterial"]) {{ display: none !important; }}
+.st-key-fl_nav_{GEAR_KEY} [data-testid="stPageLink"] a::before {{ content: ""; flex: 0 0 auto; width: {GEAR_ICON_PX}px;
+  height: {GEAR_ICON_PX}px; background-color: var(--fl-text); -webkit-mask: url("{GEAR_SVG}") center / contain no-repeat;
+  mask: url("{GEAR_SVG}") center / contain no-repeat; }}
 /* one line from 640 px up (layout check A2, A3): below 1180 px the tabs show their icons only (the names stay for
-   screen readers and as tooltips) and below 900 px the brand is just "FPL"; the team's name shortens last */
+   screen readers and as tooltips); the brand is "FPL Analytics" wherever it fits (TOPBAR_BRAND_PX and the AI
+   widths); the team's name shortens last */
 @media (min-width: 640px) and (max-width: {TOPBAR_LABELS_PX - 1}px) {{
   .st-key-fl_topbar [data-testid="stPageLink"] a {{ width: {TAP_PX}px; padding: 0 !important; justify-content: center; }}
   .st-key-fl_topbar [data-testid="stPageLink"] a p {{ position: absolute !important; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }}
 }}
-@media (min-width: 640px) and (max-width: {TOPBAR_BRAND_PX - 1}px) {{ .st-key-fl_topbar .fl-brand b {{ display: none; }} }}
+@media (min-width: {TOPBAR_META_PX}px) and (max-width: {TOPBAR_BRAND_PX - 1}px) {{ .st-key-fl_topbar .fl-brand b {{ display: none; }} }}
 /* on laptops the top bar stays at the top while the page scrolls under it: the bars' slot is fixed at the top, across
    where the page puts it (left auto: in line with the content, a scrollbar or not), so the bar moves with its slot
    when this CSS applies (a bar fixed on its own counted as a layout shift of its own); the phone's header scrolls away
@@ -500,15 +537,19 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
     margin-left: calc((min({STREAMLIT_BOX_PX}px, 100vw) - {2 * STREAMLIT_SIDE_PX}px) / 2
                       - min({CONTENT_MAX_PX // 2 - SIDE_PX}px, calc(50vw - {SIDE_PX}px))) !important; }}
 }}
-/* with the AI Analyst's tab the named tabs and the header need the brand's room at every width: "FPL" only (the
-   bar is at most CONTENT_MAX_PX wide, so no wider screen gives it more) */
-.st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b {{ display: none; }}
-@media (min-width: 640px) and (max-width: {TOPBAR_META_PX - 1}px) {{   /* and none at all below 700 px, for the name */
+/* with the AI Analyst's tab (one tab more): "FPL" below TOPBAR_FPL_AI_PX, no name from TOPBAR_META_PX to
+   TOPBAR_NO_BRAND_AI_PX, "FPL" from there to TOPBAR_BRAND_AI_PX, in full elsewhere */
+@media (min-width: 640px) and (max-width: {TOPBAR_FPL_AI_PX - 1}px), (min-width: {TOPBAR_NO_BRAND_AI_PX}px) and (max-width: {TOPBAR_BRAND_AI_PX - 1}px) {{
+  .st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b {{ display: none; }} }}
+@media (min-width: {TOPBAR_META_PX}px) and (max-width: {TOPBAR_NO_BRAND_AI_PX - 1}px) {{
   .st-key-fl_topbar:has(.st-key-fl_nav_analyst) > div:first-child {{ display: none !important; }} }}
 /* each tab keeps its width while Streamlit loads its link (a 16 px placeholder before: the tabs after it jumped, A1) */
 @media (min-width: {TOPBAR_LABELS_PX}px) {{
 {TAB_WIDTH_CSS}}}
 @media (min-width: 640px) and (max-width: {TOPBAR_META_PX - 1}px) {{ .st-key-fl_topbar .fl-meta {{ display: none; }} }}
+/* the rank in full, or as '1.94M' where the header's room can't fit the full line (rather than wrapping) */
+.fl-meta .rk-short {{ display: none; }}
+@container fl-hdr (max-width: {HDR_FULL_RANK_PX - 1}px) {{ .fl-meta .rk-full {{ display: none; }} .fl-meta .rk-short {{ display: inline; }} }}
 .fpl-header {{ display: flex; align-items: center; gap: 6px 12px; flex-wrap: nowrap; min-width: 0; justify-content: flex-end; color: var(--fl-text-2);
   font-size: 13px; line-height: 18px; background: none !important; border: 0 !important; padding: 0 !important; margin: 0 !important;
   border-radius: 0 !important; }}
@@ -516,11 +557,6 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-hdr-who {{ display: inline-flex; flex-direction: column; flex: 0 1 auto; min-width: 0; overflow: hidden; }}
 @media (min-width: 640px) {{ .st-key-fl_topbar .fl-hdr-who {{ align-items: flex-end; }} }}
 .fl-hdr-who .hdr-team, .fl-hdr-who .fl-meta {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }}
-/* the countdown never gives way: a long team name or rank ends in an ellipsis first */
-.fpl-header .fl-pill {{ padding: 4px 12px; border: 1px solid var(--fl-border); background: var(--fl-card); color: var(--fl-text); font-weight: 700;
-  white-space: nowrap; flex-shrink: 0; }}
-.fpl-header .fl-pill.hdr-amber, .fpl-header .fl-pill.hdr-red {{ border-color: var(--fl-warn-dot); color: var(--fl-warn); }}
-.fpl-header .fl-pill.hdr-passed {{ color: var(--fl-text-2); }}
 .st-key-fl_bottombar {{ display: none !important; }}
 .fpl-status {{ display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--fl-text-2); font-size: 13px; line-height: 18px; margin: 0 0 12px; }}
 .fpl-status .hdr-page, .fpl-status .hdr-item:has(.hdr-team) {{ display: none; }}
@@ -537,7 +573,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   .st-key-fl_topbar > div:not(:last-child) {{ display: none !important; }}
   .st-key-fl_topbar > div:last-child {{ margin-left: 0 !important; width: 100% !important; flex: 1 1 auto !important; }}
   .fpl-header {{ justify-content: space-between; }}
-  .fpl-header .fl-pill {{ margin-left: auto; }}
+  .st-key-fl_hdr > div:has(> .st-key-fl_nav_{GEAR_KEY}) {{ display: none !important; }}   /* phones: Settings stays under More */
   .st-key-fl_bottombar {{ display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
     background: var(--fl-page); border-top: 1px solid var(--fl-border);   /* solid: nothing shows through (A8) */
     height: {BOTTOM_BAR_PX}px; box-sizing: content-box;    /* its size from the first paint (A1) */
@@ -569,13 +605,14 @@ def one_style(*blocks: str) -> str:
 
 
 def active_tab_css(phone_tab: str, laptop_tab: str) -> str:
-    """The lit tab: yellow with dark text in the laptop's top bar (More's pages are tabs there), yellow words
-    and icon in the phone's bottom bar (More lights up for the pages under it)."""
+    """The lit tab: yellow with dark text in the laptop's top bar (More's pages are tabs there; Settings' gear too),
+    yellow words and icon in the phone's bottom bar (More lights up for the pages under it)."""
     clean = lambda k: "".join(ch for ch in str(k) if ch.isalnum() or ch == "_")   # noqa: E731
     top = f".st-key-fl_topbar .st-key-fl_nav_{clean(laptop_tab)}"
     bottom = f".st-key-fl_bottombar .st-key-fl_tab_{clean(phone_tab)} [data-testid='stPageLink']"
     return ("<style>"
             f"{top} [data-testid='stPageLink'] a {{ background: var(--fl-accent) !important; }}"
+            f"{top} [data-testid='stPageLink'] a::before {{ background-color: var(--fl-on-accent) !important; }}"
             f"{top} [data-testid='stPageLink'] a p, {top} [data-testid='stPageLink'] a span, {top} button p, "
             f"{top} [data-testid='stIconMaterial'] {{ color: var(--fl-on-accent) !important; }}"
             f"{bottom} a p, {bottom} a span, {bottom} [data-testid='stIconMaterial'] {{ color: var(--fl-accent) !important; }}"

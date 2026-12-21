@@ -1,41 +1,14 @@
-"""The new look, part 1 (I-SH-1/3/4/5/13/14, I-HO-2/5, I-EN-3): one header line (team name, GW, a deadline
-countdown in the viewer's time, bank and free transfers, the data status) instead of the page hero cards and
-the top bar's chips; the theme from .streamlit/config.toml; the bank reminder once, in Settings."""
+"""The new look, part 1 (I-SH-1/3/4/5/13/14, I-HO-2/5, I-EN-3): one header line (team name and figures, bank and
+free transfers, the data status) instead of the page hero cards and the top bar's chips; the theme from
+.streamlit/config.toml; the bank reminder once, in Settings. (The deadline countdown pill and its tests went on
+21 Dec: Home keeps the gameweek and deadline under its title.)"""
 import re
 import tomllib
-from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from conftest import ROOT, goto
-from ui_html import countdown_text, deadline_status, team_label
-
-NOW = datetime(2026, 12, 19, 18, 0, tzinfo=timezone.utc)
-DEADLINE = datetime(2026, 12, 26, 11, 0, tzinfo=timezone.utc)
-
-
-@pytest.mark.parametrize("minutes,text", [(42, "42m"), (5 * 60 + 12, "5h 12m"), (24 * 60, "1d 0h"),
-                                          (6 * 1440 + 17 * 60 + 5, "6d 17h")])
-def test_countdown_text(minutes, text):
-    assert countdown_text(minutes) == text
-
-
-def test_the_deadline_in_the_viewers_time_zone():
-    text, tone = deadline_status(DEADLINE, NOW, "America/New_York")
-    assert text == "Deadline Sat 26 Dec 06:00 \u00b7 6d 17h left" and tone == "ok"     # 26 Dec 2026 is a Saturday
-    assert deadline_status(DEADLINE, NOW, "Europe/London")[0].startswith("Deadline Sat 26 Dec 11:00 \u00b7")
-    assert deadline_status(DEADLINE, NOW, "Not/AZone")[0].startswith("Deadline Sat 26 Dec 11:00 UTC")
-    assert deadline_status(DEADLINE, NOW, None)[0].startswith("Deadline Sat 26 Dec 11:00 UTC")
-
-
-@pytest.mark.parametrize("left,tone", [(timedelta(hours=24), "ok"), (timedelta(hours=23, minutes=59), "amber"),
-                                       (timedelta(hours=3), "amber"), (timedelta(hours=2, minutes=59), "red"),
-                                       (timedelta(minutes=-1), "passed")])
-def test_the_countdown_turns_amber_under_24_h_and_red_under_3_h(left, tone):
-    text, got = deadline_status(NOW + left, NOW, "UTC")
-    assert got == tone
-    if tone == "passed":
-        assert text == "Deadline passed"
+from ui_html import team_label
 
 
 def test_the_team_name_falls_back_to_the_id():

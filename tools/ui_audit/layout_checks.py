@@ -54,7 +54,7 @@ CLS_LIMIT = 0.1             # Chromium's layout shift on a first load ("good" by
 LINE_TOLERANCE_PX = 8       # items whose tops differ by less than this are on the same line
 UNIT_WORDS = ("pts", "xPts", "GWs", "GW", "owned", "left")
 BAR_WIDTHS = range(640, 1921, 40)   # the top bar is checked at every one of these widths
-BAR_PHONE_WIDTHS = (360, 390, 430)  # and at the phone sizes, where it holds the team's name and the countdown
+BAR_PHONE_WIDTHS = (360, 390, 430)  # and at the phone sizes, where it holds the team's name and figures
 STICKY_WIDTHS = (640, 768, 1366, 1920)   # the top bar stays at the top when the page scrolls (laptops and tablets)
 STICKY_SCROLL_PX = 600              # how far the page is scrolled for that check
 SIDE_PX = 24                        # the bar reaches this far past the content on each side (floodlit.SIDE_PX)
@@ -266,7 +266,7 @@ TOP_BAR_JS = r"""() => { const bar = document.querySelector('.st-key-fl_topbar')
     return q.right > r + 1 || q.left < l - 1 || q.top < br.top - 1 || q.bottom > br.bottom + 1; })
     .map(e => 'outside: ' + ((e.innerText || '').trim() || e.getAttribute('href') || e.tagName).slice(0, 20));
   const cut = leaves.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => 'cut: ' + e.innerText.trim().slice(0, 20));
-  // cut off by a box inside the bar that hides what overflows it (the countdown pill, cut at 1366 px)
+  // cut off by a box inside the bar that hides what overflows it (the header's figures, clipped at 700 px once)
   const hidden = [...new Set(boxes)].filter(e => { const q = e.getBoundingClientRect();
     for (let x = e.parentElement; x && x !== bar; x = x.parentElement) { if (getComputedStyle(x).overflowX === 'visible') continue;
       const c = x.getBoundingClientRect(); if (q.right > c.right + 1 || q.left < c.left - 1) return true; }
