@@ -25,7 +25,8 @@ REPORT_CHECKS = ("phone_row_links", "column_holes", "layout_shift", "top_bar", "
                  "broken_images", "chart_text", "table_scroll", "old_style", "details_close", "split_units",
                  "off_palette", "off_scale_type", "small_taps", "status_line", "gaps", "first_screen",
                  "bad_team_id", "safe_area")
-PAGES = ["Home", "Transfer Planner", "Use Chips", "Scout", "Fixture Planner", "Season Tracker", "Settings", "More"]
+PAGES = ["Home", "Transfer Planner", "Use Chips", "Scout", "Fixture Planner", "Player", "Season Tracker", "Settings",
+         "More"]
 
 
 # ── every kind of mistake has its check, and capture.py fails on them ─────────────────────────────
@@ -188,7 +189,7 @@ def test_the_team_free_tables_keep_their_height_while_streamlit_loads_them():
 
 def test_the_checks_cover_every_size_page_and_stub_week_the_layout_check_used():
     assert set(lc.SIZES) == {"360", "390", "430", "768", "1024", "1366", "1440", "1920"}
-    assert set(lc.PAGES) == {"home", "transfers", "chips", "players", "fixtures", "season", "settings", "more"}
+    assert set(lc.PAGES) == {"home", "transfers", "chips", "players", "fixtures", "player", "season", "settings", "more"}
     assert set(lc.STUB_WEEKS) == {"roll", "close", "hit", "wildcard", "bb", "tc"} and set(lc.FIT_SIZES) == {"390", "1366"}
     assert min(lc.BAR_WIDTHS) == 640 and max(lc.BAR_WIDTHS) == 1920
 

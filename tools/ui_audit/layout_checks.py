@@ -62,7 +62,8 @@ SIZES = {   # name: (width, height, browser, phone)
     "768": (768, 1024, "chromium", False), "1024": (1024, 768, "chromium", False), "1366": (1366, 768, "chromium", False),
     "1440": (1440, 900, "chromium", False), "1920": (1920, 1080, "chromium", False)}
 PAGES = {"home": "", "transfers": "transfers", "chips": "chips", "players": "players",
-         "fixtures": "players?view=fixtures", "season": "season", "settings": "settings", "more": "more"}
+         "fixtures": "players?view=fixtures", "player": "players?view=player",     # (the captain's page)
+         "season": "season", "settings": "settings", "more": "more"}
 FIT_SIZES = ("390", "1366")  # Home's three calls must be on the first screen at these sizes
 STUB_WEEKS = ("roll", "close", "hit", "wildcard", "bb", "tc")   # week types no real team may show (a local stub)
 STUB_PAGES = ("home", "transfers", "chips")   # the pages a stub week changes
