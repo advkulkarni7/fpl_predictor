@@ -6,7 +6,8 @@ unit-tested in tests/test_layout_checks.py.
   phone_row_links    F1/P1  a phone row titled with a web address, or showing one
   column_holes       H1/T6/F5  a column ending 100+ px above its neighbour, with more columns under it
   layout_shift       A1     Chromium's layout shift over 0.1 on a first load
-  top_bar            A2/A3  the top bar on more than one line, or anything outside it, at any width 640-1920
+  top_bar            A2/A3  the top bar on more than one line, or anything outside it, at any width 640-1920; and
+                            scrolled, the bar not at the top on a laptop (or not in line), or still there on a phone
   tab_rows           A4     a tab row on two lines, or its underline not under the selected tab
   card_overflow      H2/A3  text sticking out of its card
   broken_images      T1     an image that didn't load (or any player photo)
@@ -48,6 +49,10 @@ LINE_TOLERANCE_PX = 8       # items whose tops differ by less than this are on t
 UNIT_WORDS = ("pts", "xPts", "GWs", "GW", "owned", "left")
 BAR_WIDTHS = range(640, 1921, 40)   # the top bar is checked at every one of these widths
 BAR_PHONE_WIDTHS = (360, 390, 430)  # and at the phone sizes, where it holds the team's name and the countdown
+STICKY_WIDTHS = (640, 768, 1366, 1920)   # the top bar stays at the top when the page scrolls (laptops and tablets)
+STICKY_SCROLL_PX = 600              # how far the page is scrolled for that check
+SIDE_PX = 24                        # the bar reaches this far past the content on each side (floodlit.SIDE_PX)
+PHONE_GONE_PX = 30                  # a phone's header has scrolled away once its top is this far above the screen
 SIZES = {   # name: (width, height, browser, phone)
     "360": (360, 800, "chromium", True), "390": (390, 844, "webkit", True), "430": (430, 932, "webkit", True),
     "768": (768, 1024, "chromium", False), "1024": (1024, 768, "chromium", False), "1366": (1366, 768, "chromium", False),
@@ -252,6 +257,27 @@ TOP_BAR_JS = r"""() => { const bar = document.querySelector('.st-key-fl_topbar')
     return false; }).map(e => 'clipped: ' + ((e.innerText || '').trim() || e.getAttribute('href') || e.tagName).slice(0, 20));
   return (lines !== 1 ? [lines + ' lines'] : []).concat(out, cut, hidden); }"""
 
+# after the page has scrolled: where the bar is, and where the page title is (the bar lines up with the content)
+STICKY_JS = r"""() => { const bar = document.querySelector('.st-key-fl_topbar'); const t = document.querySelector('.fl-title');
+  const m = document.querySelector('[data-testid="stMain"]'); if (!bar || !m) return null; const r = bar.getBoundingClientRect();
+  return {top: r.top, left: r.left, right: r.right, scrolled: m.scrollTop, title: t ? t.getBoundingClientRect().left : null}; }"""
+
+
+def sticky_problems(w: int, at: dict | None, phone: bool) -> list[str]:
+    """What's wrong with the top bar after the page scrolled STICKY_SCROLL_PX: on a laptop it must still be at the top
+    and in line with the content (its sides SIDE_PX past the title's left edge); on a phone it scrolls away."""
+    if at is None:
+        return [f"{w} px: no top bar or no page to scroll"]
+    if at["scrolled"] < STICKY_SCROLL_PX / 2:
+        return [f"{w} px: the page didn't scroll ({at['scrolled']:.0f} px)"]
+    if phone:
+        return [] if at["top"] < -PHONE_GONE_PX else [f"{w} px: the phone's header stayed at the top ({at['top']:.0f})"]
+    out = [] if abs(at["top"]) <= 1 else [f"{w} px: the top bar scrolled away (top {at['top']:.0f})"]
+    if at["title"] is not None and abs(at["left"] + SIDE_PX - at["title"]) > 2:
+        out.append(f"{w} px: the top bar isn't in line with the content ({at['left']:.0f} + {SIDE_PX} vs {at['title']:.0f})")
+    return out
+
+
 TABS_JS = r"""() => [...document.querySelectorAll('[data-baseweb="tab-list"]')].filter(l => l.offsetParent).map(l => {
   const tabs = [...l.querySelectorAll('[role="tab"]')]; const ts = tabs.map(t => t.getBoundingClientRect().top).sort((a, b) => a - b);
   const lines = 1 + ts.filter((t, i) => i > 0 && t - ts[i - 1] > 8).length;
@@ -361,6 +387,12 @@ def check_top_bar(pw, base: str, team: int, analyst: bool | None = None) -> list
         p.set_viewport_size({"width": w, "height": 800})
         time.sleep(0.25)
         found += [f"{w} px {x}" for x in p.evaluate(TOP_BAR_JS)]
+    for w in (BAR_PHONE_WIDTHS[1], *STICKY_WIDTHS):      # scrolled: stays on a laptop, scrolls away on a phone
+        p.set_viewport_size({"width": w, "height": 800})
+        p.evaluate(f"() => {{ const m = document.querySelector('[data-testid=\"stMain\"]'); if (m) m.scrollTop = {STICKY_SCROLL_PX}; }}")
+        time.sleep(0.4)
+        found += sticky_problems(w, p.evaluate(STICKY_JS), w in BAR_PHONE_WIDTHS)
+        p.evaluate("() => { const m = document.querySelector('[data-testid=\"stMain\"]'); if (m) m.scrollTop = 0; }")
     b.close()
     return found
 

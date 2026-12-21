@@ -437,11 +437,9 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) {{ background: var(--fl-accent); border-color: var(--fl-accent); }}
 [class*="st-key-view_"] [role="radiogroup"] label:has(input:checked) p {{ color: var(--fl-on-accent) !important; }}
 /* the top tab bar (laptop) and the bottom tab bar (phone) */
-/* sticky since step B, but Streamlit's wrappers have never let the bars stick (staging neither): they scroll away */
-[data-testid="stVerticalBlock"]:has(> .st-key-fl_topbar), .st-key-fl_bars {{ position: sticky; top: 0; z-index: 999980; }}
 .st-key-fl_bars {{ min-height: {BAR_PX + BAR_GAP_PX}px; overflow: visible !important;
   gap: 0 !important; }}   /* no gap for the phone bar's empty slot (it's fixed at the foot) */
-.st-key-fl_topbar {{ position: sticky; top: 0; z-index: 999980; background: rgba(15,27,51,0.94); backdrop-filter: blur(10px);
+.st-key-fl_topbar {{ z-index: 999980; background: rgba(15,27,51,0.94); backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--fl-border); margin: 0 -24px {BAR_GAP_PX}px; padding: 0 24px !important;
   height: {BAR_PX}px; box-sizing: border-box; flex: 0 0 auto !important;   /* Streamlit's flex: 1 1 0% shrank it to 37 px */
   width: calc(100% + 48px) !important; max-width: none !important;
@@ -464,6 +462,12 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
     clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }}
 }}
 @media (min-width: 640px) and (max-width: {TOPBAR_BRAND_PX - 1}px) {{ .st-key-fl_topbar .fl-brand b {{ display: none; }} }}
+/* on laptops the top bar stays at the top while the page scrolls under it: fixed at the top, across where the page puts
+   it (left and right stay auto: in line with the content, a scrollbar or not) and as wide as the content and its
+   sides; the phone's header scrolls away with the page (stMain's scroll padding keeps what's scrolled to clear of it) */
+@media (min-width: {PHONE_MAX_PX + 1}px) {{
+  .st-key-fl_topbar {{ position: fixed !important; top: 0; width: min({CONTENT_MAX_PX}px, 100vw) !important; }}
+}}
 /* with the AI Analyst's tab the named tabs and the header need the brand's room at every width: "FPL" only (the
    bar is at most CONTENT_MAX_PX wide, so no wider screen gives it more) */
 .st-key-fl_topbar:has(.st-key-fl_nav_analyst) .fl-brand b {{ display: none; }}
