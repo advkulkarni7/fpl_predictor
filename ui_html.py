@@ -66,31 +66,6 @@ def html_one_line(html: str) -> str:
     return " ".join(line.strip() for line in str(html).splitlines() if line.strip())
 
 
-DEADLINE_AMBER_HOURS = 24   # the header's countdown turns amber in the last day before the deadline
-DEADLINE_RED_HOURS = 3      # and red in the last 3 hours (UI audit, track 1 step 1.1)
-
-
-def countdown_text(minutes: float) -> str:
-    """Time left in words: '42m', '5h 12m', or '6d 17h' from a day up."""
-    m = max(0, int(float(minutes)))
-    return f"{m // 1440}d {m % 1440 // 60}h" if m >= 1440 else age_text(m)
-
-
-def deadline_status(deadline: datetime, now: datetime, tz_name: str | None) -> tuple[str, str]:
-    """('Deadline Fri 26 Dec 11:00 · 6d 17h left', tone) in the viewer's time zone (UTC, and said so,
-    when it's unknown); tone 'ok', 'amber' under DEADLINE_AMBER_HOURS, 'red' under DEADLINE_RED_HOURS,
-    or 'passed'."""
-    left = (deadline - now).total_seconds() / 60.0
-    if left < 0:
-        return "Deadline passed", "passed"
-    try:
-        local, zone = deadline.astimezone(ZoneInfo(str(tz_name))), ""
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
-        local, zone = deadline.astimezone(timezone.utc), " UTC"
-    tone = "red" if left < DEADLINE_RED_HOURS * 60 else "amber" if left < DEADLINE_AMBER_HOURS * 60 else "ok"
-    return f"Deadline {local:%a %d %b %H:%M}{zone} \u00b7 {countdown_text(left)} left", tone
-
-
 def team_label(name: str | None, team_id: int) -> str:
     """The team's name from FPL, or 'Team 5558831' when FPL didn't give one."""
     return str(name).strip() if name and str(name).strip() else f"Team {int(team_id)}"
@@ -116,35 +91,54 @@ def money_line_html(bank: float, free_transfers: int) -> str:
             f"<span class='hdr-item'>{ft} free transfer{'s' if ft != 1 else ''}</span></div>")
 
 
-def rank_text(rank) -> str:
-    """'Rank 1,234,567' from FPL's overall rank; '' before the team has one."""
+SHORT_FIGURES = 3          # a shortened rank keeps three figures: '1.94M', '812K'
+SHORT_FROM = 10_000        # ranks under this are short enough as they are ('9,876')
+MILLION_FROM = 999_500     # from here the rank is in millions ('1M', not '1e+03K')
+
+
+def short_count(n: int) -> str:
+    """A big count in SHORT_FIGURES figures: 1,937,013 -> '1.94M', 812,345 -> '812K'; under SHORT_FROM as it is."""
+    n = int(n)
+    if n >= MILLION_FROM:
+        return f"{n / 1_000_000:.{SHORT_FIGURES}g}M"
+    return f"{n / 1_000:.{SHORT_FIGURES}g}K" if n >= SHORT_FROM else f"{n:,}"
+
+
+def rank_text(rank, short: bool = False) -> str:
+    """'Rank 1,234,567' from FPL's overall rank ('Rank 1.23M' when short); '' before the team has one."""
     try:
         r = int(rank)
     except (TypeError, ValueError):
         return ""
-    return f"Rank {r:,}" if r > 0 else ""
+    return (f"Rank {short_count(r)}" if short else f"Rank {r:,}") if r > 0 else ""
 
 
-def points_text(points) -> str:
-    """'1,021 pts' from FPL's overall points; '' when FPL gave none."""
+LIVE_POINTS_HELP = "GW{gw}'s matches are still being played: FPL's live total so far."
+
+
+def team_header_html(team: str, team_id: int, gw, gw_points, live: bool, next_gw, projected, rank) -> str:
+    """The team's header, once a page (laptop: the top bar's right side, before Settings' gear; phone: the compact
+    header): the team's name (its ID on hover) over 'GW16 61 pts · GW17 projected 51.9 · Rank 1,937,013': FPL's points
+    for the latest GW (live while its matches are played: live, said on hover), your XI's projection for the next GW
+    (None until the team's data has loaded), and the rank in full and short (floodlit.CSS shows the short one where
+    the full one can't fit)."""
+    parts = []
     try:
-        return f"{int(points):,} pts"
+        pts = int(gw_points)
     except (TypeError, ValueError):
-        return ""
-
-
-def team_header_html(team: str, team_id: int, points, rank, gw: int, countdown: str, deadline_text: str,
-                     tone: str) -> str:
-    """The team's header, once a page (laptop: the top bar's right side; phone: the compact header): the team's
-    name (its ID on hover), FPL's overall points and rank, and the deadline countdown pill."""
-    meta = " \u00b7 ".join(p for p in (points_text(points), rank_text(rank)) if p)
-    pill = f"GW{int(gw)} \u00b7 {countdown}" if countdown else f"GW{int(gw)}"
-    # the name over the points and rank, the pill beside them: short enough for the top bar on one line
+        pts = None
+    if gw and pts is not None:
+        tip = f" title='{safe_text(LIVE_POINTS_HELP.format(gw=int(gw)))}'" if live else ""
+        parts.append(f"<span{tip}>{safe_text(nowrap_units(f'GW{int(gw)} {pts} pts'))}</span>")
+    if next_gw and projected is not None:
+        parts.append(f"<span>GW{int(next_gw)} projected {float(projected):.1f}</span>")
+    if rank_text(rank):
+        parts.append(f"<span class='rk-full'>{safe_text(rank_text(rank))}</span>"
+                     f"<span class='rk-short'>{safe_text(rank_text(rank, short=True))}</span>")
+    meta = DOT.join(parts)
     return (f"<div class='fpl-header'><span class='fl-hdr-who'>"
             f"<span class='hdr-team' title='Team {int(team_id)}'>{safe_text(team)}</span>"
-            + (f"<span class='fl-meta'>{safe_text(meta)}</span>" if meta else "") + "</span>"
-            + f"<span class='fl-pill hdr-{safe_text(tone)}' title='{safe_text(deadline_text)}'>{safe_text(pill)}</span>"
-            + "</div>")
+            + (f"<span class='fl-meta'>{meta}</span>" if meta else "") + "</span></div>")
 
 
 def safety_left_out_text(missing: int) -> str:

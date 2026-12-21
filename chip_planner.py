@@ -335,10 +335,23 @@ def free_hit_summary(pick: FreeHitPick, fh: dict, own_ids: set) -> dict:
     left = round(pick.budget - pick.cost, 1)
     keeps = int(pick.squad["player_id"].isin(own_ids).sum())
     total, gain = round(float(fh["best"]), 1), float(fh["gain"])
-    own_total = round(total - gain, 1) if gain > 0 else round(float(fh["own"]), 1)
-    return {"total": total, "own_total": own_total,
+    return {"total": total, "own_total": xi_shown(fh),
             "gain": gain, "cost": pick.cost, "budget": pick.budget,
             "left": left, "changes": len(pick.squad) - keeps, "tight": left < FH_PRICE_MARGIN}
+
+
+def xi_shown(fh: dict) -> float:
+    """Use Chips' "your XI" figure from a GW's Free Hit figure (gw_chip_values' "Free Hit": best, own, gain): with a
+    gain, the Free Hit XI less the gain, so its line adds up as shown; else the XI's own total (captain twice)."""
+    total, gain = round(float(fh["best"]), 1), float(fh["gain"])
+    return round(total - gain, 1) if gain > 0 else round(float(fh["own"]), 1)
+
+
+def xi_projection(squad: pd.DataFrame, gw: int, next_gw: int, fh_best: float | None = None) -> float:
+    """A squad's best XI's projected points in GW gw, captain twice, as Use Chips writes "your XI" (xi_shown, from
+    gw_chip_values): fh_best, the Free Hit XI's points that GW when there's one, makes it the very figure that page
+    shows beside it (the header's projection)."""
+    return xi_shown(gw_chip_values(squad, gw, next_gw, fh_best if fh_best is not None else 0.0)["Free Hit"])
 
 
 def chip_week_rows(chip_plan: dict | None, chips: tuple[str, ...] = ("Free Hit", "Bench Boost")) -> list[dict]:
