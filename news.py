@@ -36,12 +36,12 @@ PANEL_FACTS = 3             # a player's details show his latest 3 facts
 FACT_MAX_CHARS = 120        # a fact is one short line (the prompt asks for under 90)
 FPL_FEED = "fpl"            # FPL's own news: the most trusted source, worded by FPL, no AI needed
 # The sources trusted on their own: FPL and the outlets' own feeds (jobs/collect_news.FEEDS). An item from
-# any other feed (Google News, Reddit) shows only in the News view, unless one of these says the same.
+# any other feed (Reddit) shows only in the News view, unless one of these says the same.
 DIRECT_FEEDS = (FPL_FEED, "bbc", "sky", "guardian", "espn")
 # The feeds whose time is the item's own: the publisher's (BBC, Sky, Guardian, ESPN), the post's (Reddit) or FPL's
-# news_added. Google News gives the time Google listed the article, which can be weeks after it was written (21 Dec:
-# an AFP report from 21 Nov showed as "27h ago"), and its links don't lead back to the article to check: no date
-# to trust, so its items are left out (dated).
+# news_added. Google News (no longer collected) gave the time Google listed the article, which can be weeks after it
+# was written (21 Dec: an AFP report from 21 Nov showed as "27h ago"), and its links don't lead back to the article to
+# check: no date to trust, so its items still in a file are left out (dated).
 DATED_FEEDS = (FPL_FEED, "bbc", "sky", "guardian", "espn", "reddit")
 OUTDATED_TYPES = ("injury",)        # with WORRYING: the items a match played since makes outdated (outdated)
 
@@ -163,16 +163,12 @@ def _item(feed: str, source: str, headline: str, link: str, published: datetime 
 
 
 def parse_rss(xml_bytes: bytes, feed: str, source: str) -> list[dict]:
-    """An RSS 2.0 feed's items. Google News titles end ' - Outlet' and carry <source>: the outlet becomes the
-    source and the suffix is cut."""
+    """An RSS 2.0 feed's items."""
     root = ET.fromstring(xml_bytes)
     out = []
     for it in root.iter("item"):
-        title = it.findtext("title") or ""
-        outlet = (it.findtext("source") or "").strip()
-        if outlet and title.endswith(f" - {outlet}"):
-            title = title[: -len(f" - {outlet}")]
-        row = _item(feed, outlet or source, title, it.findtext("link") or "", parse_time(it.findtext("pubDate")))
+        row = _item(feed, source, it.findtext("title") or "", it.findtext("link") or "",
+                    parse_time(it.findtext("pubDate")))
         if row:
             out.append(row)
     return out
@@ -752,7 +748,7 @@ def view_rows(data: dict, now: datetime, elements: list[dict], teams: list[dict]
     with each player already), only the squad's players when squad_ids is given, one club's when club_id is.
     Each row: player (or the club, for club news), club, fact, FPL's flag now, source, how long ago, link and
     the line for news FPL's flag doesn't show yet (only for a fact FPL or a direct source backs: the view is
-    the one place a Google News fact shows on its own)."""
+    the one place an unconfirmed (Reddit) fact shows on its own)."""
     by_id = {int(e["id"]): e for e in elements or []}
     club_name = {int(t["id"]): t.get("name", "") for t in teams or []}
     mine = {int(x) for x in squad_ids} if squad_ids is not None else None
