@@ -1733,6 +1733,23 @@ def load_news() -> dict:
     return _news_file(str(p), p.stat().st_mtime) if p.exists() else news.empty()
 
 
+@st.cache_data(show_spinner=False)
+def _odds_file(path: str, mtime: float) -> dict:
+    """data/odds.json (the next GW's match odds the projections used), keyed on the file's time."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        logging.getLogger(__name__).warning(f"Odds file unreadable: {e}")
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def load_odds() -> dict:
+    """The data job's match odds for the AI Analyst, or {} (then it has none)."""
+    p = PRECOMPUTE_DIR / "odds.json"
+    return _odds_file(str(p), p.stat().st_mtime) if p.exists() else {}
+
+
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
     if not data_path.exists():
         return False, None
@@ -6156,8 +6173,9 @@ elif page == "AI Analyst":
                     bank_balance=bank_balance, free_transfers=free_transfers, available_chips=available_chips,
                     current_gw=current_gw, chance_map=chance_map, bootstrap=bootstrap, chat_history=_history,
                     transfers=_analyst_transfers, chip_plan=chip_plan_summary(chip_plan, gains=True), calls=_calls,
-                    news_data=NEWS, team_id=int(team_id_input or 0),
-                    data_version=f"{(snapshot_meta or {}).get('created_at', '')}|{NEWS.get('updated')}",
+                    news_data=NEWS, team_id=int(team_id_input or 0), odds_data=load_odds(),
+                    data_version=(f"{(snapshot_meta or {}).get('created_at', '')}|{NEWS.get('updated')}"
+                                  f"|{load_odds().get('fetched_at')}"),
                     data_time=(runtime_freshness["created_at"].strftime("%d %b %H:%M UTC") if runtime_freshness else ""))
             except (KeyError, ValueError, TypeError, AttributeError, IndexError):
                 logging.getLogger(__name__).exception("Analyst failed")
