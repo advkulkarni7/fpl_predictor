@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 BACKEND_MODULES = ["fpl_season", "fpl_phase1_model", "fpl_phase2_fixtures", "fpl_phase3_constraints",
                    "transfer_maths", "chip_planner", "planner", "news", "ai_client", "ui_html", "fpl_phase7_analyst",
                    "app_nav", "floodlit", "shirts", "team_view", "transfer_view", "photos",
-                   "captain_view", "player_view"]
+                   "captain_view", "player_view", "season_record"]
 STAMP = "_dashboard_loaded_at"
 HASH = "_dashboard_src_hash"   # the source a module was loaded from; file times alone missed a deploy
 
