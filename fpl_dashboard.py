@@ -1459,161 +1459,150 @@ If the ID doesn’t show, make sure you’re on the website in a browser, not th
             st.markdown(help_body)
 
 
-ENTRY_COLUMNS = (1.0, 2.0, 1.0)   # the entry card in the middle half of a laptop's width (the whole width on a phone)
+# the entry screen's styles, in the page's one style block (layout check A1)
+ENTRY_CSS = """<style>
+.st-key-entry_gate_card {
+    background: var(--fl-card) !important;
+    border: 1px solid var(--fl-border) !important;
+    border-radius: 28px !important;
+    box-shadow: none !important;
+    padding: 24px 24px 20px !important;
+    margin: 0 auto !important;
+    max-width: 660px !important;
+}
+.entry-kicker {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+    color: var(--fl-text-2);
+    margin-bottom: 4px;
+}
+.entry-title {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 38px;
+    color: var(--fl-text);
+    margin: 0 0 8px 0;
+}
+.entry-sub {
+    color: var(--fl-text-2);
+    font-size: 16px;
+    line-height: 22px;
+    margin-bottom: 16px;
+}
+.entry-steps {
+    background: var(--fl-page);
+    border: 1px solid var(--fl-border);
+    border-radius: 20px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+}
+.entry-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 16px;
+    color: var(--fl-text);
+    line-height: 22px;
+}
+.entry-step:last-child { margin-bottom: 0; }
+.entry-step-num {
+    background: var(--primary);
+    color: var(--bg);
+    font-weight: 800;
+    font-size: 13px;
+    border-radius: 999px;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 0.05rem;
+}
+.entry-url {
+    font-family: var(--fl-font);
+    font-size: 13px;
+    color: var(--primary);
+    background: rgba(255,212,92,0.07);
+    border-radius: 5px;
+    padding: 0.1rem 0.35rem;
+}
+@media (max-width: 900px) {
+    .st-key-entry_gate_card {
+        max-width: 100% !important;
+        padding: 1rem 0.85rem 0.9rem !important;
+    }
+}
+</style>"""
 
 
 def render_entry_gate():
-    """Full-page entry gate shown before loading the main dashboard."""
-    st.markdown(
-        """
-        <style>
-        .st-key-entry_gate_card {
-            background: var(--fl-card) !important;
-            border: 1px solid var(--fl-border) !important;
-            border-radius: 28px !important;
-            box-shadow: none !important;
-            padding: 24px 24px 20px !important;
-            margin: 0 auto !important;
-            max-width: 660px !important;
-        }
-        .entry-kicker {
-            font-size: 15px;
-            line-height: 22px;
-            font-weight: 600;
-            color: var(--fl-text-2);
-            margin-bottom: 4px;
-        }
-        .entry-title {
-            font-size: 32px;
-            font-weight: 800;
-            line-height: 38px;
-            color: var(--fl-text);
-            margin: 0 0 8px 0;
-        }
-        .entry-sub {
-            color: var(--fl-text-2);
-            font-size: 16px;
-            line-height: 22px;
-            margin-bottom: 16px;
-        }
-        .entry-steps {
-            background: var(--fl-page);
-            border: 1px solid var(--fl-border);
-            border-radius: 20px;
-            padding: 14px 16px;
-            margin-bottom: 16px;
-        }
-        .entry-step {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            margin-bottom: 8px;
-            font-size: 16px;
-            color: var(--fl-text);
-            line-height: 22px;
-        }
-        .entry-step:last-child { margin-bottom: 0; }
-        .entry-step-num {
-            background: var(--primary);
-            color: var(--bg);
-            font-weight: 800;
-            font-size: 13px;
-            border-radius: 999px;
-            min-width: 1.35rem;
-            height: 1.35rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            margin-top: 0.05rem;
-        }
-        .entry-url {
-            font-family: var(--fl-font);
-            font-size: 13px;
-            color: var(--primary);
-            background: rgba(255,212,92,0.07);
-            border-radius: 5px;
-            padding: 0.1rem 0.35rem;
-        }
-        @media (max-width: 900px) {
-            .st-key-entry_gate_card {
-                max-width: 100% !important;
-                padding: 1rem 0.85rem 0.9rem !important;
-            }
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    left, center, right = st.columns(ENTRY_COLUMNS)    # under Streamlit's own space at the top (floodlit.CSS)
-    with center:
-        with st.container(key="entry_gate_card"):
-            _bad_id = str(st.query_params.get("team_id", "") or "").strip()
-            if _bad_id and _load_last_team_id() is None:      # a link with something that isn't a team ID (E3)
-                st.warning(f"\u201c{_bad_id[:20]}\u201d in the link isn't a team ID. Enter the number from your "
-                           "FPL web address, or paste the link.")
-            st.markdown("<div class='entry-kicker'>FPL AI Assistant</div>", unsafe_allow_html=True)
-            st.markdown("<div class='entry-title'>Your personal FPL decision engine</div>", unsafe_allow_html=True)
-            st.markdown(
-                "<div class='entry-sub'>"
-                "Transfer advice, captain picks, fixture analysis and AI-powered insights — "
-                "all tailored to <strong>your squad</strong>. Enter your FPL Team ID to get started."
-                "</div>",
-                unsafe_allow_html=True,
+    """The entry screen, before a team is chosen: in the page's top slot (main code), held at 1 px until the CSS
+    applies and kept where Streamlit puts it, so it never shows unstyled or moves on a first visit (layout
+    check A1). The intro is one element and the ID box comes before the how-to, so little moves when the
+    text draws, and the box and buttons are on a phone's first screen."""
+    with st.container(key="entry_gate_card"):
+        _bad_id = str(st.query_params.get("team_id", "") or "").strip()
+        if _bad_id and _load_last_team_id() is None:      # a link with something that isn't a team ID (E3)
+            st.warning(f"\u201c{_bad_id[:20]}\u201d in the link isn't a team ID. Enter the number from your "
+                       "FPL web address, or paste the link.")
+        st.markdown("<div class='entry-kicker'>FPL AI Assistant</div>"
+                    "<div class='entry-title'>Your personal FPL decision engine</div>"
+                    "<div class='entry-sub'>Transfer advice, captain picks, fixture analysis and AI-powered "
+                    "insights — all tailored to <strong>your squad</strong>. Enter your FPL Team ID to get "
+                    "started.</div>", unsafe_allow_html=True)
+        gate_input = st.text_input(
+            "Your FPL Team ID",
+            key="entry_gate_team_id",
+            placeholder="e.g. 123456, or paste your FPL team link",
+            help="The number from the URL on fantasy.premierleague.com, or the whole link",
+        )
+        go_col, link_col = st.columns(2)        # equal: neither button's words wrap (layout check E1)
+        with go_col:
+            if st.button("Enter Dashboard →", width="stretch", type="primary", key="entry_gate_go"):
+                tid = app_nav.team_id_from_text(gate_input)
+                if tid:
+                    st.session_state["cfg_team_id"] = tid
+                    st.session_state["cfg_team_id_text"] = str(tid)
+                    _save_last_team_id(tid)
+                    st.session_state["entry_gate_done"] = True
+                    st.session_state["run"] = True
+                    st.rerun()
+                else:
+                    st.warning("Enter your team ID (a number) or paste your FPL team link.")
+        with link_col:
+            st.link_button(
+                "FPL website ↗",
+                "https://fantasy.premierleague.com/",
+                width="stretch",
             )
 
-            # Inline step-by-step — always visible, no extra click needed
-            st.markdown(html_one_line(
-                """
-                <div class='entry-steps'>
-                    <div class='entry-kicker' style='margin-bottom:8px;'>How to find your team ID</div>
-                    <div class='entry-step'>
-                        <div class='entry-step-num'>1</div>
-                        <div>Go to <span class='entry-url'>fantasy.premierleague.com</span> and log in
-                        <em>(use a browser, not the mobile app)</em></div>
-                    </div>
-                    <div class='entry-step'>
-                        <div class='entry-step-num'>2</div>
-                        <div>Click <strong>Points</strong> or <strong>Pick Team</strong>, then scroll down
-                        and open <strong>Gameweek History</strong></div>
-                    </div>
-                    <div class='entry-step'>
-                        <div class='entry-step-num'>3</div>
-                        <div>Look at the URL bar — your Team ID is the number between
-                        <span class='entry-url'>/entry/</span> and the next <span class='entry-url'>/</span><br>
-                        e.g. <span class='entry-url'>…/entry/<strong>123456</strong>/history</span></div>
-                    </div>
+        st.markdown(html_one_line(
+            """
+            <div class='entry-steps'>
+                <div class='entry-kicker' style='margin-bottom:8px;'>How to find your team ID</div>
+                <div class='entry-step'>
+                    <div class='entry-step-num'>1</div>
+                    <div>Go to <span class='entry-url'>fantasy.premierleague.com</span> and log in
+                    <em>(use a browser, not the mobile app)</em></div>
                 </div>
-                """),
-                unsafe_allow_html=True,
-            )
-
-            gate_input = st.text_input(
-                "Your FPL Team ID",
-                key="entry_gate_team_id",
-                placeholder="e.g. 123456, or paste your FPL team link",
-                help="The number from the URL on fantasy.premierleague.com, or the whole link",
-            )
-            go_col, link_col = st.columns(2)        # equal: neither button's words wrap (layout check E1)
-            with go_col:
-                if st.button("Enter Dashboard →", width="stretch", type="primary", key="entry_gate_go"):
-                    tid = app_nav.team_id_from_text(gate_input)
-                    if tid:
-                        st.session_state["cfg_team_id"] = tid
-                        st.session_state["cfg_team_id_text"] = str(tid)
-                        _save_last_team_id(tid)
-                        st.session_state["entry_gate_done"] = True
-                        st.session_state["run"] = True
-                        st.rerun()
-                    else:
-                        st.warning("Enter your team ID (a number) or paste your FPL team link.")
-            with link_col:
-                st.link_button(
-                    "FPL website ↗",
-                    "https://fantasy.premierleague.com/",
-                    width="stretch",
-                )
+                <div class='entry-step'>
+                    <div class='entry-step-num'>2</div>
+                    <div>Click <strong>Points</strong> or <strong>Pick Team</strong>, then scroll down
+                    and open <strong>Gameweek History</strong></div>
+                </div>
+                <div class='entry-step'>
+                    <div class='entry-step-num'>3</div>
+                    <div>Look at the URL bar — your Team ID is the number between
+                    <span class='entry-url'>/entry/</span> and the next <span class='entry-url'>/</span><br>
+                    e.g. <span class='entry-url'>…/entry/<strong>123456</strong>/history</span></div>
+                </div>
+            </div>
+            """),
+            unsafe_allow_html=True,
+        )
 
     if st.session_state.get("show_team_id_help", False):
         st.session_state["show_team_id_help"] = False
@@ -2539,12 +2528,14 @@ pio.templates.default = "plotly_dark+floodlit"
 # every style in one block, the page's first element (layout check A1). On a first visit it applies only once
 # Streamlit's raw-HTML chunk has loaded (st.html waits for its own chunk the same way), so it goes in the page's top
 # slot, which Streamlit holds at 1 px until the CSS applies (st.container(height=1)): its loading placeholder never
-# shows, and nothing shows unstyled. Home's title and placeholder go in the same slot; floodlit.CSS lets the slot
-# grow where Streamlit put it, so it never moves, and hides it on the other pages (it holds only the CSS there).
+# shows, and nothing shows unstyled. Home's title and placeholder, or the entry screen, go in the same slot, first
+# (PAGE_HEAD: the CSS's own element above it would push it when it goes); floodlit.CSS lets the slot grow where
+# Streamlit put it, so it never moves, and hides it on the other pages (it holds only the CSS there).
 TOP_SLOT = st.container(key="fl_top", height=1, border=False)
 with TOP_SLOT:
-    st.markdown(floodlit.one_style(BASE_CSS, global_styles_css(ui_tokens), dropdown_css(ui_tokens), floodlit.CSS),
-                unsafe_allow_html=True)
+    PAGE_HEAD = st.empty()
+    st.markdown(floodlit.one_style(BASE_CSS, global_styles_css(ui_tokens), dropdown_css(ui_tokens), ENTRY_CSS,
+                                   floodlit.CSS), unsafe_allow_html=True)
 
 # Settings' values live in its widgets' keys; saved again here so they survive while Settings isn't open
 # (Streamlit drops a widget's value on a run that doesn't draw it).
@@ -2582,7 +2573,8 @@ def go_to(section_key: str) -> None:
 
 
 if not bool(st.session_state.get("entry_gate_done", False)):
-    render_entry_gate()
+    with PAGE_HEAD.container():          # in the page's top slot (render_entry_gate)
+        render_entry_gate()
     st.stop()
 
 POSITION_COLOR_MAP = {
@@ -2720,7 +2712,7 @@ if section == "home":
                               + (f"<div class='fl-deadline'>{_safe_text(ui_html.deadline_long_text(_early_deadline, st.context.timezone))}"
                                  "</div>" if _early_deadline else ""))
         _waiting = team_id_input not in st.session_state.get("_planned_teams", set())
-        _head = st.empty()
+        _head = PAGE_HEAD
         if HOME_HEAD_HTML or _waiting:
             _head.markdown(_wide(HOME_HEAD_HTML + (ui_html.plan_wait_html(planner.HORIZON) if _waiting else "")),
                            unsafe_allow_html=True)

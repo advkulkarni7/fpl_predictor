@@ -72,7 +72,10 @@ def test_the_top_bar_check_looks_up_and_down_and_at_the_phone_sizes():
 
 def test_nothing_is_drawn_unstyled_and_nothing_in_the_page_moves_when_the_css_applies():
     top = SRC.split('TOP_SLOT = st.container(key="fl_top", height=1, border=False)')
-    assert len(top) == 2 and top[1].lstrip().startswith("with TOP_SLOT:\n    st.markdown(floodlit.one_style(")
+    assert len(top) == 2 and top[1].lstrip().startswith(
+        "with TOP_SLOT:\n    PAGE_HEAD = st.empty()\n    st.markdown(floodlit.one_style(")      # the head first, then the CSS
+    assert "with PAGE_HEAD.container():          # in the page's top slot (render_entry_gate)\n        render_entry_gate()" in SRC
+    assert "st.columns(" not in SRC.split("def render_entry_gate():")[1].split("\ndef ")[0].split("st.columns(2)")[0]
     assert 'with st.container(key="fl_bars", height=1, border=False):' in SRC              # held at 1 px
     head = SRC.split('if section == "home":\n    with TOP_SLOT:')[1].split("\ndef ")[0]
     assert "_head.markdown(_wide(HOME_HEAD_HTML + (ui_html.plan_wait_html(" in head        # one element
@@ -85,7 +88,8 @@ def test_nothing_is_drawn_unstyled_and_nothing_in_the_page_moves_when_the_css_ap
     assert f'{block} > [data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{\n  width: 100% !important; margin-left: 0 !important; }}' in css
     assert ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) { position: absolute !important; '
             f"top: -{floodlit.STREAMLIT_TOP_PX}px;") in css
-    assert '[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap)) { display: none' in css
+    assert ('[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap, '
+            '.st-key-entry_gate_card)) {\n  display: none') in css
 
 
 def test_the_phones_tab_bar_is_drawn_once_the_page_is_on_a_sessions_first_run():
