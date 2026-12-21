@@ -57,6 +57,16 @@ def test_the_card_marks_the_pick_and_says_when_the_details_arent_there_yet():
     assert ui_html.WHY_CAPTAIN_MISSING in empty
 
 
+def test_the_open_card_keeps_its_last_line_inside():
+    """Streamlit's markdown block pulls what follows up by 16 px; as the card's last block, the list makes room for
+    it (the open card's last line used to sit on the card's bottom edge)."""
+    import re
+
+    import floodlit
+    rule = re.search(r"\.fl-why-caps \{ display: grid; gap: 10px; margin: 6px 0 (\d+)px; \}", floodlit.CSS)
+    assert rule and int(rule.group(1)) >= floodlit.MARKDOWN_PULL_PX + 4
+
+
 def _home(monkeypatch, details: pd.DataFrame, why_open: bool = False, picked: int | None = None):
     from streamlit.testing.v1 import AppTest
 
