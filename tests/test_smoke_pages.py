@@ -7,7 +7,7 @@ import re
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 
 PAGES = [
     "Home", "My Squad", "Fixture Planner", "Transfer Planner", "Use Chips",
@@ -23,7 +23,7 @@ def test_page_renders_without_exceptions(page):
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = page
+    goto(at, page)
     at.run()
 
     exceptions = [str(e.value) for e in at.exception]
@@ -51,7 +51,7 @@ def test_my_squad_and_season_tracker_show_the_same_xi_total_and_range():
         at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
         at.session_state["cfg_team_id"] = TEAM_ID
         at.session_state["entry_gate_done"] = True
-        at.session_state["nav_page_radio"] = page
+        goto(at, page)
         at.run()
         raw = " ".join(str(m.value) for m in at.markdown)
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw))

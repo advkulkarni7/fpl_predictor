@@ -19,7 +19,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import fpl_phase1_model as p1
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, goto
 from test_backup_data import backup_files
 
 CALLS = r"USE NOW|ROLL|BORDERLINE|NO FREE TRANSFERS|FREE HIT WEEK|WILDCARD WEEK|CLOSE CALL( \u2013 either is fine)?"
@@ -37,7 +37,7 @@ def _text(at) -> str:
 
 
 def _go(at, page: str):
-    at.session_state["nav_page_radio"] = page
+    goto(at, page)
     at.run()
     assert not at.exception, (page, [str(e.value) for e in at.exception])
     slips = {k: sorted(set(re.findall(p, _text(at))))[:3] for k, p in SLIPS.items() if re.search(p, _text(at))}
@@ -51,8 +51,7 @@ def _home_card(at, label: str) -> str:
 
 
 def _tp_call(at) -> str:
-    m = re.search(r"kpi-label'>Transfer Decision</div>.*?color:var\(--text\);'>([^<]*)</div>", _raw(at), re.S)
-    return m.group(1).strip() if m else ""
+    return _home_card(at, "Transfer")       # step D: Transfers' call card is Home's card
 
 
 def journey(at, backup: bool = False):
@@ -61,13 +60,12 @@ def journey(at, backup: bool = False):
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     home = _go(at, "Home")
-    if not backup:
-        assert _home_card(home, "Transfer") == "QUICK CHECK"
-        assert "PLAY " not in _text(home)
+    first = _home_card(home, "Transfer")      # step C: the plan's call on the first visit, no quick check
     _go(at, "My Squad")
     tp = _go(at, "Transfer Planner")
     call = _tp_call(tp)
     assert re.fullmatch(CALLS, call), call
+    assert first == call                                            # the same call from the first visit
     chips = _go(at, "Use Chips")
     calls = [d.value for d in chips.dataframe if {"Chip", "Call"} <= set(d.value.columns)]
     plays = dict(zip(calls[0]["Chip"], calls[0]["Call"])) if calls else {}
@@ -96,7 +94,10 @@ def _app() -> AppTest:
 def test_free_transfers(ft, fresh_streamlit_cache):
     at = _app()
     at.run()
+    goto(at, "Settings")      # free transfers are on Settings (step B: no sidebar)
+    at.run()
     at.number_input(key="cfg_free_transfers").set_value(ft)
+    at.run()
     call = journey(at)
     if ft == 0:
         assert call != "ROLL"                                       # with no free transfer: NO FREE TRANSFERS

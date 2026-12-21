@@ -5,7 +5,7 @@ What the app still uses from the old phase-3 module; the transfer engine moved t
 (The Monte Carlo captain, "captaincy vs the average manager" and the squad value breakdown were removed
 on 19 Dec 2026: wrong maths or a duplicate of My Squad's money table.)
   validate_squad                       squad-rule check (My Squad warning)
-  get_differential_picks               low-ownership picks on 5-GW points (Transfer Planner, Scout)
+  get_differential_picks               low-ownership picks on points over the horizon (Transfer Planner, Scout)
   track_squad_value                    team value and bank per GW (Season Tracker)
 """
 
@@ -64,19 +64,19 @@ def get_differential_picks(other_enriched: pd.DataFrame,
     enriched = other_enriched.copy()
     enriched["ownership_pct"] = enriched["player_id"].map(ownership_map).fillna(0)
     differentials = enriched[enriched["ownership_pct"] < DIFFERENTIAL_THRESH].copy()
-    # The app's value measure (transfer_maths.add_value_columns): 5-GW points, likely starters only.
+    # The app's value measure (transfer_maths.add_value_columns): points over the horizon, likely starters only.
     if "likely_starter" in differentials.columns:
         differentials = differentials[differentials["likely_starter"]]
     if differentials.empty:
         return pd.DataFrame()
-    base = "pts_5gw" if "pts_5gw" in differentials.columns else "combined_score"
+    base = "pts_horizon" if "pts_horizon" in differentials.columns else "combined_score"
     differentials["differential_score"] = (
         differentials[base] *
         (1 + (DIFFERENTIAL_THRESH - differentials["ownership_pct"]) / 100)
     ).round(2)
     cols = [c for c in [
         "player_name","team_name","position","price",
-        "expected_pts","pts_5gw","value_5gw","fixture_run_label",
+        "expected_pts","pts_horizon","value_horizon","fixture_run_label",
         "ownership_pct","differential_score",
     ] if c in differentials.columns]
     return (

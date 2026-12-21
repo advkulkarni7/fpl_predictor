@@ -40,6 +40,7 @@ MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
 PRICE_CHANGES_CSV = DATA_DIR / "price_changes.csv"     # FPL's price-change fields, append-only (Price watch backtest)
+ODDS_JSON = DATA_DIR / "odds.json"     # the match odds the run used (next GW) and The Odds API's last call and credits
 PRICE_FIELDS = ["cost", "pct", "l0", "l1", "l2", "locked"]
 PIPELINE_VERSION = "precompute-v1"
 
@@ -154,16 +155,18 @@ def run_pipeline() -> dict:
     # Model v2: per-position next-GW predictor + 8-week per-fixture projections.
     # On any failure the old model's values stay in place and the run is marked degraded.
     v2_info = {"status": "not run"}
+    odds_record = None
     try:
         next_gw = int(current_gw) + 1
         prior_season = fpl_model_v2.prior_season_for(bootstrap)
         prior_dir = fpl_model_v2.fetch_prior(prior_season, PRIOR_CACHE_DIR / f"vaastav_{prior_season}")
         proj, info = fpl_model_v2.project_live(
             bootstrap, fixtures_df, history_df, next_gw, prior_dir,
-            odds_api_key=os.environ.get("ODDS_API_KEY") or None,
+            odds_api_key=os.environ.get("ODDS_API_KEY") or None, odds_saved=_read_json(ODDS_JSON),
         )
         ppg90 = fpl_model_v2.ppg90_live(history_df, bootstrap)
         pred_df = fpl_model_v2.apply_next_gw_mix(pred_df, proj, ppg90, next_gw)
+        odds_record = info.pop("odds_record", None)
         v2_info = {"status": "ok", "prior_season": prior_season, **info,
                    "players_with_v2": int(pred_df["xpts_v2"].notna().sum())}
         print(f"[{_iso_now()}] Model v2: {v2_info}")
@@ -229,6 +232,7 @@ def run_pipeline() -> dict:
         "model_v2": v2_info,
         "tracking": tracking_info,
         "team_difficulty": custom_diff,
+        "odds_record": odds_record if v2_info.get("status") == "ok" else None,
     }
 
 
@@ -346,6 +350,8 @@ def save_outputs(pipeline: dict) -> None:
         },
     }
     PIPELINE_META_JSON.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    if pipeline.get("odds_record") is not None:       # kept for the next run's 6-hour rule and the AI Analyst
+        ODDS_JSON.write_text(json.dumps(pipeline["odds_record"], indent=1), encoding="utf-8")
     try:    # history for a later Price watch backtest: never worth failing the run for
         n = append_price_changes(pipeline.get("bootstrap") or {})
         print(f"[{_iso_now()}] Price changes: {n} players' values changed")
@@ -401,11 +407,16 @@ def _stopped_by_fpl_update(exc: BaseException) -> bool:
     return False
 
 
-def _read_meta() -> dict | None:
+def _read_json(path: Path) -> dict | None:
+    """A data file's JSON, or None when it's missing or unreadable."""
     try:
-        return json.loads(PIPELINE_META_JSON.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def _read_meta() -> dict | None:
+    return _read_json(PIPELINE_META_JSON)
 
 
 def main() -> int:

@@ -1,0 +1,2420 @@
+{
+ "base": "http://localhost:8530",
+ "team": 5558831,
+ "started": "2026-12-20 04:57:07",
+ "fpl_api": {
+  "team_name": "Dexter",
+  "manager": "Advait Kulkarni",
+  "overall_points": 913,
+  "overall_rank": 1895538,
+  "gw_points": 73,
+  "current_gw": 16,
+  "bank": 0.7,
+  "value": 103.3,
+  "squad": [
+   "Raya",
+   "Hill",
+   "Gabriel",
+   "De Cuyper",
+   "Gro\u00df",
+   "Barnes",
+   "Wirtz",
+   "Tavernier",
+   "Haaland",
+   "Evanilson",
+   "Kostoulas",
+   "Tzolakis",
+   "Calafiori",
+   "Belloumi",
+   "Van Hecke"
+  ],
+  "captain": "Haaland",
+  "chips": [
+   {
+    "name": "wildcard",
+    "time": "2026-09-20T22:19:36.611006Z",
+    "event": 6
+   },
+   {
+    "name": "3xc",
+    "time": "2026-12-19T07:44:25.531615Z",
+    "event": 16
+   }
+  ]
+ },
+ "other_teams": [
+  "54837",
+  "76566"
+ ],
+ "wake": {
+  "was_asleep": false,
+  "seconds": 0.3
+ },
+ "configs": {
+  "phone390": {
+   "error": "Page.screenshot: Cannot take screenshot larger than 32767 pixels on any dimension\nCall log:\n  - taking page screenshot\n  -   - waiting for fonts to load...\n  -   - fonts loaded\n"
+  },
+  "laptop1366": {
+   "config": "laptop1366",
+   "pages": {
+    "Home": {
+     "nav": {
+      "ok": true,
+      "taps": 0,
+      "seconds": 1.27
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 635,
+      "text_under16_share": 0.71,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 368,
+       "15": 83,
+       "16": 138,
+       "17": 27,
+       "18": 15,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "raw_html": [],
+      "main_height": 768,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "first_screen": {
+       "transfer": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 274,
+        "bottom": 401,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       }
+      },
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 1h\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 1h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 38m ago\n\nThis week\n\nMy team\n\nThis Week's 3 Decisions\nTransfer\nFREE HIT WEEK\nPlay the Free Hit (your squad comes back the GW after)\nCaptain\nHaaland\n2 \u00d7 5.94 xPts = 11.9 pts \u00b7 Safe Haaland (79% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nChips (expire after GW19)\nPLAY FH\n+7.1 pts with the plan's squad \u00b7 plan FH GW17 \u00b7 BB GW19\nWhat Needs Attention\n\nSquad looks clean for this gameweek.",
+     "axe": [
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 11,
+       "sample": [
+        ".st-emotion-cache-18kf3ut.e12zf7d54[data-testid=\"stLayoutWrapper\"]:nth-child(6) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(8) |   Some page content is not contained by landmarks",
+        ".hdr-item:nth-child(3) |   Some page content is not contained by landmarks"
+       ]
+      }
+     ],
+     "controls": [],
+     "console": [],
+     "failed": []
+    },
+    "My team": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.54,
+      "url": "http://localhost:8530/?team_id=5558831&view=team"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 1,
+      "small_taps": [
+       {
+        "t": "Selected Select a player.... \ud83d\udd0d Pick a p",
+        "w": 2,
+        "h": 22
+       }
+      ],
+      "text_chars": 1846,
+      "text_under16_share": 0.78,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1365,
+       "15": 69,
+       "16": 314,
+       "18": 15,
+       "20": 79,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 2094,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1116/1125"
+      ],
+      "dataframes": 4,
+      "url": "http://localhost:8530/?team_id=5558831&view=team"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 1h\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 1h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 38m ago\n\nThis week\n\nMy team\n\nOptimized for GW17\n4-4-2\n53.4 xPts incl. autosubs \u24d8\nLikely 36\u201372\n0 risk flags\nBench 11.3 xPts\n\u00a30.7M bank \u00b7 1 FT\n\u00a3101.1M money available \u24d8\nkeyboard_arrow_right\n\nMoney available \u00a3101.1M, player by player\n\n\u26bd Starting XI\n\n\u2605 Captain & Chips\n\n5.9 pts\nHaaland\nMan City \u00b7 \u00a315.9\nRun: \ud83d\udfe1 Moderate\nC\nStarts 93% \u24d8\n3.3 pts\nEvanilson\nBournemouth \u00b7 \u00a36.8\nRun: \ud83d\udfe1 Moderate\nStarts 84% \u24d8\nATTACK \u00b7 2\n4.1 pts\nGro\u00df\nBrighton \u00b7 \u00a36.4\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n4.0 pts\nWirtz\nLiverpool \u00b7 \u00a38.1\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n3.6 pts\nTavernier\nBournemouth \u00b7 \u00a36.9\nRun: \ud83d\udfe1 Moderate\nStarts 82% \u24d8\n3.5 pts\nBarnes\nNewcastle \u00b7 \u00a36.5\nRun: \ud83d\udfe2 Easy\nStarts 85% \u24d8\nMIDFIELD \u00b7 4\n4.8 pts\nGabriel\nArsenal \u00b7 \u00a38.3\nRun: \ud83d\udfe2 Easy\nVC\nStarts 93% \u24d8\n4.3 pts\nDe Cuyper\nBrighton \u00b7 \u00a35.8\nRun: \ud83d\udfe1 Moderate\nStarts 91% \u24d8\n3.9 pts\nHill\nBournemouth \u00b7 \u00a35.9\nRun: \ud83d\udd34 Tough\nStarts 92% \u24d8\n3.4 pts\nCalafiori\nArsenal \u00b7 \u00a35.6\nRun: \ud83d\udfe2 Easy\nStarts 77% \u24d8\nDEFENCE \u00b7 4\n4.3 pts\nTzolakis\nHull City \u00b7 \u00a34.7\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\nGOALKEEPER \u00b7 1\n\n8+ pts elite\n\n5-7 pts strong\n\n3-4 pts playable\n\n<3 pts risky \u00b7 C captain \u00b7 VC vice\n\n\ud83d\udd0d Pick a player to see details\n\nSelect a player...\nkeyboard_arrow_right\n\nFormation alternatives\n\nkeyboard_arrow_down\n\nBench details\n\n#1 First Sub\nBelloumi\nHull City\nMidfielder \u00b7 \u00a35.0M \u00b7 2.46 xPts\nStarts 45% \u24d8\n#2\nKostoulas\nBrighton\nForward \u00b7 \u00a35.4M \u00b7 2.74 xPts\nStarts 70% \u24d8\n#3\nVan Hecke\nSpurs\nDefender \u00b7 \u00a35.2M \u00b7 2.21 xPts\nStarts 53% \u24d8\n#4 Emergency GK\nRaya\nArsenal\nGoalkeeper \u00b7 \u00a36.2M \u00b7 3.92 xPts\nStarts 95% \u24d8\nkeyboard_arrow_right\n\nFull squad stats",
+     "axe": [
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 25,
+       "sample": [
+        ".stMainBlockContainer > .st-emotion-cache-tn0cau.stVerticalBlock[direction=\"column\"] > .st |   Some page content is not contained by landmarks",
+        ".stMainBlockContainer > .st-emotion-cache-tn0cau.stVerticalBlock[direction=\"column\"] > .st |   Some page content is not contained by landmarks",
+        ".hdr-item:nth-child(3) |   Some page content is not contained by landmarks"
+       ]
+      }
+     ],
+     "controls": [
+      {
+       "control": "tab \u26bd Starting XI",
+       "seconds": 1.36
+      },
+      {
+       "control": "tab \u2605 Captain & Chips",
+       "seconds": 1.42
+      },
+      {
+       "control": "expander keyboard_arrow_right\n\nMoney available \u00a3101.1M, player by player",
+       "seconds": 1.35
+      },
+      {
+       "control": "expander keyboard_arrow_down\n\nBench details",
+       "seconds": 1.34
+      },
+      {
+       "control": "expander keyboard_arrow_right\n\nFull squad stats",
+       "seconds": 1.35
+      }
+     ],
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p647850.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p540324.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Transfers": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.34,
+      "url": "http://localhost:8530/transfers?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 1976,
+      "text_under16_share": 0.8,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1394,
+       "15": 180,
+       "16": 337,
+       "18": 28,
+       "22": 28,
+       "32": 9
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1791,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 2,
+      "url": "http://localhost:8530/transfers?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 1h\nTransfers\nBank \u00a30.7M\n1 free transfer\nTransfer Decision\nFREE HIT WEEK\nFree Hit planned next GW: make this week's changes in the Free Hit squad (it reverts after the GW); your 1 free transfer carries over.\nRECOMMENDED\nPlan: Play the Free Hit (your squad comes back the GW after)\nALT \u00a0Best over 5 GWs: Evanilson \u2192 N.Jackson (Next GW +1.1 pts \u00b7 5 GW +4.3 pts) \u00a0\u00b7\u00a0 2 moves: Barnes \u2192 Rudoni + Kostoulas \u2192 N.Jackson (Next GW -2.5 pts \u00b7 5 GW +1.9 pts, \u22124 hit included)\nDIFFERENTIAL\nThiago (8.1% owned)\nRun: \ud83d\udfe2 Easy\nHaaland \u2192 Thiago \u00b7 Next GW -2.1 pts \u00b7 5 GW -10.6 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\n\nWeek-by-week plan\n\nRoll and make 1 next GW: 343.6 pts over 6 GWs \u24d8\n\nRoll\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain. Chips play only in the week the chip plan picks for them, or are kept.\n\n1 Transfer\n\n2 Transfers (\u22124)\n\nTake a Hit\n\nTRANSFER OUT\nWirtz\nLiverpool\nMidfielder | sells \u00a37.8M (now \u00a38.1M)\nStarts 92% \u24d8\n+1.23\nPTS NEXT GW\n+0.0 over 5 GWs\nCost: +\u00a30.2M\nTRANSFER IN\nGibbs-White\nNott'm Forest\nMidfielder | \u00a38.0M | \ud83d\udfe1 Moderate\nStarts 93% \u24d8\n\nBest over 5 GWs (a different move): Evanilson \u2192 N.Jackson \u2014 Next GW +1.1 pts \u00b7 5 GW +4.3 pts, cost +\u00a30.6M.\n\nNext GW Gain\n+1.23 pts\nBest XI, re-picked\n5 GW Gain\n+0.0 pts\nSum of weekly best-XI changes\nNet Cost\n+\u00a30.2M\nBudget delta\nBefore vs After XI\n\nBefore XI \u00b7 51.0 pts\n\nGK\nTzolakis\n4.3\nDEF\nGabriel\n4.8\nDe Cuyper\n4.3\nHill\n3.9\nCalafiori\n3.4\nMID\nGro\u00df\n4.1\nWirtz\n4.0\nTavernier\n3.6\nBarnes\n3.5\nFWD\nHaaland (C)\n5.9\nEvanilson\n3.3\nXI points next GW\n+1.23\n51.0 \u2192 52.3 (captain counted twice)\nOver 5 GWs: +0.0 pts\n\nAfter XI \u00b7 52.3 pts\n\nGK\nTzolakis\n4.3\nDEF\nGabriel\n4.8\nDe Cuyper\n4.3\nHill\n3.9\nCalafiori\n3.4\nMID\nGibbs-White\n5.2\nGro\u00df\n4.1\nTavernier\n3.6\nBarnes\n3.5\nFWD\nHaaland (C)\n5.9\nEvanilson\n3.3\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 38m ago",
+     "axe": [
+      {
+       "id": "aria-allowed-attr",
+       "impact": "critical",
+       "help": "Elements must only use supported ARIA attributes",
+       "n": 1,
+       "sample": [
+        ".st-key-fl_wide_1 > .st-emotion-cache-1vo6xi6.stElementContainer.element-container > .st-e |   ARIA attribute is not allowed: aria-expanded=\"false\""
+       ]
+      },
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 25,
+       "sample": [
+        ".st-emotion-cache-18kf3ut.e12zf7d54[data-testid=\"stLayoutWrapper\"]:nth-child(6) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(8) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(9) |   Some page content is not contained by landmarks"
+       ]
+      }
+     ],
+     "controls": [
+      {
+       "control": "tab 1 Transfer",
+       "seconds": 1.34
+      },
+      {
+       "control": "tab 2 Transfers (\u22124)",
+       "seconds": 1.36
+      },
+      {
+       "control": "tab Take a Hit",
+       "seconds": 1.35
+      },
+      {
+       "control": "radio Roll",
+       "seconds": 1.34
+      },
+      {
+       "control": "radio Plan",
+       "fail": "ElementHandle.click: Timeout 30000ms exceeded.",
+       "screenshot": "transfers_laptop1366_ctl-radio-plan.png"
+      }
+     ],
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Chips": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.41,
+      "url": "http://localhost:8530/chips?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 1,
+      "small_taps": [
+       {
+        "t": "Selected GW17. Free Hit week",
+        "w": 2,
+        "h": 22
+       }
+      ],
+      "text_chars": 2945,
+      "text_under16_share": 0.79,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 2239,
+       "14": 62,
+       "15": 37,
+       "16": 567,
+       "18": 15,
+       "20": 20,
+       "32": 5
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 2273,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 2,
+      "url": "http://localhost:8530/chips?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 1h\nChips\nPlay or hold\n\nPoints each chip adds, with the plan's squad (the same figures as My Squad and Home). Each chip is planned for one week (chip plan on My Squad) or kept. A chip kept for later is worth what it typically gains later in the half, so the plan only plays it when a week beats that.\n\nFree Hit squad\n\nFree Hit week\n\nGW17\n\nGW17: Free Hit XI 58.2 pts vs 51.1 for your XI (+7.1) \u24d8\n\nCosts \u00a3101.1M of \u00a3101.1M \u00b7 \u00a30.0M left \u00b7 11 changes from your squad\n\nPrices as of the last FPL update (2h 39m ago). Less than \u00a30.3M left: an overnight price rise could push this squad over budget.\n\nSTARTING XI\nGKTzolakiskeep\nHUL \u00b7 \u00a34.7M \u00b7 4.3 pts \u00b7 Starts 92% \u24d8 \u00b7 14.7% owned\nDEFGabrielkeep\nARS \u00b7 \u00a38.3M \u00b7 4.8 pts \u00b7 Starts 93% \u24d8 \u00b7 30.2% owned\nDEFDe Cuyperkeep\nBHA \u00b7 \u00a35.8M \u00b7 4.3 pts \u00b7 Starts 91% \u24d8 \u00b7 54.2% owned\nDEFBranthwaite\nEVE \u00b7 \u00a35.5M \u00b7 4.2 pts \u00b7 Starts 90% \u24d8 \u00b7 2.3% owned\nMIDGibbs-WhiteV vice\nNFO \u00b7 \u00a38.0M \u00b7 5.2 pts \u00b7 Starts 93% \u24d8 \u00b7 15.8% owned\nMID\u00d8degaard\nARS \u00b7 \u00a36.7M \u00b7 4.8 pts \u00b7 Starts 91% \u24d8 \u00b7 19.5% owned\nMIDRogers\nCHE \u00b7 \u00a38.0M \u00b7 4.7 pts \u00b7 Starts 93% \u24d8 \u00b7 42% owned\nMIDBruno G.\nARS \u00b7 \u00a36.7M \u00b7 4.6 pts \u00b7 Starts 89% \u24d8 \u00b7 1.8% owned\nMIDNeto\nCHE \u00b7 \u00a36.5M \u00b7 4.5 pts \u00b7 Starts 91% \u24d8 \u00b7 5.1% owned\nFWDHaalandC captainkeep\nMCI \u00b7 \u00a315.9M \u00b7 5.9 pts \u00b7 Starts 93% \u24d8 \u00b7 78.6% owned\nFWDThiago\nBRE \u00b7 \u00a37.8M \u00b7 4.9 pts \u00b7 Starts 88% \u24d8 \u00b7 8.1% owned\nBENCH, IN AUTOSUB ORDER\nGKBench GK \u00b7 Kinsky\nTOT \u00b7 \u00a34.5M \u00b7 3.3 pts \u00b7 Starts 93% \u24d8 \u00b7 16.7% owned\nFWDSub 1 \u00b7 Thomas-Asante\nCOV \u00b7 \u00a35.0M \u00b7 3.1 pts \u00b7 Starts 67% \u24d8 \u00b7 0.9% owned\nDEFSub 2 \u00b7 O'Nien\nSUN \u00b7 \u00a33.9M \u00b7 3.4 pts \u00b7 Starts 87% \u24d8 \u00b7 3% owned\nDEFSub 3 \u00b7 van Ewijk\nCOV \u00b7 \u00a33.8M \u00b7 2.0 pts \u00b7 Starts 89% \u24d8 \u00b7 6% owned\nkeyboard_arrow_right\n\nCopy the list\n\nThe best XI by projected points within your money less \u00a317.0M, then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; the bench in autosub order. Rotation risk: a start chance under 60%. Your squad comes back the GW after.\n\nWhy this week\n\n\tFree Hit\tBench Boost\nGW17\t\u25b6 +7.1\t+11.3\nGW18\t+3.3\t+11.2\nGW19\t+4.1\t\u25b6 +14.1\n\nPoints each chip adds, with the plan's squad (the same figures as My Squad and Home); \u25b6 = the week it's planned for.\n\nBench Boost\n\nBench upgrades for GW19, on top of the plan's transfers: Belloumi \u2192 Damsgaard (+1.4 pts, +\u00a30.2M) \u00b7 Barnes \u2192 Szoboszlai (+1.1 pts, +\u00a30.5M)\n\nBench points each GW, with the plan's squad: what a Bench Boost adds that week.\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 39m ago",
+     "axe": [
+      {
+       "id": "aria-allowed-attr",
+       "impact": "critical",
+       "help": "Elements must only use supported ARIA attributes",
+       "n": 2,
+       "sample": [
+        ".st-key-fl_wide_1 > .st-emotion-cache-1vo6xi6.stElementContainer.element-container > .st-e |   ARIA attribute is not allowed: aria-expanded=\"false\"",
+        ".st-key-fl_wide_2 > .st-emotion-cache-1vo6xi6.stElementContainer.element-container > .st-e |   ARIA attribute is not allowed: aria-expanded=\"false\""
+       ]
+      },
+      {
+       "id": "empty-table-header",
+       "impact": "minor",
+       "help": "Table header text should not be empty",
+       "n": 1,
+       "sample": [
+        "tbody > tr:nth-child(1) > th:nth-child(1) |   Element does not have text that is visible to screen readers"
+       ]
+      },
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 21,
+       "sample": [
+        ".st-emotion-cache-18kf3ut.e12zf7d54[data-testid=\"stLayoutWrapper\"]:nth-child(6) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(8) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(9) |   Some page content is not contained by landmarks"
+       ]
+      }
+     ],
+     "controls": [
+      {
+       "control": "expander keyboard_arrow_right\n\nCopy the list",
+       "seconds": 1.35
+      },
+      {
+       "control": "select Free Hit week",
+       "options": [
+        "GW17",
+        "GW18",
+        "GW19",
+        "GW20",
+        "GW21",
+        "GW22"
+       ],
+       "n_options": 6
+      },
+      {
+       "control": "select Free Hit week = GW17",
+       "seconds": 1.94
+      },
+      {
+       "control": "select Free Hit week = GW18",
+       "seconds": 1.92
+      },
+      {
+       "control": "select Free Hit week = GW19",
+       "seconds": 1.93
+      },
+      {
+       "control": "select Free Hit week = GW20",
+       "seconds": 2.32
+      },
+      {
+       "control": "select Free Hit week = GW21",
+       "seconds": 2.32
+      },
+      {
+       "control": "select Free Hit week = GW22",
+       "seconds": 2.32
+      }
+     ],
+     "console": [],
+     "failed": []
+    },
+    "Players": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 3.18,
+      "url": "http://localhost:8530/players?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 4,
+      "small_taps": [
+       {
+        "t": "Position",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "\u00a33.8M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "\u00a315.9M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "0.00",
+        "w": 12,
+        "h": 12
+       }
+      ],
+      "text_chars": 1625,
+      "text_under16_share": 0.77,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1142,
+       "15": 105,
+       "16": 321,
+       "18": 15,
+       "20": 20,
+       "22": 15,
+       "32": 7
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1864,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [
+       "1.31 \u00a33.8M",
+       "1.31 \u00a315.9M",
+       "1.31 0.00"
+      ],
+      "low_contrast_n": 3,
+      "scroll_boxes": [
+       "stDataFrame 1116/1125"
+      ],
+      "dataframes": 2,
+      "url": "http://localhost:8530/players?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 1h\nPlayers\n\nPlayers\n\nFixtures\n\nScout\nExplorer Controls\n\nObjective mode\n\nValue\n\nCeiling\n\nSafety\n\nReset filters\n\nPosition\n\nChoose options\n\nPrice Range (\u00a3M)\n\n\u00a33.8M\n\n\u00a315.9M\n\n\u00a33.8M\n\n\u00a315.9M\n\nMin xPts\n\n0.00\n\n0.00\n\n10.00\n\nSearch player name\n\n683 players shown\n\nShown\n683\nFiltered players\nAvg xPts\n1.23\nCurrent filtered pool\nMedian Price\n\u00a34.9\nCurrent filtered pool\nTop xPts\n5.94\nHighest in filter\n\nPts vs Price\n\nTop Differentials\n\nPlayer Comparison\n\nFull Table\n\nO'Nien\nRudoni\nElvedi\nTrafford\nJustin\nRaya\nGabriel\nCalafiori\nHill\nTavernier\nEvanilson\nDe Cuyper\nGro\u00df\nKostoulas\nBelloumi\nTzolakis\nWirtz\nHaaland\nBarnes\nVan Hecke\n4\n6\n8\n10\n12\n14\n16\n0\n1\n2\n3\n4\n5\n6\nGoalkeeper\nDefender\nMidfielder\nForward\nTop Picks\nYour Squad\nPrice (\u00a3M)\nxPts\nMedian xPts (2.4)\nMedian Price (\u00a35.2M)\n\nTop-right = expensive & high xPts \u00b7 Top-left = great value \u00b7 Bottom-right = expensive underperformers \u00b7 Reference lines use active-player medians only (xPts > 0.5). \u2b26 = top 5 by value \u00b7 \u2605 = your squad \u00b7 Objective: Value. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nTop Picks by Value\n#1\n4.11 pts/\u00a3M\nO'Nien\nSunderland\nDefender | \u00a33.9M | 16.0 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#4\n3.84 pts/\u00a3M\nTrafford\nLeeds\nGoalkeeper | \u00a35.2M | 20.0 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#2\n3.90 pts/\u00a3M\nRudoni\nCoventry City\nMidfielder | \u00a35.1M | 19.9 pts in 5 GWs\nRun: \ud83d\udfe2 Easy\n#5\n3.77 pts/\u00a3M\nJustin\nLeeds\nDefender | \u00a34.6M | 17.4 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#3\n3.88 pts/\u00a3M\nElvedi\nLeeds\nDefender | \u00a34.5M | 17.4 pts in 5 GWs\nRun: \ud83d\udd34 Tough\nkeyboard_arrow_right\n\nView shortlist table\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 39m ago",
+     "axe": [
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 20,
+       "sample": [
+        ".st-emotion-cache-18kf3ut.e12zf7d54[data-testid=\"stLayoutWrapper\"]:nth-child(6) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(8) |   Some page content is not contained by landmarks",
+        "div[aria-label=\"View\"] |   Some page content is not contained by landmarks"
+       ]
+      },
+      {
+       "id": "scrollable-region-focusable",
+       "impact": "serious",
+       "help": "Scrollable region must have keyboard access",
+       "n": 1,
+       "sample": [
+        ".st-emotion-cache-1fj3q0g |   Element should have focusable content"
+       ]
+      }
+     ],
+     "controls": [
+      {
+       "control": "tab Pts vs Price",
+       "seconds": 1.34
+      },
+      {
+       "control": "tab Top Differentials",
+       "seconds": 1.36
+      },
+      {
+       "control": "tab Player Comparison",
+       "seconds": 1.34
+      },
+      {
+       "control": "tab Full Table",
+       "seconds": 1.36
+      },
+      {
+       "control": "radio Value",
+       "seconds": 1.37
+      },
+      {
+       "control": "radio Ceiling",
+       "seconds": 1.76
+      },
+      {
+       "control": "radio Safety",
+       "seconds": 1.78
+      },
+      {
+       "control": "radio Objective mode",
+       "seconds": 1.35
+      },
+      {
+       "control": "slider 0 Home",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 0 End",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 1 Home",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 1 End",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 2 Home",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 2 End",
+       "seconds": 1.34
+      },
+      {
+       "control": "multiselect 0 add first option",
+       "seconds": 2.37
+      },
+      {
+       "control": "text input 0 = 'Haaland'",
+       "seconds": 1.35
+      },
+      {
+       "control": "text input 0 = 'zzzz'",
+       "seconds": 1.34
+      },
+      {
+       "control": "text input 0 = ''",
+       "seconds": 1.76
+      }
+     ],
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p167512.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p173774.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p480457.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p470551.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p433969.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Fixtures": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.28,
+      "url": "http://localhost:8530/players?team_id=5558831&view=fixtures"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 6,
+      "small_taps": [
+       {
+        "t": "Selected My Squad Teams. Team preset",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Arsenal, Bournemouth, Brighton,",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "17",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "21",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "Selected Easiest overall. Sort mode",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Liverpool, Brighton. Pick two t",
+        "w": 2,
+        "h": 26
+       }
+      ],
+      "text_chars": 1928,
+      "text_under16_share": 0.68,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1191,
+       "15": 122,
+       "16": 540,
+       "18": 45,
+       "22": 23,
+       "32": 7
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 2847,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [
+       "1.31 17",
+       "1.31 21"
+      ],
+      "low_contrast_n": 2,
+      "scroll_boxes": [
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 5,
+      "url": "http://localhost:8530/players?team_id=5558831&view=fixtures"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 1h\nPlayers\n\nPlayers\n\nFixtures\n\nFixture Difficulty Heatmap\nFilters\n\nTeam preset\n\nMy Squad Teams\n\nCustom teams\n\nArsenal\nBournemouth\nBrighton\nHull City\nLiverpool\nMan City\nNewcastle\nSpurs\n\nShow all 20 teams\n\nGW range\n\n17\n\n21\n\n17\n\n38\n\nSort mode\n\nEasiest overall\n\nRate fixtures for\n\nAttackers (opponent's defence)\n\nGoalkeepers & defenders (opponent's attack)\n\nGW Window\n5\nGW17 to GW21\nAll Teams\nFiltered\nDisplay mode\nSort\nEasiest overall\nRanking rule\n\nBest Run\n\nLiverpool\n\n2.56 avg diff\n\nWorst Run\n\nHull City\n\n3.25 avg diff\n\nTotal Blanks\n\n0\n\n5 GW window\n\nTeams Tracked\n\n8\n\nranked easiest \u2192 hardest\n\nFixture Decision\nTarget now: Arsenal, Newcastle\nAvoid now: Liverpool, Hull City\nFixtures getting easiest over GW17\u201321: Liverpool (swing -1.19: the last 2 GWs' average difficulty minus the first 2; below 0 = easier later)\nSort mode: Easiest overall\nHUL (A)3.9\nAVL (A)2.9\nCOV (H)1.5\nSUN (A)2.8\nCRY (H)1.7\nFUL (A)2.2\nTOT (A)3.6\nMUN (H)1.8\nBOU (H)1.8\nBRE (A)3.6\nMCI (H)3.1\nNFO (H)2.1\nCHE (A)4.0\nMUN (A)2.2\nFUL (H)2.5\nCRY (A)2.0\nFUL (A)2.2\nIPS (H)2.1\nBRE (H)3.8\nHUL (A)3.9\nTOT (A)3.6\nCRY (A)2.0\nAVL (H)3.6\nBHA (A)3.9\nIPS (H)2.1\nNEW (A)3.0\nEVE (A)2.7\nTOT (H)3.2\nLEE (A)4.4\nNFO (H)2.1\nBOU (H)1.8\nBHA (H)4.3\nMCI (A)3.8\nFUL (A)2.2\nLEE (H)3.5\nLIV (H)2.8\nLEE (H)3.5\nSUN (A)2.8\nNFO (A)3.7\nARS (H)3.5\nGW17\nGW18\nGW19\nGW20\nGW21\nHull City\nSpurs\nMan City\nBournemouth\nArsenal\nNewcastle\nBrighton\nLiverpool\nEasy\n2\n3\n4\nHard\nDifficulty\nFixture Radar \u00b7 GW17 to GW21\n\nEach cell shows opponent + venue (H/A) and fixture difficulty. Blanks are white. Zoom/pan is disabled for readability.\n\nTwo-Team Compare\n\nPick two teams\n\nLiverpool\nBrighton\nTop Transfer Targets by Fixture Run\n\nMost projected points over the next 5 GWs, players likely to start. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nGoalkeeper\n\nDefender\n\nMidfielder\n\nForward\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 40m ago",
+     "axe": [
+      {
+       "id": "aria-allowed-attr",
+       "impact": "critical",
+       "help": "Elements must only use supported ARIA attributes",
+       "n": 2,
+       "sample": [
+        ".st-emotion-cache-8ebs7m > .st-emotion-cache-uwwqev.e5bcvgj0[data-testid=\"stFullScreenFram |   ARIA attribute is not allowed: aria-expanded=\"false\"",
+        ".st-key-fl_wide_2 > .st-emotion-cache-1vo6xi6.stElementContainer.element-container > .st-e |   ARIA attribute is not allowed: aria-expanded=\"false\""
+       ]
+      },
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 39,
+       "sample": [
+        ".st-emotion-cache-18kf3ut.e12zf7d54[data-testid=\"stLayoutWrapper\"]:nth-child(6) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(8) |   Some page content is not contained by landmarks",
+        "div[aria-label=\"View\"] |   Some page content is not contained by landmarks"
+       ]
+      },
+      {
+       "id": "scrollable-region-focusable",
+       "impact": "serious",
+       "help": "Scrollable region must have keyboard access",
+       "n": 1,
+       "sample": [
+        ".st-emotion-cache-zm39oy |   Element should have focusable content"
+       ]
+      }
+     ],
+     "controls": [
+      {
+       "control": "tab Goalkeeper",
+       "seconds": 1.36
+      },
+      {
+       "control": "tab Defender",
+       "seconds": 1.35
+      },
+      {
+       "control": "tab Midfielder",
+       "seconds": 1.36
+      },
+      {
+       "control": "tab Forward",
+       "seconds": 1.36
+      },
+      {
+       "control": "radio Attackers (opponent's defence)",
+       "seconds": 1.35
+      },
+      {
+       "control": "radio Goalkeepers & defenders (opponent's attack)",
+       "seconds": 1.36
+      },
+      {
+       "control": "radio Rate fixtures for",
+       "seconds": 1.34
+      },
+      {
+       "control": "select Team preset",
+       "options": [
+        "My Squad Teams",
+        "Top 6",
+        "Promoted",
+        "Custom"
+       ],
+       "n_options": 4
+      },
+      {
+       "control": "select Team preset = My Squad Teams",
+       "seconds": 1.93
+      },
+      {
+       "control": "select Team preset = Top 6",
+       "seconds": 1.95
+      },
+      {
+       "control": "select Team preset = Promoted",
+       "seconds": 1.93
+      },
+      {
+       "control": "select Team preset = Custom",
+       "seconds": 1.91
+      },
+      {
+       "control": "select Sort mode",
+       "options": [
+        "Easiest overall",
+        "Easiest next 2",
+        "Blank risk"
+       ],
+       "n_options": 3
+      },
+      {
+       "control": "select Sort mode = Easiest overall",
+       "seconds": 1.93
+      },
+      {
+       "control": "select Sort mode = Easiest next 2",
+       "seconds": 1.92
+      },
+      {
+       "control": "select Sort mode = Blank risk",
+       "seconds": 1.92
+      },
+      {
+       "control": "slider 0 Home",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 0 End",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 1 Home",
+       "seconds": 1.34
+      },
+      {
+       "control": "slider 1 End",
+       "seconds": 1.34
+      },
+      {
+       "control": "multiselect 0 add first option",
+       "seconds": 1.98
+      },
+      {
+       "control": "multiselect 1 add first option",
+       "seconds": 1.95
+      },
+      {
+       "control": "toggle 0",
+       "seconds": 1.4
+      }
+     ],
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p470551.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p433969.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p204936.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p522047.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p483067.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p610799.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p606702.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p200834.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p230730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p586309.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p204936.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p470551.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p433969.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Season": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 11.59,
+      "url": "http://localhost:8530/season?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 1035,
+      "text_under16_share": 0.72,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 628,
+       "15": 114,
+       "16": 211,
+       "18": 15,
+       "20": 20,
+       "22": 41,
+       "32": 6
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1420,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1116/1125",
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 3,
+      "url": "http://localhost:8530/season?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nSeason\n\n\ud83d\udcc8 Season\n\n\ud83d\udcb0 Market\n\n\ud83e\uddea Model\n\nTeam Value\n\n\u00a3103.3M\n\nincl. \u00a30.7M bank\n\nStarting Value\n\n\u00a3100.0M\n\nGW1\n\nTotal Change\n\n+3.3M\n\nValue Growth/GW\n+\u00a30.21M\nTrend per gameweek\nMoney available \u24d8\n\u00a3101.1M\nsquad sells for \u00a3100.4M + bank \u00a30.7M\nNext GW\n68% good\n22 transfers \u00b7 +75 pts\nOver 3 GWs \u24d8\n65% good\n20 transfers \u00b7 +119 pts\nHits taken\nNo hits\nthis season\nkeyboard_arrow_right\n\nYour transfers, scored\n\nStarting XI xPts incl. autosubs \u24d8\n53.4\nlikely 36\u201372 \u00b7 best XI, captain x2\nGW1\nGW2\nGW3\nGW4\nGW5\nGW6\nGW7\nGW8\nGW9\nGW10\nGW11\nGW12\nGW13\nGW14\nGW15\nGW16\n100\n101\n102\n103\n104\n0\n5\n10\nTeam value (squad + bank)\nBank\nTeam Value and Bank by Gameweek\nTeam value (\u00a3M)\nBank (\u00a3M)\nBaseline \u00a3100.0M\nLast 5 GWs vs the 5 before\n\nFinished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; Hits are the points paid for extra transfers in those GWs; Rank change is from the GW before the period to its last GW.\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 40m ago",
+     "axe": [
+      {
+       "id": "aria-allowed-attr",
+       "impact": "critical",
+       "help": "Elements must only use supported ARIA attributes",
+       "n": 1,
+       "sample": [
+        ".st-key-fl_wide_2 > .st-emotion-cache-1vo6xi6.stElementContainer.element-container > .st-e |   ARIA attribute is not allowed: aria-expanded=\"false\""
+       ]
+      },
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 7,
+       "sample": [
+        ".stMainBlockContainer > .st-emotion-cache-tn0cau.stVerticalBlock[direction=\"column\"] > .st |   Some page content is not contained by landmarks",
+        ".stMainBlockContainer > .st-emotion-cache-tn0cau.stVerticalBlock[direction=\"column\"] > .st |   Some page content is not contained by landmarks",
+        "#tabs-bui260-tab-0 |   Some page content is not contained by landmarks"
+       ]
+      },
+      {
+       "id": "scrollable-region-focusable",
+       "impact": "serious",
+       "help": "Scrollable region must have keyboard access",
+       "n": 1,
+       "sample": [
+        ".st-emotion-cache-zlnsn |   Element should have focusable content"
+       ]
+      }
+     ],
+     "controls": [
+      {
+       "control": "tab \ud83d\udcc8 Season",
+       "seconds": 1.36
+      },
+      {
+       "control": "tab \ud83d\udcb0 Market",
+       "seconds": 1.35
+      },
+      {
+       "control": "tab \ud83e\uddea Model",
+       "seconds": 1.34
+      }
+     ],
+     "console": [],
+     "failed": []
+    },
+    "Settings": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.28,
+      "url": "http://localhost:8530/settings?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 664,
+      "text_under16_share": 0.61,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 378,
+       "15": 28,
+       "16": 235,
+       "18": 15,
+       "32": 8
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 879,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "url": "http://localhost:8530/settings?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nSettings\nYour team\n\nFPL team ID or link\n\nGO\n\nThe number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.\n\nFind your ID\n\nMoney and transfers\n\nBank override (leave at 0 to use your FPL bank)\n\nMoney available \u00a3101.1M \u24d8\nsquad sells for \u00a3100.4M + bank \u00a30.7M\n\nFree transfers (0\u20135)\n\nAlways check your bank in the FPL app before confirming transfers.\n\nRefresh Data\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 41m ago\n\nReport a problem\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 41m ago",
+     "axe": [
+      {
+       "id": "region",
+       "impact": "moderate",
+       "help": "All page content should be contained by landmarks",
+       "n": 13,
+       "sample": [
+        ".st-emotion-cache-18kf3ut.e12zf7d54[data-testid=\"stLayoutWrapper\"]:nth-child(6) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(8) |   Some page content is not contained by landmarks",
+        ".st-emotion-cache-3pwa5w.stElementContainer.element-container:nth-child(9) |   Some page content is not contained by landmarks"
+       ]
+      }
+     ],
+     "controls": [
+      {
+       "control": "text input 0 = 'Haaland'",
+       "seconds": 1.34
+      },
+      {
+       "control": "text input 0 = 'zzzz'",
+       "seconds": 1.34
+      },
+      {
+       "control": "text input 0 = ''",
+       "seconds": 1.34
+      }
+     ],
+     "console": [],
+     "failed": []
+    },
+    "AI Analyst": {
+     "nav": {
+      "ok": false,
+      "taps": 0,
+      "seconds": null
+     },
+     "skipped": "no way in (the AI Analyst without its key)"
+    },
+    "Home (after-plan)": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.28,
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 635,
+      "text_under16_share": 0.71,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 368,
+       "15": 83,
+       "16": 138,
+       "17": 27,
+       "18": 15,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "raw_html": [],
+      "main_height": 768,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "first_screen": {
+       "transfer": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 274,
+        "bottom": 401,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       }
+      },
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 0h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 41m ago\n\nThis week\n\nMy team\n\nThis Week's 3 Decisions\nTransfer\nFREE HIT WEEK\nPlay the Free Hit (your squad comes back the GW after)\nCaptain\nHaaland\n2 \u00d7 5.94 xPts = 11.9 pts \u00b7 Safe Haaland (79% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nChips (expire after GW19)\nPLAY FH\n+7.1 pts with the plan's squad \u00b7 plan FH GW17 \u00b7 BB GW19\nWhat Needs Attention\n\nSquad looks clean for this gameweek.",
+     "console": [],
+     "failed": []
+    }
+   },
+   "first_load_seconds": 1.27,
+   "first_load_wall": 2.3,
+   "settings_controls": [
+    {
+     "control": "settings free transfers = '0'",
+     "seconds": 1.35,
+     "value_after": "0",
+     "alerts": []
+    },
+    {
+     "control": "settings free transfers = '5'",
+     "seconds": 1.35,
+     "value_after": "5",
+     "alerts": []
+    },
+    {
+     "control": "settings free transfers = '9'",
+     "seconds": 1.34,
+     "value_after": "5",
+     "alerts": [
+      "Free transfers go from 0 to 5, so it stays at 5."
+     ]
+    },
+    {
+     "control": "settings free transfers = '-1'",
+     "seconds": 1.34,
+     "value_after": "5",
+     "alerts": [
+      "Free transfers go from 0 to 5, so it stays at 5."
+     ]
+    },
+    {
+     "control": "settings free transfers = ''",
+     "seconds": 1.34,
+     "value_after": "0",
+     "alerts": []
+    },
+    {
+     "control": "settings free transfers = '1'",
+     "seconds": 1.35,
+     "value_after": "1",
+     "alerts": []
+    },
+    {
+     "control": "settings bank override = '2.5'",
+     "seconds": 2.15
+    },
+    {
+     "control": "settings bank override = '0'",
+     "seconds": 1.34
+    },
+    {
+     "control": "settings team id = 'abc' + GO",
+     "seconds": 1.38,
+     "alerts": [
+      "Enter your team ID (a number) or paste your FPL team link, then GO."
+     ],
+     "url": "http://localhost:8530/settings?team_id=5558831"
+    },
+    {
+     "control": "settings team id = '' + GO",
+     "seconds": 1.37,
+     "alerts": [
+      "Enter your team ID (a number) or paste your FPL team link, then GO."
+     ],
+     "url": "http://localhost:8530/settings?team_id=5558831"
+    },
+    {
+     "control": "settings team id = 'https://fantasy.premierleague.com/entry/5558831/event/16' + GO",
+     "seconds": 1.38,
+     "alerts": [],
+     "url": "http://localhost:8530/settings?team_id=5558831"
+    },
+    {
+     "control": "settings Refresh Data",
+     "seconds": 3.78
+    }
+   ],
+   "final_url": "http://localhost:8530/settings?team_id=5558831"
+  },
+  "phone360": {
+   "config": "phone360",
+   "pages": {
+    "Home": {
+     "nav": {
+      "ok": true,
+      "taps": 0,
+      "seconds": 1.26
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 598,
+      "text_under16_share": 0.9,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 426,
+       "15": 110,
+       "16": 58,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "raw_html": [],
+      "main_height": 908,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "first_screen": {
+       "transfer": {
+        "top": 326,
+        "bottom": 432,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 446,
+        "bottom": 568,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 583,
+        "bottom": 688,
+        "in_first_screen": true
+       }
+      },
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 0h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 41m ago\n\nThis week\n\nMy team\n\nThis Week's 3 Decisions\nTransfer\nFREE HIT WEEK\nPlay the Free Hit (your squad comes back the GW after)\nCaptain\nHaaland\n2 \u00d7 5.94 xPts = 11.9 pts \u00b7 Safe Haaland (79% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nChips (expire after GW19)\nPLAY FH\n+7.1 pts with the plan's squad \u00b7 plan FH GW17 \u00b7 BB GW19\nWhat Needs Attention\n\nSquad looks clean for this gameweek.",
+     "console": [],
+     "failed": []
+    },
+    "My team": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.52,
+      "url": "http://localhost:8530/?team_id=5558831&view=team"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 1,
+      "small_taps": [
+       {
+        "t": "Selected Select a player.... \ud83d\udd0d Pick a p",
+        "w": 2,
+        "h": 22
+       }
+      ],
+      "text_chars": 7061,
+      "text_under16_share": 0.76,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 5284,
+       "15": 69,
+       "16": 1625,
+       "20": 79,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 3245,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 4,
+      "url": "http://localhost:8530/?team_id=5558831&view=team"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 0h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 41m ago\n\nThis week\n\nMy team\n\nOptimized for GW17\n4-4-2\n53.4 xPts incl. autosubs \u24d8\nLikely 36\u201372\n0 risk flags\nBench 11.3 xPts\n\u00a30.7M bank \u00b7 1 FT\n\u00a3101.1M money available \u24d8\nkeyboard_arrow_right\n\nMoney available \u00a3101.1M, player by player\n\n\u26bd Starting XI\n\n\u2605 Captain & Chips\n\n5.9 pts\nHaaland\nMan City \u00b7 \u00a315.9\nRun: \ud83d\udfe1 Moderate\nC\nStarts 93% \u24d8\n3.3 pts\nEvanilson\nBournemouth \u00b7 \u00a36.8\nRun: \ud83d\udfe1 Moderate\nStarts 84% \u24d8\nATTACK \u00b7 2\n4.1 pts\nGro\u00df\nBrighton \u00b7 \u00a36.4\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n4.0 pts\nWirtz\nLiverpool \u00b7 \u00a38.1\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n3.6 pts\nTavernier\nBournemouth \u00b7 \u00a36.9\nRun: \ud83d\udfe1 Moderate\nStarts 82% \u24d8\n3.5 pts\nBarnes\nNewcastle \u00b7 \u00a36.5\nRun: \ud83d\udfe2 Easy\nStarts 85% \u24d8\nMIDFIELD \u00b7 4\n4.8 pts\nGabriel\nArsenal \u00b7 \u00a38.3\nRun: \ud83d\udfe2 Easy\nVC\nStarts 93% \u24d8\n4.3 pts\nDe Cuyper\nBrighton \u00b7 \u00a35.8\nRun: \ud83d\udfe1 Moderate\nStarts 91% \u24d8\n3.9 pts\nHill\nBournemouth \u00b7 \u00a35.9\nRun: \ud83d\udd34 Tough\nStarts 92% \u24d8\n3.4 pts\nCalafiori\nArsenal \u00b7 \u00a35.6\nRun: \ud83d\udfe2 Easy\nStarts 77% \u24d8\nDEFENCE \u00b7 4\n4.3 pts\nTzolakis\nHull City \u00b7 \u00a34.7\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\nGOALKEEPER \u00b7 1\n\n8+ pts elite\n\n5-7 pts strong\n\n3-4 pts playable\n\n<3 pts risky \u00b7 C captain \u00b7 VC vice\n\n\ud83d\udd0d Pick a player to see details\n\nSelect a player...\nkeyboard_arrow_right\n\nFormation alternatives\n\nkeyboard_arrow_down\n\nBench details\n\n#1 First Sub\nBelloumi\nHull City\nMidfielder \u00b7 \u00a35.0M \u00b7 2.46 xPts\nStarts 45% \u24d8\n#2\nKostoulas\nBrighton\nForward \u00b7 \u00a35.4M \u00b7 2.74 xPts\nStarts 70% \u24d8\n#3\nVan Hecke\nSpurs\nDefender \u00b7 \u00a35.2M \u00b7 2.21 xPts\nStarts 53% \u24d8\n#4 Emergency GK\nRaya\nArsenal\nGoalkeeper \u00b7 \u00a36.2M \u00b7 3.92 xPts\nStarts 95% \u24d8\nkeyboard_arrow_right\n\nFull squad stats",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p647850.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p540324.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Transfers": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.33,
+      "url": "http://localhost:8530/transfers?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 2364,
+      "text_under16_share": 0.87,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1877,
+       "15": 180,
+       "16": 257,
+       "18": 13,
+       "22": 28,
+       "32": 9
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 3906,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 2,
+      "url": "http://localhost:8530/transfers?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nTransfers\nBank \u00a30.7M\n1 free transfer\nTransfer Decision\nFREE HIT WEEK\nFree Hit planned next GW: make this week's changes in the Free Hit squad (it reverts after the GW); your 1 free transfer carries over.\nRECOMMENDED\nPlan: Play the Free Hit (your squad comes back the GW after)\nALT \u00a0Best over 5 GWs: Evanilson \u2192 N.Jackson (Next GW +1.1 pts \u00b7 5 GW +4.3 pts) \u00a0\u00b7\u00a0 2 moves: Barnes \u2192 Rudoni + Kostoulas \u2192 N.Jackson (Next GW -2.5 pts \u00b7 5 GW +1.9 pts, \u22124 hit included)\nDIFFERENTIAL\nThiago (8.1% owned)\nRun: \ud83d\udfe2 Easy\nHaaland \u2192 Thiago \u00b7 Next GW -2.1 pts \u00b7 5 GW -10.6 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\n\nWeek-by-week plan\n\nRoll and make 1 next GW: 343.6 pts over 6 GWs \u24d8\n\nRoll\n\n17\nChip Free HitMoves Free Hit squad (your squad comes back the GW after)Free transfers 1HitPoints 58.2Captain\n18\nChipMoves Evanilson \u2192 MatetaFree transfers 1HitPoints 54.2Captain Haaland\n19\nChip Bench BoostMoves Van Hecke \u2192 MukieleFree transfers 1HitPoints 73.0Captain Haaland\n20\nChipMoves RollFree transfers 1HitPoints 50.4Captain Haaland\n21\nChipMoves Calafiori \u2192 SilvaFree transfers 2HitPoints 56.5Captain Haaland\n22\nChipMoves RollFree transfers 2HitPoints 51.4Captain Haaland\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain. Chips play only in the week the chip plan picks for them, or are kept.\n\n1 Transfer\n\n2 Transfers (\u22124)\n\nTake a Hit\n\nTRANSFER OUT\nWirtz\nLiverpool\nMidfielder | sells \u00a37.8M (now \u00a38.1M)\nStarts 92% \u24d8\n+1.23\nPTS NEXT GW\n+0.0 over 5 GWs\nCost: +\u00a30.2M\nTRANSFER IN\nGibbs-White\nNott'm Forest\nMidfielder | \u00a38.0M | \ud83d\udfe1 Moderate\nStarts 93% \u24d8\n\nBest over 5 GWs (a different move): Evanilson \u2192 N.Jackson \u2014 Next GW +1.1 pts \u00b7 5 GW +4.3 pts, cost +\u00a30.6M.\n\nNext GW Gain\n+1.23 pts\nBest XI, re-picked\n5 GW Gain\n+0.0 pts\nSum of weekly best-XI changes\nNet Cost\n+\u00a30.2M\nBudget delta\nBefore vs After XI\n\nBefore XI \u00b7 51.0 pts\n\nGK\nTzolakis\n4.3\nDEF\nGabriel\n4.8\nDe Cuyper\n4.3\nHill\n3.9\nCalafiori\n3.4\nMID\nGro\u00df\n4.1\nWirtz\n4.0\nTavernier\n3.6\nBarnes\n3.5\nFWD\nHaaland (C)\n5.9\nEvanilson\n3.3\nXI points next GW\n+1.23\n51.0 \u2192 52.3 (captain counted twice)\nOver 5 GWs: +0.0 pts\n\nAfter XI \u00b7 52.3 pts\n\nGK\nTzolakis\n4.3\nDEF\nGabriel\n4.8\nDe Cuyper\n4.3\nHill\n3.9\nCalafiori\n3.4\nMID\nGibbs-White\n5.2\nGro\u00df\n4.1\nTavernier\n3.6\nBarnes\n3.5\nFWD\nHaaland (C)\n5.9\nEvanilson\n3.3\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 41m ago",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Chips": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.39,
+      "url": "http://localhost:8530/chips?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 1,
+      "small_taps": [
+       {
+        "t": "Selected GW17. Free Hit week",
+        "w": 2,
+        "h": 22
+       }
+      ],
+      "text_chars": 3178,
+      "text_under16_share": 0.83,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 2548,
+       "14": 62,
+       "15": 37,
+       "16": 506,
+       "20": 20,
+       "32": 5
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 3253,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 2,
+      "url": "http://localhost:8530/chips?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nChips\nPlay or hold\nFree Hit\nCall Play GW17Why +7.1 pts (vs your best XI)\nBench Boost\nCall Play GW19Why +14.1 pts\n\nPoints each chip adds, with the plan's squad (the same figures as My Squad and Home). Each chip is planned for one week (chip plan on My Squad) or kept. A chip kept for later is worth what it typically gains later in the half, so the plan only plays it when a week beats that.\n\nFree Hit squad\n\nFree Hit week\n\nGW17\n\nGW17: Free Hit XI 58.2 pts vs 51.1 for your XI (+7.1) \u24d8\n\nCosts \u00a3101.1M of \u00a3101.1M \u00b7 \u00a30.0M left \u00b7 11 changes from your squad\n\nPrices as of the last FPL update (2h 41m ago). Less than \u00a30.3M left: an overnight price rise could push this squad over budget.\n\nSTARTING XI\nGKTzolakiskeep\nHUL \u00b7 \u00a34.7M \u00b7 4.3 pts \u00b7 Starts 92% \u24d8 \u00b7 14.7% owned\nDEFGabrielkeep\nARS \u00b7 \u00a38.3M \u00b7 4.8 pts \u00b7 Starts 93% \u24d8 \u00b7 30.2% owned\nDEFDe Cuyperkeep\nBHA \u00b7 \u00a35.8M \u00b7 4.3 pts \u00b7 Starts 91% \u24d8 \u00b7 54.2% owned\nDEFBranthwaite\nEVE \u00b7 \u00a35.5M \u00b7 4.2 pts \u00b7 Starts 90% \u24d8 \u00b7 2.3% owned\nMIDGibbs-WhiteV vice\nNFO \u00b7 \u00a38.0M \u00b7 5.2 pts \u00b7 Starts 93% \u24d8 \u00b7 15.8% owned\nMID\u00d8degaard\nARS \u00b7 \u00a36.7M \u00b7 4.8 pts \u00b7 Starts 91% \u24d8 \u00b7 19.5% owned\nMIDRogers\nCHE \u00b7 \u00a38.0M \u00b7 4.7 pts \u00b7 Starts 93% \u24d8 \u00b7 42% owned\nMIDBruno G.\nARS \u00b7 \u00a36.7M \u00b7 4.6 pts \u00b7 Starts 89% \u24d8 \u00b7 1.8% owned\nMIDNeto\nCHE \u00b7 \u00a36.5M \u00b7 4.5 pts \u00b7 Starts 91% \u24d8 \u00b7 5.1% owned\nFWDHaalandC captainkeep\nMCI \u00b7 \u00a315.9M \u00b7 5.9 pts \u00b7 Starts 93% \u24d8 \u00b7 78.6% owned\nFWDThiago\nBRE \u00b7 \u00a37.8M \u00b7 4.9 pts \u00b7 Starts 88% \u24d8 \u00b7 8.1% owned\nBENCH, IN AUTOSUB ORDER\nGKBench GK \u00b7 Kinsky\nTOT \u00b7 \u00a34.5M \u00b7 3.3 pts \u00b7 Starts 93% \u24d8 \u00b7 16.7% owned\nFWDSub 1 \u00b7 Thomas-Asante\nCOV \u00b7 \u00a35.0M \u00b7 3.1 pts \u00b7 Starts 67% \u24d8 \u00b7 0.9% owned\nDEFSub 2 \u00b7 O'Nien\nSUN \u00b7 \u00a33.9M \u00b7 3.4 pts \u00b7 Starts 87% \u24d8 \u00b7 3% owned\nDEFSub 3 \u00b7 van Ewijk\nCOV \u00b7 \u00a33.8M \u00b7 2.0 pts \u00b7 Starts 89% \u24d8 \u00b7 6% owned\nkeyboard_arrow_right\n\nCopy the list\n\nThe best XI by projected points within your money less \u00a317.0M, then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; the bench in autosub order. Rotation risk: a start chance under 60%. Your squad comes back the GW after.\n\nWhy this week\n\n\tFree Hit\tBench Boost\nGW17\t\u25b6 +7.1\t+11.3\nGW18\t+3.3\t+11.2\nGW19\t+4.1\t\u25b6 +14.1\n\nPoints each chip adds, with the plan's squad (the same figures as My Squad and Home); \u25b6 = the week it's planned for.\n\nBench Boost\n17\nBench pts 11.3Bench Raya, Kostoulas, Belloumi, Van HeckePlanned\n18\nBench pts 11.2Bench Raya, Belloumi, Kostoulas, Van HeckePlanned\n19\nBench pts 14.1Bench Tzolakis, Barnes, Kostoulas, BelloumiPlanned \u25b6\n\nBench upgrades for GW19, on top of the plan's transfers: Belloumi \u2192 Damsgaard (+1.4 pts, +\u00a30.2M) \u00b7 Barnes \u2192 Szoboszlai (+1.1 pts, +\u00a30.5M)\n\nBench points each GW, with the plan's squad: what a Bench Boost adds that week.\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 41m ago",
+     "console": [],
+     "failed": []
+    },
+    "Players": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.84,
+      "url": "http://localhost:8530/players?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 4,
+      "small_taps": [
+       {
+        "t": "Position",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "\u00a33.8M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "\u00a315.9M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "0.00",
+        "w": 12,
+        "h": 12
+       }
+      ],
+      "text_chars": 2762,
+      "text_under16_share": 0.75,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1954,
+       "15": 105,
+       "16": 661,
+       "20": 20,
+       "22": 15,
+       "32": 7
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 3136,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [
+       "1.31 \u00a33.8M",
+       "1.31 \u00a315.9M",
+       "1.31 0.00"
+      ],
+      "low_contrast_n": 3,
+      "scroll_boxes": [],
+      "dataframes": 2,
+      "url": "http://localhost:8530/players?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nPlayers\n\nPlayers\n\nFixtures\n\nScout\nExplorer Controls\n\nObjective mode\n\nValue\n\nCeiling\n\nSafety\n\nReset filters\n\nPosition\n\nChoose options\n\nPrice Range (\u00a3M)\n\n\u00a33.8M\n\n\u00a315.9M\n\n\u00a33.8M\n\n\u00a315.9M\n\nMin xPts\n\n0.00\n\n0.00\n\n10.00\n\nSearch player name\n\n683 players shown\n\nShown\n683\nFiltered players\nAvg xPts\n1.23\nCurrent filtered pool\nMedian Price\n\u00a34.9\nCurrent filtered pool\nTop xPts\n5.94\nHighest in filter\n\nPts vs Price\n\nTop Differentials\n\nPlayer Comparison\n\nFull Table\n\nO'Nien\nRudoni\nElvedi\nTrafford\nJustin\nRaya\nGabriel\nCalafiori\nHill\nTavernier\nEvanilson\nDe Cuyper\nGro\u00df\nKostoulas\nBelloumi\nTzolakis\nWirtz\nHaaland\nBarnes\nVan Hecke\n5\n10\n15\n0\n1\n2\n3\n4\n5\n6\nGoalkeeper\nDefender\nMidfielder\nForward\nTop Picks\nYour Squad\nPrice (\u00a3M)\nxPts\nMedian xPts (2.4)\nMedian Price (\u00a35.2M)\n\nTop-right = expensive & high xPts \u00b7 Top-left = great value \u00b7 Bottom-right = expensive underperformers \u00b7 Reference lines use active-player medians only (xPts > 0.5). \u2b26 = top 5 by value \u00b7 \u2605 = your squad \u00b7 Objective: Value. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nTop Picks by Value\n#1\n4.11 pts/\u00a3M\nO'Nien\nSunderland\nDefender | \u00a33.9M | 16.0 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#4\n3.84 pts/\u00a3M\nTrafford\nLeeds\nGoalkeeper | \u00a35.2M | 20.0 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#2\n3.90 pts/\u00a3M\nRudoni\nCoventry City\nMidfielder | \u00a35.1M | 19.9 pts in 5 GWs\nRun: \ud83d\udfe2 Easy\n#5\n3.77 pts/\u00a3M\nJustin\nLeeds\nDefender | \u00a34.6M | 17.4 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#3\n3.88 pts/\u00a3M\nElvedi\nLeeds\nDefender | \u00a34.5M | 17.4 pts in 5 GWs\nRun: \ud83d\udd34 Tough\nkeyboard_arrow_right\n\nView shortlist table\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p167512.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p480457.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p173774.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Fixtures": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 1.9,
+      "url": "http://localhost:8530/players?team_id=5558831&view=fixtures"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 6,
+      "small_taps": [
+       {
+        "t": "Selected My Squad Teams. Team preset",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Arsenal, Bournemouth, Brighton,",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "17",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "21",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "Selected Easiest overall. Sort mode",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Liverpool, Brighton. Pick two t",
+        "w": 2,
+        "h": 26
+       }
+      ],
+      "text_chars": 4742,
+      "text_under16_share": 0.71,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 3241,
+       "15": 122,
+       "16": 1319,
+       "18": 30,
+       "22": 23,
+       "32": 7
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 6387,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [
+       "1.31 17",
+       "1.31 21"
+      ],
+      "low_contrast_n": 2,
+      "scroll_boxes": [],
+      "dataframes": 5,
+      "url": "http://localhost:8530/players?team_id=5558831&view=fixtures"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nPlayers\n\nPlayers\n\nFixtures\n\nFixture Difficulty Heatmap\nFilters\n\nTeam preset\n\nMy Squad Teams\n\nCustom teams\n\nArsenal\nBournemouth\nBrighton\nHull City\nLiverpool\nMan City\nNewcastle\nSpurs\n\nShow all 20 teams\n\nGW range\n\n17\n\n21\n\n17\n\n38\n\nSort mode\n\nEasiest overall\n\nRate fixtures for\n\nAttackers (opponent's defence)\n\nGoalkeepers & defenders (opponent's attack)\n\nGW Window\n5\nGW17 to GW21\nAll Teams\nFiltered\nDisplay mode\nSort\nEasiest overall\nRanking rule\n\nBest Run\n\nLiverpool\n\n2.56 avg diff\n\nWorst Run\n\nHull City\n\n3.25 avg diff\n\nTotal Blanks\n\n0\n\n5 GW window\n\nTeams Tracked\n\n8\n\nranked easiest \u2192 hardest\n\nFixture Decision\nTarget now: Arsenal, Newcastle\nAvoid now: Liverpool, Hull City\nFixtures getting easiest over GW17\u201321: Liverpool (swing -1.19: the last 2 GWs' average difficulty minus the first 2; below 0 = easier later)\nSort mode: Easiest overall\nHUL (A)3.9\nAVL (A)2.9\nCOV (H)1.5\nSUN (A)2.8\nCRY (H)1.7\nFUL (A)2.2\nTOT (A)3.6\nMUN (H)1.8\nBOU (H)1.8\nBRE (A)3.6\nMCI (H)3.1\nNFO (H)2.1\nCHE (A)4.0\nMUN (A)2.2\nFUL (H)2.5\nCRY (A)2.0\nFUL (A)2.2\nIPS (H)2.1\nBRE (H)3.8\nHUL (A)3.9\nTOT (A)3.6\nCRY (A)2.0\nAVL (H)3.6\nBHA (A)3.9\nIPS (H)2.1\nNEW (A)3.0\nEVE (A)2.7\nTOT (H)3.2\nLEE (A)4.4\nNFO (H)2.1\nBOU (H)1.8\nBHA (H)4.3\nMCI (A)3.8\nFUL (A)2.2\nLEE (H)3.5\nLIV (H)2.8\nLEE (H)3.5\nSUN (A)2.8\nNFO (A)3.7\nARS (H)3.5\nGW17\nGW18\nGW19\nGW20\nGW21\nHull City\nSpurs\nMan City\nBournemouth\nArsenal\nNewcastle\nBrighton\nLiverpool\nEasy\n2\n3\n4\nHard\nDifficulty\nFixture Radar \u00b7 GW17 to GW21\n\nEach cell shows opponent + venue (H/A) and fixture difficulty. Blanks are white. Zoom/pan is disabled for readability.\n\nTwo-Team Compare\n\nPick two teams\n\nLiverpool\nBrighton\nGW17\nLiverpool Diff 3.93Brighton Diff 2.19Delta (A-B) +1.7\nGW18\nLiverpool Diff 2.9Brighton Diff 3.58Delta (A-B) -0.7\nGW19\nLiverpool Diff 1.5Brighton Diff 1.81Delta (A-B) -0.3\nGW20\nLiverpool Diff 2.78Brighton Diff 1.8Delta (A-B) +1.0\nGW21\nLiverpool Diff 1.67Brighton Diff 3.62Delta (A-B) -2.0\nTop Transfer Targets by Fixture Run\n\nMost projected points over the next 5 GWs, players likely to start. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nGoalkeeper\n\nDefender\n\nMidfielder\n\nForward\n\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p432720.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t2.pngPlayer TraffordTeam Leeds\u00a3 5.2xPts 3.88Avg Diff 2.98Run \ud83d\udd34 ToughBlanks 0DGWs 05GW pts 19.99Pts/\u00a3M 3.84Owned% 11.1%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p489639.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t36.pngPlayer VerbruggenTeam Brighton\u00a3 4.9xPts 3.85Avg Diff 2.6Run \ud83d\udfe1 ModerateBlanks 0DGWs 05GW pts 17.76Pts/\u00a3M 3.62Owned% 28.1%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t14.pngPlayer A.BeckerTeam Liverpool\u00a3 5.5xPts 3.65Avg Diff 2.64Run \ud83d\udfe1 ModerateBlanks 0DGWs 05GW pts 17.68Pts/\u00a3M 3.21Owned% 4.9%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p485055.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t6.pngPlayer KinskyTeam Spurs\u00a3 4.5xPts 3.33Avg Diff 2.57Run \ud83d\udfe1 ModerateBlanks 0DGWs 05GW pts 16.09Pts/\u00a3M 3.58Owned% 16.7%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t56.pngPlayer RoefsTeam Sunderland\u00a3 4.8xPts 3.38Avg Diff 3.11Run \ud83d\udd34 ToughBlanks 0DGWs 05GW pts 15.97Pts/\u00a3M 3.33Owned% 2.2%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p470551.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t4.pngPlayer Horn\u00ed\u010dekTeam Newcastle\u00a3 5xPts 3.13Avg Diff 3.02Run \ud83d\udd34 ToughBlanks 0DGWs 05GW pts 15.91Pts/\u00a3M 3.18Owned% 1.2%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p98980.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t8.pngPlayer Martinez (CHE)Team Chelsea\u00a3 4.9xPts 3.15Avg Diff 2.21Run \ud83d\udfe2 EasyBlanks 0DGWs 05GW pts 15.17Pts/\u00a3M 3.1Owned% 3.1%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p204936.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t43.pngPlayer DonnarummaTeam Man City\u00a3 5.4xPts 2.92Avg Diff 2.68Run \ud83d\udfe1 ModerateBlanks 0DGWs 05GW pts 15.06Pts/\u00a3M 2.79Owned% 6.4%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p111234.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t11.pngPlayer PickfordTeam Everton\u00a3 5.5xPts 3.48Avg Diff 3.01Run \ud83d\udd34 ToughBlanks 0DGWs 05GW pts 14.82Pts/\u00a3M 2.69Owned% 7.7%\nhttps://resources.premierleague.com/premierleague/photos/players/110x140/p433969.png\nBadge https://resources.premierleague.com/premierleague/badges/70/t7.pngPlayer SuzukiTeam Aston Villa\u00a3 5.1xPts 3.21Avg Diff 2.34Run \ud83d\udfe2 EasyBlanks 0DGWs 05GW pts 14.45Pts/\u00a3M 2.83Owned% 3.7%\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": []
+    },
+    "Season": {
+     "nav": {
+      "ok": true,
+      "taps": 2,
+      "seconds": 3.73,
+      "url": "http://localhost:8530/season?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 2219,
+      "text_under16_share": 0.9,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1894,
+       "15": 114,
+       "16": 144,
+       "20": 20,
+       "22": 41,
+       "32": 6
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 2202,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 3,
+      "url": "http://localhost:8530/season?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nSeason\n\n\ud83d\udcc8 Season\n\n\ud83d\udcb0 Market\n\n\ud83e\uddea Model\n\nTeam Value\n\n\u00a3103.3M\n\nincl. \u00a30.7M bank\n\nStarting Value\n\n\u00a3100.0M\n\nGW1\n\nTotal Change\n\n+3.3M\n\nValue Growth/GW\n+\u00a30.21M\nTrend per gameweek\nMoney available \u24d8\n\u00a3101.1M\nsquad sells for \u00a3100.4M + bank \u00a30.7M\nNext GW\n68% good\n22 transfers \u00b7 +75 pts\nOver 3 GWs \u24d8\n65% good\n20 transfers \u00b7 +119 pts\nHits taken\nNo hits\nthis season\nkeyboard_arrow_right\n\nYour transfers, scored\n\nStarting XI xPts incl. autosubs \u24d8\n53.4\nlikely 36\u201372 \u00b7 best XI, captain x2\nGW1\nGW3\nGW5\nGW7\nGW9\nGW11\nGW13\nGW15\n100\n101\n102\n103\n104\n0\n5\n10\nTeam value (squad + bank)\nBank\nTeam Value and Bank by Gameweek\nTeam value (\u00a3M)\nBank (\u00a3M)\nBaseline \u00a3100.0M\nLast 5 GWs vs the 5 before\nGW11\u201315\nAvg points 44.0Hits 0Avg on bench 11.0Overall rank 2,867,401Rank change Dropped 958,967\nGW6\u201310\nAvg points 63.4Hits 0Avg on bench 7.6Overall rank 1,908,434Rank change Climbed 2,305,777\n\nFinished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; Hits are the points paid for extra transfers in those GWs; Rank change is from the GW before the period to its last GW.\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": []
+    },
+    "Settings": {
+     "nav": {
+      "ok": true,
+      "taps": 2,
+      "seconds": 6.95,
+      "url": "http://localhost:8530/settings?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 627,
+      "text_under16_share": 0.74,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 436,
+       "15": 28,
+       "16": 155,
+       "32": 8
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1121,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "url": "http://localhost:8530/settings?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nSettings\nYour team\n\nFPL team ID or link\n\nGO\n\nThe number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.\n\nFind your ID\n\nMoney and transfers\n\nBank override (leave at 0 to use your FPL bank)\n\nMoney available \u00a3101.1M \u24d8\nsquad sells for \u00a3100.4M + bank \u00a30.7M\n\nFree transfers (0\u20135)\n\nAlways check your bank in the FPL app before confirming transfers.\n\nRefresh Data\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago\n\nReport a problem\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": []
+    },
+    "More": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.28,
+      "url": "http://localhost:8530/more?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 206,
+      "text_under16_share": 0.81,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 166,
+       "16": 20,
+       "20": 16,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 800,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "url": "http://localhost:8530/more?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nMore\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": []
+    },
+    "AI Analyst": {
+     "nav": {
+      "ok": false,
+      "taps": 1,
+      "seconds": null
+     },
+     "skipped": "no way in (the AI Analyst without its key)"
+    },
+    "Home (after-plan)": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.27,
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 598,
+      "text_under16_share": 0.9,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 426,
+       "15": 110,
+       "16": 58,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "raw_html": [],
+      "main_height": 908,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "first_screen": {
+       "transfer": {
+        "top": 326,
+        "bottom": 432,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 446,
+        "bottom": 568,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 583,
+        "bottom": 688,
+        "in_first_screen": true
+       }
+      },
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "text": "Dexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\nmenu\n\nMore\n\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 0h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 42m ago\n\nThis week\n\nMy team\n\nThis Week's 3 Decisions\nTransfer\nFREE HIT WEEK\nPlay the Free Hit (your squad comes back the GW after)\nCaptain\nHaaland\n2 \u00d7 5.94 xPts = 11.9 pts \u00b7 Safe Haaland (79% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nChips (expire after GW19)\nPLAY FH\n+7.1 pts with the plan's squad \u00b7 plan FH GW17 \u00b7 BB GW19\nWhat Needs Attention\n\nSquad looks clean for this gameweek.",
+     "console": [],
+     "failed": []
+    }
+   },
+   "first_load_seconds": 1.26,
+   "first_load_wall": 2.3,
+   "final_url": "http://localhost:8530/?team_id=5558831"
+  },
+  "laptop1920": {
+   "config": "laptop1920",
+   "pages": {
+    "Home": {
+     "nav": {
+      "ok": true,
+      "taps": 0,
+      "seconds": 1.26
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 635,
+      "text_under16_share": 0.71,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 368,
+       "15": 83,
+       "16": 138,
+       "17": 27,
+       "18": 15,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "raw_html": [],
+      "main_height": 1080,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "first_screen": {
+       "transfer": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 274,
+        "bottom": 401,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       }
+      },
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 0h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 42m ago\n\nThis week\n\nMy team\n\nThis Week's 3 Decisions\nTransfer\nFREE HIT WEEK\nPlay the Free Hit (your squad comes back the GW after)\nCaptain\nHaaland\n2 \u00d7 5.94 xPts = 11.9 pts \u00b7 Safe Haaland (79% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nChips (expire after GW19)\nPLAY FH\n+7.1 pts with the plan's squad \u00b7 plan FH GW17 \u00b7 BB GW19\nWhat Needs Attention\n\nSquad looks clean for this gameweek.",
+     "console": [],
+     "failed": []
+    },
+    "My team": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.61,
+      "url": "http://localhost:8530/?team_id=5558831&view=team"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 1,
+      "small_taps": [
+       {
+        "t": "Selected Select a player.... \ud83d\udd0d Pick a p",
+        "w": 2,
+        "h": 22
+       }
+      ],
+      "text_chars": 1846,
+      "text_under16_share": 0.78,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1365,
+       "15": 69,
+       "16": 314,
+       "18": 15,
+       "20": 79,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 2094,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1116/1125"
+      ],
+      "dataframes": 4,
+      "url": "http://localhost:8530/?team_id=5558831&view=team"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 0h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 42m ago\n\nThis week\n\nMy team\n\nOptimized for GW17\n4-4-2\n53.4 xPts incl. autosubs \u24d8\nLikely 36\u201372\n0 risk flags\nBench 11.3 xPts\n\u00a30.7M bank \u00b7 1 FT\n\u00a3101.1M money available \u24d8\nkeyboard_arrow_right\n\nMoney available \u00a3101.1M, player by player\n\n\u26bd Starting XI\n\n\u2605 Captain & Chips\n\n5.9 pts\nHaaland\nMan City \u00b7 \u00a315.9\nRun: \ud83d\udfe1 Moderate\nC\nStarts 93% \u24d8\n3.3 pts\nEvanilson\nBournemouth \u00b7 \u00a36.8\nRun: \ud83d\udfe1 Moderate\nStarts 84% \u24d8\nATTACK \u00b7 2\n4.1 pts\nGro\u00df\nBrighton \u00b7 \u00a36.4\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n4.0 pts\nWirtz\nLiverpool \u00b7 \u00a38.1\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\n3.6 pts\nTavernier\nBournemouth \u00b7 \u00a36.9\nRun: \ud83d\udfe1 Moderate\nStarts 82% \u24d8\n3.5 pts\nBarnes\nNewcastle \u00b7 \u00a36.5\nRun: \ud83d\udfe2 Easy\nStarts 85% \u24d8\nMIDFIELD \u00b7 4\n4.8 pts\nGabriel\nArsenal \u00b7 \u00a38.3\nRun: \ud83d\udfe2 Easy\nVC\nStarts 93% \u24d8\n4.3 pts\nDe Cuyper\nBrighton \u00b7 \u00a35.8\nRun: \ud83d\udfe1 Moderate\nStarts 91% \u24d8\n3.9 pts\nHill\nBournemouth \u00b7 \u00a35.9\nRun: \ud83d\udd34 Tough\nStarts 92% \u24d8\n3.4 pts\nCalafiori\nArsenal \u00b7 \u00a35.6\nRun: \ud83d\udfe2 Easy\nStarts 77% \u24d8\nDEFENCE \u00b7 4\n4.3 pts\nTzolakis\nHull City \u00b7 \u00a34.7\nRun: \ud83d\udfe2 Easy\nStarts 92% \u24d8\nGOALKEEPER \u00b7 1\n\n8+ pts elite\n\n5-7 pts strong\n\n3-4 pts playable\n\n<3 pts risky \u00b7 C captain \u00b7 VC vice\n\n\ud83d\udd0d Pick a player to see details\n\nSelect a player...\nkeyboard_arrow_right\n\nFormation alternatives\n\nkeyboard_arrow_down\n\nBench details\n\n#1 First Sub\nBelloumi\nHull City\nMidfielder \u00b7 \u00a35.0M \u00b7 2.46 xPts\nStarts 45% \u24d8\n#2\nKostoulas\nBrighton\nForward \u00b7 \u00a35.4M \u00b7 2.74 xPts\nStarts 70% \u24d8\n#3\nVan Hecke\nSpurs\nDefender \u00b7 \u00a35.2M \u00b7 2.21 xPts\nStarts 53% \u24d8\n#4 Emergency GK\nRaya\nArsenal\nGoalkeeper \u00b7 \u00a36.2M \u00b7 3.92 xPts\nStarts 95% \u24d8\nkeyboard_arrow_right\n\nFull squad stats",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p540324.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p647850.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Transfers": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.71,
+      "url": "http://localhost:8530/transfers?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 1976,
+      "text_under16_share": 0.8,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1394,
+       "15": 180,
+       "16": 337,
+       "18": 28,
+       "22": 28,
+       "32": 9
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1791,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 2,
+      "url": "http://localhost:8530/transfers?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nTransfers\nBank \u00a30.7M\n1 free transfer\nTransfer Decision\nFREE HIT WEEK\nFree Hit planned next GW: make this week's changes in the Free Hit squad (it reverts after the GW); your 1 free transfer carries over.\nRECOMMENDED\nPlan: Play the Free Hit (your squad comes back the GW after)\nALT \u00a0Best over 5 GWs: Evanilson \u2192 N.Jackson (Next GW +1.1 pts \u00b7 5 GW +4.3 pts) \u00a0\u00b7\u00a0 2 moves: Barnes \u2192 Rudoni + Kostoulas \u2192 N.Jackson (Next GW -2.5 pts \u00b7 5 GW +1.9 pts, \u22124 hit included)\nDIFFERENTIAL\nThiago (8.1% owned)\nRun: \ud83d\udfe2 Easy\nHaaland \u2192 Thiago \u00b7 Next GW -2.1 pts \u00b7 5 GW -10.6 pts\nGains are the change in your best XI's points, re-picked after the move with the captain counted twice.\n\nWeek-by-week plan\n\nRoll and make 1 next GW: 343.6 pts over 6 GWs \u24d8\n\nRoll\n\nFree transfers are before that GW's moves; you get one more each GW (up to 5), none in a Wildcard or Free Hit week. Points are your best XI with the captain. Chips play only in the week the chip plan picks for them, or are kept.\n\n1 Transfer\n\n2 Transfers (\u22124)\n\nTake a Hit\n\nTRANSFER OUT\nWirtz\nLiverpool\nMidfielder | sells \u00a37.8M (now \u00a38.1M)\nStarts 92% \u24d8\n+1.23\nPTS NEXT GW\n+0.0 over 5 GWs\nCost: +\u00a30.2M\nTRANSFER IN\nGibbs-White\nNott'm Forest\nMidfielder | \u00a38.0M | \ud83d\udfe1 Moderate\nStarts 93% \u24d8\n\nBest over 5 GWs (a different move): Evanilson \u2192 N.Jackson \u2014 Next GW +1.1 pts \u00b7 5 GW +4.3 pts, cost +\u00a30.6M.\n\nNext GW Gain\n+1.23 pts\nBest XI, re-picked\n5 GW Gain\n+0.0 pts\nSum of weekly best-XI changes\nNet Cost\n+\u00a30.2M\nBudget delta\nBefore vs After XI\n\nBefore XI \u00b7 51.0 pts\n\nGK\nTzolakis\n4.3\nDEF\nGabriel\n4.8\nDe Cuyper\n4.3\nHill\n3.9\nCalafiori\n3.4\nMID\nGro\u00df\n4.1\nWirtz\n4.0\nTavernier\n3.6\nBarnes\n3.5\nFWD\nHaaland (C)\n5.9\nEvanilson\n3.3\nXI points next GW\n+1.23\n51.0 \u2192 52.3 (captain counted twice)\nOver 5 GWs: +0.0 pts\n\nAfter XI \u00b7 52.3 pts\n\nGK\nTzolakis\n4.3\nDEF\nGabriel\n4.8\nDe Cuyper\n4.3\nHill\n3.9\nCalafiori\n3.4\nMID\nGibbs-White\n5.2\nGro\u00df\n4.1\nTavernier\n3.6\nBarnes\n3.5\nFWD\nHaaland (C)\n5.9\nEvanilson\n3.3\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p494595.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p473284.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p465730.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Chips": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.4,
+      "url": "http://localhost:8530/chips?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 1,
+      "small_taps": [
+       {
+        "t": "Selected GW17. Free Hit week",
+        "w": 2,
+        "h": 22
+       }
+      ],
+      "text_chars": 2945,
+      "text_under16_share": 0.79,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 2239,
+       "14": 62,
+       "15": 37,
+       "16": 567,
+       "18": 15,
+       "20": 20,
+       "32": 5
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 2273,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 2,
+      "url": "http://localhost:8530/chips?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nChips\nPlay or hold\n\nPoints each chip adds, with the plan's squad (the same figures as My Squad and Home). Each chip is planned for one week (chip plan on My Squad) or kept. A chip kept for later is worth what it typically gains later in the half, so the plan only plays it when a week beats that.\n\nFree Hit squad\n\nFree Hit week\n\nGW17\n\nGW17: Free Hit XI 58.2 pts vs 51.1 for your XI (+7.1) \u24d8\n\nCosts \u00a3101.1M of \u00a3101.1M \u00b7 \u00a30.0M left \u00b7 11 changes from your squad\n\nPrices as of the last FPL update (2h 42m ago). Less than \u00a30.3M left: an overnight price rise could push this squad over budget.\n\nSTARTING XI\nGKTzolakiskeep\nHUL \u00b7 \u00a34.7M \u00b7 4.3 pts \u00b7 Starts 92% \u24d8 \u00b7 14.7% owned\nDEFGabrielkeep\nARS \u00b7 \u00a38.3M \u00b7 4.8 pts \u00b7 Starts 93% \u24d8 \u00b7 30.2% owned\nDEFDe Cuyperkeep\nBHA \u00b7 \u00a35.8M \u00b7 4.3 pts \u00b7 Starts 91% \u24d8 \u00b7 54.2% owned\nDEFBranthwaite\nEVE \u00b7 \u00a35.5M \u00b7 4.2 pts \u00b7 Starts 90% \u24d8 \u00b7 2.3% owned\nMIDGibbs-WhiteV vice\nNFO \u00b7 \u00a38.0M \u00b7 5.2 pts \u00b7 Starts 93% \u24d8 \u00b7 15.8% owned\nMID\u00d8degaard\nARS \u00b7 \u00a36.7M \u00b7 4.8 pts \u00b7 Starts 91% \u24d8 \u00b7 19.5% owned\nMIDRogers\nCHE \u00b7 \u00a38.0M \u00b7 4.7 pts \u00b7 Starts 93% \u24d8 \u00b7 42% owned\nMIDBruno G.\nARS \u00b7 \u00a36.7M \u00b7 4.6 pts \u00b7 Starts 89% \u24d8 \u00b7 1.8% owned\nMIDNeto\nCHE \u00b7 \u00a36.5M \u00b7 4.5 pts \u00b7 Starts 91% \u24d8 \u00b7 5.1% owned\nFWDHaalandC captainkeep\nMCI \u00b7 \u00a315.9M \u00b7 5.9 pts \u00b7 Starts 93% \u24d8 \u00b7 78.6% owned\nFWDThiago\nBRE \u00b7 \u00a37.8M \u00b7 4.9 pts \u00b7 Starts 88% \u24d8 \u00b7 8.1% owned\nBENCH, IN AUTOSUB ORDER\nGKBench GK \u00b7 Kinsky\nTOT \u00b7 \u00a34.5M \u00b7 3.3 pts \u00b7 Starts 93% \u24d8 \u00b7 16.7% owned\nFWDSub 1 \u00b7 Thomas-Asante\nCOV \u00b7 \u00a35.0M \u00b7 3.1 pts \u00b7 Starts 67% \u24d8 \u00b7 0.9% owned\nDEFSub 2 \u00b7 O'Nien\nSUN \u00b7 \u00a33.9M \u00b7 3.4 pts \u00b7 Starts 87% \u24d8 \u00b7 3% owned\nDEFSub 3 \u00b7 van Ewijk\nCOV \u00b7 \u00a33.8M \u00b7 2.0 pts \u00b7 Starts 89% \u24d8 \u00b7 6% owned\nkeyboard_arrow_right\n\nCopy the list\n\nThe best XI by projected points within your money less \u00a317.0M, then the best bench the rest buys, at most 3 per club. Captain and vice-captain as on Home; the bench in autosub order. Rotation risk: a start chance under 60%. Your squad comes back the GW after.\n\nWhy this week\n\n\tFree Hit\tBench Boost\nGW17\t\u25b6 +7.1\t+11.3\nGW18\t+3.3\t+11.2\nGW19\t+4.1\t\u25b6 +14.1\n\nPoints each chip adds, with the plan's squad (the same figures as My Squad and Home); \u25b6 = the week it's planned for.\n\nBench Boost\n\nBench upgrades for GW19, on top of the plan's transfers: Belloumi \u2192 Damsgaard (+1.4 pts, +\u00a30.2M) \u00b7 Barnes \u2192 Szoboszlai (+1.1 pts, +\u00a30.5M)\n\nBench points each GW, with the plan's squad: what a Bench Boost adds that week.\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": []
+    },
+    "Players": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.78,
+      "url": "http://localhost:8530/players?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 4,
+      "small_taps": [
+       {
+        "t": "Position",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "\u00a33.8M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "\u00a315.9M",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "0.00",
+        "w": 12,
+        "h": 12
+       }
+      ],
+      "text_chars": 1625,
+      "text_under16_share": 0.77,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1142,
+       "15": 105,
+       "16": 321,
+       "18": 15,
+       "20": 20,
+       "22": 15,
+       "32": 7
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1864,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [
+       "1.31 \u00a33.8M",
+       "1.31 \u00a315.9M",
+       "1.31 0.00"
+      ],
+      "low_contrast_n": 3,
+      "scroll_boxes": [
+       "stDataFrame 1116/1125"
+      ],
+      "dataframes": 2,
+      "url": "http://localhost:8530/players?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nPlayers\n\nPlayers\n\nFixtures\n\nScout\nExplorer Controls\n\nObjective mode\n\nValue\n\nCeiling\n\nSafety\n\nReset filters\n\nPosition\n\nChoose options\n\nPrice Range (\u00a3M)\n\n\u00a33.8M\n\n\u00a315.9M\n\n\u00a33.8M\n\n\u00a315.9M\n\nMin xPts\n\n0.00\n\n0.00\n\n10.00\n\nSearch player name\n\n683 players shown\n\nShown\n683\nFiltered players\nAvg xPts\n1.23\nCurrent filtered pool\nMedian Price\n\u00a34.9\nCurrent filtered pool\nTop xPts\n5.94\nHighest in filter\n\nPts vs Price\n\nTop Differentials\n\nPlayer Comparison\n\nFull Table\n\nO'Nien\nRudoni\nElvedi\nTrafford\nJustin\nRaya\nGabriel\nCalafiori\nHill\nTavernier\nEvanilson\nDe Cuyper\nGro\u00df\nKostoulas\nBelloumi\nTzolakis\nWirtz\nHaaland\nBarnes\nVan Hecke\n4\n6\n8\n10\n12\n14\n16\n0\n1\n2\n3\n4\n5\n6\nGoalkeeper\nDefender\nMidfielder\nForward\nTop Picks\nYour Squad\nPrice (\u00a3M)\nxPts\nMedian xPts (2.4)\nMedian Price (\u00a35.2M)\n\nTop-right = expensive & high xPts \u00b7 Top-left = great value \u00b7 Bottom-right = expensive underperformers \u00b7 Reference lines use active-player medians only (xPts > 0.5). \u2b26 = top 5 by value \u00b7 \u2605 = your squad \u00b7 Objective: Value. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nTop Picks by Value\n#1\n4.11 pts/\u00a3M\nO'Nien\nSunderland\nDefender | \u00a33.9M | 16.0 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#4\n3.84 pts/\u00a3M\nTrafford\nLeeds\nGoalkeeper | \u00a35.2M | 20.0 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#2\n3.90 pts/\u00a3M\nRudoni\nCoventry City\nMidfielder | \u00a35.1M | 19.9 pts in 5 GWs\nRun: \ud83d\udfe2 Easy\n#5\n3.77 pts/\u00a3M\nJustin\nLeeds\nDefender | \u00a34.6M | 17.4 pts in 5 GWs\nRun: \ud83d\udd34 Tough\n#3\n3.88 pts/\u00a3M\nElvedi\nLeeds\nDefender | \u00a34.5M | 17.4 pts in 5 GWs\nRun: \ud83d\udd34 Tough\nkeyboard_arrow_right\n\nView shortlist table\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 42m ago",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p173774.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p167512.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p480457.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Fixtures": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 1.9,
+      "url": "http://localhost:8530/players?team_id=5558831&view=fixtures"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 6,
+      "small_taps": [
+       {
+        "t": "Selected My Squad Teams. Team preset",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Arsenal, Bournemouth, Brighton,",
+        "w": 2,
+        "h": 26
+       },
+       {
+        "t": "17",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "21",
+        "w": 12,
+        "h": 12
+       },
+       {
+        "t": "Selected Easiest overall. Sort mode",
+        "w": 2,
+        "h": 22
+       },
+       {
+        "t": "Selected Liverpool, Brighton. Pick two t",
+        "w": 2,
+        "h": 26
+       }
+      ],
+      "text_chars": 1928,
+      "text_under16_share": 0.68,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 1191,
+       "15": 122,
+       "16": 540,
+       "18": 45,
+       "22": 23,
+       "32": 7
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 2847,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [
+       "1.31 17",
+       "1.31 21"
+      ],
+      "low_contrast_n": 2,
+      "scroll_boxes": [
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 5,
+      "url": "http://localhost:8530/players?team_id=5558831&view=fixtures"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nPlayers\n\nPlayers\n\nFixtures\n\nFixture Difficulty Heatmap\nFilters\n\nTeam preset\n\nMy Squad Teams\n\nCustom teams\n\nArsenal\nBournemouth\nBrighton\nHull City\nLiverpool\nMan City\nNewcastle\nSpurs\n\nShow all 20 teams\n\nGW range\n\n17\n\n21\n\n17\n\n38\n\nSort mode\n\nEasiest overall\n\nRate fixtures for\n\nAttackers (opponent's defence)\n\nGoalkeepers & defenders (opponent's attack)\n\nGW Window\n5\nGW17 to GW21\nAll Teams\nFiltered\nDisplay mode\nSort\nEasiest overall\nRanking rule\n\nBest Run\n\nLiverpool\n\n2.56 avg diff\n\nWorst Run\n\nHull City\n\n3.25 avg diff\n\nTotal Blanks\n\n0\n\n5 GW window\n\nTeams Tracked\n\n8\n\nranked easiest \u2192 hardest\n\nFixture Decision\nTarget now: Arsenal, Newcastle\nAvoid now: Liverpool, Hull City\nFixtures getting easiest over GW17\u201321: Liverpool (swing -1.19: the last 2 GWs' average difficulty minus the first 2; below 0 = easier later)\nSort mode: Easiest overall\nHUL (A)3.9\nAVL (A)2.9\nCOV (H)1.5\nSUN (A)2.8\nCRY (H)1.7\nFUL (A)2.2\nTOT (A)3.6\nMUN (H)1.8\nBOU (H)1.8\nBRE (A)3.6\nMCI (H)3.1\nNFO (H)2.1\nCHE (A)4.0\nMUN (A)2.2\nFUL (H)2.5\nCRY (A)2.0\nFUL (A)2.2\nIPS (H)2.1\nBRE (H)3.8\nHUL (A)3.9\nTOT (A)3.6\nCRY (A)2.0\nAVL (H)3.6\nBHA (A)3.9\nIPS (H)2.1\nNEW (A)3.0\nEVE (A)2.7\nTOT (H)3.2\nLEE (A)4.4\nNFO (H)2.1\nBOU (H)1.8\nBHA (H)4.3\nMCI (A)3.8\nFUL (A)2.2\nLEE (H)3.5\nLIV (H)2.8\nLEE (H)3.5\nSUN (A)2.8\nNFO (A)3.7\nARS (H)3.5\nGW17\nGW18\nGW19\nGW20\nGW21\nHull City\nSpurs\nMan City\nBournemouth\nArsenal\nNewcastle\nBrighton\nLiverpool\nEasy\n2\n3\n4\nHard\nDifficulty\nFixture Radar \u00b7 GW17 to GW21\n\nEach cell shows opponent + venue (H/A) and fixture difficulty. Blanks are white. Zoom/pan is disabled for readability.\n\nTwo-Team Compare\n\nPick two teams\n\nLiverpool\nBrighton\nTop Transfer Targets by Fixture Run\n\nMost projected points over the next 5 GWs, players likely to start. Value = projected points over the next 5 GWs per \u00a3m. Value lists leave out players under a 60% average chance of starting and players you own.\n\nGoalkeeper\n\nDefender\n\nMidfielder\n\nForward\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 43m ago",
+     "console": [],
+     "failed": [
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p498016.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p470551.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p116535.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p204936.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      },
+      {
+       "url": "https://resources.premierleague.com/premierleague/photos/players/110x140/p433969.png",
+       "err": "net::ERR_BLOCKED_BY_ORB"
+      }
+     ]
+    },
+    "Season": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.32,
+      "url": "http://localhost:8530/season?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 1035,
+      "text_under16_share": 0.72,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 628,
+       "15": 114,
+       "16": 211,
+       "18": 15,
+       "20": 20,
+       "22": 41,
+       "32": 6
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1420,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [
+       "stDataFrame 1116/1125",
+       "stDataFrame 1152/1161"
+      ],
+      "dataframes": 3,
+      "url": "http://localhost:8530/season?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nSeason\n\n\ud83d\udcc8 Season\n\n\ud83d\udcb0 Market\n\n\ud83e\uddea Model\n\nTeam Value\n\n\u00a3103.3M\n\nincl. \u00a30.7M bank\n\nStarting Value\n\n\u00a3100.0M\n\nGW1\n\nTotal Change\n\n+3.3M\n\nValue Growth/GW\n+\u00a30.21M\nTrend per gameweek\nMoney available \u24d8\n\u00a3101.1M\nsquad sells for \u00a3100.4M + bank \u00a30.7M\nNext GW\n68% good\n22 transfers \u00b7 +75 pts\nOver 3 GWs \u24d8\n65% good\n20 transfers \u00b7 +119 pts\nHits taken\nNo hits\nthis season\nkeyboard_arrow_right\n\nYour transfers, scored\n\nStarting XI xPts incl. autosubs \u24d8\n53.4\nlikely 36\u201372 \u00b7 best XI, captain x2\nGW1\nGW2\nGW3\nGW4\nGW5\nGW6\nGW7\nGW8\nGW9\nGW10\nGW11\nGW12\nGW13\nGW14\nGW15\nGW16\n100\n101\n102\n103\n104\n0\n5\n10\nTeam value (squad + bank)\nBank\nTeam Value and Bank by Gameweek\nTeam value (\u00a3M)\nBank (\u00a3M)\nBaseline \u00a3100.0M\nLast 5 GWs vs the 5 before\n\nFinished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; Hits are the points paid for extra transfers in those GWs; Rank change is from the GW before the period to its last GW.\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 43m ago",
+     "console": [],
+     "failed": []
+    },
+    "Settings": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.29,
+      "url": "http://localhost:8530/settings?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 664,
+      "text_under16_share": 0.61,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 378,
+       "15": 28,
+       "16": 235,
+       "18": 15,
+       "32": 8
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [],
+      "raw_html": [],
+      "main_height": 1080,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "url": "http://localhost:8530/settings?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nSettings\nYour team\n\nFPL team ID or link\n\nGO\n\nThe number in your FPL web address (fantasy.premierleague.com/entry/<ID>/...), or the whole link.\n\nFind your ID\n\nMoney and transfers\n\nBank override (leave at 0 to use your FPL bank)\n\nMoney available \u00a3101.1M \u24d8\nsquad sells for \u00a3100.4M + bank \u00a30.7M\n\nFree transfers (0\u20135)\n\nAlways check your bank in the FPL app before confirming transfers.\n\nRefresh Data\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 43m ago\n\nReport a problem\n\nData as of 2026-12-20 07:20 UTC \u00b7 Projections fresh \u00b7 updated 2h 43m ago",
+     "console": [],
+     "failed": []
+    },
+    "AI Analyst": {
+     "nav": {
+      "ok": false,
+      "taps": 0,
+      "seconds": null
+     },
+     "skipped": "no way in (the AI Analyst without its key)"
+    },
+    "Home (after-plan)": {
+     "nav": {
+      "ok": true,
+      "taps": 1,
+      "seconds": 2.28,
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "measure": {
+      "doc_overflow": 0,
+      "main_overflow": 0,
+      "wide_elements": [],
+      "small_taps_n": 0,
+      "small_taps": [],
+      "text_chars": 635,
+      "text_under16_share": 0.71,
+      "min_font_px": 13,
+      "font_hist": {
+       "13": 368,
+       "15": 83,
+       "16": 138,
+       "17": 27,
+       "18": 15,
+       "32": 4
+      },
+      "truncated": [],
+      "exceptions": [],
+      "alerts": [
+       "Squad looks clean for this gameweek."
+      ],
+      "raw_html": [],
+      "main_height": 1080,
+      "under13": [],
+      "under13_n": 0,
+      "low_contrast": [],
+      "low_contrast_n": 0,
+      "scroll_boxes": [],
+      "dataframes": 0,
+      "first_screen": {
+       "transfer": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       },
+       "captain": {
+        "top": 274,
+        "bottom": 401,
+        "in_first_screen": true
+       },
+       "chip": {
+        "top": 274,
+        "bottom": 367,
+        "in_first_screen": true
+       }
+      },
+      "url": "http://localhost:8530/?team_id=5558831"
+     },
+     "text": "FPL AI Assistant\nhome\n\nHome\n\nswap_horiz\n\nTransfers\n\nstyle\n\nChips\n\ngroups\n\nPlayers\n\ninsights\n\nSeason\n\nsettings\n\nSettings\n\nDexter\n913 pts \u00b7 Rank 1,895,538\nGW17 \u00b7 6d 0h\nHome\nGW17\nDeadline Sat 26 Dec 06:00 \u00b7 6d 0h left\nBank \u00a30.7M\n1 FT\nProjections fresh \u00b7 updated 2h 43m ago\n\nThis week\n\nMy team\n\nThis Week's 3 Decisions\nTransfer\nFREE HIT WEEK\nPlay the Free Hit (your squad comes back the GW after)\nCaptain\nHaaland\n2 \u00d7 5.94 xPts = 11.9 pts \u00b7 Safe Haaland (79% owned) \u00b7 No differential (under 10% owned) within 80% of the best captain's points \u24d8\nChips (expire after GW19)\nPLAY FH\n+7.1 pts with the plan's squad \u00b7 plan FH GW17 \u00b7 BB GW19\nWhat Needs Attention\n\nSquad looks clean for this gameweek.",
+     "console": [],
+     "failed": []
+    }
+   },
+   "first_load_seconds": 1.26,
+   "first_load_wall": 2.3,
+   "final_url": "http://localhost:8530/?team_id=5558831"
+  }
+ },
+ "finished": "2026-12-20 05:03:17"
+}

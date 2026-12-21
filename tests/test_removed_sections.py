@@ -2,6 +2,7 @@
 treated the triangular mode as the mean), "Captaincy Differential (vs Average Manager)" (it averaged your
 own squad, not the field), "Sell Price Breakdown" (a broken copy of the money table) and the Season
 Tracker's "Manager Scorecard" (the same % good as "Over 3 GWs")."""
+from conftest import goto
 import re
 
 import pytest
@@ -22,7 +23,7 @@ def _page(page):
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True
-    at.session_state["nav_page_radio"] = page
+    goto(at, page)
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     return at
