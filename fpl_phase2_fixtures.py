@@ -1,5 +1,5 @@
 """
-FPL AI Assistant — Phase 2: Fixture Run Analysis (v5)
+FPL Analytics — Phase 2: Fixture Run Analysis (v5)
 =====================================================================
 Changes over v4 (8 new improvements):
 
