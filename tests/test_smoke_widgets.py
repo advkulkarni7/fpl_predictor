@@ -199,11 +199,10 @@ def test_fixture_planner_rates_fixtures_by_position(tmp_path, monkeypatch, fresh
     assert not at.exception, [str(e.value) for e in at.exception]
 
     def heat(at):
-        for c in at.get("plotly_chart"):
-            z = json.loads(c.proto.spec)["data"][0].get("z")
-            if z:
-                return [v for row in z for v in row if v]   # 0 = blank
-        return []
+        """Every fixture's difficulty in the fixture grid (each cell says it: 'difficulty 4.2'; blanks have none)."""
+        import re
+        grid = " ".join(str(m.value) for m in at.markdown if "class='fl-fx'" in str(m.value))
+        return [float(v) for v in re.findall(r"difficulty (\d+(?:\.\d+)?)'", grid)]
 
     attack_view = heat(at)
     radio = next(r for r in at.radio if r.key == "fp_rate_for")
@@ -241,10 +240,10 @@ def test_a_near_tie_shows_a_close_call_without_confidence_or_risk(monkeypatch, f
     goto(at, "Transfer Planner")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    banner_src = next(str(m.value) for m in at.markdown if "Transfer Decision" in str(m.value))
+    banner_src = next(str(m.value) for m in at.markdown if "kpi-label'>Transfer<" in str(m.value))   # the call card
     assert "\n" not in banner_src, "a blank line in the banner turns the rest into raw HTML text (I-DL-2)"
-    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    banner = re.search(r"kpi-label'>Transfer Decision</div>.*?</ul>", tp, re.S).group(0)
+    tp = html.unescape(" ".join(str(m.value) for m in at.markdown)).replace("\u00a0", " ")   # A5's unit spaces
+    banner = re.search(r"kpi-label'>Transfer</div>.*?</div></div>", tp, re.S).group(0)
     assert "CLOSE CALL \u2013 either is fine" in banner and "+0.1 pts for using now" in banner
     assert "CONFIDENCE" not in banner and "Risk:" not in banner
     goto(at, "Home")

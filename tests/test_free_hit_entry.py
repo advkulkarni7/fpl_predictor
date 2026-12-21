@@ -1,5 +1,5 @@
 """The Free Hit entry list on Use Chips (items 4-6): FPL's order, C / V, keep, minutes risk, ownership,
-the figures above it, the copy text, and the chip gains per week."""
+the figures above it, and the chip gains per week."""
 from __future__ import annotations
 
 from conftest import goto
@@ -62,9 +62,10 @@ def test_minutes_risk_flags_and_ownership():
 
 
 def test_ownership_reads_like_fpl_without_a_trailing_zero():
-    assert ui_html.owned_text(42.0) == "42% owned"
-    assert ui_html.owned_text(12.34) == "12.3% owned"
-    assert ui_html.owned_text(0.9) == "0.9% owned"
+    # the number and "owned" joined by a non-breaking space: a line never ends between them (layout check A5)
+    assert ui_html.owned_text(42.0) == "42%\u00a0owned"
+    assert ui_html.owned_text(12.34) == "12.3%\u00a0owned"
+    assert ui_html.owned_text(0.9) == "0.9%\u00a0owned"
     assert ui_html.owned_text(None) == "" and ui_html.owned_text(float("nan")) == ""
 
 
@@ -99,17 +100,6 @@ def test_the_html_list_fits_a_phone_and_says_the_risks_in_words():
         assert ui_html.ROTATION_TEXT in out
 
 
-def test_the_copy_text_lists_all_15_in_order():
-    pick, _ = _pick()
-    rows = chip_planner.free_hit_rows(pick, {int(pick.captain["player_id"])})
-    fh = {"best": pick.points, "own": 50.0, "gain": round(pick.points - 50.0, 1)}
-    text = ui_html.free_hit_copy_text(rows, GW, chip_planner.free_hit_summary(pick, fh, set()))
-    lines = [l for l in text.splitlines() if re.match(r"^(Sub \d: )?(GK|DEF|MID|FWD) ", l)]
-    assert len(lines) == 15
-    assert sum("(C)" in l for l in lines) == 1 and sum("(V)" in l for l in lines) == 1
-    assert "(C) keep" in text and "-0.0" not in text
-
-
 def test_chip_week_rows_show_each_chips_gain_and_its_planned_week():
     plan = {"horizon": [17, 18, 19, 20], "expires_gw": 19,
             "values": {"Free Hit": {17: {"gain": 6.8}, 18: {"gain": 3.1}, 19: {"gain": 3.5}},
@@ -142,11 +132,9 @@ def test_use_chips_shows_the_free_hit_entry_list():
     entry = next(str(m.value) for m in at.markdown if "Starting XI" in str(m.value))
     assert "Bench, in autosub order" in entry and "<table" not in entry
     assert entry.count("C captain") == 1 and entry.count("V vice") == 1
-    cost = re.search(r"Costs \*\*£(\d+\.\d)M\*\* of £(\d+\.\d)M · \*\*£(\d+\.\d)M left\*\* · (\d+) changes? from your squad", md)
+    cost = re.search(r"Costs \*\*£(\d+\.\d)M\*\* of £(\d+\.\d)M · \*\*£(\d+\.\d)M\s+left\*\* · (\d+) changes? from your squad", md)
     assert cost and float(cost.group(1)) <= float(cost.group(2)) + 1e-9
     assert any("Prices as of the last FPL update" in str(c.value) for c in at.caption)
-    code = "\n".join(str(c.value) for c in at.code)
-    assert len([l for l in code.splitlines() if re.match(r"^(Sub \d: )?(GK|DEF|MID|FWD) ", l)]) == 15
     # one figure: the gain above the list = the Free Hit's figure in the chip calls and in "Why this week",
     # and the two totals shown differ by exactly it
     line = re.search(r"Free Hit XI \*\*(\d+\.\d) pts\*\* vs \*\*(\d+\.\d)\*\* for your XI \(\*\*([+-]\d+\.\d)\*\*\)", md)
@@ -158,4 +146,4 @@ def test_use_chips_shows_the_free_hit_entry_list():
     if fh["Call"] == f"Play GW{week}":
         assert gain and fh["Why"].startswith(gain.group(1)), (gain, fh["Why"])
         assert f"\u25b6 {gain.group(1)}" in md
-    assert not re.search(r"(?<![\d.])-0\.0+(?!\d)", md + code)
+    assert not re.search(r"(?<![\d.])-0\.0+(?!\d)", md)
