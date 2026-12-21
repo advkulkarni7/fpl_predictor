@@ -41,6 +41,8 @@ MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
 PRICE_CHANGES_CSV = DATA_DIR / "price_changes.csv"     # FPL's price-change fields, append-only (Price watch backtest)
+FIXTURE_DETAILS_CSV = DATA_DIR / "fixture_details.csv"   # the model's numbers behind each player-fixture, next 6 GWs
+FIXTURE_DETAILS_MAX_BYTES = 600_000   # its cap: the hourly data job commits it, so it must stay small (~4,000 rows fit)
 PHOTOS_JSON = DATA_DIR / "photos.json"     # which FPL player photos and club logos load (photos.py; pages show only those)
 ODDS_JSON = DATA_DIR / "odds.json"     # the match odds the run used (next GW) and The Odds API's last call and credits
 PRICE_FIELDS = ["cost", "pct", "l0", "l1", "l2", "locked"]
@@ -158,6 +160,7 @@ def run_pipeline() -> dict:
     # On any failure the old model's values stay in place and the run is marked degraded.
     v2_info = {"status": "not run"}
     odds_record = None
+    fixture_details = None
     try:
         next_gw = int(current_gw) + 1
         prior_season = fpl_model_v2.prior_season_for(bootstrap)
@@ -169,6 +172,7 @@ def run_pipeline() -> dict:
         ppg90 = fpl_model_v2.ppg90_live(history_df, bootstrap)
         pred_df = fpl_model_v2.apply_next_gw_mix(pred_df, proj, ppg90, next_gw)
         odds_record = info.pop("odds_record", None)
+        fixture_details = info.pop("fixture_details", None)     # its own file, not the meta
         v2_info = {"status": "ok", "prior_season": prior_season, **info,
                    "players_with_v2": int(pred_df["xpts_v2"].notna().sum())}
         print(f"[{_iso_now()}] Model v2: {v2_info}")
@@ -235,7 +239,25 @@ def run_pipeline() -> dict:
         "tracking": tracking_info,
         "team_difficulty": custom_diff,
         "odds_record": odds_record if v2_info.get("status") == "ok" else None,
+        "fixture_details": fixture_details if v2_info.get("status") == "ok" else None,
     }
+
+
+def capped_csv(df: pd.DataFrame, max_bytes: int, score_col: str = "xpts") -> tuple[str, int]:
+    """The table as CSV text of at most max_bytes: when it's over, the players with the fewest expected points over
+    its weeks are left out until it fits. (text, players left out)."""
+    text = df.to_csv(index=False)
+    if len(text.encode("utf-8")) <= max_bytes or df.empty:
+        return text, 0
+    order = df.groupby("player_id")[score_col].sum().sort_values(ascending=False).index.tolist()
+    lo, hi = 0, len(order)           # the most players (best first) whose rows fit
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if len(df[df["player_id"].isin(order[:mid])].to_csv(index=False).encode("utf-8")) <= max_bytes:
+            lo = mid
+        else:
+            hi = mid - 1
+    return df[df["player_id"].isin(order[:lo])].to_csv(index=False), len(order) - lo
 
 
 def price_change_values(bootstrap: dict) -> dict[int, dict]:
@@ -354,6 +376,12 @@ def save_outputs(pipeline: dict) -> None:
     PIPELINE_META_JSON.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     if pipeline.get("odds_record") is not None:       # kept for the next run's 6-hour rule and the AI Analyst
         ODDS_JSON.write_text(json.dumps(pipeline["odds_record"], indent=1), encoding="utf-8")
+    details = pipeline.get("fixture_details")
+    if details is not None and not details.empty:    # for Why this captain and the player page (display only)
+        text, left_out = capped_csv(details, FIXTURE_DETAILS_MAX_BYTES)
+        FIXTURE_DETAILS_CSV.write_text(text, encoding="utf-8")
+        print(f"[{_iso_now()}] Fixture details: {len(text.encode('utf-8')) // 1024} KB"
+              + (f", {left_out} players with the fewest points left out to stay under the cap" if left_out else ""))
     try:    # history for a later Price watch backtest: never worth failing the run for
         n = append_price_changes(pipeline.get("bootstrap") or {})
         print(f"[{_iso_now()}] Price changes: {n} players' values changed")
