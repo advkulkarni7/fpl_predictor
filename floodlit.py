@@ -390,7 +390,11 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 [data-testid="stElementContainer"]:has(iframe[height="0"]) {{ position: absolute !important; width: 0; height: 0; overflow: hidden; }}
 /* a player's name with his club's shirt (ui_html.identity_html) */
 .entity-line {{ display: flex; align-items: center; gap: 10px; min-width: 0; }}
-.entity-line .fl-shirt {{ flex: 0 0 auto; }}
+.entity-line .fl-shirt, .entity-line .fl-photo {{ flex: 0 0 auto; }}
+/* FPL's player photos (only those the data job found load: photos.py) in a rounded frame, clubs' logos at the small
+   text's height beside the club's name */
+.fl-photo {{ border-radius: 10px; object-fit: cover; object-position: top; background: var(--fl-border); }}
+.fl-logo {{ vertical-align: -3px; margin-right: 4px; }}
 .fl-pname-sm {{ font-size: 16px; line-height: 22px; font-weight: 700; color: var(--fl-text); overflow-wrap: anywhere; }}
 /* the fixture difficulty grid (ui_html.fixture_grid_html): FPL's colours, every GW on a 360 px phone */
 .fl-fx table {{ width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3px; margin: 0 0 8px; }}

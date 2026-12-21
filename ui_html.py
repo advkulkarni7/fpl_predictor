@@ -540,10 +540,27 @@ def why_html(out_side: tuple[str, str, str], in_side: tuple[str, str, str], out_
             f"<td><b>{tot(in_rows):.1f}</b></td></tr></tfoot></table></div>")
 
 
-def identity_html(shirt: str, name: str, club: str, subtitle: str = "") -> str:
-    """A player's name with his club's shirt (shirts.shirt_svg), his club under it and an optional line."""
-    return (f"<div class='entity-line'>{shirt}<div class='fl-side-text'>"
-            f"<span class='fl-pname-sm'>{safe_text(name)}</span><span class='fl-small'>{safe_text(club)}</span>"
+PHOTO_ASPECT = 110 / 140   # FPL's player photos are 110 x 140 px
+LOGO_PX = 16               # a club's logo beside its name, at the small text's height
+
+
+def photo_html(url: str, height: int) -> str:
+    """A player's photo, `height` px tall (only for photos the data job found load: photos.py)."""
+    return (f"<img class='fl-photo' src='{safe_text(url)}' alt='' width='{round(height * PHOTO_ASPECT)}' "
+            f"height='{int(height)}'>")
+
+
+def logo_html(url: str, size: int = LOGO_PX) -> str:
+    """A club's logo beside its name (only logos the data job found load)."""
+    return f"<img class='fl-logo' src='{safe_text(url)}' alt='' width='{int(size)}' height='{int(size)}'>"
+
+
+def identity_html(picture: str, name: str, club: str, subtitle: str = "", logo: str = "") -> str:
+    """A player's name with his picture (photo or club shirt), his club under it (with its logo when given) and
+    an optional line."""
+    return (f"<div class='entity-line'>{picture}<div class='fl-side-text'>"
+            f"<span class='fl-pname-sm'>{safe_text(name)}</span>"
+            f"<span class='fl-small'>{logo_html(logo) if logo else ''}{safe_text(club)}</span>"
             + (f"<span class='fl-small'>{safe_text(nowrap_units(subtitle))}</span>" if subtitle else "") + "</div></div>")
 
 
@@ -698,7 +715,7 @@ def questions_left_html(left: int, cap: int) -> str:
 
 def player_details_html(name: str, shirt: str, club: str, position: str, price: float, sell: float | None,
                         start: str, flag: str, news: str, fixtures: list[tuple[str, str, str]],
-                        points: list[tuple[str, str]], news_rows: list[dict] | None = None) -> str:
+                        points: list[tuple[str, str]], news_rows: list[dict] | None = None, logo: str = "") -> str:
     """A player's details on Home's pitch: club and position, price now and selling price, start chance and
     FPL's flag, the next 3 fixtures with FPL's difficulty in words, projected points for the next 3 GWs, and
     his latest news facts (news.player_news) with their sources and times."""
@@ -710,7 +727,7 @@ def player_details_html(name: str, shirt: str, club: str, position: str, price: 
     money = f"Price now \u00a3{float(price):.1f}M" + (f" \u00b7 Sells for \u00a3{float(sell):.1f}M" if sell else "")
     return ("<div class='fpl-card fl-card fl-details'>"
             f"<div class='fl-details-head'>{shirt}<div><div class='fl-pname-big'>{safe_text(name)}</div>"
-            f"<div class='fl-small'>{safe_text(club)} \u00b7 {safe_text(position)}</div></div></div>"
+            f"<div class='fl-small'>{logo_html(logo) if logo else ''}{safe_text(club)} \u00b7 {safe_text(position)}</div></div></div>"
             f"<div class='fl-line'>{safe_text(money)}</div>"
             f"<div class='fl-line'>{safe_text(start)}"
             + (f" \u00b7 <span class='fl-warn'>{safe_text(flag)}</span>" if flag else "") + "</div>"
