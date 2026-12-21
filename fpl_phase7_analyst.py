@@ -128,6 +128,7 @@ Rules:
 - Every news fact you use names its source and time in brackets as the context gives them, e.g. (BBC, 2h ago) or (FPL, 3h ago). The app's figures are (app).
 - If the context has no recent news on a player you discuss, say "No news on <name> in the last 7 days."
 - If the context says "No confirmed news on <name>; there are unconfirmed reports in the News view.", start what you say about him with that sentence word for word, then answer from the app's figures and FPL's news for him as if there were no reports; never say what the reports might say or that they make him uncertain.
+- In a Free Hit week, call a player part of the Free Hit squad only if the FREE HIT SQUAD list names him; your other players sit that week out and come back after it.
 - The app's calls (transfer, captain, chips) are for the next deadline and come first. If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
 - Never invent a figure, a fact, a player or a date that isn't in the context.
 - End with one bold bottom line."""
@@ -296,6 +297,30 @@ def build_calls_context(calls: dict | None, chip_plan: str, next_gw: int) -> str
     return "\n".join(lines)
 
 
+def build_free_hit_context(free_hit: dict | None) -> str:
+    """In a Free Hit week, the Free Hit squad as Use Chips lists it (chip_planner.free_hit_rows and
+    free_hit_summary, the same figures): the only players the answer may call part of it."""
+    fh = free_hit or {}
+    rows, summ = fh.get("rows") or [], fh.get("summary") or {}
+    if not rows:
+        return ""
+    gw = fh.get("gw", "?")
+
+    def one(r):
+        tags = [{"C": "captain", "V": "vice"}.get(r.get("role"), ""), "keep" if r.get("keep") else ""]
+        slot = "" if r.get("slot") == "XI" else f"{r['slot']}: "
+        return (f"{slot}{r['pos']} {r['name']}" + (f" ({', '.join(t for t in tags if t)})" if any(tags) else "")
+                + f" {r['club']} £{float(r['price']):.1f}M {float(r['pts']):.1f} pts")
+    lines = [f"=== FREE HIT SQUAD, GW{gw} (app, the Chips page's list: the only players in the Free Hit squad; "
+             f"keep = also in your own squad) ==="]
+    if summ:
+        lines.append(f"GW{gw}: Free Hit XI {float(summ['total']):.1f} pts vs {float(summ['own_total']):.1f} for your XI "
+                     f"({ui_html._signed_1(summ['gain'])})")
+    lines.append("Starting XI: " + "; ".join(one(r) for r in rows if r.get("slot") == "XI"))
+    lines.append("Bench, in autosub order: " + "; ".join(one(r) for r in rows if r.get("slot") != "XI"))
+    return "\n".join(lines)
+
+
 def build_transfer_context(cards: list | None) -> str:
     """The plans on the Transfers page (transfer_view.plan_cards: the same cards, the same figures and words):
     each plan's total over the plan's weeks with hits taken off, Chosen or its gap to the chosen plan, and what
@@ -421,7 +446,7 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
                      chance_map: dict, deadline_status: dict, bootstrap: dict | None = None,
                      plan_cards: list | None = None, chip_plan: str = "", calls: dict | None = None,
                      news_data: dict | None = None, data_time: str = "", odds_data: dict | None = None,
-                     now: datetime | None = None) -> tuple[str, list[dict]]:
+                     now: datetime | None = None, free_hit: dict | None = None) -> tuple[str, list[dict]]:
     """(the prompt's context, the sources it holds with their times). The app's figures first, then the
     players the question is about, each with FPL's news and the collected facts."""
     now = now or datetime.now(timezone.utc)
@@ -434,6 +459,8 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
               + build_calls_context(calls, chip_plan, current_gw + 1), app),
              (build_squad_context(my_team, xi_result, bank_balance, free_transfers, available_chips, current_gw), []),
              ("=== RULES ===\n" + RULES_2026_27, [])]
+    if free_hit:                    # a Free Hit week: the Chips page's squad, before anything that could be cut
+        parts.insert(1, (build_free_hit_context(free_hit), []))
     if intent["about_transfer"] or intent["about_captain"]:
         parts.append((build_transfer_context(plan_cards), []))
 
@@ -585,7 +612,7 @@ def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame,
                 chance_map: dict, bootstrap: dict | None = None, chat_history: list | None = None,
                 plan_cards: list | None = None, chip_plan: str = "", calls: dict | None = None,
                 news_data: dict | None = None, team_id: int = 0, data_version: str = "",
-                data_time: str = "", odds_data: dict | None = None) -> dict:
+                data_time: str = "", odds_data: dict | None = None, free_hit: dict | None = None) -> dict:
     """An answer: {"answer", "sources": [{"name", "when"}], "busy", "cached", "tokens"}. A rate limit or a
     timeout gives the one busy line (never an exception); answers are cached per question, team and data
     version."""
@@ -598,7 +625,8 @@ def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame,
     deadline_status = get_deadline_status(bootstrap or {}, current_gw)
     context, sources = assemble_context(question, my_team, enriched_df, xi_result, bank_balance, free_transfers,
                                         available_chips, current_gw, chance_map, deadline_status, bootstrap,
-                                        plan_cards, chip_plan, calls, news_data, data_time, odds_data)
+                                        plan_cards, chip_plan, calls, news_data, data_time, odds_data,
+                                        free_hit=free_hit)
     try:
         reply = (call_gemini if _provider() == "gemini" else call_groq)(question, context, chat_history)
     except ai_client.AIBusy as exc:
