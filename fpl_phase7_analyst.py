@@ -100,6 +100,8 @@ CONTEXT_MAX_CHARS = 7000            # ~1,800 tokens of context at most
 MAX_PLAYERS_IN_CONTEXT = 5
 FACTS_PER_PLAYER = 3                # a player's latest 3 news facts
 SQUAD_NEWS_MAX = 6                  # an injury question: up to 6 squad players with a flag or news
+# A player with only News-view facts (news.unconfirmed_only): the analyst points there and never repeats them
+UNCONFIRMED = "No confirmed news on {name}; there are unconfirmed reports in the News view."
 STALE_NEWS_HOURS = 48               # news older than this is called out as older
 DEADLINE_URGENT_HOURS = 3           # hours before deadline = urgent mode
 DEADLINE_CAUTION_HOURS = 24         # hours before deadline = caution mode
@@ -123,6 +125,7 @@ Rules:
 - Match odds in the context are the bookmakers' chances for the next GW; cite them like news, e.g. (bookmakers via football-data, 3h ago).
 - Every news fact you use names its source and time in brackets as the context gives them, e.g. (BBC, 2h ago) or (FPL, 3h ago). The app's figures are (app).
 - If the context has no recent news on a player you discuss, say "No news on <name> in the last 7 days."
+- If the context says "No confirmed news on <name>; there are unconfirmed reports in the News view.", start what you say about him with that sentence word for word, then answer from the app's figures and FPL's news for him as if there were no reports; never say what the reports might say or that they make him uncertain.
 - The app's calls (transfer, captain, chips) are for the next deadline and come first. If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
 - Never invent a figure, a fact, a player or a date that isn't in the context.
 - End with one bold bottom line."""
@@ -361,6 +364,8 @@ def build_player_context(row: pd.Series, element: dict | None, news_data: dict, 
         for f in facts:
             lines.append(f"News: {f['fact']} ({f['source']}, {f['ago']})" + (f" [{f['flag']}]" if f["flag"] else ""))
             sources.append({"name": f["source"], "when": f["ago"]})
+    elif news.unconfirmed_only(news_data, int(row["player_id"]), now):
+        lines.append(UNCONFIRMED.format(name=name))      # never what they say: they're unconfirmed
     else:
         lines.append(f"No news on {name} in the last {news.KEEP_DAYS} days.")
     fx = [f"GW{g}: {row.get(f'gw{g}_opponent', '?')} ({'H' if row.get(f'gw{g}_home', 0) else 'A'})"
@@ -462,7 +467,8 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
     if intent["about_injury"]:
         flagged = [int(r["player_id"]) for _, r in my_team.iterrows()
                    if _chance(chance_map, r["player_id"]) < 100
-                   or news.player_news(news_data, int(r["player_id"]), now)]
+                   or news.player_news(news_data, int(r["player_id"]), now)
+                   or news.unconfirmed_only(news_data, int(r["player_id"]), now)]
         wanted += flagged[:SQUAD_NEWS_MAX]
     wanted = [p for p in dict.fromkeys(wanted) if p in rows.index][:MAX_PLAYERS_IN_CONTEXT]
     squad = set(my_team["player_id"].astype(int))
@@ -495,11 +501,11 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
 
 
 def sources_used(answer: str, sources: list[dict]) -> list[dict]:
-    """The sources the answer cites (by name, or a source's "cite" word), the app's figures always; all of
-    them when it cites none. Each as {name, when}."""
+    """The sources the answer cites (by name, or a source's "cite" word) and the app's figures always (alone
+    when it cites none: a source the answer didn't use is never listed). Each as {name, when}."""
     text = (answer or "").lower()
-    cited = [s for s in sources if s["name"] == "The app's figures" or s.get("cite", s["name"]).lower() in text]
-    return [{"name": s["name"], "when": s["when"]} for s in (cited if len(cited) > 1 else sources)]
+    return [{"name": s["name"], "when": s["when"]} for s in sources
+            if s["name"] == "The app's figures" or s.get("cite", s["name"]).lower() in text]
 
 
 # ─────────────────────────────────────────
