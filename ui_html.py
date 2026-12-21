@@ -103,8 +103,10 @@ def brand_html(name: str) -> str:
 
 
 def foot_html(name: str, status: str | None = None) -> str:
-    """A page's foot: the app's name, then the data status where the page shows it at its foot."""
-    return f"<div class='fl-foot'>{safe_text(name)}" + (f" \u00b7 {safe_text(status)}" if status else "") + "</div>"
+    """A page's foot: the app's name, then the data status where the page shows it at its foot (in its own span:
+    the layout check finds the status by its first words)."""
+    return (f"<div class='fl-foot'>{safe_text(name)}"
+            + (f" \u00b7 <span class='fl-status'>{safe_text(status)}</span>" if status else "") + "</div>")
 
 
 def money_line_html(bank: float, free_transfers: int) -> str:
