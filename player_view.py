@@ -38,10 +38,17 @@ def season_stats(element: dict) -> list[dict]:
     return rows
 
 
-def why_number(details: pd.DataFrame, pid: int, gw: int) -> dict | None:
+def shown_gap(parts_total: float, shown: float) -> float:
+    """What takes the model's parts to the xPts the page shows (that model rescaled to actual points and blended with
+    recent form): the difference of the two figures as the page rounds them, so its line adds up as written."""
+    return round(float(shown), 1) - round(float(parts_total), 1)
+
+
+def why_number(details: pd.DataFrame, pid: int, gw: int, shown: float) -> dict | None:
     """The model's parts of the player's number for GW gw: {"fixtures": [{"opp" (team id), "home", "p_start",
     "p_score", "p_assist", "team_cs", "exp_saves"}] (two in a double), "parts": [(label, points)] summed over his
-    fixtures, biggest first, parts under PART_SHOWN left out, "total": the model's figure (the parts' sum)}.
+    fixtures, biggest first, parts under PART_SHOWN left out, "total": the model's figure (the parts' sum), "shown":
+    the xPts the page shows, "gap": shown_gap from one to the other}.
     None when the details don't have him that GW (a blank, or the file not written yet)."""
     if details is None or details.empty or not {"player_id", "gw"} <= set(details.columns):
         return None
@@ -53,4 +60,6 @@ def why_number(details: pd.DataFrame, pid: int, gw: int) -> dict | None:
                  "exp_saves": float(r.exp_saves)} for r in rows.itertuples(index=False)]
     sums = {label: float(rows[col].sum()) for col, label in PART_LABELS.items() if col in rows.columns}
     parts = sorted(((k, v) for k, v in sums.items() if abs(v) >= PART_SHOWN), key=lambda kv: -abs(kv[1]))
-    return {"fixtures": fixtures, "parts": parts, "total": float(rows["xpts"].sum())}
+    total = float(rows["xpts"].sum())
+    return {"fixtures": fixtures, "parts": parts, "total": total, "shown": float(shown),
+            "gap": shown_gap(total, shown)}
