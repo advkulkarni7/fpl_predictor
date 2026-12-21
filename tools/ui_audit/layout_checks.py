@@ -47,6 +47,7 @@ CLS_LIMIT = 0.1             # Chromium's layout shift on a first load ("good" by
 LINE_TOLERANCE_PX = 8       # items whose tops differ by less than this are on the same line
 UNIT_WORDS = ("pts", "xPts", "GWs", "GW", "owned", "left")
 BAR_WIDTHS = range(640, 1921, 40)   # the top bar is checked at every one of these widths
+BAR_PHONE_WIDTHS = (360, 390, 430)  # and at the phone sizes, where it holds the team's name and the countdown
 SIZES = {   # name: (width, height, browser, phone)
     "360": (360, 800, "chromium", True), "390": (390, 844, "webkit", True), "430": (430, 932, "webkit", True),
     "768": (768, 1024, "chromium", False), "1024": (1024, 768, "chromium", False), "1366": (1366, 768, "chromium", False),
@@ -239,7 +240,10 @@ TOP_BAR_JS = r"""() => { const bar = document.querySelector('.st-key-fl_topbar')
   const tops = kids.map(k => { const q = k.getBoundingClientRect(); return (q.top + q.bottom) / 2; }).sort((a, b) => a - b);
   const lines = tops.length ? 1 + tops.filter((t, i) => i > 0 && t - tops[i - 1] > 8).length : 0;
   const leaves = [...bar.querySelectorAll('*')].filter(e => !e.children.length && e.offsetParent !== null && (e.innerText || '').trim() && e.getBoundingClientRect().width > 2);
-  const out = leaves.filter(e => { const q = e.getBoundingClientRect(); return q.right > r + 1 || q.left < l - 1; }).map(e => 'outside: ' + e.innerText.trim().slice(0, 20));
+  const boxes = leaves.concat([...bar.querySelectorAll('[data-testid="stPageLink"] a')].filter(e => e.offsetParent !== null));
+  const out = [...new Set(boxes)].filter(e => { const q = e.getBoundingClientRect();
+    return q.right > r + 1 || q.left < l - 1 || q.top < br.top - 1 || q.bottom > br.bottom + 1; })
+    .map(e => 'outside: ' + ((e.innerText || '').trim() || e.getAttribute('href') || e.tagName).slice(0, 20));
   const cut = leaves.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => 'cut: ' + e.innerText.trim().slice(0, 20));
   return (lines !== 1 ? [lines + ' lines'] : []).concat(out, cut); }"""
 
@@ -337,13 +341,14 @@ def check_pages(pw, base: str, team: int, size: str, pages=PAGES) -> dict:
 
 
 def check_top_bar(pw, base: str, team: int) -> list[str]:
-    """The top bar at every width from 640 to 1920 px: one line, everything inside it."""
+    """The top bar at every width from 640 to 1920 px and at the phone sizes: one line, everything inside it
+    (across and up and down: a tab taller than the bar sticks out)."""
     b, ctx = _context(pw, "1920")
     p = ctx.new_page()
     p.goto(_url(base, "", team))
     _idle(p)
     found = []
-    for w in BAR_WIDTHS:
+    for w in (*BAR_PHONE_WIDTHS, *BAR_WIDTHS):
         p.set_viewport_size({"width": w, "height": 800})
         time.sleep(0.25)
         found += [f"{w} px {x}" for x in p.evaluate(TOP_BAR_JS)]
