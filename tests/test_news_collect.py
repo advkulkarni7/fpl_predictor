@@ -207,6 +207,18 @@ def fake_fetch(fail=()):
     return fetch
 
 
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    """The real job waits GOOGLE_PAUSE_S between the clubs' searches; the tests don't."""
+    monkeypatch.setattr(cn, "GOOGLE_PAUSE_S", 0)
+
+
+def test_the_clubs_searches_are_spaced_out():
+    waits = []
+    cn.collect(bootstrap(), NOW, {}, fake_fetch(), waits.append)
+    assert len(waits) == len(bootstrap()["teams"]) - 1          # between searches, not before the first
+
+
 @pytest.fixture
 def files(tmp_path):
     meta = tmp_path / "pipeline_meta.json"

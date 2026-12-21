@@ -52,6 +52,7 @@ GOOGLE_QUERY = ('"{club}" (injury OR "team news" OR "ruled out" OR fitness OR su
                 'OR "press conference") when:1d')
 GOOGLE_PER_CLUB = 15            # the newest 15 results per club (the search gives up to 100)
 GOOGLE_OK_SHARE = 0.5           # Google News counts as "ok" when at least half the clubs' searches answer
+GOOGLE_PAUSE_S = 1.0            # between the clubs' searches (several runs in a row from one machine got 429s)
 REDDIT_TOKEN_URL = "https://www.reddit.com/api/v1/access_token"
 REDDIT_SEARCH_URL = "https://oauth.reddit.com/r/FantasyPL/search?"
 REDDIT_QUERY = 'title:"team news" OR title:"press conference" OR title:"injury news"'
@@ -96,7 +97,7 @@ def reddit_items(env: dict, fetch=http_get) -> tuple[list[dict], str]:
     return news.parse_reddit(fetch(REDDIT_SEARCH_URL + q, {"Authorization": f"Bearer {token}"})), "ok"
 
 
-def collect(bootstrap: dict, now: datetime, env: dict, fetch=http_get) -> tuple[list[dict], dict]:
+def collect(bootstrap: dict, now: datetime, env: dict, fetch=http_get, sleep=time.sleep) -> tuple[list[dict], dict]:
     """(every source's items, {source: "ok" | "failed" | "skipped (no keys)"})."""
     items = news.fpl_items(bootstrap, now)
     sources = {"fpl": "ok"}
@@ -108,7 +109,9 @@ def collect(bootstrap: dict, now: datetime, env: dict, fetch=http_get) -> tuple[
         except FETCH_ERRORS as exc:
             sources[feed] = _failed(feed, exc)
     answered = 0
-    for team in bootstrap.get("teams", []) or []:
+    for k, team in enumerate(bootstrap.get("teams", []) or []):
+        if k:
+            sleep(GOOGLE_PAUSE_S)
         q = GOOGLE_QUERY.format(club=team["name"])
         url = GOOGLE_NEWS_URL + urllib.parse.urlencode({"q": q, "hl": "en-GB", "gl": "GB", "ceid": "GB:en"})
         try:
@@ -240,7 +243,7 @@ def run(now: datetime, force: bool, env: dict, fetch=http_get, news_path: Path =
         _failed("fpl", exc)          # FPL down or updating: nothing can be matched; the next run retries
         return {"skipped": True, "meta_written": False}
     index = news.name_index(bootstrap)
-    collected, sources = collect(bootstrap, now, env, fetch)
+    collected, sources = collect(bootstrap, now, env, fetch, sleep)
     items = news.merge(old.get("items", []), collected, index, now)
     items, facts_info, usage = add_facts(items, index, env.get("GROQ_API_KEY", ""), old.get("ai_usage") or {},
                                          now, call, sleep)
