@@ -94,6 +94,23 @@ def test_clubs_refetched_when_a_fixture_first_counts_and_once_more_when_finished
     assert per_run == [[1, 2, 3], [], [1, 2, 3], [], []]   # A (players 1, 2) and B (3); C (4) never
 
 
+def test_a_fixture_only_a_new_players_rows_hold_still_refetches_its_clubs(monkeypatch):
+    """Main's cache on 21 Dec: three players new mid-gameweek were fetched with one row each of two provisional
+    GW16 fixtures; the clubs' other players had none. Rows of a fixture don't mean its clubs were fetched."""
+    calls = []
+    rounds = {1: [1, 2], 2: [1, 2], 3: [1, 2], 4: [1, 2], 5: [3]}
+    _fake_api(monkeypatch, rounds, calls)
+    b = boot()
+    b["elements"].append({"id": 5, "first_name": "P", "second_name": "5", "element_type": 3, "team": 2,
+                          "now_cost": 45, "status": "a", "selected_by_percent": "0.1"})
+    cached = p1._fetch_fresh_history(b)                # player 5 (club B) holds fixture 3; nobody else does
+    calls.clear()
+    rounds.update({1: [1, 2, 3], 2: [1, 2, 3], 3: [1, 2, 3]})
+    full, n = p1.update_history_incremental(cached, b, _fixtures("provisional"))
+    assert sorted(calls) == [1, 2, 3, 5]               # clubs A (1, 2) and B (3, 5)
+    assert full[full.fixture == 3]["player_id"].nunique() == 4
+
+
 def test_everyone_refetched_when_the_last_full_fetch_is_a_week_old(monkeypatch, tmp_path):
     calls = []
     rounds = {1: [1, 2], 2: [1, 2], 3: [1, 2], 4: [1, 2]}
