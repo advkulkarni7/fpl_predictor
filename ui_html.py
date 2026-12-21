@@ -257,19 +257,6 @@ def free_hit_list_html(rows: list[dict], start_help: str) -> str:
                          f"{head('Bench, in autosub order')}{bench}</div>")
 
 
-def free_hit_copy_text(rows: list[dict], gw: int, summary: dict) -> str:
-    """A plain-text copy of the Free Hit list to paste, or to follow on the FPL app."""
-    def line(r: dict) -> str:
-        tag = {"C": " (C)", "V": " (V)"}.get(r["role"], "") + (" keep" if r["keep"] else "")
-        return f"{r['pos']:<3} {r['name']} ({r['club']}) \u00a3{r['price']:.1f}M{tag}"
-    out = [f"Free Hit GW{gw}: {summary['total']:.1f} pts projected, \u00a3{summary['cost']:.1f}M of "
-           f"\u00a3{summary['budget']:.1f}M", ""]
-    out += [line(r) for r in rows if r["slot"] == "XI"]
-    out += ["", "Bench (goalkeeper, then subs in order):"]
-    out += [line(r) if r["slot"] == "Bench GK" else f"{r['slot']}: {line(r)}" for r in rows if r["slot"] != "XI"]
-    return "\n".join(out)
-
-
 def chip_weeks_html(rows: list[dict], chips: tuple[str, ...] = ("Free Hit", "Bench Boost")) -> str:
     """A small table of each chip's gain per GW (chip_planner.chip_week_rows), ▶ on the planned week."""
     cell = "padding:0.25rem 0.6rem; text-align:right; border-bottom:1px solid var(--line);"
