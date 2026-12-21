@@ -1,5 +1,5 @@
 """
-FPL AI Assistant: FPL API access, the per-player history cache and the old XGBoost model.
+FPL Analytics: FPL API access, the per-player history cache and the old XGBoost model.
 
   API        fetch_bootstrap / fixtures / current GW / my team / transfers / GW points, the
              free-transfer estimate, selling prices, the transfer scorecard
