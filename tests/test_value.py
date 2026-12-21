@@ -41,9 +41,13 @@ def test_rare_starters_are_not_likely_starters():
     assert best == 2, "the budget starter tops the value list, not the cheap bench player"
 
 
-def test_unknown_start_chance_does_not_hide_a_player():
+def test_an_unknown_start_chance_is_not_a_likely_starter():
     d = tm.add_value_columns(pool().drop(columns=[f"start_gw{g}" for g in range(16, 16 + tm.HORIZON_GWS)]))
-    assert d["likely_starter"].all()
+    assert d["start_horizon"].isna().all()
+    assert not d["likely_starter"].any(), "no start-chance data reads 'start chance unknown', not likely starter"
+    one = pool()
+    one.loc[one["player_id"] == 1, [f"start_gw{g}" for g in range(16, 16 + tm.HORIZON_GWS)]] = np.nan
+    assert list(tm.add_value_columns(one)["likely_starter"]) == [False, True, False, True]
 
 
 def test_differentials_rank_on_horizon_points_and_skip_rare_starters():
