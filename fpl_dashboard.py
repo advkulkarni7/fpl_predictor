@@ -3197,6 +3197,27 @@ if chip_plan and ON_BACKUP_MODEL:
 PLAN_PAGES = ("Home", "Transfer Planner", "Use Chips")
 
 
+def free_hit_squad(fh_gw: int, plan) -> tuple:
+    """The Free Hit squad for fh_gw as Use Chips shows it, for that page and the AI Analyst alike: (the pick, its
+    summary (chip_planner.free_hit_summary), its 15 rows (chip_planner.free_hit_rows)); the summary and rows are
+    None when no squad of 15 fits the money. plan: the week-by-week plan's chosen plan (planner.best_plan)."""
+    nxt = int(current_gw) + 1
+    fh = (((chip_plan or {}).get("free_hit") or {}).get(int(fh_gw))
+          or cached_free_hit(my_team, others, int(fh_gw), nxt, float(bank_balance)))
+    if fh.squad.empty:
+        return fh, None, None
+    own_sq, _ = planner.plan_squad_at(plan, int(fh_gw), my_team, others, float(bank_balance))
+    # that GW's Free Hit figure as the chip plan has it (the same squad: the plan's that GW), so the totals and
+    # gain are the figure Home and My Squad show; worked out here for a GW it lacks
+    fhv = ((((chip_plan or {}).get("values") or {}).get("Free Hit") or {}).get(int(fh_gw))
+           or chip_planner.gw_chip_values(own_sq, int(fh_gw), nxt, fh.points)["Free Hit"])
+    own_ids = set(own_sq["player_id"])
+    # FPL's flag is about the next GW only, so it shows for a Free Hit next GW
+    return (fh, chip_planner.free_hit_summary(fh, fhv, own_ids),
+            chip_planner.free_hit_rows(fh, own_ids, team_short_map, chance_map if int(fh_gw) == nxt else None,
+                                       ownership_map))
+
+
 def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | None, dict | None, bool]:
     """(the week-by-week plan, chip_planner's schedule as the plan plays it, whether a plan was made
     for this team and data): planned here only if compute is set, else read from the store."""
@@ -4678,22 +4699,10 @@ elif page == "Use Chips":
             render_section_header("Free Hit squad")
             _fh_default = _gws.index(_chip_gw["Free Hit"]) if _chip_gw.get("Free Hit") in _gws else 0
             _fh_gw = st.selectbox("Free Hit week", _gws, index=_fh_default, format_func=lambda g: f"GW{g}", key="uc_fh_gw")
-            _fh_next = int(current_gw) + 1
-            _fh = (((chip_plan or {}).get("free_hit") or {}).get(int(_fh_gw))
-                   or cached_free_hit(my_team, others, int(_fh_gw), _fh_next, float(bank_balance)))
-            _own_sq, _ = planner.plan_squad_at(_plan, int(_fh_gw), my_team, others, float(bank_balance))
-            # that GW's Free Hit figure as the chip plan has it (the same squad: the plan's that GW), so the
-            # totals and gain here are the figure Home and My Squad show; worked out here for a GW it lacks
-            _fhv = ((_values.get("Free Hit") or {}).get(int(_fh_gw))
-                    or chip_planner.gw_chip_values(_own_sq, int(_fh_gw), _fh_next, _fh.points)["Free Hit"])
-            if _fh.squad.empty:
+            _fh, _fh_sum, _fh_rows = free_hit_squad(int(_fh_gw), _plan)
+            if _fh_sum is None:
                 st.info(f"No Free Hit squad of 15 fits your money in GW{_fh_gw}.")
             else:
-                _own_ids = set(_own_sq["player_id"])
-                _fh_sum = chip_planner.free_hit_summary(_fh, _fhv, _own_ids)
-                # FPL's flag is about the next GW only, so it shows for a Free Hit next GW
-                _fh_rows = chip_planner.free_hit_rows(_fh, _own_ids, team_short_map,
-                                                      chance_map if int(_fh_gw) == _fh_next else None, ownership_map)
                 _whose = "the plan's squad that GW" if _plan is not None else "today's squad"
                 st.markdown(
                     f"GW{_fh_gw}: Free Hit XI **{_fh_sum['total']:.1f} pts** vs **{_fh_sum['own_total']:.1f}** for your XI "
@@ -5656,6 +5665,15 @@ elif page == "AI Analyst":
         week_plan, chip_plan, _planned = week_plan_and_chips(chip_plan, compute=True)
         # the Transfers page's plan cards (transfer_view.plan_cards): the AI quotes the page's own figures
         _calls, _plan_cards = {}, transfer_view.plan_cards(week_plan, PLAYER_NAMES)
+        # a Free Hit week (the chip plan plays it next GW, the week Use Chips shows): the same 15 as its list
+        _free_hit, _fh_week = None, next((int(r["gw"]) for r in (chip_plan or {}).get("plan", [])
+                                          if r.get("chip") == "Free Hit" and r.get("gw")), None)
+        if week_plan and _fh_week == int(current_gw) + 1:
+            try:
+                _, _fh_sum, _fh_rows = free_hit_squad(_fh_week, planner.best_plan(week_plan))
+                _free_hit = {"gw": _fh_week, "summary": _fh_sum, "rows": _fh_rows} if _fh_rows else None
+            except Exception:
+                logging.getLogger(__name__).exception("The Free Hit squad for the analyst failed")
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
             _trec, _treasons = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
@@ -5677,7 +5695,7 @@ elif page == "AI Analyst":
                     question=_question, my_team=my_team, enriched_df=enriched_df, xi_result=xi_result,
                     bank_balance=bank_balance, free_transfers=free_transfers, available_chips=available_chips,
                     current_gw=current_gw, chance_map=chance_map, bootstrap=bootstrap, chat_history=_history,
-                    plan_cards=_plan_cards, chip_plan=chip_plan_summary(chip_plan, gains=True), calls=_calls,
+                    plan_cards=_plan_cards, free_hit=_free_hit, chip_plan=chip_plan_summary(chip_plan, gains=True), calls=_calls,
                     news_data=NEWS, team_id=int(team_id_input or 0), odds_data=load_odds(),
                     data_version=(f"{(snapshot_meta or {}).get('created_at', '')}|{NEWS.get('updated')}"
                                   f"|{load_odds().get('fetched_at')}"),
