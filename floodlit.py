@@ -118,7 +118,8 @@ header[data-testid="stHeader"], [data-testid="stSidebar"], [data-testid="stSideb
    which is drawn new once this CSS applies, so nothing there moves either */
 [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-fl_top) {{
   width: 100% !important; margin-left: 0 !important; }}
-[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap)) {{ display: none !important; }}
+[data-testid="stLayoutWrapper"]:has(> .st-key-fl_top):not(:has(.fl-title, .fl-wait-wrap, .st-key-entry_gate_card)) {{
+  display: none !important; }}
 .st-key-fl_top {{ overflow: visible !important; }}
 [data-testid="stLayoutWrapper"]:has(> .st-key-fl_bars) {{ position: absolute !important; top: -{STREAMLIT_TOP_PX}px; left: 0;
   height: auto !important; z-index: 999980; }}
