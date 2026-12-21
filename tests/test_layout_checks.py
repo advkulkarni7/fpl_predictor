@@ -72,6 +72,27 @@ def test_the_top_bar_leaves_room_for_the_ai_analysts_tab():
     assert "overflow: hidden" in css.split(".fl-hdr-who {")[1].split("}")[0]           # the name ends in "..." first
 
 
+def test_the_top_bar_stays_at_the_top_on_laptops_and_the_phones_header_scrolls_away():
+    # it never stuck (Streamlit's wrappers): fixed from 640 px up, in line with the content; phones unchanged
+    css = floodlit.CSS
+    fixed = css.split(f"@media (min-width: {floodlit.PHONE_MAX_PX + 1}px) {{\n  .st-key-fl_topbar {{ position: fixed")
+    assert len(fixed) == 2 and fixed[1].startswith(f" !important; top: 0; width: min({floodlit.CONTENT_MAX_PX}px, 100vw)")
+    assert "position: sticky" not in css                          # the old rules that never worked are gone
+    phone = css.split(f"@media (max-width: {floodlit.PHONE_MAX_PX}px)")
+    assert all("position: fixed" not in part.split(".st-key-fl_topbar", 1)[-1].split("}")[0] for part in phone[1:])
+
+
+def test_the_scrolled_bar_rule():
+    ok = {"top": 0, "left": 83, "right": 1283, "scrolled": 600, "title": 107}
+    assert lc.sticky_problems(1366, ok, phone=False) == []
+    assert lc.sticky_problems(1366, {**ok, "top": -600}, phone=False) == ["1366 px: the top bar scrolled away (top -600)"]
+    assert lc.sticky_problems(1366, {**ok, "left": 90}, phone=False)[0].startswith("1366 px: the top bar isn't in line")
+    assert lc.sticky_problems(390, {**ok, "top": -600}, phone=True) == []
+    assert lc.sticky_problems(390, ok, phone=True) == ["390 px: the phone's header stayed at the top (0)"]
+    assert lc.sticky_problems(1366, {**ok, "scrolled": 0}, phone=False)[0].startswith("1366 px: the page didn't scroll")
+    assert "sticky_problems(w, p.evaluate(STICKY_JS)" in CHECKS_SRC.split("def check_top_bar(")[1].split("\ndef ")[0]
+
+
 def test_the_top_bar_check_sweeps_with_the_ai_analysts_tab_and_finds_what_is_clipped():
     assert "'clipped: '" in lc.TOP_BAR_JS
     assert "check_top_bar(pw, analyst_base, team, analyst=True)" in CHECKS_SRC.split("def run(")[1]
