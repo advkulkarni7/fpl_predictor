@@ -10,8 +10,9 @@ unit-tested in tests/test_layout_checks.py.
                             scrolled, the bar not at the top on a laptop (or not in line), or still there on a phone
   tab_rows           A4     a tab row on two lines, or its underline not under the selected tab
   card_overflow      H2/A3  text sticking out of its card
-  broken_images      T1     an image that didn't load: on the page, or any image request that failed or answered
-                            400+ (the tables draw theirs on a canvas, where the page can't see them)
+  broken_images      T1     an image that didn't load: on the page, or any image request of the page that failed,
+                            answered 400+ or was still loading IMAGE_WAIT_S after the page was idle (the tables draw
+                            theirs on a canvas, where the page can't see them)
   chart_text         F2/P2/S4/S5  chart labels overlapping each other or cut by the chart's edge
   table_scroll       T2/H12 a laptop table hiding columns behind a sideways scroll
   old_style          T3/F3/S1/C2/E2  Streamlit's metric cards, capitals or spaced-out labels, a coloured edge stripe
@@ -54,6 +55,8 @@ STICKY_WIDTHS = (640, 768, 1366, 1920)   # the top bar stays at the top when the
 STICKY_SCROLL_PX = 600              # how far the page is scrolled for that check
 SIDE_PX = 24                        # the bar reaches this far past the content on each side (floodlit.SIDE_PX)
 PHONE_GONE_PX = 30                  # a phone's header has scrolled away once its top is this far above the screen
+IMAGE_WAIT_S = 15                   # a page's images must finish loading within this after the page is idle (FPL's
+                                    # image server took up to ~5 s on 21 Dec; leaving a page earlier cut them off)
 SIZES = {   # name: (width, height, browser, phone)
     "360": (360, 800, "chromium", True), "390": (390, 844, "webkit", True), "430": (430, 932, "webkit", True),
     "768": (768, 1024, "chromium", False), "1024": (1024, 768, "chromium", False), "1366": (1366, 768, "chromium", False),
@@ -344,24 +347,56 @@ def _context(pw, size: str, cls: bool = False):
     return b, ctx
 
 
-def watch_images(page) -> list[str]:
-    """A list that collects every image request on the page that fails or answers 400+ (cleared per page by the
-    caller): what PAGE_JS can't see, as the tables draw their images on a canvas."""
-    failed: list[str] = []
-    page.on("response", lambda r: failed.append(f"{r.status} {r.url[:90]}")
-            if r.request.resource_type == "image" and r.status >= 400 else None)
-    page.on("requestfailed", lambda rq: failed.append(f"failed {rq.url[:90]}") if rq.resource_type == "image" else None)
-    return failed
+class ImageWatch:
+    """The image requests of the page shown (what PAGE_JS can't see, as the tables draw their images on a canvas):
+    those that fail or answer 400+, and those still loading. clear() before each page: a request the page before
+    started, cut off by leaving it, isn't this page's; settle() waits for this page's images."""
+
+    def __init__(self, page):
+        self.failed: list[str] = []
+        self.pending: dict = {}         # this page's image requests not finished yet: request -> URL
+        page.on("request", self._start)
+        page.on("requestfinished", self._end)
+        page.on("requestfailed", self._fail)
+        page.on("response", self._response)
+
+    def _start(self, rq) -> None:
+        if rq.resource_type == "image":
+            self.pending[rq] = rq.url
+
+    def _end(self, rq) -> None:
+        self.pending.pop(rq, None)
+
+    def _fail(self, rq) -> None:
+        if self.pending.pop(rq, None) is not None:
+            self.failed.append(f"failed {rq.url[:90]}")
+
+    def _response(self, r) -> None:
+        if r.request.resource_type == "image" and r.status >= 400 and r.request in self.pending:
+            self.failed.append(f"{r.status} {r.url[:90]}")
+
+    def clear(self) -> None:
+        """A new page: forget the last page's images (those still loading are cut off, not this page's)."""
+        self.failed.clear()
+        self.pending.clear()
+
+    def settle(self, page, timeout: float = IMAGE_WAIT_S) -> list[str]:
+        """Wait up to timeout s for this page's images; then every problem: failed, 400+, or still loading."""
+        t0 = time.time()
+        while self.pending and time.time() - t0 < timeout:
+            page.wait_for_timeout(200)          # (Playwright delivers the request events while it waits)
+        late = [f"still loading after {timeout:g} s: {u[:90]}" for u in self.pending.values()]
+        return sorted(set(self.failed)) + late
 
 
 def check_pages(pw, base: str, team: int, size: str, pages=PAGES) -> dict:
     """The page checks (PAGE_JS) on every page at one size, and the tab rows on the pages that have them."""
     b, ctx = _context(pw, size)
     p = ctx.new_page()
-    failed = watch_images(p)
+    images = ImageWatch(p)
     out = {}
     for name, path in pages.items():
-        failed.clear()
+        images.clear()
         p.goto(_url(base, path, team))
         _idle(p)
         found = p.evaluate(PAGE_JS, {**page_config(), "statusOptional": name == "more"})
@@ -379,7 +414,7 @@ def check_pages(pw, base: str, team: int, size: str, pages=PAGES) -> dict:
                 r = rows[k] if k < len(rows) else None
                 if r and (r["lines"] > 1 or not r["under"]):
                     found["tab_rows"].append(f"{r['sel']}: {r['lines']} lines, underline {'under' if r['under'] else 'not under'} it")
-        found["broken_images"] = found.get("broken_images", []) + sorted(set(failed))   # the tabs' images too
+        found["broken_images"] = found.get("broken_images", []) + images.settle(p)   # the tabs' images too
         out[name] = found
     b.close()
     return out
@@ -495,15 +530,15 @@ def check_other_teams(pw, base: str, teams, stub_base: str | None = None, stub_t
     for size in FIT_SIZES:
         b, ctx = _context(pw, size)
         p = ctx.new_page()
-        failed = watch_images(p)
+        images = ImageWatch(p)
         for name, url_base, team, extra, pages in states:
             for page, path in pages.items():
-                failed.clear()
+                images.clear()
                 p.goto(_url(url_base, path, team, extra))
                 _idle(p)
                 optional = name in ("entry", "abc") or page == "more"   # no data status before a team loads
                 found = p.evaluate(PAGE_JS, {**page_config(), "statusOptional": optional})
-                found["broken_images"] = found.get("broken_images", []) + sorted(set(failed))
+                found["broken_images"] = found.get("broken_images", []) + images.settle(p)
                 out.setdefault(size, {})[f"{name}/{page}"] = found
         b.close()
     for size in OTHER_SHIFT_SIZES:

@@ -263,3 +263,52 @@ def test_every_page_shows_the_data_status_once_no_photo_and_phone_rows_without_l
     for rows in (m for m in md if "class='fl-rows'" in m):
         assert not re.search(r"https?://|data:image", rows), (page, rows[:200])          # F1, P1
     assert not at.metric, page                                                           # S1, F3
+
+# ── Images the page's requests load (ImageWatch): this page's only, and none still loading ─────────────────
+
+class _FakePage:
+    """Playwright's page events, delivered by hand."""
+    def __init__(self):
+        self.handlers, self.waited = {}, 0
+
+    def on(self, event, fn):
+        self.handlers[event] = fn
+
+    def emit(self, event, x):
+        self.handlers[event](x)
+
+    def wait_for_timeout(self, ms):
+        self.waited += ms
+
+
+class _Request:
+    def __init__(self, url, kind="image"):
+        self.url, self.resource_type = url, kind
+
+
+class _Response:
+    def __init__(self, request, status):
+        self.request, self.status, self.url = request, status, request.url
+
+
+def test_image_watch_counts_this_pages_images_and_any_still_loading():
+    page = _FakePage()
+    watch = lc.ImageWatch(page)
+    before = _Request("https://img/before.png")
+    page.emit("request", before)
+    watch.clear()                                  # the next page
+    page.emit("requestfailed", before)             # cut off by leaving the page before: not this page's
+    ok, gone, missing, slow = (_Request(f"https://img/{n}.png") for n in ("ok", "gone", "404", "slow"))
+    script = _Request("https://app/a.js", kind="script")
+    for rq in (ok, gone, missing, slow, script):
+        page.emit("request", rq)
+    page.emit("requestfinished", ok)
+    page.emit("requestfailed", gone)
+    page.emit("response", _Response(missing, 404))
+    page.emit("requestfinished", missing)
+    page.emit("requestfailed", script)             # not an image
+    assert watch.settle(page, timeout=0.3) == ["404 https://img/404.png", "failed https://img/gone.png",
+                                               "still loading after 0.3 s: https://img/slow.png"]
+    assert page.waited > 0                         # it waited for the slow one before calling it
+    page.emit("requestfinished", slow)
+    assert watch.settle(page, timeout=0.3)[-1].startswith("failed")   # loaded now: only the real failures remain
