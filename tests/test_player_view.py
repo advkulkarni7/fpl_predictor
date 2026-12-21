@@ -83,6 +83,12 @@ def test_the_weeks_table_takes_the_player_pages_columns():
     assert "Moves" in ui_html.week_plan_html([{"GW": 17}])                            # the plan's default
 
 
+def test_the_details_card_leaves_room_below_it_for_its_buttons():
+    """Streamlit's markdown block pulls what follows up by 16 px: Plan a transfer sat on the details card's edge."""
+    import floodlit
+    assert f".st-key-fl_details .fl-details {{ margin: 0 0 {floodlit.MARKDOWN_PULL_PX}px !important; }}" in floodlit.CSS
+
+
 def test_the_player_page_is_a_linked_view_of_players():
     assert app_nav.page_of("players", "player") == "Player"
     assert "player" not in dict(app_nav.VIEWS["players"])                              # not in the switch

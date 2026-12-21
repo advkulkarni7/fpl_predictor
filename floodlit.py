@@ -219,7 +219,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 /* a player's details on the pitch: Close at the panel's top right (layout check H3) */
 .st-key-fl_details {{ position: relative; gap: 8px !important; margin: 4px 0 8px; }}
 .st-key-fl_details [class*="st-key-fl_close_"] {{ position: absolute !important; top: 14px; right: 14px; z-index: 2; width: auto !important; }}
-.st-key-fl_details .fl-details {{ margin: 0 !important; }}
+.st-key-fl_details .fl-details {{ margin: 0 0 {MARKDOWN_PULL_PX}px !important; }}   /* room for the pull: Plan a transfer sat on the card's edge */
 .st-key-fl_details .fl-details-head {{ padding-right: 112px; }}
 @media (max-width: {PHONE_MAX_PX}px) {{
   .st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip, .st-key-fl_tp_call, .st-key-fl_tp_focus {{
