@@ -356,8 +356,8 @@ def check_top_bar(pw, base: str, team: int) -> list[str]:
     return found
 
 
-def check_layout_shift(pw, base: str, team: int, size: str, pages=PAGES) -> list[str]:
-    """Chromium's layout shift on a first load of each page (a new browser each time)."""
+def check_layout_shift(pw, base: str, team: int | str | None, size: str, pages=PAGES) -> list[str]:
+    """Chromium's layout shift on a first load of each page (a new browser each time; no team: the entry screen)."""
     if SIZES[size][2] != "chromium":
         return []
     found = []
@@ -428,7 +428,8 @@ def check_safe_area(pw, base: str, team: int) -> list[str]:
 
 def check_other_teams(pw, base: str, teams, stub_base: str | None = None, stub_team: int | None = None) -> dict:
     """The page checks for the other teams and states at FIT_SIZES (each team's pages, the entry screen, a bad ID
-    and, with a stub app, the stub weeks' pages), and each team's layout shift at OTHER_SHIFT_SIZES.
+    and, with a stub app, the stub weeks' pages), and the layout shift at OTHER_SHIFT_SIZES of each team's pages,
+    the entry screen and a bad ID's.
     {size: {"state/page": {check: [problems]}}}, the shape run() gives under "sizes"."""
     states = [(str(t), base, t, "", PAGES) for t in teams]
     states += [("entry", base, None, "", {"home": ""}), ("abc", base, "abc", "", {"home": ""})]
@@ -450,6 +451,9 @@ def check_other_teams(pw, base: str, teams, stub_base: str | None = None, stub_t
     for size in OTHER_SHIFT_SIZES:
         for t in teams:
             out.setdefault(size, {})[f"{t}/pages"] = {"layout_shift": check_layout_shift(pw, base, t, size)}
+        for name, team in (("entry", None), ("abc", "abc")):
+            out.setdefault(size, {}).setdefault(f"{name}/home", {})["layout_shift"] = check_layout_shift(
+                pw, base, team, size, {"home": ""})
     return out
 
 

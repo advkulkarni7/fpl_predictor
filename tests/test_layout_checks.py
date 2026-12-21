@@ -46,6 +46,7 @@ def test_the_checks_also_cover_the_other_teams_and_states():
     other = CHECKS_SRC.split("def check_other_teams(")[1].split("\ndef ")[0]
     assert '("entry", base, None' in other and '("abc", base, "abc"' in other and "STUB_WEEKS" in other
     assert "check_layout_shift(pw, base, t, size)" in other
+    assert '(("entry", None), ("abc", "abc"))' in other and 'check_layout_shift(\n                pw, base, team, size, {"home": ""})' in other
     assert all(lc.SIZES[s][2] == "chromium" for s in lc.OTHER_SHIFT_SIZES)       # WebKit can't measure layout shift
     assert set(lc.STUB_PAGES) <= set(lc.PAGES)
 
