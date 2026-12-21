@@ -55,7 +55,7 @@ def test_the_checks_also_cover_the_other_teams_and_states():
 
 def test_the_top_bar_keeps_its_height_in_its_slot():
     # in the bars' slot Streamlit's flex: 1 1 0% shrank the bar to 37 px and the 44 px tabs stuck out of it
-    bar = floodlit.CSS.split(".st-key-fl_topbar { position: sticky;")[1].split("}")[0]
+    bar = floodlit.CSS.split(".st-key-fl_topbar { z-index: 999980;")[1].split("}")[0]   # the bar's own rule
     assert f"height: {floodlit.BAR_PX}px" in bar and "flex: 0 0 auto !important" in bar
     assert floodlit.BAR_PX >= floodlit.TAP_PX
 
