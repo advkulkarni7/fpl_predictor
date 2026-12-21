@@ -40,9 +40,7 @@ DIRECT_FEEDS = (FPL_FEED, "bbc", "sky", "guardian", "espn")
 TYPES = ("injury", "suspension", "return", "rotation", "transfer", "other")
 STATUSES = ("out", "doubtful", "back in training", "fit")
 WORRYING = ("out", "doubtful")       # a status FPL should be flagging
-# the facts Home shows (Worth a look, the captain card): availability, not "scores twice"
-HOME_TYPES = ("injury", "suspension", "return", "rotation", "transfer")
-FPL_NO_FLAG = 100                    # FPL's chance of playing for a player with no news
+FPL_NO_FLAG = 100                   # FPL's chance of playing for a player with no news
 
 # Other names the press uses for each club, by FPL's name (FPL's own names are matched too). The odds
 # sources name the clubs the same ways.
@@ -423,6 +421,8 @@ NEGATION_FILLERS = {"a", "an", "the", "any", "big", "major", "serious", "real", 
                     "immediate", "fresh", "new", "further", "long", "term", "injury", "fitness", "cause", "for",
                     "much", "too", "of", "be", "been", "being", "ruled", "considered", "seen", "as"}
 NEGATION_GAP = 3
+# Besides a status, a suspension the headline names shows where decisions are made (backs_status)
+SUSPENSION_WORDS = ("suspended", "suspension", "ban", "banned", "red card", "sent off")
 
 
 def check_answer(entry: dict, item: dict, index: NameIndex) -> dict:
@@ -621,16 +621,28 @@ def confirmed(item: dict, claims: set) -> bool:
     return item.get("feed") in DIRECT_FEEDS or _says(item) in claims
 
 
+def backs_status(item: dict) -> bool:
+    """The fact's headline backs its status (out, doubtful, back in training or fit, in STATUS_WORDS, not
+    negated: checked again here, so older facts follow today's rules) or names a suspension. 'Gakpo: comes
+    back' and 'Rashford: starts' don't."""
+    head = norm(item.get("headline"))
+    if any(says(head, w) for w in STATUS_WORDS.get(item.get("status"), ())):
+        return True
+    return item.get("type") == "suspension" and any(says(head, w) for w in SUSPENSION_WORDS)
+
+
 def facts(data: dict, now: datetime, hours: float = KEEP_DAYS * 24, with_fpl: bool = False,
-          confirmed_only: bool = False) -> list[dict]:
-    """Checked facts from the last `hours`, newest first (FPL's own items only when asked for; with
-    confirmed_only, only the ones FPL or a direct source backs: see confirmed)."""
+          decisions: bool = False) -> list[dict]:
+    """Checked facts from the last `hours`, newest first (FPL's own items only when asked for). With
+    decisions, only what may show where decisions are made (Home, a player's details, the captain card, the AI
+    Analyst): FPL or a direct source backs it (confirmed) and its headline backs a status (backs_status);
+    everything else shows in the News view only."""
     since = now - timedelta(hours=hours)
-    claims = direct_claims(data) if confirmed_only else None
+    claims = direct_claims(data) if decisions else None
     return sorted((it for it in data.get("items", []) or []
                    if it.get("state") == "fact" and (with_fpl or it.get("feed") != FPL_FEED)
                    and (parse_time(it.get("published")) or since) > since
-                   and (claims is None or confirmed(it, claims))),
+                   and (claims is None or (confirmed(it, claims) and backs_status(it)))),
                   key=lambda it: str(it.get("published")), reverse=True)
 
 
@@ -644,20 +656,20 @@ def news_row(item: dict, now: datetime, fpl_chance=None, backed: bool = True) ->
 
 
 def player_news(data: dict, player_id: int, now: datetime, fpl_chance=None, limit: int = PANEL_FACTS) -> list[dict]:
-    """A player's latest backed facts (last KEEP_DAYS, FPL's own news aside: the panel shows it already)."""
-    rows = [it for it in facts(data, now, confirmed_only=True) if it.get("player_id") == int(player_id)]
+    """A player's latest facts for decisions (last KEEP_DAYS, FPL's own news aside: the panel shows it already)."""
+    rows = [it for it in facts(data, now, decisions=True) if it.get("player_id") == int(player_id)]
     return [news_row(it, now, fpl_chance) for it in rows[:limit]]
 
 
 def ahead_of_fpl(data: dict, squad_ids, elements: list[dict], now: datetime) -> list[dict]:
-    """For Worth a look: each squad player's latest backed availability fact (HOME_TYPES) from the last
-    RECENT_HOURS that is newer than FPL's last update for him (bootstrap's news_added), most recent first."""
+    """For Worth a look: each squad player's latest fact for decisions (facts) from the last RECENT_HOURS that
+    is newer than FPL's last update for him (bootstrap's news_added), most recent first."""
     by_id = {int(e["id"]): e for e in elements or []}
     mine = {int(x) for x in squad_ids}
     out, done = [], set()
-    for it in facts(data, now, RECENT_HOURS, confirmed_only=True):
+    for it in facts(data, now, RECENT_HOURS, decisions=True):
         pid = it.get("player_id")
-        if it.get("type") not in HOME_TYPES or pid is None or pid in done or int(pid) not in mine:
+        if pid is None or pid in done or int(pid) not in mine:
             continue
         e = by_id.get(int(pid), {})
         fpl_time = parse_time(e.get("news_added"))
@@ -697,12 +709,12 @@ def view_rows(data: dict, now: datetime, elements: list[dict], teams: list[dict]
 
 
 def captain_news(data: dict, captain_id, vice_id, elements: list[dict], now: datetime) -> str:
-    """One line for the captain card: the latest backed availability fact on the captain or vice-captain from
+    """One line for the captain card: the latest fact for decisions (facts) on the captain or vice-captain from
     the last RECENT_HOURS ('Saka: hamstring, out 2-3 weeks · BBC · 2h ago'), or ''."""
     ids = {int(x) for x in (captain_id, vice_id) if x is not None}
     chance = {int(e["id"]): e.get("chance_of_playing_next_round") for e in elements or []}
-    for it in facts(data, now, RECENT_HOURS, confirmed_only=True):
-        if it.get("player_id") in ids and it.get("type") in HOME_TYPES:
+    for it in facts(data, now, RECENT_HOURS, decisions=True):
+        if it.get("player_id") in ids:
             row = news_row(it, now, chance.get(int(it["player_id"])))
             return " \u00b7 ".join(x for x in (row["fact"], row["source"], row["ago"]) if x) + (
                 f". {row['flag']}" if row["flag"] else "")
