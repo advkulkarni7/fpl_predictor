@@ -340,7 +340,8 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-weeks tbody th {{ font-weight: 700; white-space: nowrap; }}
 .fl-weeks tbody tr:last-child th, .fl-weeks tbody tr:last-child td {{ border-bottom: 0 !important; }}
 .fl-weeks td[data-k="Moves"] {{ width: 45%; }}
-.fl-weeks td[data-k="Free transfers"], .fl-weeks td[data-k="Points"], .fl-weeks td[data-k="Hit"] {{ text-align: right; white-space: nowrap; }}
+.fl-weeks td[data-k="Free transfers"], .fl-weeks td[data-k="Points"], .fl-weeks td[data-k="Hit"],
+.fl-weeks td[data-k="xPts"], .fl-weeks td[data-k="Starts"] {{ text-align: right; white-space: nowrap; }}
 .fl-why-heads {{ display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
   margin-bottom: 8px; }}
 .fl-why-who {{ display: inline-flex; align-items: center; gap: 8px; min-width: 0; }}

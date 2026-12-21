@@ -79,6 +79,7 @@ import shirts      # noqa: E402
 import photos      # noqa: E402  FPL's photos and logos, where they load (data/photos.json)
 import team_view   # noqa: E402
 import captain_view   # noqa: E402  Why this captain, from the data job's fixture details
+import player_view    # noqa: E402  the player page's season, weeks and Why this number
 import transfer_view   # noqa: E402
 import news        # noqa: E402  the news facts (display only: no figure or call uses them)
 
@@ -2630,9 +2631,9 @@ def team_link_params(team_id: int | None = None) -> dict:
     return {"team_id": str(tid)} if tid > 0 else {}
 
 
-def go_to(section_key: str) -> None:
-    """Open a section from code (a button), keeping the team in the URL."""
-    st.switch_page(NAV_PAGES[section_key], query_params=team_link_params())
+def go_to(section_key: str, **params: str) -> None:
+    """Open a section from code (a button), keeping the team in the URL; params: more of the URL (view, player)."""
+    st.switch_page(NAV_PAGES[section_key], query_params={**team_link_params(), **params})
 
 
 if not bool(st.session_state.get("entry_gate_done", False)):
@@ -3063,14 +3064,14 @@ if section == "transfers":
 
 def render_view_switch(section_key: str, current: str | None) -> None:
     """Home's and Players' two views as a switch; the choice goes in the URL (?view=) and only the chosen
-    view's code runs."""
+    view's code runs. On a view a link opens (a player's page) none is selected: any of them goes back."""
     views = dict(app_nav.VIEWS.get(section_key, ()))
     if not views:
         return
     # a radio drawn as a switch (AppTest can't rerun st.segmented_control in Streamlit 1.53); keyed by the
     # view shown, so Back or a link that changes ?view= shows the right one selected
     keys = list(views)
-    choice = st.radio("View", keys, index=keys.index(current) if current in keys else 0, format_func=views.get,
+    choice = st.radio("View", keys, index=keys.index(current) if current in keys else None, format_func=views.get,
                       horizontal=True, key=f"view_{section_key}_{current}", label_visibility="collapsed")
     if choice and choice != current:
         st.query_params["view"] = choice
@@ -3296,6 +3297,17 @@ def player_row(pid) -> pd.Series | None:
         if not hit.empty:
             return hit.iloc[0]
     return None
+
+
+def week_points(row, gw: int) -> float:
+    """A player's projected points for GW gw: his xPts for the next GW, the data job's proj_gw{gw} after it (0 when
+    missing). Home's player details and the player page both show these."""
+    if int(gw) == NEXT_GW:
+        return _xpts(row)
+    try:
+        return float(row.get(f"proj_gw{int(gw)}") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def start_text_of(pid) -> str:
@@ -3674,8 +3686,7 @@ if page == "Home":
         fx = team_view.next_fixtures(_fixtures_list, int(row.get("team_id") or 0), _detail_gws, _team_short_name)
         fixtures = [(f"GW{g}", team_view.fixture_text(fx[g]),
                      " + ".join(team_view.fdr_text(f.difficulty) for f in fx[g]) or "\u2014") for g in _detail_gws]
-        points = [(f"GW{g}", f"{(_xpts(row) if g == NEXT_GW else float(row.get(f'proj_gw{g}') or 0.0)):.1f}")
-                  for g in _detail_gws]
+        points = [(f"GW{g}", f"{week_points(row, g):.1f}") for g in _detail_gws]
         sell = row.get("sell_price") if pid in set(my_team["player_id"]) else None
         # Close sits at the panel's top right, beside the player tapped, so it is never under the phone's tab
         # bar (layout check H3); Plan a transfer under the details
@@ -3693,6 +3704,8 @@ if page == "Home":
             st.session_state["transfer_focus_player"] = row["player_name"]
             st.session_state["_scroll_top"] = True     # Transfers opens at its top, the focus panel first
             go_to("transfers")
+        if st.button("Player page", key=f"fl_page_{pid}", type="tertiary", width="stretch", icon=":material/person:"):
+            go_to("players", view="player", player=str(pid))     # his season, next 8 GWs and Why this number
 
     with _left, st.container(key="fl_home_team"):
         st.markdown("<div class='fl-card-title'>My team</div>", unsafe_allow_html=True)
@@ -5682,6 +5695,52 @@ elif page == "More":
 
 elif page == "News":
     render_news_view()
+
+elif page == "Player":
+    PLAYER_PICTURE_PX = 64       # the player page's photo: larger than the details panel's 44, as it heads the page
+    # The player page (overnight 21 Dec, step 6): his season so far, his next PLAYER_WEEKS GWs with start chances and
+    # the model's parts of next GW's number. Opened from a player's details on Home (?view=player&player=ID); any
+    # player can be picked here (the captain when none is asked for). Display only.
+    _pool = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id")
+    _ids = _pool.sort_values("player_name", key=lambda c: c.astype(str).str.lower())["player_id"].astype(int).tolist()
+    try:
+        _pid = int(st.query_params.get("player"))
+    except (TypeError, ValueError):
+        _pid = None
+    if _pid not in set(_ids):
+        _cap_row = xi_result.get("captain") if xi_result else None
+        _pid = int(_cap_row["player_id"]) if _cap_row is not None and int(_cap_row["player_id"]) in set(_ids) \
+            else (_ids[0] if _ids else None)
+    if _pid is None:
+        st.info("No players in today's data.")
+    else:
+        _club = dict(zip(_pool["player_id"].astype(int), pd.to_numeric(_pool["team_id"], errors="coerce")))
+        _choice = st.selectbox("Player", _ids, index=_ids.index(_pid), key=f"fl_pick_player_{_pid}",
+                               format_func=lambda p: f"{PLAYER_NAMES.get(p, p)} ({team_short_map.get(_club.get(p), '')})")
+        if _choice != _pid:
+            st.query_params["player"] = str(_choice)
+            st.rerun()
+        _row = player_row(_pid)
+        _elem = next((e for e in bootstrap.get("elements", []) if int(e["id"]) == _pid), {})
+        _club_name = str(_row.get("team_name", ""))
+        _sub = (f"{_row.get('position', '')} \u00b7 \u00a3{float(_row.get('price', 0) or 0):.1f}M \u00b7 "
+                f"{ui_html.start_text(start_chance(_row))}")
+        _flag = ui_html.fpl_flag_text(chance_map.get(_pid))
+        st.markdown(f"<div class='fpl-card fl-card'>{ui_html.identity_html(picture_of(_pid, PLAYER_PICTURE_PX), PLAYER_NAMES.get(_pid, str(_row['player_name'])), _club_name, _sub, LOGO_BY_CLUB.get(_club_name, ''))}"
+                    + (f"<div class='fl-small'><span class='fl-warn'>{_safe_text(_flag)}</span> {_safe_text(news_map.get(_pid) or '')}</div>" if _flag else "")
+                    + "</div>", unsafe_allow_html=True)
+        st.markdown(ui_html.season_stats_html(player_view.season_stats(_elem)), unsafe_allow_html=True)
+        _gws = list(range(NEXT_GW, NEXT_GW + player_view.PLAYER_WEEKS))
+        _fx = team_view.next_fixtures(_fixtures_records(), int(_row.get("team_id") or 0), _gws, team_short_map)
+        _weeks = [{"GW": g, "Opponent": team_view.fixture_text(_fx[g]), "xPts": f"{week_points(_row, g):.1f}",
+                   "Starts": ui_html.start_text(start_chance(_row, g)).removeprefix("Starts ")} for g in _gws]
+        st.markdown(f"<div class='fl-card-title'>Next {player_view.PLAYER_WEEKS} GWs</div>"
+                    + ui_html.week_plan_html(_weeks, ui_html.PLAYER_WEEK_FIELDS), unsafe_allow_html=True)
+        _details = _fixture_details(str(FIXTURE_DETAILS_PATH),
+                                    FIXTURE_DETAILS_PATH.stat().st_mtime if FIXTURE_DETAILS_PATH.exists() else 0.0)
+        st.markdown(ui_html.why_number_html(player_view.why_number(_details, _pid, NEXT_GW), _xpts(_row), team_short_map,
+                                            NEXT_GW, ui_html.NO_GAME if not _fx[NEXT_GW] else ui_html.DETAILS_MISSING),
+                    unsafe_allow_html=True)
 
 elif page == "AI Analyst":
     # The analyst answers from the app's figures, FPL's news and the collected news facts (fpl_phase7_analyst),
