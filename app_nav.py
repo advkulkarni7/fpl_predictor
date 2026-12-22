@@ -95,6 +95,17 @@ def laptop_tabs(analyst_ready: bool) -> list[str]:
         k for k in more_items(analyst_ready) if k != LAPTOP_GEAR]
 
 
+CLOUD_HOST_SUFFIX = ".streamlit.app"   # Streamlit Community Cloud's apps: its badge and the owner's avatar sit fixed
+                                       # over the page's foot (audit A9-01)
+
+
+def on_streamlit_cloud(address: str | None) -> bool:
+    """Whether Streamlit Community Cloud serves the app, from the app's own address (st.context.url or its Host
+    header): a host under .streamlit.app. Local (localhost, an IP) and any other host: False."""
+    host = str(address or "").strip().lower().split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    return host.endswith(CLOUD_HOST_SUFFIX) and len(host) > len(CLOUD_HOST_SUFFIX)
+
+
 FPL_ENTRY_LINK = re.compile(r"/entry/(\d+)")    # fantasy.premierleague.com/entry/<ID>/event/16
 
 

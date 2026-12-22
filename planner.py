@@ -62,6 +62,7 @@ HIT_MARGIN = 2.0          # points over the horizon a plan with a hit next GW mu
                           # without one. Replay (MODEL_CHECK.md): 2 ties with 0 and beats 4 and 6, none clearly
                           # helps; 2 stops the closest hits without costing points
 CHIPS = ("Wildcard", "Free Hit", "Bench Boost", "Triple Captain")
+CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC", "Wildcard": "WC"}
 PLACEMENTS_MAX = 24       # expiring chips' placements re-solved (chip_placements): every one up to this (2 chips
                           # over 5 GWs, 3 over 4); past it the best by chip_planner's per-week gains, and each
                           # Wildcard week's best (the Wildcard has no per-week figure)
@@ -901,6 +902,23 @@ def let_expire_text(let: dict) -> str:
             + (f": {plan_gain_text(let['plan'])}" if let.get("plan") else ""))
 
 
+def not_played_text(r: dict, rows: list[dict], expires: int | None) -> str:
+    """An expiring chip the plan doesn't play (a chip_plan_after row), in words Chips and the AI Analyst share: 'still
+    yours until it expires after GW19. The plan doesn't play it, because every week before then has a better chip (WC
+    GW17, TC GW18, BB GW19).' (the AI read 'let it expire' as 'has expired', batch 3); a chip let expire or gaining
+    nothing says why. rows: the plan's chip rows, for the weeks the other chips take."""
+    if r.get("let_expire"):
+        why = let_expire_text(r["let_expire"])
+    elif r.get("no_gain"):
+        why = "it won't gain anything before then"
+    else:
+        better = [f"{CHIP_SHORT.get(x['chip'], x['chip'])} GW{x['gw']}" for x in rows
+                  if x.get("gw") and (expires is None or int(x["gw"]) <= int(expires))]
+        why = (f"every week before then has a better chip ({', '.join(better)})" if better
+               else "no week before then has room for it")
+    return f"still yours until it expires after GW{expires}. The plan doesn't play it, because {why}."
+
+
 def chip_calls(result: dict | None, chip_plan: dict | None, have: dict[str, int]) -> list[dict]:
     """One row per chip you have: {"chip", "call" ("Play GWx", "Hold" or "Let it expire"), "reason"}, from
     chip_planner's schedule as the plan plays it (chip_plan_after: its figures on the plan's squad)."""
@@ -926,8 +944,8 @@ def chip_calls(result: dict | None, chip_plan: dict | None, have: dict[str, int]
                 call, reason = "Let it expire", f"Won't gain anything before it expires after GW{r['expires_gw']}"
             elif r.get("expires_gw"):
                 call = "Let it expire"
-                reason = (f"No week left for it before it expires after GW{r['expires_gw']}: "
-                          "the chips in those weeks score more")
+                reason = not_played_text(r, list(by_chip.values()), r["expires_gw"])
+                reason = reason[0].upper() + reason[1:]
             else:
                 call, reason = "Hold", "Not in the plan's weeks"
         rows.append({"chip": c, "call": call, "reason": reason})
