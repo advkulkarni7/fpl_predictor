@@ -44,14 +44,8 @@ def _load_last_team_id() -> int | None:
 
     Returns None if the parameter is absent or invalid.
     """
-    try:
-        raw = st.query_params.get("team_id", "")
-        digits_only = "".join(ch for ch in str(raw).strip() if ch.isdigit())
-        if digits_only and int(digits_only) > 0:
-            return int(digits_only)
-    except (TypeError, ValueError) as exc:
-        logging.getLogger(__name__).debug("team_id in the URL unreadable: %s", exc)
-    return None
+    # the Settings box's rule (one parser): an FPL link's /entry/ number or a run of digits (A6-01, A6-02)
+    return app_nav.team_id_from_text(st.query_params.get("team_id", ""))
 
 
 def _save_last_team_id(team_id: int | str):
@@ -2404,6 +2398,8 @@ def chip_plan_summary(plan: dict | None, gains: bool = False, lead: str | None =
     def part(r: dict) -> str:
         name, pts = f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}", f"{_signed(float(r.get('gain', 0.0)), 1)} pts"
         over = planner.plan_gain_text(r["plan_gain"]) if r.get("plan_gain") else ""     # planner.chip_plan_after
+        if gains and r["chip"] == "Wildcard":       # no one-week figure: its plan figure, or its points over the plan
+            return f"{name} {over}" if over else f"{name} {_signed(float(r.get('gain', 0.0)), 1)} pts over the plan's GWs"
         if gains:
             return f"{name} {over}, {pts} that week" if over else f"{name} {pts}"
         return f"{name}, {over}" if over and r["chip"] != lead else name
@@ -2414,10 +2410,24 @@ def chip_plan_summary(plan: dict | None, gains: bool = False, lead: str | None =
     unplayed = [r for r in plan["plan"] if not r["gw"] and not r.get("no_gain") and not r.get("let_expire")]
     bits = [f"let {short([r])} expire: {planner.let_expire_text(r['let_expire'])}" for r in let] + (
         [f"{short(no_gain)} won't gain anything before it expires"] if no_gain else []) + (
-        [f"{short(unplayed)} won't fit before GW{plan['expires_gw']}" if plan.get("must_use")
+        [f"let {short(unplayed)} expire: no week left before GW{plan['expires_gw']}" if plan.get("must_use")
          else f"hold {short(unplayed)} for a better week"] if unplayed else [])
     txt = " · ".join(parts + bits)
     return f"{txt} ({planner.chip_basis_text(plan)})" if gains and parts else txt
+
+
+def chip_expiry_line(plan: dict | None, gains: bool = False) -> str:
+    """'Your chips expire after GW19 and can't be carried over: WC GW17 · TC GW18 · BB GW19 · let FH expire: …' (the
+    plan's use of each, chip_plan_summary): on Transfers and Chips, and for the AI Analyst (gains=True)."""
+    if not plan or not plan.get("plan"):
+        return ""
+    return f"{chip_expiry_head(plan) or 'Chips'}: {chip_plan_summary(plan, gains=gains)}"
+
+
+def chip_expiry_head(plan: dict | None) -> str:
+    """'Your chips expire after GW19 and can't be carried over' (chip_planner's expiry), or ''."""
+    return (f"Your chips expire after GW{plan['expires_gw']} and can't be carried over"
+            if (plan or {}).get("expires_gw") else "")
 
 
 def _cached_free_transfer_estimate(team_id: int, refresh: int = 0) -> tuple[int, int]:
@@ -2485,6 +2495,12 @@ WILDCARD_HELP = (
     "The plan tries the Wildcard next GW and in one later GW: the one where your squad falls furthest "
     "behind the best XI your money buys, never a GW with another chip. It plays it only if that beats "
     f"keeping it, which counts +{chip_planner.WILDCARD_HOLD_VALUE:g} pts while it can still be played later."
+)
+WILDCARD_EXPIRING_HELP = (
+    "The Wildcard expires after GW{gw}, so the plan tries it in every GW up to then with the other chips (one a GW), "
+    "the transfers planned again around it, and plays it where the plan scores most. Its figure: the plan's points "
+    "over its GWs, plus 1 pt per free transfer left at the end, against the best plan without it. It is let expire "
+    f"only if that beats playing it by more than {planner.EXPIRE_MARGIN:g} pts."
 )
 
 
@@ -3442,6 +3458,16 @@ def captain_picks_line(xi_result: dict | None) -> str:
     return ui_html.nowrap_units(" \u00b7 ".join(parts))
 
 
+def playing_xi(week_plan: dict | None) -> tuple[dict | None, str]:
+    """(the XI pick of the squad that plays next GW, its name) when the called plan plays the Free Hit or the
+    Wildcard next GW: the Free Hit list Chips shows (free_hit_squad: its captain and vice, tm.set_xi), or the plan's
+    Wildcard squad (planner.plan_squad_at, tm.pick_xi: the plan's own captain rule). (None, '') otherwise: your
+    squad plays. Home's captain card and the AI Analyst."""
+    plan = planner.best_plan(week_plan) if week_plan else None
+    fh = free_hit_squad(plan.first.gw, plan)[0] if plan is not None and plan.first.chip == "Free Hit" else None
+    return planner.playing_xi(plan, my_team, others, float(bank_balance), fh)
+
+
 def captain_gap(xi_result: dict | None) -> tuple[str, str]:
     """('about 1.3 pts more than Gabriel as captain', what the figure is, for an ⓘ): the armband's expected gain
     on the XI pick's captain over the next best among the XI's players with a fixture (tm.captain_gain, this
@@ -3643,30 +3669,36 @@ if page == "Home":
 
     # Captain decision: the XI pick's captain (tm.pick_xi), as on My Squad. One line of why, his lead over the next
     # best; the armband's sum, the vice-captain, any start warning and the safe and differential picks sit behind
-    # its ⓘ (a start warning is also in Worth a look).
-    top_cap_home = xi_result.get("captain") if xi_result else None   # tm.pick_xi: top Cap EV in the XI
+    # its ⓘ (a start warning is also in Worth a look). In a Free Hit or Wildcard week the squad that plays picks it.
+    _cap_xi, _cap_squad = playing_xi(week_plan)
+    _cap_xi = _cap_xi or xi_result
+    top_cap_home = _cap_xi.get("captain") if _cap_xi else None   # tm.pick_xi: top Cap EV in the XI
     # Why this captain (display only): the XI's top options on the captain score, with the data job's numbers
-    _xi_home = xi_result.get("starting_xi") if xi_result else None
+    _xi_home = _cap_xi.get("starting_xi") if _cap_xi else None
     _cap_options = (captain_view.captain_options(_xi_home, pick_points_col(_xi_home))
                     if _xi_home is not None and not _xi_home.empty else [])
     _why_cap = {r["pid"]: r for r in captain_view.why_rows(
         _fixture_details(str(FIXTURE_DETAILS_PATH),
                          FIXTURE_DETAILS_PATH.stat().st_mtime if FIXTURE_DETAILS_PATH.exists() else 0.0),
         _cap_options, NEXT_GW, team_short_map)}
-    _vice = xi_result.get("vice_captain") if xi_result else None
+    _vice = _cap_xi.get("vice_captain") if _cap_xi else None
     if top_cap_home is not None and not bool(top_cap_home.get("is_blank_next_gw", False) or False):
         captain_pick = str(top_cap_home["player_name"])
         _armband = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = {_xpts(top_cap_home) * CAP_MULT:.1f} pts"
                     + (" (Triple Captain)" if tc_this_week else ""))
-        _gain_txt, _gain_help = captain_gap(xi_result)
+        _gain_txt, _gain_help = captain_gap(_cap_xi)
         captain_line = _gain_txt or _armband
         captain_help = " ".join(p for p in (
             _gain_help, f"{_armband}.", f"Vice-captain: {_vice['player_name']}." if _vice is not None else "",
-            *(f"\u26a0 {w}." for w in xi_result.get("start_warnings", [])),
-            f"{captain_picks_line(xi_result)}." if captain_picks_line(xi_result) else "", CAP_OWNERSHIP_HELP) if p)
+            *(f"\u26a0 {w}." for w in _cap_xi.get("start_warnings", [])),
+            f"{captain_picks_line(_cap_xi)}." if captain_picks_line(_cap_xi) else "", CAP_OWNERSHIP_HELP) if p)
     else:
         captain_pick = "No clear captain"
         captain_line, captain_help = "No captain with a fixture", ""
+    # 'Free Hit squad: captain Haaland · vice Saka': why he may not be on your pitch
+    captain_squad_line = (f"{_cap_squad}: captain {_display_name(captain_pick)}"
+                          + (f" \u00b7 vice {_display_name(str(_vice['player_name']))}" if _vice is not None else "")
+                          if _cap_squad and top_cap_home is not None else "")
 
     # ── Chip card logic: pick the most relevant available chip ───────────────
     # Priority: Bench Boost > Triple Captain > Free Hit > Wildcard
@@ -3769,14 +3801,18 @@ if page == "Home":
 
     elif any("Wildcard" in ac for ac in available_chips):
         # WC on its own: the week-by-week plan's call (a planned Wildcard week shows above, in the plan)
-        _wc_call, _wc_why = planner.wildcard_call(week_plan, planner.team_chips(chip_info).get("Wildcard", 38))
-        if _wc_call == "Hold":
-            _chip_action, _chip_sub, _chip_color = "HOLD WC", _wc_why, "#A9B6CF"
+        _wc_exp = planner.team_chips(chip_info).get("Wildcard", 38)
+        _wc_call, _wc_why = planner.wildcard_call(week_plan, _wc_exp)
+        if _wc_call in ("Hold", "Let it expire"):
+            _chip_action = "HOLD WC" if _wc_call == "Hold" else "LET WC EXPIRE"
+            _chip_sub, _chip_color = _wc_why, "#A9B6CF"
         else:
             _chip_action = _wc_call.replace("Play GW", "WC GW")
-            _chip_sub    = f"{_signed(planner.wildcard_gain(week_plan), 1)} pts over keeping it · {_wc_why}"
+            # an expiring Wildcard's reason is its plan figure (planner.wildcard_call); else its points over keeping it
+            _chip_sub    = (_wc_why if ((week_plan or {}).get("chip_gain") or {}).get("Wildcard") else
+                            f"{_signed(planner.wildcard_gain(week_plan), 1)} pts over keeping it · {_wc_why}")
             _chip_color  = "#FFD45C"
-        _chip_label = "Wildcard"
+        _chip_label = f"Wildcard (expires after GW{_wc_exp})"
 
     _first = planner.best_plan(week_plan).first if week_plan else None
 
@@ -3801,6 +3837,7 @@ if page == "Home":
     with _right:
         with st.container(key="fl_home_captain"):
             st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick), [
+                captain_squad_line,
                 (captain_line, captain_help),
                 top1k.captain_line(TOP1K, _cap_options, PLAYER_NAMES),     # '' without this gameweek's file
                 news.captain_news(NEWS, top_cap_home["player_id"] if top_cap_home is not None else None,
@@ -4099,26 +4136,19 @@ if page == "Home":
                                     diff_f = float(diff)
                                 except Exception:
                                     diff_f = 3.0
+                                # the app's 1-5 difficulty as the Fixtures grid shows it (ui_html.fdr_chip_html)
                                 if opp.upper() in {"BLANK", "B", ""}:
-                                    diff_color = "var(--muted)"
-                                    opp_display = "BLANK"
-                                    venue_display = "—"
+                                    opp_display, diff_chip = "BLANK", "\u2014"
                                 else:
-                                    diff_color = (
-                                        "#FFD45C" if diff_f <= 2
-                                        else "#A9B6CF" if diff_f == 3
-                                        else "#FF9F5A" if diff_f == 4
-                                        else "#FFB98A"
-                                    )
                                     opp_display = opp
-                                    venue_display = "H" if home else "A"
+                                    diff_chip = ui_html.fdr_chip_html(diff_f, bool(home), floodlit.FDR_COLOURS)
                                 fix_html += (
                                     f"<div style='display:flex; justify-content:space-between; align-items:center;"
                                     f"padding:0.3rem 0; border-bottom:1px solid var(--line);'>"
                                     f"<span style='font-family:var(--fl-font); font-size:13px; color:var(--muted);'>GW{gw}</span>"
                                     f"<span style='font-size:13px; font-weight:700;'>{_safe_text(opp_display)}</span>"
-                                    f"<span style='font-family:var(--fl-font); font-size:13px; color:{diff_color}; font-weight:700;'>"
-                                    f"{venue_display} D{int(diff_f)}</span>"
+                                    f"<span style='font-family:var(--fl-font); font-size:13px; font-weight:700;'>"
+                                    f"{diff_chip}</span>"
                                     f"</div>"
                                 )
                             fix_html += "</div>"
@@ -4868,8 +4898,7 @@ elif page == "Transfer Planner":
         st.markdown(ui_html.week_plan_html(planner.week_rows(_view_plan, PLAYER_NAMES)), unsafe_allow_html=True)
         caption("Free transfers are before that GW's moves; you get one more each GW (up to 5), none in a "
                    "Wildcard or Free Hit week. Points are your best XI with the captain."
-                   + (" Chips play only in the week the chip plan picks for them, or are kept."
-                      if (chip_plan or {}).get("plan") else ""))
+                   + (f" {chip_expiry_line(chip_plan)}." if (chip_plan or {}).get("plan") else ""))
 
     # ── The other moves the maths scored (single moves, two moves, moves worth a hit) ─────────────────
     with st.expander("Other moves the maths scored", expanded=False):
@@ -4927,6 +4956,8 @@ elif page == "Use Chips":
         _cols = planner.week_columns(my_team, int(current_gw) + 1)
         _gws = sorted(_cols)
         render_section_header("Play or hold")
+        if chip_expiry_head(chip_plan):
+            st.markdown(f"{chip_expiry_head(chip_plan)}.")
         if ON_BACKUP_MODEL:
             st.warning("These numbers use the backup model (model v2 failed on the last update), which "
                        "overstates chip gains: no chip calls until the next update brings v2 back.")
@@ -4935,10 +4966,13 @@ elif page == "Use Chips":
                          .rename(columns={"chip": "Chip", "call": "Call", "reason": "Why"}),
                          hide_index=True, width="stretch")
         _basis = planner.chip_basis_text(chip_plan)
-        caption(f"Points each chip adds, {_basis} (the same figures as Home). "
-                   "Each chip is planned for one week (the chip plan under Home's More about my team) or kept. A chip kept for "
-                   "later is worth what it typically gains later in the half, so the plan only plays "
-                   "it when a week beats that.")
+        caption(f"Points each chip adds, {_basis} (the same figures as Home). " + (
+                   "Chips that expire within the plan's GWs go in the weeks where the plan scores most, one a GW, "
+                   "or are let expire when that scores more; they can't be kept."
+                   if planner.expiring_chips(_have, _gws) else
+                   "Each chip is planned for one week (the chip plan under Home's More about my team) or kept. A chip "
+                   "kept for later is worth what it typically gains later in the half, so the plan only plays it when "
+                   "a week beats that."))
         _values = (chip_plan or {}).get("values") or {}
         _chip_gw = {r["chip"]: r["gw"] for r in (chip_plan or {}).get("plan", []) if r.get("gw")}
 
@@ -5007,16 +5041,20 @@ elif page == "Use Chips":
             _tried = [p for p in (_plan, week_plan.get("wildcard"), week_plan.get("wc_later"))
                       if p is not None and planner.wildcard_week(p) is not None]
             _wc = max(_tried, key=lambda p: (p is _plan, p.objective)) if _tried else None
-            if _wc is None:
+            _wc_call, _wc_why = planner.wildcard_call(week_plan, _have["Wildcard"])
+            if _wc is None and _wc_call == "Let it expire":
+                st.info(f"The plan lets the Wildcard expire after GW{_have['Wildcard']}: {_wc_why}.")
+            elif _wc is None:
                 st.info("No Wildcard squad: every GW the plan could use for it has another chip.")
             else:
                 _wc_gw = planner.wildcard_week(_wc)
                 _new = set(next(w.squad for w in _wc.weeks if w.gw == _wc_gw))
                 _old = set(my_team["player_id"])
-                _wc_call, _wc_why = planner.wildcard_call(week_plan, _have["Wildcard"])
+                _wc_help = (WILDCARD_EXPIRING_HELP.format(gw=_have["Wildcard"])
+                            if (week_plan.get("chip_gain") or {}).get("Wildcard") else WILDCARD_HELP)
                 st.markdown(f"**{_wc_call}** · Wildcard GW{_wc_gw}: {len(_new - _old)} change"
                             f"{'s' if len(_new - _old) != 1 else ''}. {_safe_text(_wc_why)}. "
-                            f"<span title='{_safe_text(WILDCARD_HELP)}'>&#9432;</span>", unsafe_allow_html=True)
+                            f"<span title='{_safe_text(_wc_help)}'>&#9432;</span>", unsafe_allow_html=True)
                 _pool_all = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id").set_index("player_id")
                 _sq = _pool_all.loc[sorted(_new, key=lambda i: (tm.POS.index(_pool_all.at[i, "position"]), i))]
                 show_table(pd.DataFrame({"Player": _sq["player_name"], "Pos": _sq["position"], "Club": _sq["team_name"],
@@ -5934,18 +5972,26 @@ elif page == "Player":
     # player can be picked here (the captain when none is asked for). Display only.
     _pool = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id")
     _ids = _pool.sort_values("player_name", key=lambda c: c.astype(str).str.lower())["player_id"].astype(int).tolist()
-    try:
-        _pid = int(st.query_params.get("player"))
-    except (TypeError, ValueError):
-        _pid = None
-    if _pid not in set(_ids):
+    _asked = str(st.query_params.get("player") or "").strip()
+    _pid = int(_asked) if _asked.isdigit() else None
+    _club = dict(zip(_pool["player_id"].astype(int), pd.to_numeric(_pool["team_id"], errors="coerce")))
+    _unknown = bool(_asked) and _pid not in set(_ids) and bool(_ids)
+    if not _unknown and _pid not in set(_ids):
         _cap_row = xi_result.get("captain") if xi_result else None
         _pid = int(_cap_row["player_id"]) if _cap_row is not None and int(_cap_row["player_id"]) in set(_ids) \
             else (_ids[0] if _ids else None)
-    if _pid is None:
+    if _unknown:
+        # a link with a player who isn't in today's data (A6-03): say so; nobody else is shown in his place
+        st.info(f"No player \u201c{''.join(ch for ch in _asked if ch.isalnum())[:20]}\u201d in today's data. "
+                "Pick one below.")
+        _choice = st.selectbox("Player", _ids, index=None, placeholder="Pick a player", key="fl_pick_player_none",
+                               format_func=lambda p: f"{PLAYER_NAMES.get(p, p)} ({team_short_map.get(_club.get(p), '')})")
+        if _choice is not None:
+            st.query_params["player"] = str(_choice)
+            st.rerun()
+    elif _pid is None:
         st.info("No players in today's data.")
     else:
-        _club = dict(zip(_pool["player_id"].astype(int), pd.to_numeric(_pool["team_id"], errors="coerce")))
         with st.container(key="fl_player_pick"):     # its full height held while it loads (floodlit.CSS)
             _choice = st.selectbox("Player", _ids, index=_ids.index(_pid), key=f"fl_pick_player_{_pid}",
                                    format_func=lambda p: f"{PLAYER_NAMES.get(p, p)} ({team_short_map.get(_club.get(p), '')})")
@@ -6040,16 +6086,20 @@ elif page == "AI Analyst":
             _trec, _treasons = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
                                                  week_plan, PLAYER_NAMES)
             _first = planner.best_plan(week_plan).first if week_plan else None
-            _cap, _vc = xi_result.get("captain"), xi_result.get("vice_captain")
+            # Home's captain: in a Free Hit or Wildcard week the squad that plays picks him (playing_xi)
+            _cap_xi, _cap_squad = playing_xi(week_plan)
+            _cap_xi = _cap_xi or xi_result
+            _cap, _vc = _cap_xi.get("captain"), _cap_xi.get("vice_captain")
             _calls = {"transfer": _trec,
                       "move": planner.first_week_line(week_plan, PLAYER_NAMES) if week_plan else "",
                       "why": _treasons[0] if _treasons else "",
                       "move_ids": [x for move in (_first.moves if _first else []) for x in move],
                       # Home's captain line (captain_gap): the armband's expected gain, not the captain score
                       "captain": (f"{_cap['player_name']} ({_xpts(_cap):.2f} xPts)"
-                                  + (f": {captain_gap(xi_result)[0]}" if captain_gap(xi_result)[0] else ""))
+                                  + (f": {captain_gap(_cap_xi)[0]}" if captain_gap(_cap_xi)[0] else ""))
                                  if _cap is not None else "",
-                      "vice": str(_vc["player_name"]) if _vc is not None else ""}
+                      "vice": str(_vc["player_name"]) if _vc is not None else "",
+                      "captain_squad": _cap_squad}
         except Exception:
             logging.getLogger(__name__).exception("Transfer numbers for the analyst failed")
         with st.spinner("Asking the analyst..."):
@@ -6058,7 +6108,7 @@ elif page == "AI Analyst":
                     question=_question, my_team=my_team, enriched_df=enriched_df, xi_result=xi_result,
                     bank_balance=bank_balance, free_transfers=free_transfers, available_chips=available_chips,
                     current_gw=current_gw, chance_map=chance_map, bootstrap=bootstrap, chat_history=_history,
-                    plan_cards=_plan_cards, free_hit=_free_hit, chip_plan=chip_plan_summary(chip_plan, gains=True), calls=_calls,
+                    plan_cards=_plan_cards, free_hit=_free_hit, chip_plan=chip_expiry_line(chip_plan, gains=True), calls=_calls,
                     news_data=NEWS, team_id=int(team_id_input or 0), odds_data=load_odds(),
                     data_version=(f"{(snapshot_meta or {}).get('created_at', '')}|{NEWS.get('updated')}"
                                   f"|{load_odds().get('fetched_at')}"),
