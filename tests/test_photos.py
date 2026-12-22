@@ -59,11 +59,14 @@ def test_the_data_jobs_step_checks_whats_due_and_writes_the_file(tmp_path, monke
     path = tmp_path / "photos.json"
     out = photos.refresh(boot, path, NOW)
     assert asked == [[1, 2], [43]] and out["photos_ok"] == [1] and out["photos_missing"] == [2]
-    assert json.loads(path.read_text(encoding="utf-8")) == out
+    assert out["checked_now"] == 2 and out["full_now"] is True                         # this run's, for the meta
+    run_keys = ("checked_now", "full_now")
+    assert json.loads(path.read_text(encoding="utf-8")) == {k: v for k, v in out.items() if k not in run_keys}
     boot["elements"].append({"code": 7})
     asked.clear()
     out = photos.refresh(boot, path, NOW + timedelta(hours=1))                         # in between: only the new one
     assert asked == [[7]] and out["photos_ok"] == [1, 7] and out["badges_ok"] == [43]
+    assert out["checked_now"] == 1 and out["full_now"] is False
 
 
 def test_the_picture_and_logo_html():
