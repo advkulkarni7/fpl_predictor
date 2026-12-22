@@ -118,7 +118,8 @@ def test_home_is_one_pair_of_columns_and_the_captain_card_has_one_line_of_why():
     subs = re.findall(r"<div class='home-decision-sub'[^>]*>(.*?)</div>", card)
     # one line of why; the top 1,000's captaincy (top1k.captain_line, when data/top1k.json is this GW's) is its own
     assert len([s for s in subs if not html.unescape(s).startswith("Top 1,000 (GW")]) == 1, card
-    assert re.search(r"ahead of .+, the next best|xPts =", html.unescape(card)), card
+    assert re.search(r"pts more than .+ as (Triple )?[Cc]aptain|picked for his higher ceiling|about level with|xPts =",
+                     html.unescape(card)), card
     assert "Vice-captain:" in html.unescape(card)          # behind the ⓘ, not on a line of its own
 
 

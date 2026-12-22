@@ -59,14 +59,14 @@ def test_a_near_tie_has_no_margin_line():
     assert planner.transfer_call(r, 1, {})[0] == planner.CLOSE_CALL_LABEL
 
 
-def test_the_captain_margin_is_measured_the_way_the_pick_is_made():
+def test_the_captains_next_best_is_found_the_way_the_pick_is_made():
+    """The next best is the second on the score the pick is made on (Cap EV); the gain is on the projections."""
     xi = pd.DataFrame({"player_name": ["A", "B", "C"], "expected_pts": [6.0, 5.9, 4.0],
                        "captain_ev": [12.4, 13.6, 8.0]})
-    assert tm.captain_margin(xi) == ("A", pytest.approx(1.2), "Cap EV")          # B is the pick, A next
+    assert tm.captain_gain(xi) == ("A", pytest.approx(-0.1), pytest.approx(-0.1), "Cap EV")   # B is the pick, A next
     assert tm.captain_score(xi).idxmax() == 1
     no_ev = xi.drop(columns="captain_ev")
-    assert tm.captain_margin(no_ev) == ("B", pytest.approx(0.1), "xPts")
-    assert tm.captain_margin(xi.head(1)) is None
+    assert tm.captain_gain(no_ev) == ("B", pytest.approx(0.1), pytest.approx(0.1), "xPts")
 
 
 def test_compare_rows_keep_their_units_and_mark_the_better_player():
@@ -127,9 +127,10 @@ def test_my_squads_captain_lead_is_in_plain_words_with_an_info_mark():
     goto(at, "My Squad")
     at.run()
     assert not at.exception
-    text = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    lead = re.search(r"(\d+\.\d) ahead of ([^,<]+), the next best\. <span title='([^']+)'", text)
-    assert lead and lead.group(3) == CAPTAIN_SCORE_HELP, text[:200]
+    text = html.unescape(" ".join(str(m.value) for m in at.markdown)).replace("\u00a0", " ")   # nowrap_units
+    lead = re.search(r"(about \d+\.\d pts more than [^<]+ as (?:Triple )?[Cc]aptain|picked for his higher ceiling; "
+                     r"[^<]+ projects \d+\.\d more|about level with [^<]+ as captain)\. <span title='([^']+)'", text)
+    assert lead and lead.group(2) == CAPTAIN_SCORE_HELP, text[:200]
     assert "Cap EV ahead" not in text and "Captain Matrix" not in text
 
 

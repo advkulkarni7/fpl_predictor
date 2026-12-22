@@ -209,10 +209,10 @@
     "seconds": 202.7
   },
   "projections_check": {
-    "at": "2026-12-22T02:53:13.215532+00:00",
-    "redo": true,
-    "reason": "the last projections recorded no fingerprint of their inputs yet",
-    "check": "no fingerprint yet: redoing the projections records one"
+    "at": "2026-12-22T03:53:13.547715+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 1.0 h old, no deadline within 3 h",
+    "check": "no change since the last projections"
   },
   "news_sources": {
     "bbc": "ok",

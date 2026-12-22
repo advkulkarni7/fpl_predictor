@@ -129,7 +129,7 @@ Rules:
 - If the context has no recent news on a player you discuss, say "No news on <name> in the last 7 days."
 - If the context says "No confirmed news on <name>; there are unconfirmed reports in the News view.", start what you say about him with that sentence word for word, then answer from the app's figures and FPL's news for him as if there were no reports; never say what the reports might say or that they make him uncertain.
 - In a Free Hit week, call a player part of the Free Hit squad only if the FREE HIT SQUAD list names him; your other players sit that week out and come back after it.
-- The app's calls (transfer, captain, chips) are for the next deadline and come first. If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
+- The app's calls (transfer, captain, chips) are for the next deadline and come first, each with its figure as the calls give it (the captain's gain over the next best, a chip's gain over the plan first). If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
 - Never invent a figure, a fact, a player or a date that isn't in the context.
 - End with one bold bottom line."""
 
@@ -258,11 +258,10 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict, bank_balance: fl
         vc = xi_result.get("vice_captain")
         cap = cap if cap is not None else {}
         vc = vc if vc is not None else {}
-        cap_ev = cap.get("captain_ev") if hasattr(cap, "get") else None
+        # the captain's gain over the next best is in the calls (Home's line); no captain score, which isn't points
         lines.append(f"XI {xi_result.get('formation', '?')}, {xi_result.get('total_xpts', 0)} xPts (top scorer doubled) | "
-                     f"Captain: {cap.get('player_name', '?')} ({_xpts(cap):.2f} xPts"
-                     + (f", captain score {float(cap_ev):.1f}" if cap_ev is not None and not pd.isna(cap_ev) else "")
-                     + f") | Vice: {vc.get('player_name', '?')} ({_xpts(vc):.2f} xPts)")
+                     f"Captain: {cap.get('player_name', '?')} ({_xpts(cap):.2f} xPts) | "
+                     f"Vice: {vc.get('player_name', '?')} ({_xpts(vc):.2f} xPts)")
         xi = xi_result.get("starting_xi", pd.DataFrame())
         if xi is not None and not xi.empty:
             lines.append("Starting XI:")
