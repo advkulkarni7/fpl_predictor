@@ -87,6 +87,7 @@ import transfer_view   # noqa: E402
 import news        # noqa: E402  the news facts (display only: no figure or call uses them)
 import top1k       # noqa: E402  what the top 1,000 own, start and captain (display only: no figure or call uses it)
 import season_record   # noqa: E402  the Season page's records (display only)
+import player_search   # noqa: E402  the Players page's name search (case, accents and typos forgiven)
 
 for _import_attempt in range(2):
     try:
@@ -1132,6 +1133,17 @@ def global_styles_css(tokens: dict) -> str:
         .stSlider [role="slider"] {{
             box-shadow: 0 0 0 2px {tokens["surface"]}, 0 0 0 3px {tokens["primary"]} !important;
         }}
+        /* Players' filters: the chosen values are in the sliders' labels; the floating ones ran into each other and
+           past the column's edge. The track is inset so a knob's tap area at either end stays inside its column (two
+           sliders side by side had their knobs' tap areas overlapping): half the tap area, less the half knob
+           Streamlit already insets it by */
+        .st-key-px_filters [data-testid="stSliderThumbValue"] {{
+            display: none !important;
+        }}
+        .st-key-px_filters [data-baseweb="slider"] {{
+            margin: 0 {(floodlit.TAP_PX - floodlit.SLIDER_KNOB_PX) // 2}px !important;
+            width: calc(100% - {floodlit.TAP_PX - floodlit.SLIDER_KNOB_PX}px) !important;
+        }}
         .stToggle [data-baseweb="switch"] > div {{
             background: {tokens["line"]} !important;
         }}
@@ -1645,7 +1657,9 @@ def render_entry_gate():
 # warning; only the Refresh button runs the (slow) live pipeline.
 DATA_FRESH_MAX_HOURS = 30
 PRECOMPUTE_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
-LIVE_PIPELINE_CACHE_TTL_SECONDS = 300
+# Your own FPL data (entry, picks, history, transfers) is kept about 5 minutes, and Settings' Refresh fetches it again at
+# once (team_refresh_n is in each key). A finished GW's picks and points are kept a day: they never change.
+OWN_DATA_TTL_SECONDS = 300
 PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name("data"))   # tests point it elsewhere
 PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
@@ -1863,39 +1877,37 @@ def team_refresh_n() -> int:
     return int(st.session_state.get("team_refresh_n", 0))
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=OWN_DATA_TTL_SECONDS, show_spinner=False)
 def cached_entry_history(team_id: int, refresh: int = 0) -> dict:
     """entry/{id}/history/, fetched once per team per 5 min: the FT estimate, bank, value history and
     chips all read it. Raises on failure (not cached)."""
     return fetch_entry_history(int(team_id))
 
 
-TEAM_NAME_TTL_SECONDS = 3600   # a team's name rarely changes: entry/{id}/ once an hour per team
-
-
-@st.cache_data(ttl=TEAM_NAME_TTL_SECONDS, show_spinner=False)
-def _cached_entry(team_id: int) -> dict:
-    """entry/{id}/ once an hour per team (raises on failure, which isn't cached)."""
+@st.cache_data(ttl=OWN_DATA_TTL_SECONDS, show_spinner=False)
+def _cached_entry(team_id: int, refresh: int = 0) -> dict:
+    """entry/{id}/ (the header's name, GW points and rank) once per team per 5 min; Refresh (refresh) fetches it
+    again. Raises on failure, which isn't cached."""
     return fetch_entry(int(team_id))
 
 
 def team_name(team_id: int) -> str | None:
     """The team's name for the header, or None when FPL doesn't answer (the header then says 'Team N')."""
     try:
-        return str(_cached_entry(int(team_id)).get("name") or "") or None
+        return str(_cached_entry(int(team_id), team_refresh_n()).get("name") or "") or None
     except (requests.RequestException, ValueError, AttributeError) as exc:
         logging.getLogger(__name__).warning("Team name for %s unavailable: %s", team_id, exc)
         return None
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=OWN_DATA_TTL_SECONDS, show_spinner=False)
 def cached_transfers(team_id: int, refresh: int = 0) -> list:
     """entry/{id}/transfers/ once per team per 5 min: selling prices, pending transfers, FT estimate.
     Raises on failure (not cached)."""
     return fetch_transfers(int(team_id))
 
 
-@st.cache_data(ttl=LIVE_PIPELINE_CACHE_TTL_SECONDS, show_spinner=False)
+@st.cache_data(ttl=OWN_DATA_TTL_SECONDS, show_spinner=False)
 def load_all_data(team_id: int, refresh: int = 0):
     """Team data live from the FPL API, projections from the data/ files.
     Cached for 5 mins per team; Refresh Data bumps `refresh` for this user. When the data/ files are missing or
@@ -2242,9 +2254,17 @@ def _cached_gw_live(gw: int) -> dict:
     return fetch_gw_live(int(gw))
 
 
-def _cached_gw_points(gw: int) -> dict:
-    """Every player's points in a finished GW (_cached_gw_live: one fetch a GW)."""
-    return {pid: v["points"] for pid, v in _cached_gw_live(int(gw)).items()}
+@st.cache_data(ttl=OWN_DATA_TTL_SECONDS, show_spinner=False)
+def _recent_gw_live(gw: int) -> dict:
+    """Every player's points and minutes in a GW whose matches are played but which FPL hasn't finished: its bonus can
+    still change, so they're kept as long as your own data, not a day."""
+    return fetch_gw_live(int(gw))
+
+
+def _gw_points(gw: int, finished: bool) -> dict:
+    """Every player's points in a GW: a finished one's kept a day (_cached_gw_live), a provisional one's (all its
+    matches played, FPL not finished) 5 minutes (_recent_gw_live)."""
+    return {pid: v["points"] for pid, v in (_cached_gw_live if finished else _recent_gw_live)(int(gw)).items()}
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
@@ -2258,6 +2278,19 @@ def _cached_past_pick_answer(team_id: int, gw: int) -> dict:
 def _cached_past_picks(team_id: int, gw: int) -> list[int]:
     """The 15 players a team picked for a finished GW (_cached_past_pick_answer)."""
     return [int(p["element"]) for p in _cached_past_pick_answer(team_id, gw)["picks"]]
+
+
+@st.cache_data(ttl=OWN_DATA_TTL_SECONDS, show_spinner=False)
+def _recent_pick_answer(team_id: int, gw: int, refresh: int = 0) -> dict:
+    """A team's picks for a GW FPL hasn't finished (its autosubs and the vice's armband can still change), as FPL gives
+    them: kept 5 minutes like the rest of your own data; Refresh (refresh) fetches them again."""
+    return fetch_my_team(int(team_id), int(gw))
+
+
+def _pick_answer(team_id: int, gw: int, finished: bool, refresh: int = 0) -> dict:
+    """A team's picks for a GW: a finished one's kept a day (_cached_past_pick_answer), a provisional one's 5 minutes
+    (_recent_pick_answer)."""
+    return _cached_past_pick_answer(team_id, gw) if finished else _recent_pick_answer(team_id, gw, refresh)
 
 
 FETCH_THREADS = 8   # FPL calls at once for the Season page: a season's picks and points in ~3 s, not ~13 s one by one
@@ -2733,7 +2766,7 @@ PLOTLY_XPTS_SCALE = [[0, ui_tokens["line_strong"]], [0.5, ui_tokens["accent"]], 
 def _entry_or_empty(team_id: int) -> dict:
     """FPL's entry/{id}/ (name, overall points and rank), or {} when FPL doesn't answer."""
     try:
-        return _cached_entry(int(team_id)) or {}
+        return _cached_entry(int(team_id), team_refresh_n()) or {}
     except (requests.RequestException, ValueError, AttributeError) as exc:
         logging.getLogger(__name__).warning("Entry for %s unavailable: %s", team_id, exc)
         return {}
@@ -5042,18 +5075,24 @@ elif page == "Scout":
             st.session_state["px_search_widget"] = ""
             st.rerun()
 
-    f1, f2, f3, f4 = st.columns(4)
-    with f1:
-        pos_filter = st.multiselect("Position",
-            ["Goalkeeper","Defender","Midfielder","Forward"],
-            key="px_pos_filter_widget")
-    with f2:
-        price_range = st.slider("Price Range (£M)", _price_lo, _price_hi, step=0.1, format="£%.1fM",
-                                key="px_price_range_widget")
-    with f3:
-        min_pred = st.slider("Min xPts", 0.0, 10.0, step=0.5, key="px_min_pred_widget")
-    with f4:
-        search = st.text_input("Search player name", key="px_search_widget")
+    # The sliders' chosen values are in their labels and their floating values are hidden (CSS: st-key-px_filters):
+    # at the ends of a narrow column those ran into each other and past the column's edge. A widget with a key keeps
+    # its value when its label changes.
+    _pr_lo, _pr_hi = st.session_state["px_price_range_widget"]
+    with st.container(key="px_filters"):
+        f1, f2, f3, f4 = st.columns(4)
+        with f1:
+            pos_filter = st.multiselect("Position",
+                ["Goalkeeper","Defender","Midfielder","Forward"], placeholder="All positions",
+                key="px_pos_filter_widget")
+        with f2:
+            price_range = st.slider(f"Price \u00a3{float(_pr_lo):.1f}M\u2013\u00a3{float(_pr_hi):.1f}M",
+                                    _price_lo, _price_hi, step=0.1, format="\u00a3%.1fM", key="px_price_range_widget")
+        with f3:
+            min_pred = st.slider(f"Min xPts {float(st.session_state['px_min_pred_widget']):.1f}", 0.0, 10.0, step=0.5,
+                                 format="%.1f", key="px_min_pred_widget")
+        with f4:
+            search = st.text_input("Search player name", key="px_search_widget")
 
     # Persist latest filter values across mode/layout switches.
     st.session_state["px_pos_filter"] = pos_filter
@@ -5073,10 +5112,18 @@ elif page == "Scout":
         (pool["price"].round(1) <= price_range[1]) &
         (pool.apply(_xpts, axis=1) >= min_pred)
     ]
-    if search:
-        pool = pool[pool["player_name"].str.contains(search, case=False, na=False)]
+    if search.strip():
+        # case, accents and typos forgiven (player_search): "Odegaard" finds Ødegaard; with nobody's name holding the
+        # typed words, the closest names are shown and named ("Halland": Did you mean Haaland?)
+        _found, _close = player_search.search(search, {
+            int(e["id"]): [str(e.get("web_name") or ""), f"{e.get('first_name', '')} {e.get('second_name', '')}"]
+            for e in players_raw})
+        pool = pool[pool["player_id"].isin(_found)]
+        if _close or not _found:
+            _short = {int(e["id"]): str(e.get("web_name") or "") for e in players_raw}
+            caption(player_search.no_match_text(search, [_short[p] for p in _found]))
 
-    caption(f"{len(pool)} players shown")
+    caption(f"{len(pool)} player{'' if len(pool) == 1 else 's'} shown")
     if not pool.empty:
         points_col_pool = pick_points_col(pool)
         pool_stats = [
@@ -5391,22 +5438,26 @@ elif page == "Scout":
 
 
 elif page == "Season Tracker" and not season_record.season_by_gw(
-        transfer_info.get("gw_rows", []), season_record.last_finished(bootstrap.get("events", []))):
-    st.info(season_record.NO_FINISHED_GW_LINE)     # no finished GW yet: one plain line, no empty records
+        transfer_info.get("gw_rows", []), season_record.counted_gws(bootstrap.get("events", []), fixtures_df)["last"]):
+    st.info(season_record.NO_FINISHED_GW_LINE)     # no GW played yet: one plain line, no empty records
 
 elif page == "Season Tracker":
     # The season so far, from FPL's own data (season_record: the rules; this page only renders): points and overall
     # rank by GW, the transfer record, the captain record, how accurate the projections have been and the Free Hit
-    # record, then the team now. Display only: no projection or call changes here.
-    _last_done = season_record.last_finished(bootstrap.get("events", []))
+    # record, then the team now. Display only: no projection or call changes here. A GW counts once all its matches
+    # are played (the data job's rule), marked provisional until FPL finishes it (season_record.counted_gws).
+    _counted = season_record.counted_gws(bootstrap.get("events", []), fixtures_df)
+    _last_done, _provisional = _counted["last"], _counted["provisional"]
     _season = season_record.season_by_gw(transfer_info.get("gw_rows", []), _last_done)
     _names = {e["id"]: e.get("web_name", str(e["id"])) for e in bootstrap.get("elements", [])}
-    # Every played GW's points and the team's picks that GW: cached (a past GW never changes), fetched in parallel
+    # Every played GW's points and the team's picks that GW, fetched in parallel: a finished GW's kept a day (it never
+    # changes), a provisional one's 5 minutes
     _played = [r["gw"] for r in _season]
     _tr_record, _cap_weeks, _records_down = [], [], False
     try:
-        _gw_pts = dict(zip(_played, _fetch_many(_cached_gw_points, [(g,) for g in _played])))
-        _picks = dict(zip(_played, _fetch_many(_cached_past_pick_answer, [(int(team_id_input), g) for g in _played])))
+        _gw_pts = dict(zip(_played, _fetch_many(_gw_points, [(g, g not in _provisional) for g in _played])))
+        _picks = dict(zip(_played, _fetch_many(_pick_answer, [(int(team_id_input), g, g not in _provisional,
+                                                               team_refresh_n()) for g in _played])))
         _tr_record = season_record.transfer_record(transfer_info.get("transfers", []),
                                                    transfer_info.get("chips_played", []), _gw_pts,
                                                    transfer_info.get("hit_costs", {}), _last_done)
@@ -5445,14 +5496,17 @@ elif page == "Season Tracker":
     with tab_season:
         # ── Points and overall rank, GW by GW (entry/{id}/history/) ──────────
         render_section_header("Your season")
+        if _provisional:
+            caption(season_record.provisional_text(_provisional))
         _now = _season[-1]
         _move = _now["rank_move"] or 0
         render_stat_cards([
             {"label": "Season points", "value": f"{_now['total']:,}", "delta": f"after GW{_now['gw']}, hits taken off",
              "tone": "neutral"},
-            {"label": "Overall rank", "value": f"{_now['rank']:,}" if _now["rank"] else "\u2013",
-             "delta": f"GW{_now['gw']}: {season_record.rank_move_text(_now['rank_move'])}",
-             "tone": "positive" if _move > 0 else "warning" if _move < 0 else "neutral"},
+            {"label": f"Overall rank after GW{_now['gw']}", "value": f"{_now['rank']:,}" if _now["rank"] else "\u2013",
+             "delta": season_record.rank_move_text(_now["rank_move"]),
+             "tone": "positive" if _move > 0 else "warning" if _move < 0 else "neutral",
+             **({"help": season_record.PROVISIONAL_RANK_HELP} if _now["gw"] in _provisional else {})},
         ])
         # compact (a fixed height, scrolling): a table sized by Streamlit as it loads grew and pushed the page down
         render_insight_table(pd.DataFrame(season_record.season_rows(_season)), row_density="compact")
@@ -5467,9 +5521,9 @@ elif page == "Season Tracker":
                  "Overall rank": f"{p['rank_end']:,}" if p["rank_end"] else "\u2013",
                  "Rank change": season_record.rank_move_text(p["rank_change"])}
                 for p in (_periods["last"], _periods["prior"])]))     # sized to its 2 rows
-            caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
-                       "Hits are the points paid for extra transfers in those GWs; Rank change is from the GW "
-                       "before the period to its last GW.")
+            caption("GWs whose matches have all been played, from FPL's own history. Avg points are FPL's GW points "
+                    "before hits; Hits are the points paid for extra transfers in those GWs; Rank change is from the "
+                    "GW before the period to its last GW.")
 
         # ── The transfer record: each transfer over the GWs the player in was yours ──
         render_section_header("Your transfers")

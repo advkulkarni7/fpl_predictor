@@ -2,13 +2,16 @@
 entry/{id}/transfers/, entry/{id}/event/{gw}/picks/ (the XI, the armband and its multiplier after autosubs) and
 the points the app already fetches (event/{gw}/live/). Pure functions: the page fetches (cached) and renders.
 
-  season_by_gw(gw_rows, last_finished)       each finished GW: points, hits, overall rank and how it moved
+  counted_gws(events, fixtures)              the GWs counted: finished, or all their matches played (provisional)
+  season_by_gw(gw_rows, last_finished)       each counted GW: points, hits, overall rank and how it moved
   transfer_window(transfer, transfers, ...)  the GWs a transfer is judged over
   transfer_record(...)                       each transfer (a Wildcard week as one block): points, net gain, hit
   captain_week(gw, picks, points)            one GW's armband against the best captain in the XI, in hindsight
   *_rows(...)                                the same as table rows to show
 """
 from __future__ import annotations
+
+import fpl_season
 
 HIT_PTS = 4          # FPL's cost of each transfer beyond the free ones
 CAPTAIN_MULT = 2     # the armband doubles a player's points
@@ -17,13 +20,15 @@ XI_SLOTS = 11        # pick positions 1-11 are the XI, 12-15 the bench
 FREE_HIT, WILDCARD, TRIPLE = "freehit", "wildcard", "3xc"   # FPL's chip names (history "chips", picks "active_chip")
 PLAYER_LIST_MAX = 3  # a Wildcard block names this many players a side, then "+N more"
 
-NO_FINISHED_GW_LINE = "Your season record starts here once your first gameweek has finished."
+NO_FINISHED_GW_LINE = "Your season record starts here once all your first gameweek's matches have been played."
 RECORDS_DOWN_LINE = "FPL didn't answer for your transfer and captain records. Try again in a few minutes."
-SEASON_NOTE = ("From FPL's own history, finished GWs only. Points: FPL's GW points, before hits. Rank move: how your "
-               "overall rank changed that GW.")
+SEASON_NOTE = ("From FPL's own history, each GW once all its matches are played. Points: FPL's GW points, before hits. "
+               "Rank move: how your overall rank changed that GW.")
+PROVISIONAL_RANK_HELP = ("FPL keeps updating ranks until it has finished the gameweek (bonus confirmed), so for now this "
+                         "can differ from the rank in the header.")
 TRANSFER_RECORD_HELP = (
     "Each transfer: the points the player in scored minus the points the player out scored, over the same GWs: from "
-    "the transfer's GW until the player in left your team (or the last finished GW, while he's still yours). Free Hit "
+    "the transfer's GW until the player in left your team (or the last GW played, while he's still yours). Free Hit "
     "weeks are left out, and so are their transfers: that squad reverts. A Wildcard week is one block.")
 HIT_HELP = (f"FPL charges {HIT_PTS} pts for each transfer beyond your free ones. Each hit goes on a transfer made after "
             f"that GW's free ones, and it paid off when that transfer's net gain beat the {HIT_PTS} pts.")
@@ -37,6 +42,35 @@ CAPTAIN_RECORD_HELP = (
 def last_finished(events: list) -> int:
     """The last finished GW from FPL's events (bootstrap-static); 0 before any has finished."""
     return max([int(e["id"]) for e in events or [] if e.get("finished")] or [0])
+
+
+def counted_gws(events: list, fixtures) -> dict:
+    """The GWs the Season page counts: each one FPL has finished, then each next one whose matches have all been played
+    by the data job's rule (fpl_season.counted_fixture_ids: finished or finished_provisional, score and stats in). So a
+    GW counts the night its last match ends, before FPL finishes it (bonus confirmed, a day or so later). fixtures: FPL's
+    fixture records or a DataFrame of them. {"last": the last GW counted (0 before any), "provisional": the counted GWs
+    FPL hasn't finished, oldest first}."""
+    done = last_finished(events)
+    counted = fpl_season.counted_fixture_ids(fixtures)
+    rows = fixtures.to_dict("records") if hasattr(fixtures, "to_dict") else fixtures or []
+    played: dict[int, bool] = {}
+    for f in rows:
+        gw = f.get("event")
+        if gw is None or gw != gw:      # not scheduled yet (None, or NaN in a DataFrame)
+            continue
+        played[int(gw)] = played.get(int(gw), True) and int(f["id"]) in counted
+    last = done
+    while played.get(last + 1):
+        last += 1
+    return {"last": last, "provisional": list(range(done + 1, last + 1))}
+
+
+def provisional_text(provisional: list[int]) -> str:
+    """'GW16 provisional: bonus may still change' for the counted GWs FPL hasn't finished; '' when there are none."""
+    if not provisional:
+        return ""
+    gws = [f"GW{g}" for g in provisional]
+    return f"{gws[0] if len(gws) == 1 else ', '.join(gws[:-1]) + ' and ' + gws[-1]} provisional: bonus may still change"
 
 
 def _order(t: dict) -> tuple[int, str]:
@@ -64,7 +98,8 @@ def rank_move_text(change: int | None) -> str:
 # ── The season by GW ─────────────────────────────────────────────────────────────────────────────
 
 def season_by_gw(gw_rows: list, last_finished: int) -> list[dict]:
-    """Each finished GW the team played, oldest first: {"gw", "points" (FPL's GW points, before hits), "hits",
+    """Each GW the team played up to last_finished (the page passes counted_gws' "last"), oldest first: {"gw", "points"
+    (FPL's GW points, before hits), "hits",
     "total" (season points after hits), "rank" (overall rank after it; None if FPL gave none), "rank_move"
     (the rank before it minus the rank after it: above 0 climbed; None for the first GW)}."""
     rows = sorted((r for r in gw_rows or [] if r.get("event") is not None and int(r["event"]) <= int(last_finished)),
@@ -99,8 +134,8 @@ def left_in(transfer: dict, transfers: list, fh_gws: set) -> int | None:
 
 def transfer_window(transfer: dict, transfers: list, fh_gws: set, last_finished: int) -> list[int]:
     """The GWs a transfer is judged over: from its GW until the player in left your team (the GW before he was
-    transferred out, left_in), or the last finished GW while he's still in it. Free Hit GWs are left out: your
-    Free Hit squad played those."""
+    transferred out, left_in), or the last GW counted (last_finished: counted_gws' "last") while he's still in it.
+    Free Hit GWs are left out: your Free Hit squad played those."""
     left = left_in(transfer, transfers, fh_gws)
     end = int(last_finished) if left is None else min(left - 1, int(last_finished))
     return [g for g in range(int(transfer["event"]), end + 1) if g not in fh_gws]
@@ -115,8 +150,9 @@ def hit_verdict(net: int, hit: int) -> str:
 
 def transfer_record(transfers: list, chips_played: list, gw_points: dict, hit_costs: dict,
                     last_finished: int) -> list[dict]:
-    """Each transfer made in a finished GW, the latest first. Free Hit transfers are left out (that squad reverts);
-    a Wildcard week is one block. gw_points: {gw: {player_id: points}}; hit_costs: {gw: points FPL charged}.
+    """Each transfer made in a counted GW (up to last_finished), the latest first. Free Hit transfers are left out
+    (that squad reverts); a Wildcard week is one block. gw_points: {gw: {player_id: points}}; hit_costs: {gw: points
+    FPL charged}.
     Each entry: {"gw", "wildcard", "moves": [{"out", "in", "gws", "out_pts", "in_pts", "net", "hit", "still_in"}],
     "out_pts", "in_pts", "net", "hit", "verdict"}. A GW's hits go on the transfers made after its free ones
     (the last ones made), HIT_PTS each; "verdict" says whether that transfer's net gain paid for its hit."""
@@ -189,7 +225,8 @@ def transfer_rows(record: list[dict], names: dict) -> list[dict]:
 # ── The captain record ───────────────────────────────────────────────────────────────────────────
 
 def captain_week(gw: int, picks: dict, points: dict) -> dict:
-    """One finished GW's armband from FPL's picks (entry/{id}/event/{gw}/picks/), whose multipliers are final:
+    """One GW's armband from FPL's picks (entry/{id}/event/{gw}/picks/), whose multipliers are final once FPL has
+    finished the GW (provisional until then):
     when the captain didn't play FPL gives the vice his multiplier, and a Triple Captain's is 3. points:
     {player_id: points} that GW. The best captain in hindsight is the XI player (picks 1-11 as picked, before
     autosubs) with the most points, your captain on a tie. Returns {"gw", "captain" (who wore the armband; None
