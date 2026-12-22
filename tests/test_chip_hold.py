@@ -73,6 +73,19 @@ def test_every_chip_is_still_used_before_it_expires():
     assert len(set(planned)) == len(planned)
 
 
+def test_no_free_hit_in_gw20_after_one_in_gw19():
+    """FPL: the first half's Free Hit in GW19 and the second half's in GW20 can't both be played. The squad blanks
+    in GW20 while others play, so the Free Hit is best then; after a GW19 Free Hit the plan puts it elsewhere."""
+    gws = list(range(20, 28))
+    mine = squad(gws, boost={20: 0.0})
+    others = squad(gws).assign(player_id=lambda d: d["player_id"] + 100, player_name=lambda d: "Q" + d["player_name"])
+    pool = pd.concat([mine, others], ignore_index=True)
+    fresh = cp.plan_chips(mine, pool, chip_info(20, 38), current_gw=19, bank=0.0)
+    assert {r["chip"]: r["gw"] for r in fresh["plan"]}["Free Hit"] == 20      # no Free Hit in GW19: GW20 is best
+    after = cp.plan_chips(mine, pool, {**chip_info(20, 38), "chips_used": {"freehit": [19]}}, current_gw=19, bank=0.0)
+    assert {r["chip"]: r["gw"] for r in after["plan"]}["Free Hit"] != 20
+
+
 def test_first_half_plan_is_unchanged_by_the_hold_rule():
     gws = list(range(16, 24))
     sq = squad(gws)
