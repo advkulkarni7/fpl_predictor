@@ -797,15 +797,15 @@ def _signed1(x: float) -> str:
 
 def plan_gain_text(g: dict) -> str:
     """An expiring Free Hit's gain over the whole plan against the best plan without it (chip_plan_after's
-    "plan_gain"), in words: '+0.6 over 6 GWs, since the GW17 move waits a week'. On Chips, Home and for the
-    analyst."""
-    return f"{_signed1(g['pts'])} over {g['gws']} GWs" + (f", since {g['why']}" if g.get("why") else "")
+    "plan_gain"), in words: '+0.6 over 6 GWs (the GW17 move waits a week)'. On Chips, Home (its lead) and for
+    the analyst (first)."""
+    return f"{_signed1(g['pts'])} over {g['gws']} GWs" + (f" ({g['why']})" if g.get("why") else "")
 
 
 def let_expire_text(let: dict) -> str:
     """Why a chip is let expire (chip_plan_after's "let_expire"), in words: on Chips, Home and for the analyst."""
     return (f"+{let['gain']:.1f} in GW{let['gw']} doesn't cover the free transfer it costs"
-            + (f" ({plan_gain_text(let['plan'])})" if let.get("plan") else ""))
+            + (f": {plan_gain_text(let['plan'])}" if let.get("plan") else ""))
 
 
 def chip_calls(result: dict | None, chip_plan: dict | None, have: dict[str, int]) -> list[dict]:
