@@ -343,9 +343,12 @@ def free_hit_record_html(rows: list[dict], baseline: float) -> str:
 PHONE_TABLE_ROWS = 40     # rows a table shows as stacked cards on a phone; the note under it says how many more
 
 
+PERCENT_FORMAT = "percent"   # Streamlit's named number format: a 0-1 share shown as a percent (the laptop's "93%")
+
+
 def cell_text(value, fmt: str | None = None) -> str:
-    """One table cell as text: a printf format when the table gives one ('%.1f', '£%.1fM'), else up to two
-    decimals without trailing zeros; '—' when empty; never '-0'."""
+    """One table cell as text: a printf format when the table gives one ('%.1f', '£%.1fM') or PERCENT_FORMAT (a 0-1
+    share as a whole percent, '93%'), else up to two decimals without trailing zeros; '—' when empty; never '-0'."""
     if value is None or (isinstance(value, float) and value != value):
         return "\u2014"
     if isinstance(value, bool):
@@ -353,6 +356,8 @@ def cell_text(value, fmt: str | None = None) -> str:
     if isinstance(value, (list, tuple)):
         return ", ".join(cell_text(v) for v in value)
     if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if fmt == PERCENT_FORMAT:
+            return f"{round(float(value) * 100):.0f}%"
         if fmt and "%" in fmt:
             try:
                 txt = fmt % value

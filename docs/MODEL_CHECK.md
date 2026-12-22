@@ -177,7 +177,7 @@ Written 2026-12-17. Code: `analysis/model_v2.py`; walk-forward: `analysis/walk_f
 - Weights: the last 6 GWs count 2×, the rest of this season 1×, last season 0.5×. Last season is matched by full name: 475 of 683 players.
 - Shrinkage: towards the position's pooled share, with 2 team-xG units of prior.
 - Not in the backtest: a +0.05 xG/90 bump for first-choice penalty takers, used live only, because the set-piece order is current information.
-- **Rates for other scoring:** defensive-contribution hit rate per 60+ appearance, bonus per appearance, yellow and red cards per 90, and goalkeeper saves per unit of opponent xG. Each is shrunk towards its position rate with 4 pseudo-appearances.
+- **Rates for other scoring:** defensive-contribution hit rate per 60+ appearance, bonus per appearance, yellow and red cards per 90, and goalkeeper saves per unit of opponent xG. Each is shrunk towards its position rate (`fpl_model_v2.player_rates`): the defensive-contribution and bonus rates with 4 pseudo-appearances, the card rates with 4 pseudo-90s, and the saves rate with 3.0 xG of opponent xG faced.
 
 **4. Points (2026/27 scoring)** per player-fixture:
 

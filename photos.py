@@ -102,7 +102,9 @@ def check_urls(urls: dict[int, str]) -> dict[int, bool]:
 
 def refresh(bootstrap: dict, path: Path, now: datetime) -> dict:
     """The data job's step: check the photos due (all once a day, else the new players) and, on the full check, the
-    clubs' logos; write data/photos.json and return it."""
+    clubs' logos; write data/photos.json and return it, with this run's "checked_now" (photos checked) and
+    "full_now" (the full daily check or not) added for pipeline_meta.json (not written to the file, whose "checked"
+    and "full_check" are the times of the last checks)."""
     try:
         saved = json.loads(Path(path).read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
@@ -116,4 +118,4 @@ def refresh(bootstrap: dict, path: Path, now: datetime) -> dict:
     Path(path).write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     log.info("Photos: %d checked (%s), %d load, %d don't; logos: %d load", len(checked), "full" if full else "new only",
              len(out["photos_ok"]), len(out["photos_missing"]), len(out["badges_ok"]))
-    return out
+    return {**out, "checked_now": len(checked), "full_now": bool(full)}

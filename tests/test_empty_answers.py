@@ -5,7 +5,7 @@ import pytest
 import requests
 
 import fpl_phase1_model as p1
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, notices
 
 UNAVAILABLE = ("FPL is updating", "FPL isn't answering")
 
@@ -47,7 +47,7 @@ def _run(monkeypatch, **patches):
     at.session_state["entry_gate_done"] = True
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
-    infos = " ".join(str(i.value) for i in at.info)
+    infos = " ".join([str(i.value) for i in at.info] + notices(at))      # the notice is in the top slot
     assert not any(u in infos for u in UNAVAILABLE), infos
     assert not at.error, [str(e.value) for e in at.error]
     return at
