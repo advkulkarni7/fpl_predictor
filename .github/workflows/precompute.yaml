@@ -32,10 +32,13 @@ jobs:
 
     steps:
       # Shallow: the repo carries 100+ MB of bot history this job never needs (the commit step's
-      # pull --rebase works from a depth-1 clone).
+      # pull --rebase works from a depth-1 clone). The branch's newest commit, not the one the run was
+      # triggered on: a run queued behind another (the concurrency group) then starts from the data that
+      # run just pushed, so its own commit doesn't clash with it (run #678, 21 Dec).
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref_name }}
           fetch-depth: 1
 
       - name: Is a run due?
