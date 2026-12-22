@@ -524,6 +524,15 @@ def plan_squad_at(plan: Plan | None, gw: int, squad: pd.DataFrame, pool: pd.Data
     return squad, round(bank, 1)
 
 
+def free_hit_squad_at(plan: Plan | None, gw: int, squad: pd.DataFrame, pool: pd.DataFrame,
+                      bank: float) -> tuple[pd.DataFrame, float]:
+    """(the squad a Free Hit in GW gw is measured against, and the bank then): the plan's squad going into that
+    GW, before that week's transfers, which a Free Hit replaces (a Free Hit week the plan plays has none). For
+    next GW it's your squad as it stands, so Use Chips' "your XI" is the header's projection
+    (chip_planner.xi_projection: best lineup, captain twice)."""
+    return plan_squad_at(plan, int(gw) - 1, squad, pool, bank)
+
+
 def chip_basis_text(chip_plan: dict | None) -> str:
     """The squad the chip figures are worked out with, in words."""
     return "with the plan's squad" if (chip_plan or {}).get("basis") == "plan" else "with today's squad"
@@ -533,7 +542,8 @@ def _values_on_plan(chip_plan: dict, plan: Plan, squad: pd.DataFrame, pool: pd.D
                     bank: float, next_gw: int) -> dict:
     """chip_plan's values with each GW the plan covers worked out on the plan's squad that GW
     (chip_planner.gw_chip_values, the formula the schedule uses) and the plan's captain (next GW's
-    by Cap EV, as on Home); later GWs as they were."""
+    by Cap EV, as on Home); the Free Hit against the squad going into that GW (free_hit_squad_at);
+    later GWs as they were."""
     values = {c: dict(v) for c, v in (chip_plan.get("values") or {}).items()}
     week_of = {w.gw: w for w in plan.weeks}
     for gw in sorted({g for v in values.values() for g in v} & set(week_of)):
@@ -542,6 +552,9 @@ def _values_on_plan(chip_plan: dict, plan: Plan, squad: pd.DataFrame, pool: pd.D
             continue
         sq, _ = plan_squad_at(plan, gw, squad, pool, bank)
         week = chip_planner.gw_chip_values(sq, gw, next_gw, best, week_of[gw].captain)
+        if week_of[gw].moves:      # a Free Hit replaces that week's transfers
+            fh_sq, _ = free_hit_squad_at(plan, gw, squad, pool, bank)
+            week["Free Hit"] = chip_planner.gw_chip_values(fh_sq, gw, next_gw, best)["Free Hit"]
         for c in values:
             if gw in values[c]:
                 values[c][gw] = week[c]

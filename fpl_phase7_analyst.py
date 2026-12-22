@@ -1,5 +1,5 @@
 """
-FPL AI Assistant: the AI Analyst (rebuilt Dec 2026, branch ai-news).
+FPL Analytics: the AI Analyst (rebuilt Dec 2026, branch ai-news).
 
 It answers from the app's own figures (the plan's transfer call, the captain, the chip gains, and the
 projections and start chances of the players asked about), FPL's news and the news facts the data job

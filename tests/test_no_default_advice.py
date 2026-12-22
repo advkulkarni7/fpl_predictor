@@ -8,7 +8,7 @@ import pytest
 import requests
 
 import fpl_phase1_model as p1
-from conftest import ROOT, TEAM_ID
+from conftest import ROOT, TEAM_ID, notices
 
 ADVICE = re.compile(r"USE NOW|ROLL|QUICK CHECK|CLOSE CALL|BORDERLINE|PLAY |No chips left|Bank £0\.0M|Captain")
 
@@ -50,8 +50,9 @@ def _run_app(monkeypatch, **patches):
 
 
 def _assert_no_advice(at, line):
-    infos = [str(i.value) for i in at.info]
-    assert any(line in i for i in infos), infos
+    shown = notices(at)                               # in the page's top slot, with the CSS (not an st.info)
+    assert any(line in n for n in shown), shown
+    assert not any(line in str(i.value) for i in at.info)
     text = " ".join(str(m.value) for m in at.markdown) + " " + " ".join(str(m.value) for m in at.metric)
     assert not ADVICE.search(text), ADVICE.search(text)
     assert not at.error

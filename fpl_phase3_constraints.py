@@ -1,5 +1,5 @@
 """
-FPL AI Assistant: squad checks, differentials, team value per GW and the season's periods.
+FPL Analytics: squad checks, differentials, team value per GW and the season's periods.
 
 What the app still uses from the old phase-3 module; the transfer engine moved to transfer_maths.py.
 (The Monte Carlo captain, "captaincy vs the average manager" and the squad value breakdown were removed
