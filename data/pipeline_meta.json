@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T00:27:04.848259+00:00",
+  "generated_at": "2026-12-22T00:28:02.820672+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -181,7 +181,7 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-22T00:27:04.867844+00:00"
+    "at": "2026-12-22T00:28:02.850993+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -190,7 +190,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-22T00:27:04.875619+00:00"
+    "at": "2026-12-22T00:28:02.860934+00:00"
   },
   "top1k": {
     "status": "ok",
