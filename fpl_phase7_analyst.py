@@ -27,6 +27,7 @@ import pandas as pd
 
 import ai_client
 import news
+import planner
 import transfer_maths as tm
 import ui_html
 
@@ -118,6 +119,15 @@ SESSION_QUESTIONS = 10              # at most 10 a session, fewer when the day's
 DAY_SECONDS = 24 * 3600
 
 BUSY = "The AI is busy right now \u2013 try again in a minute"
+
+
+def busy_text(retry_after: float | None) -> str:
+    """The busy line with Groq's wait when it gives one ('try again in 20 seconds'), else BUSY (audit A7-08: the
+    free tier's 8,000 tokens a minute is about 5 questions a minute for the whole app)."""
+    if retry_after is None or retry_after <= 0 or retry_after > 120:
+        return BUSY
+    secs = max(5, int(-(-float(retry_after) // 5) * 5))         # rounded up to 5 s
+    return f"The AI is busy right now \u2013 try again in {secs} seconds"
 FAILED = "The AI couldn't answer just now \u2013 try again in a minute"
 DAY_USED = "The AI has used today's free allowance \u2013 try again tomorrow"
 
@@ -131,8 +141,13 @@ Rules:
 - In a Free Hit week, call a player part of the Free Hit squad only if the FREE HIT SQUAD list names him; your other players sit that week out and come back after it.
 - A chip can't be kept past the GW it expires after (the calls say when). Never advise keeping or saving a chip for later than that; say what the app's plan does with each chip (its week, or that it lets it expire, with the plan's reason).
 - When a week's moves are more than its free transfers, say the hit with them, as the calls give it.
+- Quote every figure with the span the context gives it: "this week (GW18 only)" or "over 6 GWs (GW17–22)". Never give a one-week figure as a figure over several GWs, or the other way round.
+- A Bench Boost's bench is the one the calls' Chips line gives for that week (the plan's squad then), never today's bench.
+- Mention a blank or double gameweek only if BLANK AND DOUBLE GWS lists it. Give a chip's week only the reasons the context gives; never guess one.
+- Each odds figure is one named club's chance (its line says which club and whether it plays at home or away); quote it for that club only.
+- Call something "the app's call" only if THE APP'S CALLS lists it; anything else is your own view, and say so.
 - The app's calls (transfer, captain, chips) are for the next deadline and come first, each with its figure as the calls give it (the captain's gain over the next best, a chip's gain over the plan first). If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
-- Never invent a figure, a fact, a player or a date that isn't in the context.
+- Never invent a figure, a fact, a player, a club or a date that isn't in the context: name a player as the context does, adding nothing it doesn't give.
 - End with one bold bottom line."""
 
 # FPL's rules this season, for the prompt (so the answer doesn't contradict the app's chip plan)
@@ -262,21 +277,23 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict, bank_balance: fl
         cap = cap if cap is not None else {}
         vc = vc if vc is not None else {}
         # the captain's gain over the next best is in the calls (Home's line); no captain score, which isn't points
-        armband = (f"Captain and vice: the {playing}'s (in the calls), as it plays GW{current_gw + 1}" if playing else
-                   f"Captain: {cap.get('player_name', '?')} ({_xpts(cap):.2f} xPts) | "
-                   f"Vice: {vc.get('player_name', '?')} ({_xpts(vc):.2f} xPts)")
-        lines.append(f"XI {xi_result.get('formation', '?')}, {xi_result.get('total_xpts', 0)} xPts (top scorer doubled) | "
-                     + armband)
+        nxt = current_gw + 1
+        armband = (f"Captain and vice: the {playing}'s (in the calls), as it plays GW{nxt}" if playing else
+                   f"Captain: {cap.get('player_name', '?')} ({_xpts(cap):.2f} xPts in GW{nxt}) | "
+                   f"Vice: {vc.get('player_name', '?')} ({_xpts(vc):.2f} xPts in GW{nxt})")
+        lines.append(f"Today's XI {xi_result.get('formation', '?')}, this week (GW{nxt} only): "
+                     f"{xi_result.get('total_xpts', 0)} xPts (top scorer doubled) | " + armband)
         xi = xi_result.get("starting_xi", pd.DataFrame())
         if xi is not None and not xi.empty:
-            lines.append("Starting XI:")
+            lines.append(f"Today's starting XI, xPts this week (GW{nxt} only):")
             for _, row in xi.assign(_x=xi.apply(_xpts, axis=1)).sort_values("_x", ascending=False).iterrows():
                 tags = (" [no game]" if row.get("is_blank_next_gw") else "") + (" [double]" if row.get("double_gws", 0) > 0 else "")
                 lines.append(f"  {row['player_name']} {row['position']} £{row['price']:.1f} xPts {_xpts(row):.2f} "
                              f"starts {_pct(row.get(f'start_gw{current_gw + 1}'))}{tags}")
         bench = xi_result.get("bench", pd.DataFrame())
         if bench is not None and not bench.empty:
-            lines.append("Bench: " + " | ".join(f"{r['player_name']} ({r['position']}, {_xpts(r):.1f} xPts)"
+            lines.append(f"Today's bench (GW{nxt}; a Bench Boost week's bench is in the calls): "
+                         + " | ".join(f"{r['player_name']} ({r['position']}, {_xpts(r):.1f} xPts)"
                                                 for _, r in bench.iterrows()))
     return "\n".join(lines)
 
@@ -313,14 +330,17 @@ def build_free_hit_context(free_hit: dict | None) -> str:
     gw = fh.get("gw", "?")
 
     def one(r):
-        tags = [{"C": "captain", "V": "vice"}.get(r.get("role"), ""), "keep" if r.get("keep") else ""]
+        # club, price and points inside the player's brackets: a bare club code after a name read as a player
+        # ("GK Trafford (keep) LEE" became a defender "Lee", batch 2)
+        tags = [t for t in ({"C": "captain", "V": "vice"}.get(r.get("role"), ""),
+                            "also in your squad" if r.get("keep") else "") if t]
         slot = "" if r.get("slot") == "XI" else f"{r['slot']}: "
-        return (f"{slot}{r['pos']} {r['name']}" + (f" ({', '.join(t for t in tags if t)})" if any(tags) else "")
-                + f" {r['club']} £{float(r['price']):.1f}M {float(r['pts']):.1f} pts")
-    lines = [f"=== FREE HIT SQUAD, GW{gw} (app, the Chips page's list: the only players in the Free Hit squad; "
-             f"keep = also in your own squad) ==="]
+        return (f"{slot}{r['pos']} {r['name']} ({r['club']}, £{float(r['price']):.1f}M, {float(r['pts']):.1f} pts"
+                + "".join(f", {t}" for t in tags) + ")")
+    lines = [f"=== FREE HIT SQUAD, GW{gw} (app, the Chips page's list: the only players in the Free Hit squad) ==="]
     if summ:
-        lines.append(f"GW{gw}: Free Hit XI {float(summ['total']):.1f} pts vs {float(summ['own_total']):.1f} for your XI "
+        lines.append(f"This week (GW{gw} only): Free Hit XI {float(summ['total']):.1f} pts vs "
+                     f"{float(summ['own_total']):.1f} for your XI "
                      f"({ui_html._signed_1(summ['gain'])})")
     lines.append("Starting XI: " + "; ".join(one(r) for r in rows if r.get("slot") == "XI"))
     lines.append("Bench, in autosub order: " + "; ".join(one(r) for r in rows if r.get("slot") != "XI"))
@@ -335,7 +355,8 @@ def build_transfer_context(cards: list | None) -> str:
         return ""
     lines = [f"=== TRANSFERS PAGE (app): the plans over the next {tm.HORIZON_GWS} GWs, hits taken off ==="]
     for c in cards:
-        lines.append(f"{c.title}: {c.total:.1f} pts ({'Chosen' if c.chosen else ui_html.plan_gap_text(c.gap)})"
+        lines.append(f"{c.title}: {c.total:.1f} pts over {tm.HORIZON_GWS} GWs "
+                     f"({'Chosen' if c.chosen else ui_html.plan_gap_text(c.gap)})"
                      f" | next GW: {c.first_line}" + (f" | why not chosen: {c.note}" if c.note else ""))
     return "\n".join(lines)
 
@@ -354,10 +375,12 @@ def _fpl_news_line(e: dict | None, now: datetime) -> tuple[str, dict | None]:
 
 
 def build_player_context(row: pd.Series, element: dict | None, news_data: dict, current_gw: int,
-                         now: datetime, in_squad: bool = False) -> tuple[str, list[dict]]:
+                         now: datetime, in_squad: bool = False, odds: str = "",
+                         odds_src: dict | None = None) -> tuple[str, list[dict]]:
     """One player for the prompt: in the squad or not, club, position, price, ownership; the app's projections
     and start chances; FPL's flag; his latest news facts, each with its source and time (or that there are
-    none); his next fixtures. Returns the text and the sources it used."""
+    none); his next fixtures, and his club's chance to win next GW (odds: club_odds_text, its source odds_src).
+    Returns the text and the sources it used."""
     name = row.get("player_name", "?")
     nxt = current_gw + 1
     lines = [f"=== PLAYER: {name} ({'in your squad' if in_squad else 'not in your squad'}, "
@@ -387,6 +410,9 @@ def build_player_context(row: pd.Series, element: dict | None, news_data: dict, 
           for g in range(nxt, nxt + 3) if f"gw{g}_opponent" in row.index]
     if fx:
         lines.append("Next fixtures: " + " | ".join(fx))
+    if odds:
+        lines.append(f"Bookmakers, GW{nxt}: {odds}")
+        sources += [odds_src] if odds_src else []
     return "\n".join(lines), sources
 
 
@@ -401,11 +427,27 @@ def build_odds_context(odds_data: dict | None, team_ids: set, team_names: dict,
     ago = news.ago_text((odds_data or {}).get("fetched_at"), now)
     src = " + ".join(sorted({f.get("source", "") for f in fixtures}))
     lines = [f"=== MATCH ODDS, GW{odds_data.get('next_gw', '?')} (bookmakers via {src}, {ago}) ==="]
-    name = lambda t: team_names.get(t, t)   # noqa: E731  (each chance named by its club: "away win" was misread)
-    lines += [f"{name(f['team_h'])} v {name(f['team_a'])}: {name(f['team_h'])} win {round(f['p_home'] * 100)}%, "
-              f"draw {round(f['p_draw'] * 100)}%, {name(f['team_a'])} win {round(f['p_away'] * 100)}%"
-              for f in fixtures]
+    lines += [odds_line(f, team_names) for f in fixtures]
     return "\n".join(lines), {"name": f"Bookmaker odds ({src})", "when": ago, "cite": "bookmaker"}
+
+
+def odds_line(f: dict, team_names: dict) -> str:
+    """'Aston Villa (home) to win: 42% · draw: 28% · Leeds (away) to win: 30%': each chance next to its club and
+    venue, so none can be paired with the other club (audit A7-03: 'Villa 30%' was Leeds')."""
+    name = lambda t: team_names.get(t, t)   # noqa: E731
+    return (f"{name(f['team_h'])} (home) to win: {round(f['p_home'] * 100)}% \u00b7 draw: {round(f['p_draw'] * 100)}% "
+            f"\u00b7 {name(f['team_a'])} (away) to win: {round(f['p_away'] * 100)}%")
+
+
+def club_odds_text(odds_data: dict | None, team_id, team_names: dict) -> str:
+    """A player's line: 'his team's chance to win: 30% (Leeds, away at Aston Villa; draw 28%)' from the next GW's odds
+    (the MATCH ODDS figures), '' when his club has none."""
+    for f in (odds_data or {}).get("fixtures", []) or []:
+        for side, other, p, venue in (("team_h", "team_a", "p_home", "home to"), ("team_a", "team_h", "p_away", "away at")):
+            if f.get(side) == team_id:
+                return (f"his team's chance to win: {round(f[p] * 100)}% ({team_names.get(team_id, team_id)}, {venue} "
+                        f"{team_names.get(f[other], f[other])}; draw {round(f['p_draw'] * 100)}%)")
+    return ""
 
 
 def build_comparison_context(rows: list[pd.Series]) -> str:
@@ -427,7 +469,7 @@ def detect_question_intent(question: str) -> dict:
     return {
         "about_captain": has(["captain", "armband", "cap", "vc", "vice"]),
         "about_transfer": has(["transfer", "buy", "sell", "bring in", "move", "swap", "replace", "upgrade",
-                               "downgrade", "roll", "hit", "-4"]),
+                               "downgrade", "roll", "hit", "-4", "\u22124"]),
         "about_injury": has(["injury", "injured", "injuries", "fit", "fitness", "doubt", "miss", "available",
                              "concern", "knock", "news", "status", "out", "back"]),
         "about_chip": has(["chip", "chips", "wildcard", "free hit", "bench boost", "triple captain", "tc",
@@ -447,14 +489,103 @@ def players_asked_about(question: str, index: news.NameIndex) -> list[int]:
     return [pid for _, pid in sorted(found)]
 
 
+def build_chips_context(plan: dict | None, weeks: int, clubs: dict | None = None) -> str:
+    """The calls' chips line from the chip plan as the plan plays it (planner.chip_plan_after: the figures Chips and
+    Home show), each figure with what it covers: '+13.8 pts this week (GW19 only)' or '+1.6 over 6 GWs' (labelled
+    with its GWs by label_spans); the Bench Boost week's bench, each with his club (clubs: {name: club}, so none is
+    guessed), and the Triple Captain week's captain from the squad the plan has that week (the restated values'
+    detail); chips let expire or held with the plan's reason. weeks: the plan's GWs. '' without a plan."""
+    if not plan or not plan.get("plan"):
+        return ""
+    named = lambda detail: ", ".join(f"{n} ({clubs[n]})" if (clubs or {}).get(n) else n   # noqa: E731
+                                     for n in str(detail).split(", ")) if detail else "unknown"
+    whose = "the plan's squad that week" if plan.get("basis") == "plan" else "today's squad"
+    one = lambda r: f"{ui_html._signed_1(r.get('gain', 0.0))} pts this week (GW{r['gw']} only)"   # noqa: E731
+    parts = []
+    for r in plan["plan"]:
+        c, over = r["chip"], planner.plan_gain_text(r["plan_gain"]) if r.get("plan_gain") else ""
+        if r.get("gw") and c == "Wildcard":
+            parts.append(f"Wildcard GW{r['gw']}: " + (f"{over} against not playing it" if over else
+                         f"{ui_html._signed_1(r.get('gain', 0.0))} pts over {weeks} GWs against the plan without it"))
+        elif r.get("gw") and c == "Bench Boost":
+            parts.append(f"Bench Boost GW{r['gw']}: {one(r)}; the bench in the Bench Boost week (GW{r['gw']}, from "
+                         f"{whose}): {named(r.get('detail'))}")
+        elif r.get("gw") and c == "Triple Captain":
+            parts.append(f"Triple Captain GW{r['gw']}: {one(r)}; the captain that week: {r.get('detail') or 'unknown'}")
+        elif r.get("gw"):
+            parts.append(f"{c} GW{r['gw']}: {one(r)} ({r.get('detail') or 'its XI against your best XI'})"
+                         + (f"; {over} against the best plan without it" if over else ""))
+        elif r.get("let_expire"):
+            parts.append(f"{c}: let it expire ({planner.let_expire_text(r['let_expire'])})")
+        elif r.get("no_gain"):
+            parts.append(f"{c}: let it expire (it gains nothing in any week before it expires)")
+        elif r.get("hold_value"):
+            parts.append(f"{c}: hold (no week beats what it typically gains later in the half)")
+        else:
+            parts.append(f"{c}: let it expire (no week left before it expires)" if plan.get("must_use")
+                         else f"{c}: hold for a better week")
+    exp = plan.get("expires_gw")
+    return (f"(they expire after GW{exp} and can't be carried over) " if exp else "") + " \u00b7 ".join(parts)
+
+
+def build_week_context(rows: list[dict] | None) -> str:
+    """The plan week by week as the Transfers page's table has it (planner.week_rows): each GW's chip, moves, free
+    transfers before them, hit, points and captain (audit A7-06: the AI guessed the free transfers)."""
+    if not rows:
+        return ""
+    lines = ["=== THE PLAN WEEK BY WEEK (app, the Transfers page's table) ==="]
+    for r in rows:
+        moves = r["Moves"]
+        if r["Chip"] == "Wildcard":
+            moves = f"{moves.count(chr(0x2192))} changes"
+        lines.append(f"GW{r['GW']}{' ' + r['Chip'] if r['Chip'] else ''}: {moves} | free transfers before the moves: "
+                     f"{r['Free transfers']} | hit: {r['Hit'] or 'none'} | {r['Points']:.1f} pts this week "
+                     f"(GW{r['GW']} only) | captain: {r['Captain'] or '-'}")
+    return "\n".join(lines)
+
+
+def build_blank_double_context(squads: list[tuple[int, pd.DataFrame]] | None) -> str:
+    """Blank and double GWs for the squad that plays each GW (the plan's squad, the Free Hit list in its week): its
+    players with no game ('BLANK') or two ('&') in the fixture columns the pages use (gw{N}_opponent), over the GWs
+    those columns cover; 'none' when there are none (audit A7-02: the AI invented a blank)."""
+    covered, lines = [], []
+    for gw, sq in squads or []:
+        col = f"gw{gw}_opponent"
+        if sq is None or sq.empty or col not in sq.columns:
+            continue
+        covered.append(int(gw))
+        opp = sq[col].fillna("").astype(str)
+        blank = sq.loc[opp.str.upper() == "BLANK", "player_name"].astype(str).tolist()
+        double = sq.loc[opp.str.contains("&"), "player_name"].astype(str).tolist()
+        if blank or double:
+            lines.append(f"GW{gw}: " + "; ".join(p for p in (f"no game: {', '.join(blank)}" if blank else "",
+                                                             f"two games: {', '.join(double)}" if double else "") if p))
+    if not covered:
+        return ""
+    span = f"GW{min(covered)}\u2013{max(covered)}"
+    head = f"=== BLANK AND DOUBLE GWS (app), the squad that plays each GW, {span} ==="
+    return "\n".join([head] + (lines or [f"None in {span}: every player of the squad that plays has one game a GW."]))
+
+
+def label_spans(text: str, next_gw: int, weeks: int = tm.HORIZON_GWS) -> str:
+    """Every 'over 6 GWs' / 'next 6 GWs' says which GWs: 'over 6 GWs (GW17–22)' (audit A7-02: a one-week figure
+    was quoted as a 6-GW one). The plan's and Players' 6 GWs both start next GW."""
+    span = f"GW{int(next_gw)}\u2013{int(next_gw) + weeks - 1}"
+    return re.sub(rf"\b(over|next) {weeks} GWs\b(?! \(GW)", rf"\1 {weeks} GWs ({span})", text)
+
+
 def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame, xi_result: dict,
                      bank_balance: float, free_transfers: int, available_chips: list, current_gw: int,
                      chance_map: dict, deadline_status: dict, bootstrap: dict | None = None,
                      plan_cards: list | None = None, chip_plan: str = "", calls: dict | None = None,
                      news_data: dict | None = None, data_time: str = "", odds_data: dict | None = None,
-                     now: datetime | None = None, free_hit: dict | None = None) -> tuple[str, list[dict]]:
-    """(the prompt's context, the sources it holds with their times). The app's figures first, then the
-    players the question is about, each with FPL's news and the collected facts."""
+                     now: datetime | None = None, free_hit: dict | None = None, plan_weeks: list | None = None,
+                     playing: list | None = None) -> tuple[str, list[dict]]:
+    """(the prompt's context, the sources it holds with their times). The app's figures first (the calls, the Free
+    Hit list in whichever week the plan plays it, the squad, the rules, the plan week by week (plan_weeks:
+    planner.week_rows) and the blank and double GWs of the squad that plays each GW (playing: [(GW, squad)])), then
+    the players the question is about, each with FPL's news, the collected facts and his club's odds. Every
+    'over 6 GWs' says its GWs (label_spans)."""
     now = now or datetime.now(timezone.utc)
     news_data = news_data or news.empty()
     elements = {int(e["id"]): e for e in (bootstrap or {}).get("elements", []) or []}
@@ -465,8 +596,10 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
               + build_calls_context(calls, chip_plan, current_gw + 1), app),
              (build_squad_context(my_team, xi_result, bank_balance, free_transfers, available_chips, current_gw,
                                   (calls or {}).get("captain_squad", "")), []),
-             ("=== RULES ===\n" + RULES_2026_27, [])]
-    if free_hit:                    # a Free Hit week: the Chips page's squad, before anything that could be cut
+             ("=== RULES ===\n" + RULES_2026_27, []),
+             (build_week_context(plan_weeks), []),
+             (build_blank_double_context(playing), [])]
+    if free_hit:                    # the planned Free Hit's squad (any week): the Chips page's list, before anything cut
         parts.insert(1, (build_free_hit_context(free_hit), []))
     if intent["about_transfer"] or intent["about_captain"]:
         parts.append((build_transfer_context(plan_cards), []))
@@ -492,19 +625,24 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
     squad = set(my_team["player_id"].astype(int))
     if intent["about_injury"] and not any(p in squad for p in wanted):
         parts.append((f"No squad player has an FPL flag or news in the last {news.KEEP_DAYS} days.", []))
-    for pid in wanted:
-        parts.append(build_player_context(rows.loc[pid], elements.get(pid), news_data, current_gw, now, pid in squad))
+    clubs = {int(e.get("team") or 0) for p, e in elements.items() if p in wanted}
+    team_names = {int(t["id"]): t.get("name", "") for t in (bootstrap or {}).get("teams", [])}
+    odds_text, odds_src = build_odds_context(odds_data, clubs, team_names, now)
+    for pid in wanted:        # each with his club's chance to win, from the same odds (audit A7-03)
+        club = int((elements.get(pid) or {}).get("team") or 0)
+        parts.append(build_player_context(rows.loc[pid], elements.get(pid), news_data, current_gw, now, pid in squad,
+                                          club_odds_text(odds_data, club, team_names), odds_src))
     named_rows = [rows.loc[p] for p in named if p in rows.index]
     if len(named_rows) >= 2:
         parts.append((build_comparison_context(named_rows[:2]), []))
-    clubs = {int(e.get("team") or 0) for p, e in elements.items() if p in wanted}
-    odds_text, odds_src = build_odds_context(odds_data, clubs, {int(t["id"]): t.get("name", "")
-                                                                for t in (bootstrap or {}).get("teams", [])}, now)
     if odds_text:
         parts.append((odds_text, [odds_src]))
 
     context, sources = "", []
     for part, used in parts:                 # the app's figures first; later parts are cut if too long
+        if not part:
+            continue
+        part = label_spans(part, current_gw + 1)
         if len(context) + len(part) + 2 > CONTEXT_MAX_CHARS:
             break
         context = f"{context}\n\n{part}" if context else part
@@ -619,10 +757,11 @@ def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame,
                 chance_map: dict, bootstrap: dict | None = None, chat_history: list | None = None,
                 plan_cards: list | None = None, chip_plan: str = "", calls: dict | None = None,
                 news_data: dict | None = None, team_id: int = 0, data_version: str = "",
-                data_time: str = "", odds_data: dict | None = None, free_hit: dict | None = None) -> dict:
+                data_time: str = "", odds_data: dict | None = None, free_hit: dict | None = None,
+                plan_weeks: list | None = None, playing: list | None = None) -> dict:
     """An answer: {"answer", "sources": [{"name", "when"}], "busy", "cached", "tokens"}. A rate limit or a
-    timeout gives the one busy line (never an exception); answers are cached per question, team and data
-    version."""
+    timeout gives the one busy line, with how long to wait when Groq says (never an exception); answers are cached
+    per question, team and data version."""
     now = time.time()
     squad_ids = tuple(int(x) for x in my_team["player_id"]) if "player_id" in my_team.columns else ()
     key = cache_key(question, team_id, data_version, squad_ids, free_transfers, bank_balance)
@@ -633,12 +772,12 @@ def run_analyst(question: str, my_team: pd.DataFrame, enriched_df: pd.DataFrame,
     context, sources = assemble_context(question, my_team, enriched_df, xi_result, bank_balance, free_transfers,
                                         available_chips, current_gw, chance_map, deadline_status, bootstrap,
                                         plan_cards, chip_plan, calls, news_data, data_time, odds_data,
-                                        free_hit=free_hit)
+                                        free_hit=free_hit, plan_weeks=plan_weeks, playing=playing)
     try:
         reply = (call_gemini if _provider() == "gemini" else call_groq)(question, context, chat_history)
     except ai_client.AIBusy as exc:
         log.warning("Analyst busy: %s", _redact(exc))
-        return {"answer": BUSY, "sources": [], "busy": True, "cached": False, "tokens": 0}
+        return {"answer": busy_text(exc.retry_after), "sources": [], "busy": True, "cached": False, "tokens": 0}
     except ai_client.AIError as exc:
         log.error("Analyst failed: %s", _redact(exc))
         return {"answer": FAILED, "sources": [], "busy": True, "cached": False, "tokens": 0}
@@ -665,7 +804,7 @@ QUICK_QUESTIONS = [
     "Who should I captain this week?",
     "Any injury concerns in my squad?",
     "Should I use my free transfer or roll it?",
-    "Is it worth taking a -4 hit this week?",
+    "Is it worth taking a \u22124 hit this week?",
     "Explain the top transfer recommendation",
     "Should I play a chip this week?",
 ]

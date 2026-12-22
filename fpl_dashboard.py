@@ -131,7 +131,7 @@ try:
     from fpl_phase7_analyst import (
         run_analyst, QUICK_QUESTIONS, SESSION_QUESTIONS, session_questions_left,
         analyst_status, generate_proactive_alerts,
-        get_deadline_status,
+        get_deadline_status, build_chips_context,
     )
     ANALYST_AVAILABLE = True
 except ImportError as e:
@@ -2386,22 +2386,17 @@ def chip_lead_figure(row: dict, plan: dict, then: bool = False) -> str:
     return f"{_signed(float(row.get('gain', 0.0)), 1)} pts {'then ' if then else ''}{planner.chip_basis_text(plan)}"
 
 
-def chip_plan_summary(plan: dict | None, gains: bool = False, lead: str | None = None) -> str:
+def chip_plan_summary(plan: dict | None, lead: str | None = None) -> str:
     """'BB GW16 · FH GW17 · TC GW19' (+ chips let expire, gaining nothing or not fitting); an expiring Free Hit's gain
     over the plan after it ('FH GW17, +0.6 over 6 GWs (…)'), except for lead, the chip Home's card leads with
-    (chip_lead_figure). With gains (the AI Analyst), each chip's points, a Free Hit's plan figure first, and the
-    squad they're worked out with ('FH GW17 +0.6 over 6 GWs (…), +4.8 pts that week · BB GW19 +13.8 pts (with the
-    plan's squad)')."""
+    (chip_lead_figure). The AI Analyst's chips line, each figure with its span, is fpl_phase7_analyst's
+    build_chips_context."""
     if not plan:
         return ""
 
     def part(r: dict) -> str:
-        name, pts = f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}", f"{_signed(float(r.get('gain', 0.0)), 1)} pts"
+        name = f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}"
         over = planner.plan_gain_text(r["plan_gain"]) if r.get("plan_gain") else ""     # planner.chip_plan_after
-        if gains and r["chip"] == "Wildcard":       # no one-week figure: its plan figure, or its points over the plan
-            return f"{name} {over}" if over else f"{name} {_signed(float(r.get('gain', 0.0)), 1)} pts over the plan's GWs"
-        if gains:
-            return f"{name} {over}, {pts} that week" if over else f"{name} {pts}"
         return f"{name}, {over}" if over and r["chip"] != lead else name
     parts = [part(r) for r in plan["plan"] if r["gw"]]
     short = lambda rows: "/".join(CHIP_SHORT.get(r["chip"], r["chip"]) for r in rows)
@@ -2412,16 +2407,15 @@ def chip_plan_summary(plan: dict | None, gains: bool = False, lead: str | None =
         [f"{short(no_gain)} won't gain anything before it expires"] if no_gain else []) + (
         [f"let {short(unplayed)} expire: no week left before GW{plan['expires_gw']}" if plan.get("must_use")
          else f"hold {short(unplayed)} for a better week"] if unplayed else [])
-    txt = " · ".join(parts + bits)
-    return f"{txt} ({planner.chip_basis_text(plan)})" if gains and parts else txt
+    return " · ".join(parts + bits)
 
 
-def chip_expiry_line(plan: dict | None, gains: bool = False) -> str:
+def chip_expiry_line(plan: dict | None) -> str:
     """'Your chips expire after GW19 and can't be carried over: WC GW17 · TC GW18 · BB GW19 · let FH expire: …' (the
-    plan's use of each, chip_plan_summary): on Transfers and Chips, and for the AI Analyst (gains=True)."""
+    plan's use of each, chip_plan_summary): on Transfers and Chips."""
     if not plan or not plan.get("plan"):
         return ""
-    return f"{chip_expiry_head(plan) or 'Chips'}: {chip_plan_summary(plan, gains=gains)}"
+    return f"{chip_expiry_head(plan) or 'Chips'}: {chip_plan_summary(plan)}"
 
 
 def chip_expiry_head(plan: dict | None) -> str:
@@ -3466,6 +3460,18 @@ def playing_xi(week_plan: dict | None) -> tuple[dict | None, str]:
     plan = planner.best_plan(week_plan) if week_plan else None
     fh = free_hit_squad(plan.first.gw, plan)[0] if plan is not None and plan.first.chip == "Free Hit" else None
     return planner.playing_xi(plan, my_team, others, float(bank_balance), fh)
+
+
+def analyst_free_hit(week_plan: dict | None, chip_plan: dict | None) -> tuple[dict | None, object]:
+    """The Free Hit list for the AI Analyst in whichever week the plan plays the Free Hit (audit A7-04: only next GW's
+    was sent): ({"gw", "summary", "rows"}, the list Chips shows (free_hit_squad), and its pick); (None, None) without a
+    planned Free Hit."""
+    gw = next((int(r["gw"]) for r in (chip_plan or {}).get("plan", [])
+               if r.get("chip") == "Free Hit" and r.get("gw")), None)
+    if not week_plan or gw is None:
+        return None, None
+    pick, summary, rows = free_hit_squad(gw, planner.best_plan(week_plan))
+    return ({"gw": gw, "summary": summary, "rows": rows} if rows else None), pick
 
 
 def captain_gap(xi_result: dict | None) -> tuple[str, str]:
@@ -6073,15 +6079,21 @@ elif page == "AI Analyst":
         week_plan, chip_plan, _planned = week_plan_and_chips(chip_plan, compute=True)
         # the Transfers page's plan cards (transfer_view.plan_cards): the AI quotes the page's own figures
         _calls, _plan_cards = {}, transfer_view.plan_cards(week_plan, PLAYER_NAMES)
-        # a Free Hit week (the chip plan plays it next GW, the week Use Chips shows): the same 15 as its list
-        _free_hit, _fh_week = None, next((int(r["gw"]) for r in (chip_plan or {}).get("plan", [])
-                                          if r.get("chip") == "Free Hit" and r.get("gw")), None)
-        if week_plan and _fh_week == int(current_gw) + 1:
-            try:
-                _, _fh_sum, _fh_rows = free_hit_squad(_fh_week, planner.best_plan(week_plan))
-                _free_hit = {"gw": _fh_week, "summary": _fh_sum, "rows": _fh_rows} if _fh_rows else None
-            except Exception:
-                logging.getLogger(__name__).exception("The Free Hit squad for the analyst failed")
+        # the planned Free Hit's squad in whichever week the plan plays it (audit A7-04): the same list as Chips
+        _free_hit, _fh_pick = None, None
+        try:
+            _free_hit, _fh_pick = analyst_free_hit(week_plan, chip_plan)
+        except Exception:
+            logging.getLogger(__name__).exception("The Free Hit squad for the analyst failed")
+        _fh_week = (_free_hit or {}).get("gw")
+        # the plan week by week (the Transfers page's table) and the squad that plays each GW, for its blanks and
+        # doubles: the plan's squad, the Free Hit list in its week
+        _plan = planner.best_plan(week_plan) if week_plan else None
+        _pool = pd.concat([my_team, others], ignore_index=True).drop_duplicates("player_id").set_index("player_id")
+        _plan_weeks = planner.week_rows(_plan, PLAYER_NAMES) if _plan is not None else None
+        _playing = ([(w.gw, _fh_pick.squad if w.chip == "Free Hit" and _fh_pick is not None and w.gw == _fh_week
+                      else _pool.loc[[p for p in w.squad if p in _pool.index]].reset_index()) for w in _plan.weeks]
+                    if _plan is not None else [(NEXT_GW, my_team)])
         try:
             _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
             _trec, _treasons = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
@@ -6096,7 +6108,7 @@ elif page == "AI Analyst":
                       "why": _treasons[0] if _treasons else "",
                       "move_ids": [x for move in (_first.moves if _first else []) for x in move],
                       # Home's captain line (captain_gap): the armband's expected gain, not the captain score
-                      "captain": (f"{_cap['player_name']} ({_xpts(_cap):.2f} xPts)"
+                      "captain": (f"{_cap['player_name']} ({_xpts(_cap):.2f} xPts in GW{NEXT_GW})"
                                   + (f": {captain_gap(_cap_xi)[0]}" if captain_gap(_cap_xi)[0] else ""))
                                  if _cap is not None else "",
                       "vice": str(_vc["player_name"]) if _vc is not None else "",
@@ -6109,7 +6121,12 @@ elif page == "AI Analyst":
                     question=_question, my_team=my_team, enriched_df=enriched_df, xi_result=xi_result,
                     bank_balance=bank_balance, free_transfers=free_transfers, available_chips=available_chips,
                     current_gw=current_gw, chance_map=chance_map, bootstrap=bootstrap, chat_history=_history,
-                    plan_cards=_plan_cards, free_hit=_free_hit, chip_plan=chip_expiry_line(chip_plan, gains=True), calls=_calls,
+                    plan_cards=_plan_cards, free_hit=_free_hit, calls=_calls,
+                    chip_plan=build_chips_context(chip_plan, len(_plan.weeks) if _plan is not None else planner.HORIZON,
+                                                  dict(zip(_pool["player_name"].astype(str),
+                                                           pd.to_numeric(_pool["team_id"], errors="coerce")
+                                                           .map(team_short_map)))),
+                    plan_weeks=_plan_weeks, playing=_playing,
                     news_data=NEWS, team_id=int(team_id_input or 0), odds_data=load_odds(),
                     data_version=(f"{(snapshot_meta or {}).get('created_at', '')}|{NEWS.get('updated')}"
                                   f"|{load_odds().get('fetched_at')}"),

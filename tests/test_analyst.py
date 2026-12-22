@@ -89,8 +89,8 @@ def test_a_player_asked_about_comes_with_projections_start_chances_and_dated_new
     ctx = ai[0]["context"]
     assert "=== PLAYER: Saka (in your squad, Club, Midfielder" in ctx
     # the Players page's figures (pts_horizon from transfer_maths), never a sum of the weeks made here
-    assert ("App projections: GW16 5.0 pts, next 6 GWs 26.0 pts | chance of starting GW16: 85% (his details) | "
-            "starts over the next 6 GWs: 80% (Players)") in ctx
+    assert ("App projections: GW16 5.0 pts, next 6 GWs (GW16\u201321) 26.0 pts | chance of starting GW16: 85% (his "
+            "details) | starts over the next 6 GWs (GW16\u201321): 80% (Players)") in ctx      # batch 2: spans named
     assert "FPL news: Hamstring injury - 75% chance of playing (75% chance of playing) (FPL, 3h ago)" in ctx
     assert "News: Saka: hamstring injury, out for three weeks (BBC, 2h ago)" in ctx
 
@@ -146,9 +146,9 @@ def test_the_transfer_part_quotes_the_transfers_pages_plan_cards():
                          "Under the 2 pts a hit must gain")]
     assert an.build_transfer_context(cards).splitlines() == [
         "=== TRANSFERS PAGE (app): the plans over the next 6 GWs, hits taken off ===",
-        "Use now: 321.3 pts (Chosen) | next GW: GW17: Isak \u2192 Calvert-Lewin",
-        f"Roll: 321.2 pts ({ui_html.plan_gap_text(-0.1)}) | next GW: Roll the free transfer",
-        f"With a \u22124 hit: 322.0 pts ({ui_html.plan_gap_text(0.7)}) | next GW: GW17: Isak \u2192 Thiago, "
+        "Use now: 321.3 pts over 6 GWs (Chosen) | next GW: GW17: Isak \u2192 Calvert-Lewin",
+        f"Roll: 321.2 pts over 6 GWs ({ui_html.plan_gap_text(-0.1)}) | next GW: Roll the free transfer",
+        f"With a \u22124 hit: 322.0 pts over 6 GWs ({ui_html.plan_gap_text(0.7)}) | next GW: GW17: Isak \u2192 Thiago, "
         "Hill \u2192 Gabriel | why not chosen: Under the 2 pts a hit must gain"]
     for card in cards[1:]:                    # the page's card says the same words
         assert ui_html.plan_gap_text(card.gap) in ui_html.plan_card_html(card.title, card.first_line, card.total,
@@ -171,13 +171,12 @@ def test_in_a_free_hit_week_the_free_hit_part_is_the_chips_pages_list():
     """The answer said Wirtz was in the Free Hit squad (he wasn't): the analyst now gets Use Chips' list, early in
     the context, and may call only those players part of it."""
     fh = {"gw": 17, "summary": {"total": 52.6, "own_total": 46.6, "gain": 6.0}, "rows": FH_ROWS}
-    assert an.build_free_hit_context(fh).splitlines() == [
-        "=== FREE HIT SQUAD, GW17 (app, the Chips page's list: the only players in the Free Hit squad; "
-        "keep = also in your own squad) ===",
-        "GW17: Free Hit XI 52.6 pts vs 46.6 for your XI (+6.0)",
-        "Starting XI: GK Tzolakis (keep) HUL \u00a34.7M 4.3 pts; FWD Haaland (captain, keep) MCI \u00a315.9M 5.9 pts; "
-        "DEF Jacquet LIV \u00a35.3M 4.0 pts",
-        "Bench, in autosub order: Bench GK: GK Kinsky TOT \u00a34.5M 3.5 pts"]
+    assert an.build_free_hit_context(fh).splitlines() == [     # batch 2: each figure in its player's brackets
+        "=== FREE HIT SQUAD, GW17 (app, the Chips page's list: the only players in the Free Hit squad) ===",
+        "This week (GW17 only): Free Hit XI 52.6 pts vs 46.6 for your XI (+6.0)",
+        "Starting XI: GK Tzolakis (HUL, \u00a34.7M, 4.3 pts, also in your squad); "
+        "FWD Haaland (MCI, \u00a315.9M, 5.9 pts, captain, also in your squad); DEF Jacquet (LIV, \u00a35.3M, 4.0 pts)",
+        "Bench, in autosub order: Bench GK: GK Kinsky (TOT, \u00a34.5M, 3.5 pts)"]
     assert an.build_free_hit_context(None) == "" and an.build_free_hit_context({"rows": []}) == ""
     sq = squad()
     xi = {"starting_xi": sq, "captain": sq.iloc[0], "vice_captain": sq.iloc[1], "bench": sq.head(0),
@@ -204,7 +203,8 @@ def test_no_recent_news_on_a_player_is_said(ai):
 def test_two_players_are_compared_with_the_scout_compares_rows(ai):
     ask("Haaland or Salah?")
     ctx = ai[0]["context"]
-    assert "=== COMPARISON (app): Haaland vs Salah ===" in ctx and "Haaland: 2.0 more points over 6 GWs." in ctx
+    assert "=== COMPARISON (app): Haaland vs Salah ===" in ctx
+    assert "Haaland: 2.0 more points over 6 GWs (GW16\u201321)." in ctx       # batch 2: every span says its GWs
 
 
 def test_the_old_model_is_never_the_figure(ai):
@@ -242,7 +242,9 @@ def test_a_rate_limit_or_timeout_shows_one_plain_line_and_is_not_cached(monkeypa
         raise err
     monkeypatch.setattr(an, "call_groq", busy)
     out = ask("Captain?")
-    assert out["answer"] == "The AI is busy right now \u2013 try again in a minute" and out["busy"]
+    # batch 2 (audit A7-08): Groq's wait when it gives one (12 s -> 15 seconds), else a minute
+    want = "try again in 15 seconds" if err.retry_after else "try again in a minute"
+    assert out["answer"] == f"The AI is busy right now \u2013 {want}" and out["busy"]
     assert not an._response_cache and not an._usage
 
 
@@ -254,7 +256,8 @@ def test_a_429_from_groq_itself_reaches_the_page_as_the_busy_line(monkeypatch):
     monkeypatch.setattr(an, "_key", lambda name: "gsk_test")
     monkeypatch.setattr(an, "_provider", lambda: "groq")
     an._response_cache.clear()
-    assert ask("Who should I captain?")["answer"] == an.BUSY
+    assert ask("Who should I captain?")["answer"] == an.busy_text(20) == \
+        "The AI is busy right now \u2013 try again in 20 seconds"
 
 
 def test_any_other_failure_shows_a_plain_line(monkeypatch, ai):
@@ -354,7 +357,8 @@ def test_in_a_free_hit_week_the_page_sends_the_same_15_as_use_chips(monkeypatch)
     if part is None:
         pytest.skip("not a Free Hit week for the test team with today's data")
     entries = [e for line in part.splitlines()[2:] for e in line.split(": ", 1)[1].split("; ")]
-    names = [_re.match(r"(?:Bench GK: |Sub \d: )?(?:GK|DEF|MID|FWD) (.+?)(?: \(| [A-Z]{3} \u00a3)", e).group(1)
+    # batch 2: each player's club, price and points in his brackets ("GK Trafford (LEE, £5.2M, 4.5 pts)")
+    names = [_re.match(r"(?:Bench GK: |Sub \d: )?(?:GK|DEF|MID|FWD) (.+?) \([A-Z]{3}, \u00a3", e).group(1)
              for e in entries]
     goto(at, "Use Chips")
     at.run()
@@ -368,7 +372,7 @@ def test_the_page_shows_the_busy_line_on_a_429(monkeypatch):
     def busy(*a, **k):
         raise ai_client.AIBusy("rate limit", 20)
     at, text = _page(monkeypatch, busy)
-    assert "The AI is busy right now \u2013 try again in a minute" in text
+    assert "The AI is busy right now \u2013 try again in 20 seconds" in text     # Groq's wait (batch 2, A7-08)
     assert "10 questions left on this visit" in text            # a busy answer doesn't count
     assert not any("Sources & Confidence" in str(e.label) for e in at.expander)
 
