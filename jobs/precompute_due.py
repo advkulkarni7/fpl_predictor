@@ -12,9 +12,11 @@ never created (1-2 a day, none failed). So the workflow is scheduled hourly and 
   a manual run (FORCE=true) always runs.
 
 When the change check fails for any reason (FPL doesn't answer, a fingerprint can't be read), the time rules
-alone decide, as before it existed: it never stops the projections. Each run's decision and why go in
-pipeline_meta.json's projections_check (and the run's summary); precompute.py keeps that note when it rewrites
-the file, and the fingerprint stays until a run redoes the projections.
+alone decide, as before it existed: it never stops the projections. Each run's decision and why go in the run's
+summary and log, and wait in the runner's temp folder (NOTE_FILE); a run that changes nothing commits nothing.
+When the run commits something anyway (projections, news, the top 1,000), the commit step adds the decision to
+pipeline_meta.json's projections_check first (`precompute_due.py --note`). The fingerprint is written by the
+projections' run and stays until a run redoes them.
 
 Writes run=true/false and prior=<last season, e.g. 2025-26> (the cache key for v2's prior-season
 files, from fpl_season like fpl_model_v2) to $GITHUB_OUTPUT and prints the reason.
@@ -24,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -40,6 +43,7 @@ PRE_DEADLINE_HOURS = 3.0     # before a deadline, refresh hourly for late team n
 MIN_GAP_HOURS = 0.75
 FETCH_TIMEOUT_S = 20         # each FPL call's limit: a slow answer counts as no answer
 NO_FINGERPRINT = "the last projections recorded no fingerprint of their inputs yet"
+NOTE_FILE = "projections_check.json"   # this run's decision, in the runner's temp folder until a commit takes it
 
 
 def _ts(value) -> datetime | None:
@@ -114,6 +118,11 @@ def _read_meta() -> dict | None:
     return meta if isinstance(meta, dict) else None
 
 
+def note_path() -> Path:
+    """Where this run's decision waits for a commit: the runner's temp folder (RUNNER_TEMP), else the system's."""
+    return Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / NOTE_FILE
+
+
 def write_note(note: dict, meta_path: Path | None = None) -> bool:
     """Put this run's decision in pipeline_meta.json's projections_check (meta_path: META_PATH by default), the
     file's other keys (the fingerprint among them) left as they are; True if written. No readable file: nothing to
@@ -126,12 +135,28 @@ def write_note(note: dict, meta_path: Path | None = None) -> bool:
         return False
     if not isinstance(meta, dict):
         return False
+    if meta.get(projection_inputs.CHECK_META_KEY) == note:
+        return False
     meta[projection_inputs.CHECK_META_KEY] = note
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8", newline="\n")
     return True
 
 
-def main() -> int:
+def add_note() -> int:
+    """`precompute_due.py --note`, run by a commit step that has something to commit anyway: this run's decision
+    (note_path) into pipeline_meta.json. It never fails the commit: a missing or unreadable note is only printed."""
+    try:
+        note = json.loads(note_path().read_text(encoding="utf-8"))
+        print(f"Decision on the projections {'added to' if write_note(note) else 'already in'} pipeline_meta.json")
+    except (OSError, ValueError) as exc:
+        print(f"No decision on the projections to add ({type(exc).__name__}: {exc})")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """The due check (no arguments), or with --note this run's decision into pipeline_meta.json (add_note)."""
+    if "--note" in (sys.argv[1:] if argv is None else argv):
+        return add_note()
     now = datetime.now(timezone.utc)
     meta = _read_meta()
     events = None
@@ -151,10 +176,11 @@ def main() -> int:
         run, reason = True, "manual run"
     else:
         run, reason = decide(meta, events, now, changed)
-    try:
-        write_note({"at": now.isoformat(), "redo": run, "reason": reason, "check": check})
+    try:    # kept for a commit step: pipeline_meta.json changes only when the run commits something anyway
+        note_path().write_text(json.dumps({"at": now.isoformat(), "redo": run, "reason": reason, "check": check}),
+                               encoding="utf-8")
     except OSError as exc:     # the note is a record: a file that can't be written never stops the run
-        print(f"pipeline_meta.json not updated ({type(exc).__name__}: {exc})")
+        print(f"Decision not kept for the commit ({type(exc).__name__}: {exc})")
     prior = fpl_season.prior_season_of(events) if events else "unknown"
     print(f"Run due: {run} ({reason}); change check: {check}; prior season {prior}")
     out = os.environ.get("GITHUB_OUTPUT")

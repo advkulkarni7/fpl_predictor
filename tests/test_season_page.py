@@ -52,6 +52,19 @@ def test_the_season_page_shows_the_records_in_order():
 
 
 @pytest.mark.smoke
+def test_the_rank_card_shows_the_headers_rank_for_the_latest_gw():
+    at = _season_page()
+    text = " ".join(str(m.value) for m in at.markdown)
+    header = re.search(r"class='rk-full'>Rank ([\d,]+)<", text)
+    card = re.search(r"kpi-label'>Overall rank after GW(\d+)(?: <span[^>]*>[^<]*</span>)?</div>"
+                     r"<div class='kpi-value'[^>]*>([\d,]+)<", text)
+    assert header and card, (bool(header), bool(card))
+    if int(card.group(1)) != (p1.fetch_entry(TEAM_ID).get("current_event") or 0):
+        pytest.skip("the header's entry is for a later GW than the Season page's latest")
+    assert card.group(2) == header.group(1)
+
+
+@pytest.mark.smoke
 def test_a_team_with_no_finished_gameweek_sees_one_plain_line(monkeypatch, fresh_streamlit_cache):
     real = p1.fetch_entry_history
     last = season_record.counted_gws(p1.fetch_bootstrap()["events"], p1.fetch_fixtures())["last"]
