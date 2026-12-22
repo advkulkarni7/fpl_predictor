@@ -13,11 +13,14 @@ import os
 import json
 import requests
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from datetime import datetime, timezone
 
 import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
+from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
 import pandas as pd
 import numpy as np
 import plotly.express as px
@@ -83,6 +86,7 @@ import player_view    # noqa: E402  the player page's season, weeks and Why this
 import transfer_view   # noqa: E402
 import news        # noqa: E402  the news facts (display only: no figure or call uses them)
 import top1k       # noqa: E402  what the top 1,000 own, start and captain (display only: no figure or call uses it)
+import season_record   # noqa: E402  the Season page's records (display only)
 
 for _import_attempt in range(2):
     try:
@@ -91,7 +95,7 @@ for _import_attempt in range(2):
             fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted, fetch_entry,
             compute_selling_prices, fetch_transfers, free_hit_played_in, apply_pending_transfers,
             configure_logging,
-            fetch_gw_live, score_transfers,
+            fetch_gw_live,
         )
         from fpl_phase2_fixtures import (
             build_chip_status, compute_chip_availability, FIXTURE_LOOKAHEAD,
@@ -2119,14 +2123,15 @@ PICTURE_COLUMN_TYPES = ("image", "link")   # st.column_config types a phone row 
 
 
 def _column_formats(column_config: dict | None) -> tuple[dict, dict, set]:
-    """(labels, printf formats, picture and link columns) from st.dataframe's column_config."""
+    """(labels, formats (printf, or Streamlit's "percent": ui_html.cell_text), picture and link columns) from
+    st.dataframe's column_config."""
     labels, formats, pictures = {}, {}, set()
     for col, cfg in (column_config or {}).items():
         if isinstance(cfg, dict):
             if cfg.get("label"):
                 labels[col] = cfg["label"]
             fmt = (cfg.get("type_config") or {}).get("format")
-            if isinstance(fmt, str) and "%" in fmt:
+            if isinstance(fmt, str) and ("%" in fmt or fmt == ui_html.PERCENT_FORMAT):
                 formats[col] = fmt
             if (cfg.get("type_config") or {}).get("type") in PICTURE_COLUMN_TYPES:
                 pictures.add(col)
@@ -2243,9 +2248,32 @@ def _cached_gw_points(gw: int) -> dict:
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
+def _cached_past_pick_answer(team_id: int, gw: int) -> dict:
+    """A team's picks for a finished GW as FPL gives them (entry/{id}/event/{gw}/picks/): the 15 players in their
+    places after autosubs, each with his multiplier (the armband's, the vice's when the captain didn't play), the
+    chip and the autosubs. A past GW doesn't change."""
+    return fetch_my_team(int(team_id), int(gw))
+
+
 def _cached_past_picks(team_id: int, gw: int) -> list[int]:
-    """The 15 players a team picked for a finished GW (entry/{id}/event/{gw}/picks/)."""
-    return [int(p["element"]) for p in fetch_my_team(int(team_id), int(gw))["picks"]]
+    """The 15 players a team picked for a finished GW (_cached_past_pick_answer)."""
+    return [int(p["element"]) for p in _cached_past_pick_answer(team_id, gw)["picks"]]
+
+
+FETCH_THREADS = 8   # FPL calls at once for the Season page: a season's picks and points in ~3 s, not ~13 s one by one
+
+
+def _fetch_many(fn, keys: list[tuple]) -> list:
+    """[fn(*key) for key in keys], called in parallel (fn: a cached FPL fetch). Each thread gets this run's context,
+    so fn's st.cache_data works as it does in the script."""
+    ctx = get_script_run_ctx()
+
+    def one(key: tuple):
+        add_script_run_ctx(threading.current_thread(), ctx)
+        return fn(*key)
+
+    with ThreadPoolExecutor(FETCH_THREADS) as pool:
+        return list(pool.map(one, keys))
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -3052,8 +3080,9 @@ except Exception as e:
         show_status_without_team(cached_bootstrap().get("events", []))
         _stop()
     if (_line := fpl_unavailable_line(e)) is not None:
-        # No advice on missing data: one plain line and the team-free projections (I-DL-1).
-        st.info(_line)
+        # No advice on missing data: one plain line and the team-free projections (I-DL-1), in the page's top slot
+        # like the not-started notice, so it comes with the CSS and doesn't jump on load.
+        notice_in_top_slot(_line)
         _render_projections_without_team()
         show_status_without_team(None)
         _stop()
@@ -3250,8 +3279,9 @@ if chip_plan and ON_BACKUP_MODEL:
 
 
 def header_projection() -> float | None:
-    """Your current XI's projected points for the next GW, best lineup and captain twice, as Use Chips writes "your
-    XI" (chip_planner.xi_projection, with that GW's Free Hit XI when the chip plan has one); None without a squad."""
+    """Your XI as it stands (your squad with the moves already made), next GW: best lineup, captain twice. The very
+    figure Use Chips writes "your XI" for next GW (chip_planner.xi_projection, with that GW's Free Hit XI when the
+    chip plan has one; planner.free_hit_squad_at); None without a squad."""
     if my_team is None or my_team.empty:
         return None
     fh = ((chip_plan or {}).get("free_hit") or {}).get(NEXT_GW)
@@ -3276,9 +3306,11 @@ def free_hit_squad(fh_gw: int, plan) -> tuple:
           or cached_free_hit(my_team, others, int(fh_gw), nxt, float(bank_balance)))
     if fh.squad.empty:
         return fh, None, None
-    own_sq, _ = planner.plan_squad_at(plan, int(fh_gw), my_team, others, float(bank_balance))
-    # that GW's Free Hit figure as the chip plan has it (the same squad: the plan's that GW), so the totals and
-    # gain are the figure Home and My Squad show; worked out here for a GW it lacks
+    # the squad going into that GW (a Free Hit replaces that week's transfers): next GW, your squad as it stands, so
+    # "your XI" is the header's projection
+    own_sq, _ = planner.free_hit_squad_at(plan, int(fh_gw), my_team, others, float(bank_balance))
+    # that GW's Free Hit figure as the chip plan has it (the same squad), so the totals and gain are the figure Home
+    # and My Squad show; worked out here for a GW it lacks
     fhv = ((((chip_plan or {}).get("values") or {}).get("Free Hit") or {}).get(int(fh_gw))
            or chip_planner.gw_chip_values(own_sq, int(fh_gw), nxt, fh.points)["Free Hit"])
     own_ids = set(own_sq["player_id"])
@@ -3532,6 +3564,8 @@ PICTURE_CONFIG = {PHOTO_COL: st.column_config.ImageColumn(" ", width=PHOTO_COL_P
                   LOGO_COL: st.column_config.ImageColumn("  ", width=LOGO_COL_PX)}
 CHART_PX = 320       # a chart's height: the plot, its axes and the legend above it, on a phone too
 CHART_TICKS = 8      # at most this many GW labels on an axis (a phone fits 8)
+CHART_X_PAD = 0.5    # a GW axis runs half a GW past its first and last GW (a bar's half width), so no tick falls
+                     # outside them (Plotly's own padding put a "GW0" on a phone)
 
 
 
@@ -4860,7 +4894,8 @@ elif page == "Use Chips":
             if _fh_sum is None:
                 st.info(f"No Free Hit squad of 15 fits your money in GW{_fh_gw}.")
             else:
-                _whose = "the plan's squad that GW" if _plan is not None else "today's squad"
+                _whose = ("your squad going into that GW as the plan has it, before that week's transfers (a Free "
+                          "Hit replaces them); next GW, your squad as it stands" if _plan is not None else "today's squad")
                 st.markdown(
                     f"GW{_fh_gw}: Free Hit XI **{_fh_sum['total']:.1f} pts** vs **{_fh_sum['own_total']:.1f}** for your XI "
                     f"(**{_signed(_fh_sum['gain'], 1)}**) "
@@ -5339,9 +5374,32 @@ elif page == "Scout":
 
 
 
+elif page == "Season Tracker" and not season_record.season_by_gw(
+        transfer_info.get("gw_rows", []), season_record.last_finished(bootstrap.get("events", []))):
+    st.info(season_record.NO_FINISHED_GW_LINE)     # no finished GW yet: one plain line, no empty records
+
 elif page == "Season Tracker":
-    # ── Shared data computation (used across all three tabs) ──────────────────
-    # Team value (squad + bank) per GW, straight from entry/{id}/history/.
+    # The season so far, from FPL's own data (season_record: the rules; this page only renders): points and overall
+    # rank by GW, the transfer record, the captain record, how accurate the projections have been and the Free Hit
+    # record, then the team now. Display only: no projection or call changes here.
+    _last_done = season_record.last_finished(bootstrap.get("events", []))
+    _season = season_record.season_by_gw(transfer_info.get("gw_rows", []), _last_done)
+    _names = {e["id"]: e.get("web_name", str(e["id"])) for e in bootstrap.get("elements", [])}
+    # Every played GW's points and the team's picks that GW: cached (a past GW never changes), fetched in parallel
+    _played = [r["gw"] for r in _season]
+    _tr_record, _cap_weeks, _records_down = [], [], False
+    try:
+        _gw_pts = dict(zip(_played, _fetch_many(_cached_gw_points, [(g,) for g in _played])))
+        _picks = dict(zip(_played, _fetch_many(_cached_past_pick_answer, [(int(team_id_input), g) for g in _played])))
+        _tr_record = season_record.transfer_record(transfer_info.get("transfers", []),
+                                                   transfer_info.get("chips_played", []), _gw_pts,
+                                                   transfer_info.get("hit_costs", {}), _last_done)
+        _cap_weeks = [season_record.captain_week(g, _picks[g], _gw_pts[g]) for g in _played]
+    except (requests.RequestException, KeyError, ValueError) as _e:
+        logging.getLogger(__name__).warning(f"Season records unavailable: {_e}")
+        _records_down = True
+
+    # Team value (squad + bank) per GW, straight from entry/{id}/history/ (the team now, at the tab's foot).
     value_data = track_squad_value(transfer_info.get("value_history", [])) or {}
     history    = value_data.get("history", {})
     bank_history = value_data.get("bank_history", {})
@@ -5361,33 +5419,197 @@ elif page == "Season Tracker":
         total_change_num = float(value_data.get("total_change", current_value_num - baseline_value_num))
     except (TypeError, ValueError):
         total_change_num = current_value_num - baseline_value_num
-
-    change_sign = "+" if total_change_num >= 0 else ""
-
-    # Manager scorecard from your real transfers (entry/{id}/transfers/): for each transfer, the
-    # player in's points minus the player out's, in that GW and over that GW plus the next two.
-    _last_done = max([e["id"] for e in bootstrap.get("events", []) if e.get("finished")] or [0])
-    _tr_list = transfer_info.get("transfers", []) or []
-    _tr_rows, _tr_error = [], ""
-    try:
-        _gws = sorted({g for t in _tr_list for g in range(int(t["event"]), int(t["event"]) + 3) if 1 <= g <= _last_done})
-        _gw_pts = {g: _cached_gw_points(g) for g in _gws}
-        _tr_rows = score_transfers(_tr_list, transfer_info.get("chips_played", []), _gw_pts, _last_done)
-    except Exception as _e:
-        _tr_error = str(_e)
-    _tr_df = pd.DataFrame(_tr_rows)
-    _tr3 = _tr_df[_tr_df["gain_3gw"].notna()] if not _tr_df.empty else _tr_df
-    _hits_pts = int(sum((transfer_info.get("hit_costs") or {}).values()))
     value_eff = float((current_value_num - baseline_value_num) / max(1.0, float(current_gw) - float(baseline_gw_num) + 1.0))
-    transfer_hit_rate = float((_tr3["gain_3gw"] > 0).mean() * 100.0) if len(_tr3) else np.nan
 
-    # ── Three tabs ─────────────────────────────────────────────────────────────
-    tab_season, tab_market, tab_model = st.tabs(["Season", "Market", "Model"])
+    tab_season, tab_market = st.tabs(["Season", "Market"])
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 1 — SEASON
     # ══════════════════════════════════════════════════════════════════════════
     with tab_season:
+        # ── Points and overall rank, GW by GW (entry/{id}/history/) ──────────
+        render_section_header("Your season")
+        _now = _season[-1]
+        _move = _now["rank_move"] or 0
+        render_stat_cards([
+            {"label": "Season points", "value": f"{_now['total']:,}", "delta": f"after GW{_now['gw']}, hits taken off",
+             "tone": "neutral"},
+            {"label": "Overall rank", "value": f"{_now['rank']:,}" if _now["rank"] else "\u2013",
+             "delta": f"GW{_now['gw']}: {season_record.rank_move_text(_now['rank_move'])}",
+             "tone": "positive" if _move > 0 else "warning" if _move < 0 else "neutral"},
+        ])
+        # compact (a fixed height, scrolling): a table sized by Streamlit as it loads grew and pushed the page down
+        render_insight_table(pd.DataFrame(season_record.season_rows(_season)), row_density="compact")
+        caption(season_record.SEASON_NOTE)
+        # Last 5 vs prior 5, from your finished GWs (entry/{id}/history/)
+        _periods = last_vs_prior(transfer_info.get("gw_rows", []), _last_done)
+        if _periods:
+            render_section_header(f"Last {PERIOD_GWS} GWs vs the {PERIOD_GWS} before")
+            render_insight_table(pd.DataFrame([
+                {"Period": f"GW{p['gws'][0]}\u2013{p['gws'][1]}", "Avg points": f"{p['avg_points']:.1f}",
+                 "Hits": f"\u2212{p['hits']}" if p["hits"] else "0", "Avg on bench": f"{p['avg_bench']:.1f}",
+                 "Overall rank": f"{p['rank_end']:,}" if p["rank_end"] else "\u2013",
+                 "Rank change": season_record.rank_move_text(p["rank_change"])}
+                for p in (_periods["last"], _periods["prior"])]))     # sized to its 2 rows
+            caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
+                       "Hits are the points paid for extra transfers in those GWs; Rank change is from the GW "
+                       "before the period to its last GW.")
+
+        # ── The transfer record: each transfer over the GWs the player in was yours ──
+        render_section_header("Your transfers")
+        if _records_down:
+            caption(season_record.RECORDS_DOWN_LINE)
+        elif not _tr_record:
+            caption("No transfers yet this season (Free Hit transfers aside).")
+        else:
+            _tt = season_record.transfer_totals(_tr_record)
+            render_stat_cards([
+                {"label": "Transfers", "value": str(_tt["transfers"]),
+                 "delta": f"net {season_record.signed(_tt['net'])} pts over their windows",
+                 "tone": "positive" if _tt["net"] > 0 else "warning" if _tt["net"] < 0 else "neutral",
+                 "help": season_record.TRANSFER_RECORD_HELP},
+                {"label": "Hits", "value": f"\u2212{_tt['hit_pts']} pts" if _tt["hits"] else "No hits",
+                 "delta": f"{_tt['hits_paid']} of {_tt['hits']} paid off" if _tt["hits"] else "this season",
+                 "tone": "warning" if _tt["hits"] else "neutral", "help": season_record.HIT_HELP},
+            ])
+            render_insight_table(pd.DataFrame(season_record.transfer_rows(_tr_record, _names)), row_density="compact")
+            caption("Out pts and In pts: each player's points over the window. Net: in minus out. Free Hit weeks "
+                    "are left out.")
+
+        # ── The captain record: the armband against the best pick in the XI, in hindsight ──
+        render_section_header("Your captains")
+        if _records_down:
+            caption(season_record.RECORDS_DOWN_LINE)
+        else:
+            _ct = season_record.captain_totals(_cap_weeks)
+            render_stat_cards([
+                {"label": "Armband points", "value": str(_ct["armband_pts"]),
+                 "delta": f"what your captains added over {_ct['weeks']} GWs", "tone": "neutral",
+                 "help": season_record.CAPTAIN_RECORD_HELP},
+                {"label": "Best pick", "value": f"{_ct['best_weeks']} of {_ct['weeks']} GWs",
+                 "delta": f"{_ct['missed']} pts missed in hindsight", "tone": "neutral",
+                 "help": season_record.CAPTAIN_RECORD_HELP},
+            ])
+            render_insight_table(pd.DataFrame(season_record.captain_rows(_cap_weeks, _names)), row_density="compact")
+            caption("Points are each player's own, before the armband. Missed: what the armband would have added on "
+                    "your best pick.")
+
+        # ── How accurate the projections have been (tracking.py), in plain words ──
+        render_section_header("How accurate the projections have been")
+        _track_path = PRECOMPUTE_DIR / "model_tracking.csv"
+        _track = pd.read_csv(_track_path) if _track_path.exists() else pd.DataFrame()
+        if not _track.empty and "season" in _track.columns:   # this season only (GW numbers restart)
+            _track = _track[_track["season"].astype(str) == str(_track["season"].astype(str).max())]
+        _track_p4 = pd.DataFrame()
+        if not _track.empty and "horizon" in _track.columns:   # GW+4 projections are tracked apart
+            _track_p4 = _track[_track["horizon"] == 4]
+            _track = _track[_track["horizon"] == 1]
+        if _track.empty:
+            st.info(
+                "Nothing scored yet. The app saves its projections at each deadline and checks them against the "
+                "real points once that GW has finished and FPL has confirmed the bonus. The first checked GW shows here."
+            )
+        else:
+            _pos_order = ["Goalkeeper", "Defender", "Midfielder", "Forward"]
+            _last_gw = int(_track.gw.max())
+            _lt = _track[_track.gw == _last_gw].set_index("position").reindex(_pos_order).reset_index()
+            st.markdown(_safe_text(season_record.accuracy_text(_last_gw, _lt.to_dict("records"))))
+            _fig_tr = go.Figure()
+            for _i, _pos in enumerate(_pos_order):
+                _tp = _track[_track.position == _pos].sort_values("gw")
+                if _tp.empty:
+                    continue
+                _col = px.colors.qualitative.Set2[_i % 8]
+                _fig_tr.add_trace(go.Scatter(
+                    x=[f"GW{int(g)}" for g in _tp.gw], y=_tp.rank_final, mode="lines+markers", name=_pos,
+                    line=dict(color=_col, width=2.2),
+                    hovertemplate=f"<b>{_pos}</b> %{{x}}<br>Order match %{{y:.2f}}<extra></extra>",
+                ))
+                _fig_tr.add_trace(go.Scatter(
+                    x=[f"GW{int(g)}" for g in _tp.gw], y=_tp.two_season_avg, mode="lines", name=f"{_pos} usual",
+                    line=dict(color=_col, width=1, dash="dash"), showlegend=False, hoverinfo="skip",
+                ))
+            _fig_tr.update_layout(
+                **PLOTLY_THEME, height=320,
+                title=dict(text="How well the app ordered players, by GW (dashed: its usual)",
+                           font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT)),
+                yaxis_title="Order match (1 = perfect)", margin=dict(l=10, r=10, t=50, b=30),
+                legend=dict(orientation="h", y=-0.2),
+            )
+            st.plotly_chart(_fig_tr, width="stretch", theme=None, config={"displayModeBar": False})
+            show_table(pd.DataFrame({
+                "Position": _lt.position,
+                "Order match": _lt.rank_final.round(2),
+                "Usual": _lt.two_season_avg,
+                "Off by (pts)": _lt.mae_active.round(1),
+                "Projected vs scored": _lt.pred_vs_actual.map(lambda v: "\u2013" if v != v else f"{v * 100:.0f}%"),
+            }), hide_index=True, width="stretch")
+            _flag_col = _track["flag_below_avg"].astype(bool) if "flag_below_avg" in _track.columns else False
+            _flagged = sorted(_track[(_track.gw == _last_gw) & _flag_col].position)
+            if _flagged:
+                st.warning(
+                    f"Below its usual order match for 3 GWs running: {', '.join(_flagged)}. One GW is noisy, so "
+                    "treat this as a prompt to look, not proof something broke."
+                )
+            caption(f"GW{_last_gw} checked. Order match: how closely the app's order of players in each position "
+                    "matched the order of their real points, for players with recent minutes (1 is a perfect order, "
+                    "0 no better than chance). Usual: its average over the last two seasons. Off by: the average gap "
+                    "between projected and real points. Projected vs scored: 100% is the right total.")
+            if not _track_p4.empty:
+                _p4 = _track_p4.groupby("position")["rank_final"].mean().reindex(_pos_order)
+                _p4_avg = _track_p4.groupby("position")["two_season_avg"].first().reindex(_pos_order)
+                caption(
+                    f"Projections made 4 GWs ahead ({_track_p4['gw'].nunique()} GW checked), order match: "
+                    + ", ".join(f"{p} {v:.2f} (usually {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
+                    + f". These feed the {tm.HORIZON_GWS}-GW transfer gains."
+                )
+
+        # ── Free Hit record: each Free Hit you played, looked back on ─────────
+        render_section_header("Free Hit record")
+        _fh_played = sorted({int(c.get("event") or 0) for c in (transfer_info.get("chips_played") or [])
+                             if c.get("name") == "freehit"})
+        _fh_checked = {int(e["id"]) for e in bootstrap.get("events", []) if e.get("finished") and e.get("data_checked")}
+        _fh_done = [g for g in _fh_played if g in _fh_checked]
+        if not _fh_done:
+            st.info("Your first Free Hit score appears here after you play one and that GW has finished.")
+        else:
+            _fh_season = fpl_season.season_of(bootstrap["events"])
+            _fh_hist = {int(r["event"]): r for r in (cached_entry_history(team_id_input, team_refresh_n()).get("current") or [])}
+            _fh_record, _fh_failed, _fh_unsaved = [], [], []
+            for _g in _fh_done:
+                _h = _fh_hist.get(_g) or {}
+                _row = {"gw": _g, "yours": _h.get("points"), "review": None}
+                _snap_path = PRECOMPUTE_DIR / "projections" / _fh_season / f"gw{_g}.csv"
+                if not _snap_path.exists() or not _h:
+                    _fh_unsaved.append(_g)
+                else:
+                    try:
+                        _snap = pd.read_csv(_snap_path)
+                        _row["review"] = chip_planner.free_hit_review(
+                            _snap, chip_planner.prices_at(_cached_price_history(), _snap["generated_at"].iloc[0]),
+                            (float(_h["value"]) + float(_h["bank"])) / 10.0, _g,
+                            set(_cached_past_picks(team_id_input, _g - 1)), _cached_gw_live(_g))
+                    except (requests.RequestException, KeyError, ValueError) as _e:
+                        logging.getLogger(__name__).warning(f"Free Hit record GW{_g}: {_e}")
+                        _fh_failed.append(_g)
+                    if _row["review"] is None and _g not in _fh_failed:
+                        _fh_unsaved.append(_g)
+                _fh_record.append(_row)
+            st.markdown(free_hit_record_html(_fh_record, chip_planner.FH_BACKTEST_PTS_PER_GW), unsafe_allow_html=True)
+            caption("You: your points that GW. Suggested: the squad the app would have suggested, rebuilt from the "
+                       "projections saved at the deadline with the prices then and your money. Your squad: the best XI "
+                       "of the squad the Free Hit stood in for. Both scored with FPL's actual points, autosubs and the "
+                       "vice-captain when the captain didn't play. Gain predicted: suggested minus your squad, as projected "
+                       "at the deadline. Backtest: the app's Free Hit squad averaged "
+                       f"{chip_planner.FH_BACKTEST_PTS_PER_GW:.1f} pts a GW over 47 past GWs.")
+            if _fh_unsaved:
+                caption("No saved projections or prices for " + ", ".join(f"GW{g}" for g in _fh_unsaved)
+                           + " (they're saved from 2026/27 GW16 on), so only your score shows.")
+            if _fh_failed:
+                caption("FPL didn't answer for " + ", ".join(f"GW{g}" for g in _fh_failed) + ": try again later.")
+
+        # ── The team now: its value, next GW's XI and the value trend ────────
+        render_section_header("Your team now")
         # Value: one grid of stat cards (layout check S1, S3: Streamlit's metric cards stood beside these)
         render_stat_cards([
             {"label": "Team value", "value": f"\u00a3{current_value_num:.1f}M",
@@ -5405,32 +5627,6 @@ elif page == "Season Tracker":
                      "Team Value counts every player at today's price, so it is higher."
                      + ("" if transfer_info.get("selling_exact") else " Selling prices are approximate.")},
         ])
-        if len(_tr_df):
-            _tr1 = _tr_df
-            render_stat_cards([
-                {"label": "Next GW", "value": f"{(_tr1['gain_1gw'] > 0).mean() * 100:.0f}% good",
-                 "delta": f"{len(_tr1)} transfers \u00b7 {_signed(_tr1['gain_1gw'].sum(), 0)} pts", "tone": "neutral"},
-                {"label": "Over 3 GWs", "value": f"{transfer_hit_rate:.0f}% good" if len(_tr3) else "N/A",
-                 "delta": f"{len(_tr3)} transfers \u00b7 {_signed(_tr3['gain_3gw'].sum(), 0)} pts" if len(_tr3) else "waiting for 3 finished GWs",
-                 "tone": "neutral",
-                 "help": "Your real transfers this season: for each, the player in's points minus the player out's over "
-                         "that GW and the next two (Free Hit transfers excluded). 'Good' = the player in outscored the player out."},
-                {"label": "Hits taken", "value": f"-{_hits_pts} pts" if _hits_pts else "No hits", "delta": "points spent on extra transfers this season" if _hits_pts else "this season",
-                 "tone": "warning" if _hits_pts else "neutral"},
-            ])
-            _names = {e["id"]: e.get("web_name", str(e["id"])) for e in bootstrap.get("elements", [])}
-            with st.expander("Your transfers, scored", expanded=False):
-                _show = _tr_df.assign(
-                    GW=_tr_df["event"], Out=_tr_df["player_out"].map(_names), In=_tr_df["player_in"].map(_names),
-                    **{"Gain (GW)": _tr_df["gain_1gw"], "Gain (3 GWs)": _tr_df["gain_3gw"].map(
-                           lambda v: "waiting" if pd.isna(v) else f"{int(v):+d}"),
-                       "Wildcard": _tr_df["wildcard"].map({True: "yes", False: ""})},
-                )[["GW", "Out", "In", "Gain (GW)", "Gain (3 GWs)", "Wildcard"]].sort_values("GW", ascending=False)
-                show_table(_show, hide_index=True, width="stretch")
-        elif _tr_error:
-            logging.getLogger(__name__).warning(f"Transfer history unavailable: {_tr_error}")
-            caption("Your transfer history isn't available right now.")
-
         if "expected_pts" in my_team.columns:
             # Best XI next GW (captain counted twice, autosubs) and an 80% range of its total, simulated from each
             # player's own low / expected / high projections (transfer_maths.xi_total_range).
@@ -5488,30 +5684,12 @@ elif page == "Season Tracker":
                 legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0),
                 margin=dict(l=8, r=8, t=36, b=8),
             )
-            _fig_val.update_xaxes(tickprefix="GW", tickmode="auto", nticks=CHART_TICKS, automargin=True)
+            _fig_val.update_xaxes(tickprefix="GW", tickmode="auto", nticks=CHART_TICKS, automargin=True,
+                                  range=[min(_x_gws) - CHART_X_PAD, max(_x_gws) + CHART_X_PAD])
             _fig_val.update_yaxes(automargin=True)
             st.plotly_chart(_fig_val, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
             st.info("The value trend appears once your team has played two gameweeks.")
-
-        # Last 5 vs prior 5, from your finished GWs (entry/{id}/history/)
-        _periods = last_vs_prior(transfer_info.get("gw_rows", []), _last_done)
-        if _periods:
-            st.divider()
-            render_section_header(f"Last {PERIOD_GWS} GWs vs the {PERIOD_GWS} before")
-
-            def _rank_move(c: int | None) -> str:
-                return "\u2013" if c is None else f"Climbed {c:,}" if c > 0 else f"Dropped {-c:,}" if c < 0 else "No change"
-
-            render_insight_table(pd.DataFrame([
-                {"Period": f"GW{p['gws'][0]}\u2013{p['gws'][1]}", "Avg points": f"{p['avg_points']:.1f}",
-                 "Hits": f"\u2212{p['hits']}" if p["hits"] else "0", "Avg on bench": f"{p['avg_bench']:.1f}",
-                 "Overall rank": f"{p['rank_end']:,}" if p["rank_end"] else "\u2013",
-                 "Rank change": _rank_move(p["rank_change"])}
-                for p in (_periods["last"], _periods["prior"])]))     # sized to its 2 rows
-            caption("Finished GWs only, from FPL's own history. Avg points are FPL's GW points before hits; "
-                       "Hits are the points paid for extra transfers in those GWs; Rank change is from the GW "
-                       "before the period to its last GW.")
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 2 — MARKET
@@ -5651,123 +5829,6 @@ elif page == "Season Tracker":
                     _sh_rename = {"player_name":"Player","position":"Pos","team_name":"Team","xpts_val":"xPts","ownership_pct":"Owned%"}
                     _sh_cfg  = {"xPts": st.column_config.NumberColumn(format="%.2f"), "Owned%": st.column_config.NumberColumn(format="%.1f")}
                     show_table(_shield[_sh_cols].rename(columns=_sh_rename), width="stretch", hide_index=True, column_config=_sh_cfg)
-
-    # ══════════════════════════════════════════════════════════════════════════
-    # TAB 3 — MODEL
-    # ══════════════════════════════════════════════════════════════════════════
-    with tab_model:
-        # ── Weekly accuracy of the live projections (tracking.py) ─────────────
-        render_section_header("Weekly Accuracy of Live Projections")
-        _track_path = PRECOMPUTE_DIR / "model_tracking.csv"
-        _track = pd.read_csv(_track_path) if _track_path.exists() else pd.DataFrame()
-        if not _track.empty and "season" in _track.columns:   # this season only (GW numbers restart)
-            _track = _track[_track["season"].astype(str) == str(_track["season"].astype(str).max())]
-        _track_p4 = pd.DataFrame()
-        if not _track.empty and "horizon" in _track.columns:   # GW+4 projections are tracked apart
-            _track_p4 = _track[_track["horizon"] == 4]
-            _track = _track[_track["horizon"] == 1]
-        if _track.empty:
-            st.info(
-                "No gameweek scored yet. Each GW's final pre-deadline projections are saved, then "
-                "scored against actual points once the GW is finished and FPL has confirmed bonus "
-                "points. The first scored GW will appear here."
-            )
-        else:
-            _pos_order = ["Goalkeeper", "Defender", "Midfielder", "Forward"]
-            _fig_tr = go.Figure()
-            for _i, _pos in enumerate(_pos_order):
-                _tp = _track[_track.position == _pos].sort_values("gw")
-                if _tp.empty:
-                    continue
-                _col = px.colors.qualitative.Set2[_i % 8]
-                _fig_tr.add_trace(go.Scatter(
-                    x=[f"GW{int(g)}" for g in _tp.gw], y=_tp.rank_final, mode="lines+markers", name=_pos,
-                    line=dict(color=_col, width=2.2),
-                    hovertemplate=f"<b>{_pos}</b> %{{x}}<br>Ranking %{{y:.2f}}<extra></extra>",
-                ))
-                _fig_tr.add_trace(go.Scatter(
-                    x=[f"GW{int(g)}" for g in _tp.gw], y=_tp.two_season_avg, mode="lines", name=f"{_pos} avg",
-                    line=dict(color=_col, width=1, dash="dash"), showlegend=False, hoverinfo="skip",
-                ))
-            _fig_tr.update_layout(
-                **PLOTLY_THEME, height=320,
-                title=dict(text="Ranking accuracy by GW (dashed = two-season average)",
-                           font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT)),
-                yaxis_title="Rank correlation (active players)", margin=dict(l=10, r=10, t=50, b=30),
-                legend=dict(orientation="h", y=-0.2),
-            )
-            st.plotly_chart(_fig_tr, width="stretch", theme=None, config={"displayModeBar": False})
-            _last_gw = int(_track.gw.max())
-            _lt = _track[_track.gw == _last_gw].set_index("position").reindex(_pos_order).reset_index()
-            show_table(pd.DataFrame({
-                "Position": _lt.position,
-                "Ranking": _lt.rank_final.round(2),
-                "Two-season avg": _lt.two_season_avg,
-                "Avg error (active)": _lt.mae_active.round(2),
-                "Predicted / actual total": _lt.pred_vs_actual.round(2),
-                "Old model": _lt.rank_old.round(2), "v2": _lt.rank_v2.round(2), "Per-90": _lt.rank_ppg90.round(2),
-            }), hide_index=True, width="stretch")
-            _flag_col = _track["flag_below_avg"].astype(bool) if "flag_below_avg" in _track.columns else False
-            _flagged = sorted(_track[(_track.gw == _last_gw) & _flag_col].position)
-            if _flagged:
-                st.warning(
-                    f"Below the two-season average for 3 GWs running: {', '.join(_flagged)}. "
-                    "Single-GW rankings are noisy, so treat this as a prompt to look, not proof the model broke."
-                )
-            caption(f"GW{_last_gw} scored. Ranking = within-position rank correlation between projected and "
-                       "actual points for players with recent minutes.")
-            if not _track_p4.empty:
-                _p4 = _track_p4.groupby("position")["rank_final"].mean().reindex(_pos_order)
-                _p4_avg = _track_p4.groupby("position")["two_season_avg"].first().reindex(_pos_order)
-                caption(
-                    f"Projections made 4 GWs ahead ({_track_p4['gw'].nunique()} GW scored): ranking "
-                    + ", ".join(f"{p} {v:.2f} (avg {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
-                    + f". These feed the {tm.HORIZON_GWS}-GW transfer gains."
-                )
-
-        # ── Free Hit record: each Free Hit you played, looked back on ─────────
-        render_section_header("Free Hit record")
-        _fh_played = sorted({int(c.get("event") or 0) for c in (transfer_info.get("chips_played") or [])
-                             if c.get("name") == "freehit"})
-        _fh_checked = {int(e["id"]) for e in bootstrap.get("events", []) if e.get("finished") and e.get("data_checked")}
-        _fh_done = [g for g in _fh_played if g in _fh_checked]
-        if not _fh_done:
-            st.info("Your first Free Hit score appears here after you play one and that GW has finished.")
-        else:
-            _fh_season = fpl_season.season_of(bootstrap["events"])
-            _fh_hist = {int(r["event"]): r for r in (cached_entry_history(team_id_input, team_refresh_n()).get("current") or [])}
-            _fh_record, _fh_failed, _fh_unsaved = [], [], []
-            for _g in _fh_done:
-                _h = _fh_hist.get(_g) or {}
-                _row = {"gw": _g, "yours": _h.get("points"), "review": None}
-                _snap_path = PRECOMPUTE_DIR / "projections" / _fh_season / f"gw{_g}.csv"
-                if not _snap_path.exists() or not _h:
-                    _fh_unsaved.append(_g)
-                else:
-                    try:
-                        _snap = pd.read_csv(_snap_path)
-                        _row["review"] = chip_planner.free_hit_review(
-                            _snap, chip_planner.prices_at(_cached_price_history(), _snap["generated_at"].iloc[0]),
-                            (float(_h["value"]) + float(_h["bank"])) / 10.0, _g,
-                            set(_cached_past_picks(team_id_input, _g - 1)), _cached_gw_live(_g))
-                    except (requests.RequestException, KeyError, ValueError) as _e:
-                        logging.getLogger(__name__).warning(f"Free Hit record GW{_g}: {_e}")
-                        _fh_failed.append(_g)
-                    if _row["review"] is None and _g not in _fh_failed:
-                        _fh_unsaved.append(_g)
-                _fh_record.append(_row)
-            st.markdown(free_hit_record_html(_fh_record, chip_planner.FH_BACKTEST_PTS_PER_GW), unsafe_allow_html=True)
-            caption("You: your points that GW. Suggested: the squad the app would have suggested, rebuilt from the "
-                       "projections saved at the deadline with the prices then and your money. Your squad: the best XI "
-                       "of the squad the Free Hit stood in for. Both scored with FPL's actual points, autosubs and the "
-                       "vice-captain when the captain didn't play. Gain predicted: suggested minus your squad, as projected "
-                       "at the deadline. Backtest: the app's Free Hit squad averaged "
-                       f"{chip_planner.FH_BACKTEST_PTS_PER_GW:.1f} pts a GW over 47 past GWs.")
-            if _fh_unsaved:
-                caption("No saved projections or prices for " + ", ".join(f"GW{g}" for g in _fh_unsaved)
-                           + " (they're saved from 2026/27 GW16 on), so only your score shows.")
-            if _fh_failed:
-                caption("FPL didn't answer for " + ", ".join(f"GW{g}" for g in _fh_failed) + ": try again later.")
 
 
 elif page == "Settings":

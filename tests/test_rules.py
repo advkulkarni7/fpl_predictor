@@ -223,22 +223,3 @@ def test_wildcard_buys_count_free_hit_buys_do_not():
 def test_late_joiner_initial_squad_is_flagged_approximate():
     s = compute_selling_prices([], [], [1], el(1, 60, 2), first_event=10)
     assert s[1]["exact"] is False
-
-
-# ── Transfer record (manager scorecard) ───────────────────────────────────────
-
-from fpl_phase1_model import score_transfers  # noqa: E402
-
-
-def test_score_transfers_one_and_three_gw_gains():
-    pts = {5: {1: 2, 2: 9}, 6: {1: 6, 2: 1}, 7: {1: 0, 2: 5}, 8: {1: 3, 2: 3}}
-    rows = score_transfers([tr(2, 60, 5, out_pid=1)], [], pts, last_finished_gw=8)
-    assert rows == [{"event": 5, "player_in": 2, "player_out": 1, "gain_1gw": 7, "gain_3gw": 7, "wildcard": False}]
-
-
-def test_score_transfers_waits_for_three_finished_gws_and_skips_free_hit():
-    pts = {9: {1: 1, 2: 4}, 10: {1: 2, 2: 2}}
-    chips = [{"name": "freehit", "event": 8}, {"name": "wildcard", "event": 9}]
-    rows = score_transfers([tr(2, 60, 8, out_pid=1), tr(2, 60, 9, out_pid=1)], chips, pts, last_finished_gw=10)
-    assert len(rows) == 1                      # the Free Hit transfer in GW8 is skipped
-    assert rows[0]["gain_1gw"] == 3 and rows[0]["gain_3gw"] is None and rows[0]["wildcard"]
