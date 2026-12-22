@@ -116,8 +116,10 @@ def test_home_is_one_pair_of_columns_and_the_captain_card_has_one_line_of_why():
         < raw.index("kpi-label'>Chip") < raw.index(">Worth a look<") < raw.index(">Money<")
     card = re.search(r"kpi-label'>Captain</div>(.*?)</div></div>", raw).group(1)
     subs = re.findall(r"<div class='home-decision-sub'[^>]*>(.*?)</div>", card)
-    # one line of why; the top 1,000's captaincy (top1k.captain_line, when data/top1k.json is this GW's) is its own
-    assert len([s for s in subs if not html.unescape(s).startswith("Top 1,000 (GW")]) == 1, card
+    # one line of why; the top 1,000's captaincy (top1k.captain_line, when data/top1k.json is this GW's) is its own, and
+    # so is a Free Hit or Wildcard week's label for the squad that plays (batch 1: "Free Hit squad: captain Haaland")
+    labels = ("Top 1,000 (GW", "Free Hit squad: captain", "Wildcard squad: captain")
+    assert len([s for s in subs if not html.unescape(s).startswith(labels)]) == 1, card
     assert re.search(r"pts more than .+ as (Triple )?[Cc]aptain|picked for his higher ceiling|about level with|xPts =",
                      html.unescape(card)), card
     assert "Vice-captain:" in html.unescape(card)          # behind the ⓘ, not on a line of its own

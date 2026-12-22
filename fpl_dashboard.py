@@ -5984,8 +5984,9 @@ elif page == "Player":
         # a link with a player who isn't in today's data (A6-03): say so; nobody else is shown in his place
         st.info(f"No player \u201c{''.join(ch for ch in _asked if ch.isalnum())[:20]}\u201d in today's data. "
                 "Pick one below.")
-        _choice = st.selectbox("Player", _ids, index=None, placeholder="Pick a player", key="fl_pick_player_none",
-                               format_func=lambda p: f"{PLAYER_NAMES.get(p, p)} ({team_short_map.get(_club.get(p), '')})")
+        with st.container(key="fl_player_pick"):     # its full height held while it loads (floodlit.CSS)
+            _choice = st.selectbox("Player", _ids, index=None, placeholder="Pick a player", key="fl_pick_player_none",
+                                   format_func=lambda p: f"{PLAYER_NAMES.get(p, p)} ({team_short_map.get(_club.get(p), '')})")
         if _choice is not None:
             st.query_params["player"] = str(_choice)
             st.rerun()
