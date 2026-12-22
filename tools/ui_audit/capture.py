@@ -18,7 +18,8 @@ Run:
                                                                                  # exits 1 when any finds a problem
     options: --others 54837,863740,6624040,11452068 (the layout checks' other teams; 11452068 hadn't started)
              --analyst-base http://localhost:8543 (the app run with GROQ_API_KEY set: the top bar with that tab)
-    options: --base URL (default the staging app), --team 5558831, --no-controls, --no-axe
+    options: --base URL (default the live app, https://fplanalytics.streamlit.app), --team 5558831, --no-controls,
+             --no-axe
 
 What it does, per size (phone 390x844 WebKit and 360x800 Chromium with mobile emulation, laptop
 1366x768 and 1920x1080, dark mode at one phone and one laptop size):
@@ -51,7 +52,7 @@ import layout_checks  # noqa: E402  (beside this script: the layout check's chec
 
 OUT = ROOT / "docs" / "ui_audit"
 SHOTS = OUT / "screenshots"
-BASE = "https://fplanalytics.streamlit.app"
+BASE = "https://fplanalytics.streamlit.app"   # the live app, deployed from main (there is no staging step)
 TEAM = 5558831
 OTHER_TEAMS = "54837,863740,6624040,11452068"   # the layout check's other teams (11452068: not started yet)
 # The step-B navigation (app_nav.py): page -> (tab in the bar, item under More, view switch label)
@@ -830,7 +831,7 @@ def other_team_ids(n: int = 2) -> list:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", "--url", dest="base", default=BASE,
-                    help="app address: the staging site, or e.g. http://localhost:8501 for a local run")
+                    help="app address: the live app (the default), or e.g. http://localhost:8501 for a local run")
     ap.add_argument("--team", type=int, default=TEAM)
     ap.add_argument("--configs", default=",".join(CONFIGS))
     ap.add_argument("--only", choices=["pages", "edge", "flows", "layout", "all"], default="all")
