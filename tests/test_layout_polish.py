@@ -90,6 +90,8 @@ def test_season_has_no_streamlit_metric_cards_and_a_readable_value_chart():
     value = next(c for c in charts if any(t.get("name") == "Bank" for t in c["data"]))
     assert value["layout"]["xaxis"]["tickprefix"] == "GW" and isinstance(value["data"][0]["x"][0], int)   # S4
     assert value["layout"]["yaxis"]["automargin"] and value["layout"]["legend"]["y"] > 1              # S5, S6
+    first = min(value["data"][0]["x"])
+    assert first - 1 < value["layout"]["xaxis"]["range"][0] < first     # no tick before the first GW ("GW0" at 390)
 
 
 # ── A7: the type scale; no capitals or letter-spacing in labels ──────────────────────────────────

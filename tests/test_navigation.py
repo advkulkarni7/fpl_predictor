@@ -63,6 +63,8 @@ def test_table_cells_use_the_tables_formats_and_never_minus_zero():
     assert ui_html.cell_text(-0.04, "%+.1f") in ("0.0", "+0.0")
     assert ui_html.cell_text(-0.0001) == "0" and ui_html.cell_text(0.66) == "0.66"
     assert ui_html.cell_text(float("nan")) == "\u2014" and ui_html.cell_text(True) == "Yes"
+    assert ui_html.cell_text(0.93, ui_html.PERCENT_FORMAT) == "93%"            # Streamlit's "percent", as laptops
+    assert ui_html.cell_text(float("nan"), ui_html.PERCENT_FORMAT) == "\u2014"
 
 
 def test_table_rows_for_phones_wrap_and_say_when_rows_are_left_out():
