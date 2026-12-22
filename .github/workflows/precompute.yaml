@@ -4,8 +4,10 @@ on:
   schedule:
     # Hourly at :23 (off the busy top of the hour). GitHub drops many scheduled runs (Dec 2026: 1-2 a
     # day of the old 6-hourly ones were created, none failed), so the job is scheduled often and the
-    # "Is a run due?" step decides: data over 5.5 h old, a deadline passed since it was made, or a
-    # deadline within 3 h. Every run, due or not, collects the football news (the light path, ~30 s).
+    # "Is a run due?" step decides: a deadline passed since the projections were made, something they
+    # use changed (prices, status or chance of playing, fixtures newly played), a deadline within 3 h,
+    # or data over 5.5 h old (the backstop). It notes its decision in pipeline_meta.json every run.
+    # Every run, due or not, collects the football news (the light path, ~30 s).
     - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
@@ -136,10 +138,13 @@ jobs:
             echo "No artifact changes to commit."
             exit 0
           fi
+          # A run that redid nothing still notes its decision on the projections in pipeline_meta.json
           if [ "${{ steps.due.outputs.run }}" = "true" ]; then
             git commit -m "chore: refresh precomputed FPL artifacts"
-          else
+          elif git diff --cached --name-only | grep -q "^data/news.json$"; then
             git commit -m "chore: refresh football news"
+          else
+            git commit -m "chore: note the projections check"
           fi
           # Pick up any commits pushed while this run was working, so the push
           # is a fast-forward instead of being rejected.
