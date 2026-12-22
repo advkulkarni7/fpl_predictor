@@ -1,0 +1,5 @@
+season,gw,horizon,position,n,n_active,pred_total,actual_total,pred_vs_actual,mae_active,rank_final,rank_old,rank_v2,rank_ppg90,two_season_avg,flag_below_avg
+2026-27,16,1,Defender,223,129,297.14,305.0,0.974,1.625,0.59,0.5561,0.5899,0.5272,0.449,False
+2026-27,16,1,Forward,80,39,96.35,93.0,1.036,1.863,0.7357,0.6604,0.7344,0.5457,0.565,False
+2026-27,16,1,Goalkeeper,77,20,67.73,51.0,1.328,2.256,0.0039,0.3878,0.0039,0.0941,0.352,False
+2026-27,16,1,Midfielder,303,184,408.78,472.0,0.866,1.885,0.5677,0.5299,0.563,0.5248,0.535,False
