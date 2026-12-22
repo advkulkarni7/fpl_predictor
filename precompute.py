@@ -41,8 +41,9 @@ PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
 TOP1K_META_KEY = "top1k"    # pipeline_meta.json's note from the top-1,000 step, kept when this rewrites the file
 PHOTOS_META_KEY = "photos"                  # its note on the photo check (photos.refresh)
 DETAILS_META_KEY = "fixture_details"        # its note on data/fixture_details.csv
-# kept from the last run when this has none; the due step's decision (projections_check) is written before this runs
-CARRIED_META_KEYS = (TOP1K_META_KEY, PHOTOS_META_KEY, DETAILS_META_KEY, projection_inputs.CHECK_META_KEY)
+# kept from the last run when this has none (the run's decision on the projections, projections_check, is added by the
+# workflow's commit step: an older run's isn't carried over)
+CARRIED_META_KEYS = (TOP1K_META_KEY, PHOTOS_META_KEY, DETAILS_META_KEY)
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"

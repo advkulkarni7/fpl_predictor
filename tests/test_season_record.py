@@ -147,6 +147,20 @@ def test_a_match_still_to_play_means_the_gw_doesnt_count():
     assert sr.counted_gws(events(15), [match(1, 15), match(3, 16), in_play])["last"] == 15
 
 
+def test_the_latest_gw_shows_the_headers_rank_and_its_move_follows():
+    import team_view
+    rows = [{"event": 15, "points": 55, "total_points": 840, "overall_rank": 2867401},
+            {"event": 16, "points": 102, "total_points": 942, "overall_rank": 1883025}]     # FPL's history, 22 Dec
+    entry = {"current_event": 16, "summary_overall_rank": 1981552, "summary_event_points": 102}   # the header's entry
+    header_rank = team_view.header_figures(entry, events(15))["rank"]
+    season = sr.season_by_gw(sr.with_entry_rank(rows, entry, 16), 16)
+    assert season[-1]["rank"] == header_rank == 1981552
+    assert season[-1]["rank_move"] == 2867401 - 1981552                 # follows from the header's rank
+    assert season[0]["rank"] == 2867401 and rows[1]["overall_rank"] == 1883025   # past GWs, and FPL's rows, kept
+    assert sr.with_entry_rank(rows, {**entry, "current_event": 17}, 16) == rows   # the entry is for a later GW
+    assert sr.with_entry_rank(rows, {**entry, "summary_overall_rank": None}, 16) == rows
+
+
 def test_fpl_finishing_the_gw_drops_the_label():
     fixtures = [dict(match(f, gw), finished=True) for f, gw in ((1, 15), (3, 16), (4, 16))]
     assert sr.counted_gws(events(16), fixtures) == {"last": 16, "provisional": []}

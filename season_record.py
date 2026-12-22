@@ -3,6 +3,7 @@ entry/{id}/transfers/, entry/{id}/event/{gw}/picks/ (the XI, the armband and its
 the points the app already fetches (event/{gw}/live/). Pure functions: the page fetches (cached) and renders.
 
   counted_gws(events, fixtures)              the GWs counted: finished, or all their matches played (provisional)
+  with_entry_rank(gw_rows, entry, last)      the latest GW's rank as the header shows it (FPL's entry)
   season_by_gw(gw_rows, last_finished)       each counted GW: points, hits, overall rank and how it moved
   transfer_window(transfer, transfers, ...)  the GWs a transfer is judged over
   transfer_record(...)                       each transfer (a Wildcard week as one block): points, net gain, hit
@@ -24,8 +25,6 @@ NO_FINISHED_GW_LINE = "Your season record starts here once all your first gamewe
 RECORDS_DOWN_LINE = "FPL didn't answer for your transfer and captain records. Try again in a few minutes."
 SEASON_NOTE = ("From FPL's own history, each GW once all its matches are played. Points: FPL's GW points, before hits. "
                "Rank move: how your overall rank changed that GW.")
-PROVISIONAL_RANK_HELP = ("FPL keeps updating ranks until it has finished the gameweek (bonus confirmed), so for now this "
-                         "can differ from the rank in the header.")
 TRANSFER_RECORD_HELP = (
     "Each transfer: the points the player in scored minus the points the player out scored, over the same GWs: from "
     "the transfer's GW until the player in left your team (or the last GW played, while he's still yours). Free Hit "
@@ -63,6 +62,19 @@ def counted_gws(events: list, fixtures) -> dict:
     while played.get(last + 1):
         last += 1
     return {"last": last, "provisional": list(range(done + 1, last + 1))}
+
+
+def with_entry_rank(gw_rows: list, entry: dict, last: int) -> list:
+    """entry/{id}/history/ rows with the latest counted GW's overall rank set to FPL's entry/{id}/ overall rank, the
+    header's figure (team_view.header_figures), when the entry's current GW is that GW: while a GW is provisional the
+    two differ (22 Dec, GW16: history 1,883,025, entry 1,981,552), so every page shows one rank and the latest GW's
+    rank move follows from it. Past GWs keep their own ranks. Unchanged when the entry is for another GW (a later one
+    being played) or gives no rank. last: counted_gws' "last"."""
+    rank, gw = (entry or {}).get("summary_overall_rank"), (entry or {}).get("current_event")
+    if not rank or gw is None or int(gw) != int(last):
+        return list(gw_rows or [])
+    return [dict(r, overall_rank=int(rank)) if r.get("event") is not None and int(r["event"]) == int(last) else r
+            for r in gw_rows or []]
 
 
 def provisional_text(provisional: list[int]) -> str:

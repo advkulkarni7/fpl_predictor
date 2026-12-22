@@ -6,7 +6,8 @@ on:
     # day of the old 6-hourly ones were created, none failed), so the job is scheduled often and the
     # "Is a run due?" step decides: a deadline passed since the projections were made, something they
     # use changed (prices, status or chance of playing, fixtures newly played), a deadline within 3 h,
-    # or data over 5.5 h old (the backstop). It notes its decision in pipeline_meta.json every run.
+    # or data over 5.5 h old (the backstop). Its decision goes in the run's summary and log, and in
+    # pipeline_meta.json only when the run commits something anyway: a run that changes nothing commits nothing.
     # Every run, due or not, collects the football news (the light path, ~30 s).
     - cron: "23 * * * *"
   workflow_dispatch:
@@ -138,13 +139,15 @@ jobs:
             echo "No artifact changes to commit."
             exit 0
           fi
-          # A run that redid nothing still notes its decision on the projections in pipeline_meta.json
+          # Something goes in anyway: this run's decision on the projections goes in pipeline_meta.json with it
+          # (a run that changes nothing commits nothing; its decision is in the run's summary and log). The note never
+          # stops the commit.
+          python3 jobs/precompute_due.py --note || echo "The decision on the projections wasn't added."
+          if [ -f data/pipeline_meta.json ]; then git add data/pipeline_meta.json; fi
           if [ "${{ steps.due.outputs.run }}" = "true" ]; then
             git commit -m "chore: refresh precomputed FPL artifacts"
-          elif git diff --cached --name-only | grep -q "^data/news.json$"; then
-            git commit -m "chore: refresh football news"
           else
-            git commit -m "chore: note the projections check"
+            git commit -m "chore: refresh football news"
           fi
           # Pick up any commits pushed while this run was working, so the push
           # is a fast-forward instead of being rejected.
@@ -169,6 +172,9 @@ jobs:
             echo "No top 1,000 changes to commit."
             exit 0
           fi
+          # this run's decision on the projections goes in with it (never stopping the commit)
+          python3 jobs/precompute_due.py --note || echo "The decision on the projections wasn't added."
+          if [ -f data/pipeline_meta.json ]; then git add data/pipeline_meta.json; fi
           git commit -m "chore: refresh the top 1,000"
           git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"

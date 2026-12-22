@@ -5448,7 +5448,10 @@ elif page == "Season Tracker":
     # are played (the data job's rule), marked provisional until FPL finishes it (season_record.counted_gws).
     _counted = season_record.counted_gws(bootstrap.get("events", []), fixtures_df)
     _last_done, _provisional = _counted["last"], _counted["provisional"]
-    _season = season_record.season_by_gw(transfer_info.get("gw_rows", []), _last_done)
+    # one rank everywhere: the latest GW's is the header's (FPL's entry, the same cached answer), past GWs their own
+    _gw_rows = season_record.with_entry_rank(transfer_info.get("gw_rows", []), _entry_or_empty(int(team_id_input)),
+                                             _last_done)
+    _season = season_record.season_by_gw(_gw_rows, _last_done)
     _names = {e["id"]: e.get("web_name", str(e["id"])) for e in bootstrap.get("elements", [])}
     # Every played GW's points and the team's picks that GW, fetched in parallel: a finished GW's kept a day (it never
     # changes), a provisional one's 5 minutes
@@ -5505,14 +5508,13 @@ elif page == "Season Tracker":
              "tone": "neutral"},
             {"label": f"Overall rank after GW{_now['gw']}", "value": f"{_now['rank']:,}" if _now["rank"] else "\u2013",
              "delta": season_record.rank_move_text(_now["rank_move"]),
-             "tone": "positive" if _move > 0 else "warning" if _move < 0 else "neutral",
-             **({"help": season_record.PROVISIONAL_RANK_HELP} if _now["gw"] in _provisional else {})},
+             "tone": "positive" if _move > 0 else "warning" if _move < 0 else "neutral"},
         ])
         # compact (a fixed height, scrolling): a table sized by Streamlit as it loads grew and pushed the page down
         render_insight_table(pd.DataFrame(season_record.season_rows(_season)), row_density="compact")
         caption(season_record.SEASON_NOTE)
         # Last 5 vs prior 5, from your finished GWs (entry/{id}/history/)
-        _periods = last_vs_prior(transfer_info.get("gw_rows", []), _last_done)
+        _periods = last_vs_prior(_gw_rows, _last_done)
         if _periods:
             render_section_header(f"Last {PERIOD_GWS} GWs vs the {PERIOD_GWS} before")
             render_insight_table(pd.DataFrame([
