@@ -292,7 +292,7 @@ After that:
   - cron-job.org job "FPL precompute", every hour at :53 (crontab `53 * * * *`, America/New_York), failure emails on.
   - It POSTs to `https://api.github.com/repos/advkulkarni7/fpl_predictor/actions/workflows/precompute.yaml/dispatches` with body `{"ref":"main","inputs":{"force":"false"}}` and header `X-GitHub-Api-Version: 2026-03-10`. Success is HTTP 200. (Version `2022-11-28` returned 204 and stops working on 10 Mar 2028.)
   - Its token is fine-grained: this repository only, Actions read and write, no expiry (the token itself is kept outside the repo). Its runs show on GitHub as "Manually run by advkulkarni7"; the workflow's own "Is a run due?" check skips runs that aren't due.
-- [x] **Staging app** (done by Advait): https://fplanalytics.streamlit.app, branch `staging`, Python 3.12, no secrets. It gets new data only when main is merged into it. It sleeps when unused and wakes in about a minute.
+- [x] **Staging app** (done by Advait): https://fplanalytics.streamlit.app, branch `staging`, Python 3.12, no secrets. It gets new data only when main is merged into it. It sleeps when unused and wakes in about a minute. **Since 22 Dec 2026 that address is the live app, deployed from main**: the old live address (https://fplanalyticsai.streamlit.app) and the staging step are gone, and `capture.py` defaults to the live app. The entries below that name either address record where each check ran at the time.
 - [ ] **Decisions waiting on Advait:**
   - Railway and a rebuilt front end: consider after track 1 (`docs/UI_AUDIT.md` 5.1);
   - navigation: 5 tabs (audit 5.2) or 4 pages (the Phase 4 sketch, 4.10);
