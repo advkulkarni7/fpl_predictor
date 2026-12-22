@@ -38,6 +38,9 @@ PREDICTIONS_CSV = DATA_DIR / "fpl_predictions.csv"
 FIXTURE_SCORES_CSV = DATA_DIR / "player_fixture_scores.csv"
 PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
 TOP1K_META_KEY = "top1k"    # pipeline_meta.json's note from the top-1,000 step, kept when this rewrites the file
+PHOTOS_META_KEY = "photos"                  # its note on the photo check (photos.refresh)
+DETAILS_META_KEY = "fixture_details"        # its note on data/fixture_details.csv
+CARRIED_META_KEYS = (TOP1K_META_KEY, PHOTOS_META_KEY, DETAILS_META_KEY)   # kept from the last run when this has none
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
@@ -244,6 +247,27 @@ def run_pipeline() -> dict:
     }
 
 
+def details_note(rows: int, players: int, left_out: int, file_bytes: int) -> dict:
+    """pipeline_meta.json's note on data/fixture_details.csv: the rows and players written, the file's size, and
+    whether its size cap left anyone out (capped_csv)."""
+    return {"rows": int(rows), "players": int(players), "bytes": int(file_bytes), "cap_bytes": FIXTURE_DETAILS_MAX_BYTES,
+            "capped": left_out > 0, "players_left_out": int(left_out), "at": _iso_now()}
+
+
+def photos_note(status: dict) -> dict:
+    """pipeline_meta.json's note on the photo check (photos.refresh's answer): photos checked this run and whether
+    it was the full daily check (and when the last one was), and the photos and logos that load."""
+    return {"photos_checked": int(status.get("checked_now", 0)), "full_check": bool(status.get("full_now")),
+            "last_full_check": status.get("full_check"), "photos_loaded": len(status.get("photos_ok", [])),
+            "photos_missing": len(status.get("photos_missing", [])), "logos_loaded": len(status.get("badges_ok", [])),
+            "at": _iso_now()}
+
+
+def carry_notes(meta: dict, old: dict) -> dict:
+    """The meta with the last run's notes (CARRIED_META_KEYS) where this run has none."""
+    return {**meta, **{k: old[k] for k in CARRIED_META_KEYS if k not in meta and k in old}}
+
+
 def capped_csv(df: pd.DataFrame, max_bytes: int, score_col: str = "xpts") -> tuple[str, int]:
     """The table as CSV text of at most max_bytes: when it's over, the players with the fewest expected points over
     its weeks are left out until it fits. (text, players left out)."""
@@ -374,16 +398,12 @@ def save_outputs(pipeline: dict) -> None:
             "pipeline_meta_json": str(PIPELINE_META_JSON.as_posix()),
         },
     }
-    _top1k_note = (_read_meta() or {}).get(TOP1K_META_KEY)
-    if _top1k_note is not None:     # the top-1,000 step's note (jobs/collect_top1k.py) runs after this: keep it
-        meta[TOP1K_META_KEY] = _top1k_note
-    PIPELINE_META_JSON.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    if pipeline.get("odds_record") is not None:       # kept for the next run's 6-hour rule and the AI Analyst
-        ODDS_JSON.write_text(json.dumps(pipeline["odds_record"], indent=1), encoding="utf-8")
     details = pipeline.get("fixture_details")
     if details is not None and not details.empty:    # for Why this captain and the player page (display only)
         text, left_out = capped_csv(details, FIXTURE_DETAILS_MAX_BYTES)
         FIXTURE_DETAILS_CSV.write_text(text, encoding="utf-8")
+        meta[DETAILS_META_KEY] = details_note(len(text.splitlines()) - 1, details["player_id"].nunique() - left_out,
+                                              left_out, FIXTURE_DETAILS_CSV.stat().st_size)
         print(f"[{_iso_now()}] Fixture details: {len(text.encode('utf-8')) // 1024} KB"
               + (f", {left_out} players with the fewest points left out to stay under the cap" if left_out else ""))
     try:    # history for a later Price watch backtest: never worth failing the run for
@@ -393,10 +413,17 @@ def save_outputs(pipeline: dict) -> None:
         print(f"[{_iso_now()}] Warning: could not append to {PRICE_CHANGES_CSV.name}: {_e}")
     try:    # which photos and logos load (each player once a day, new ones every run): pages show only those
         status = photos.refresh(pipeline.get("bootstrap") or {}, PHOTOS_JSON, datetime.now(timezone.utc))
+        meta[PHOTOS_META_KEY] = photos_note(status)
         print(f"[{_iso_now()}] Photos: {len(status['photos_ok'])} load, {len(status['photos_missing'])} don't; "
               f"logos: {len(status['badges_ok'])} load")
     except (OSError, ValueError, KeyError, TypeError) as _e:
         print(f"[{_iso_now()}] Warning: could not check the photos ({type(_e).__name__}: {_e}); the last file stays")
+    # the notes this run has none of (the top 1,000's step runs after this; a failed photo check; no details):
+    # the last run's stay
+    meta = carry_notes(meta, _read_meta() or {})
+    PIPELINE_META_JSON.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    if pipeline.get("odds_record") is not None:       # kept for the next run's 6-hour rule and the AI Analyst
+        ODDS_JSON.write_text(json.dumps(pipeline["odds_record"], indent=1), encoding="utf-8")
     print(f"[{_iso_now()}] Wrote outputs to {DATA_DIR}")
 
 
