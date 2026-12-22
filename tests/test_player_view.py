@@ -190,11 +190,15 @@ def test_the_player_page_shows_his_season_weeks_and_why(monkeypatch, fresh_strea
 
 
 @pytest.mark.smoke
-def test_without_the_details_the_page_says_so_and_an_unknown_id_opens_the_captain(monkeypatch, fresh_streamlit_cache):
-    at = _page(monkeypatch, pd.DataFrame(), "not-a-player")
+def test_without_the_details_the_page_says_so_and_an_unknown_id_says_so(monkeypatch, fresh_streamlit_cache):
+    at = _page(monkeypatch, pd.DataFrame(), None)                       # none asked for: the captain's page
     raw = " ".join(str(m.value) for m in at.markdown)
     assert ui_html.DETAILS_MISSING in raw or ui_html.NO_GAME in raw
     assert "This season" in raw
+    # batch 1 (A6-03): an unknown ID in the link says so and opens nobody's page in his place (it was the captain's)
+    at = _page(monkeypatch, pd.DataFrame(), "not-a-player")
+    assert any("No player \u201cnotaplayer\u201d in today's data" in str(i.value) for i in at.info)
+    assert "This season" not in " ".join(str(m.value) for m in at.markdown)
 
 
 @pytest.mark.smoke

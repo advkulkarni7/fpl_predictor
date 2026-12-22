@@ -133,7 +133,10 @@ def test_a_tapped_player_opens_his_details_and_plan_a_transfer_opens_transfers()
     at.run()
     players = [b for b in at.button if (b.key or "").startswith("fl_pl_")]
     assert len(players) == 15                                     # the XI and the bench, each a button
-    assert sum("(C)" in b.label for b in players) == 1 and sum("(V)" in b.label for b in players) == 1
+    caps, vices = sum("(C)" in b.label for b in players), sum("(V)" in b.label for b in players)
+    # batch 1: in a Free Hit or Wildcard week the armband is that squad's, marked where he's on your pitch
+    chip_week = any(s in str(m.value) for m in at.markdown for s in ("Free Hit squad: captain", "Wildcard squad: captain"))
+    assert (caps <= 1 and vices <= 1) if chip_week else (caps == 1 and vices == 1)
     players[0].click().run()
     assert not at.exception, [str(e.value) for e in at.exception]
     text = re.sub(r"<[^>]+>", " ", html.unescape(" ".join(str(m.value) for m in at.markdown)))

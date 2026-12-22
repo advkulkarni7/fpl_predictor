@@ -1,6 +1,7 @@
 """The AI Analyst (item 4): it answers from the app's figures, FPL's news and the collected news facts, names a
 source and time for each, caches answers per question, team and data version, and shows one plain line on a
 rate limit or timeout. A stand-in for the AI; no network."""
+import re
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -382,4 +383,6 @@ def test_the_page_shows_an_answer_with_its_sources_and_the_questions_left(monkey
     at, text = _page(monkeypatch, answer)
     assert "Captain Haaland (app)." in text and "Sources used: The app's figures (" in text
     assert "9 questions left on this visit" in text
-    assert "=== THE APP'S CALLS FOR GW" in seen[0] and "Transfer: " in seen[0] and "Captain: " in seen[0]
+    # in a Free Hit or Wildcard week the captain line names the squad that plays (batch 1)
+    assert "=== THE APP'S CALLS FOR GW" in seen[0] and "Transfer: " in seen[0]
+    assert re.search(r"\nCaptain( \((Free Hit|Wildcard) squad, the squad that plays GW\d+\))?: ", seen[0])
