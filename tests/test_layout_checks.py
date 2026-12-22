@@ -326,6 +326,8 @@ def test_every_page_shows_the_data_status_once_no_photo_and_phone_rows_without_l
     assert srcs <= allowed, (page, srcs - allowed)          # T1: only images the data job found load (step 2b)
     for rows in (m for m in md if "class='fl-rows'" in m):
         assert not re.search(r"https?://|data:image", rows), (page, rows[:200])          # F1, P1
+        starts = re.findall(r"<span class='k'>Starts</span> ([^<]*)</span>", rows)      # Players: as laptops show
+        assert all(s.endswith("%") or s == "\u2014" for s in starts), (page, starts[:5])  # it, "93%", not "0.93"
     assert not at.metric, page                                                           # S1, F3
 
 # ── Images the page's requests load (ImageWatch): this page's only, and none still loading ─────────────────

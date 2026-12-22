@@ -2123,14 +2123,15 @@ PICTURE_COLUMN_TYPES = ("image", "link")   # st.column_config types a phone row 
 
 
 def _column_formats(column_config: dict | None) -> tuple[dict, dict, set]:
-    """(labels, printf formats, picture and link columns) from st.dataframe's column_config."""
+    """(labels, formats (printf, or Streamlit's "percent": ui_html.cell_text), picture and link columns) from
+    st.dataframe's column_config."""
     labels, formats, pictures = {}, {}, set()
     for col, cfg in (column_config or {}).items():
         if isinstance(cfg, dict):
             if cfg.get("label"):
                 labels[col] = cfg["label"]
             fmt = (cfg.get("type_config") or {}).get("format")
-            if isinstance(fmt, str) and "%" in fmt:
+            if isinstance(fmt, str) and ("%" in fmt or fmt == ui_html.PERCENT_FORMAT):
                 formats[col] = fmt
             if (cfg.get("type_config") or {}).get("type") in PICTURE_COLUMN_TYPES:
                 pictures.add(col)
@@ -3563,6 +3564,8 @@ PICTURE_CONFIG = {PHOTO_COL: st.column_config.ImageColumn(" ", width=PHOTO_COL_P
                   LOGO_COL: st.column_config.ImageColumn("  ", width=LOGO_COL_PX)}
 CHART_PX = 320       # a chart's height: the plot, its axes and the legend above it, on a phone too
 CHART_TICKS = 8      # at most this many GW labels on an axis (a phone fits 8)
+CHART_X_PAD = 0.5    # a GW axis runs half a GW past its first and last GW (a bar's half width), so no tick falls
+                     # outside them (Plotly's own padding put a "GW0" on a phone)
 
 
 
@@ -5681,7 +5684,8 @@ elif page == "Season Tracker":
                 legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0),
                 margin=dict(l=8, r=8, t=36, b=8),
             )
-            _fig_val.update_xaxes(tickprefix="GW", tickmode="auto", nticks=CHART_TICKS, automargin=True)
+            _fig_val.update_xaxes(tickprefix="GW", tickmode="auto", nticks=CHART_TICKS, automargin=True,
+                                  range=[min(_x_gws) - CHART_X_PAD, max(_x_gws) + CHART_X_PAD])
             _fig_val.update_yaxes(automargin=True)
             st.plotly_chart(_fig_val, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
         else:
