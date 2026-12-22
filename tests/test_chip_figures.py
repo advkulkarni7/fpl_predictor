@@ -122,6 +122,9 @@ def test_one_chip_figure_on_my_squad_use_chips_home_and_the_ai_context(monkeypat
         pytest.skip("the live team has no chips left")
     use_chips = {r["Chip"]: (int(r["Call"][7:]), r["Why"].split(" pts")[0]) for _, r in calls.iterrows()
                  if r["Call"].startswith("Play GW") and r["Chip"] != "Wildcard"}
+    # an expiring Free Hit's gain over the whole plan (planner.plan_gain_text), after the week's figure on Chips
+    plan_fig = {r["Chip"]: m.group(1) for _, r in calls.iterrows()
+                if (m := re.search(r"([+-]\d+\.\d over \d+ GWs(?: \([^)]*\))?)", r["Why"]))}
     if not use_chips:
         pytest.skip("no Free Hit, Bench Boost or Triple Captain week planned")
     bb_table = next((f.value for f in at.dataframe if "Bench pts" in f.value.columns), None)
@@ -133,7 +136,9 @@ def test_one_chip_figure_on_my_squad_use_chips_home_and_the_ai_context(monkeypat
     for chip, (gw, gain) in use_chips.items():
         cell = table.loc[table["Chip"] == chip, f"GW{gw}"].iloc[0]
         assert cell == f"\u25b6 {gain}", (chip, cell, gain)                         # My Squad = Use Chips
-    home = re.sub(r"<[^>]+>", " ", page("Home"))
+    home = re.sub(r"<[^>]+>", " ", page("Home")).replace("\u00a0", " ")     # ui_html.nowrap_units' spaces
+    for chip, fig in plan_fig.items():                                          # Home = Use Chips: the plan figure
+        assert fig in home, (chip, fig)
     shown = re.search(r"(FH|BB|TC)(?: GW(\d+))? ([+-]\d+\.\d) pts", re.sub(r"PLAY (FH|BB|TC)", r"\1", home))
     short = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC"}
     if shown:
@@ -142,7 +147,9 @@ def test_one_chip_figure_on_my_squad_use_chips_home_and_the_ai_context(monkeypat
     at.session_state["_pending_ai_question"] = "Which chip should I play?"
     page("AI Analyst")
     for chip, (gw, gain) in use_chips.items():
-        assert f"{short[chip]} GW{gw} {gain} pts" in seen["chip_plan"], (seen["chip_plan"], chip, gain)
+        want = (f"{short[chip]} GW{gw} {plan_fig[chip]}, {gain} pts that week" if chip in plan_fig   # plan figure first
+                else f"{short[chip]} GW{gw} {gain} pts")
+        assert want in seen["chip_plan"], (seen["chip_plan"], chip, gain)
     assert "with the plan's squad" in seen["chip_plan"]
 
 
