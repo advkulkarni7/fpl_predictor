@@ -72,6 +72,9 @@ def test_an_expiring_free_hit_is_played_in_its_best_week_and_that_weeks_move_wai
     calls = planner.chip_calls(r, planner.chip_plan_after(_schedule(sq, pool, chips, {"Free Hit": LAST}), r),
                                planner.team_chips(_info(chips)))
     assert calls == [{"chip": "Free Hit", "call": f"Play GW{NEXT}", "reason": calls[0]["reason"]}]
+    # its gain over the whole plan against the best plan without it, and why
+    assert calls[0]["reason"].endswith(f"over {WEEKS} GWs, since the GW{NEXT} moves wait a week")
+    assert r["chip_gain"]["Free Hit"]["pts"] > 0
 
 
 def test_an_expiring_free_hit_and_bench_boost_take_one_week_each_and_the_best_total_wins():
@@ -103,6 +106,60 @@ def test_an_expiring_chip_with_no_gaining_week_says_it_wont_gain_anything():
     assert calls == [{"chip": "Free Hit", "call": "Hold",
                       "reason": f"Won't gain anything before it expires after GW{LAST}"}]
     assert not planner.gains_before_expiry(sched, "Free Hit", list(range(NEXT, LAST + 1)))
+
+
+def _small_free_hit() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """A squad with nothing to fix, and a pool Defender 0.3 better than its 4.0 Defenders every week: the Free Hit
+    gains +0.3 in each week, less than the free transfer its week doesn't add."""
+    return squad(WEEKS), players(100, {"Defender": [4.3]}, WEEKS, price=4.0, club="R")
+
+
+def test_a_small_expiring_free_hit_gain_is_let_expire():
+    sq, pool = _small_free_hit()
+    chips = {"Free Hit": LAST}
+    sched = _schedule(sq, pool, chips, {"Free Hit": NEXT})
+    assert planner.gains_before_expiry(sched, "Free Hit", list(range(NEXT, LAST + 1)))
+    r = planner.plan_team(sq, pool, 0.0, 1, _info(chips), sched, NEXT)
+    assert all(w.chip is None for w in planner.best_plan(r).weeks)
+    assert r["let_expire"] == {"Free Hit": NEXT}
+    # without it the plan makes its move in GW NEXT and ends with one more free transfer: 1.0 better on points plus
+    # free transfers (planner.plan_value), past the 0.2 margin
+    assert r["chip_gain"]["Free Hit"]["pts"] == pytest.approx(-1.0, abs=1e-6)
+    after = planner.chip_plan_after(sched, r)
+    assert planner.chip_calls(r, after, planner.team_chips(_info(chips))) == [
+        {"chip": "Free Hit", "call": "Let it expire",
+         "reason": f"+0.3 in GW{NEXT} doesn't cover the free transfer it costs "
+                   f"(-1.0 over {WEEKS} GWs, since the GW{NEXT} move waits a week)"}]
+
+
+def test_a_small_expiring_bench_boost_gain_is_still_played_when_the_free_hit_is_let_expire():
+    """The bench scores 0.2 each (a Bench Boost gains under 1 point) and the Free Hit gains +0.3: the Free Hit is
+    let expire, the Bench Boost (no free transfer lost) is still played."""
+    sq = squad(WEEKS, {pid: [0.2] * WEEKS for pid in (2, 7, 12, 15)})
+    pool = players(100, {"Defender": [4.3]}, WEEKS, price=4.0, club="R")
+    chips = {"Free Hit": LAST, "Bench Boost": LAST}
+    sched = _schedule(sq, pool, chips, {"Free Hit": NEXT, "Bench Boost": NEXT + 1})
+    assert 0 < sched["values"]["Bench Boost"][NEXT]["gain"] < 1
+    r = planner.plan_team(sq, pool, 0.0, 1, _info(chips), sched, NEXT)
+    assert [w.chip for w in planner.best_plan(r).weeks].count("Bench Boost") == 1
+    assert "Free Hit" not in [w.chip for w in planner.best_plan(r).weeks] and "Free Hit" in r["let_expire"]
+    calls = {c["chip"]: c["call"] for c in planner.chip_calls(r, planner.chip_plan_after(sched, r),
+                                                              planner.team_chips(_info(chips)))}
+    assert calls["Free Hit"] == "Let it expire" and calls["Bench Boost"].startswith("Play GW")
+
+
+def test_totals_within_the_solvers_margin_still_play_the_chip():
+    """Letting the Free Hit expire must beat playing it by more than 0.2 on points plus free transfers (the
+    solver's margin), so the call doesn't flip between runs on noise. Each group is ranked by the solver's
+    objective (as the placements are); the decision uses the plan value. (placement, objective, plan value)"""
+    played = [({"Free Hit": NEXT + 1}, 110.0, 100.0), ({"Free Hit": NEXT}, 109.0, 100.5)]
+    assert planner.EXPIRE_MARGIN == pytest.approx(0.2)
+    for alt, picked in ((100.15, ({"Free Hit": NEXT + 1}, {})), (100.2, ({"Free Hit": NEXT + 1}, {})),
+                        (100.25, ({}, {"Free Hit": NEXT + 1}))):
+        placed, gone, gain = planner.pick_placement(played, [({}, 111.0, alt)])
+        assert (placed, gone) == picked and gain == pytest.approx(100.0 - alt)
+    # the objective doesn't decide: a let-go plan ahead on it but within 0.2 on plan value still plays the chip
+    assert planner.pick_placement(played, [({}, 120.0, 100.1)])[:2] == ({"Free Hit": NEXT + 1}, {})
 
 
 def test_a_chip_that_doesnt_expire_within_the_plan_is_held_as_before(monkeypatch):

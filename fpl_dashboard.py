@@ -2351,16 +2351,20 @@ def cached_chip_plan(my_team_df: pd.DataFrame, all_players_df: pd.DataFrame,
 
 
 def chip_plan_summary(plan: dict | None, gains: bool = False) -> str:
-    """'BB GW16 · FH GW17 · TC GW19' (+ chips that will not fit); with gains, each chip's points and
+    """'BB GW16 · FH GW17 · TC GW19' (+ chips let expire, gaining nothing or not fitting); with gains, each chip's points and
     the squad they're worked out with ('BB GW16 +17.0 pts · … (with the plan's squad)')."""
     if not plan:
         return ""
     parts = [f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}"
-             + (f" {_signed(float(r.get('gain', 0.0)), 1)} pts" if gains else "") for r in plan["plan"] if r["gw"]]
+             + (f" {_signed(float(r.get('gain', 0.0)), 1)} pts" if gains else "")
+             + (f" ({planner.plan_gain_text(r['plan_gain'])})" if r.get("plan_gain") else "")   # chip_plan_after
+             for r in plan["plan"] if r["gw"]]
     short = lambda rows: "/".join(CHIP_SHORT.get(r["chip"], r["chip"]) for r in rows)
-    no_gain = [r for r in plan["plan"] if not r["gw"] and r.get("no_gain")]      # planner.chip_plan_after
-    unplayed = [r for r in plan["plan"] if not r["gw"] and not r.get("no_gain")]
-    bits = ([f"{short(no_gain)} won't gain anything before it expires"] if no_gain else []) + (
+    let = [r for r in plan["plan"] if not r["gw"] and r.get("let_expire")]       # planner.chip_plan_after
+    no_gain = [r for r in plan["plan"] if not r["gw"] and r.get("no_gain")]
+    unplayed = [r for r in plan["plan"] if not r["gw"] and not r.get("no_gain") and not r.get("let_expire")]
+    bits = [f"let {short([r])} expire: {planner.let_expire_text(r['let_expire'])}" for r in let] + (
+        [f"{short(no_gain)} won't gain anything before it expires"] if no_gain else []) + (
         [f"{short(unplayed)} won't fit before GW{plan['expires_gw']}" if plan.get("must_use")
          else f"hold {short(unplayed)} for a better week"] if unplayed else [])
     txt = " · ".join(parts + bits)
@@ -3653,7 +3657,9 @@ if page == "Home":
                             f"{planner.chip_basis_text(chip_plan)} · plan {chip_plan_summary(chip_plan)}")
             _chip_color  = "#FFB98A"
         else:
-            _chip_action = "HOLD CHIPS"
+            _cp_let = [r for r in chip_plan["plan"] if r.get("let_expire")]     # planner.chip_plan_after
+            _chip_action = (f"LET {'/'.join(CHIP_SHORT.get(r['chip'], r['chip']) for r in _cp_let)} EXPIRE"
+                            if _cp_let else "HOLD CHIPS")
             _chip_sub    = chip_plan_summary(chip_plan) or _cp_exp
             _chip_color  = "#FFB98A"
 

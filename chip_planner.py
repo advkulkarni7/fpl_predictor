@@ -497,6 +497,8 @@ def plan_chips(my_team: pd.DataFrame, all_players: pd.DataFrame, chip_info: dict
     must_use = expires_gw <= last_projected
 
     values, picks = chip_values_by_gw(my_team, all_players, horizon, next_gw, bank)
+    # FPL: no Free Hit the GW after one (the first half's in GW19 and the second half's in GW20)
+    fh_after = {int(g) + 1 for g in (chip_info.get("chips_used") or {}).get("freehit", [])}
 
     # One chip per GW: try every assignment of chips to distinct GWs (or None).
     slots = horizon + [None] * len(chips)
@@ -515,7 +517,7 @@ def plan_chips(my_team: pd.DataFrame, all_players: pd.DataFrame, chip_info: dict
                     continue
                 total += hold_value(chip, chip_end - last_projected)
                 continue
-            if gw > chip_end:
+            if gw > chip_end or (chip == "Free Hit" and gw in fh_after):
                 ok = False
                 break
             total += values[chip][gw]["gain"]
