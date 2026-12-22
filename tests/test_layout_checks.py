@@ -179,7 +179,7 @@ def test_the_phones_tab_bar_is_there_after_a_first_run_and_after_one_that_stops_
 def test_the_pages_that_stop_early_take_homes_placeholder_down_before_they_draw():
     load = SRC.split("data = load_all_data(int(team_id_input), team_refresh_n())")[1]
     assert load.index("_clear_wait()") < load.index("notice_in_top_slot(team_not_started_line(")
-    assert load.index("_clear_wait()") < load.index("st.info(_line)")
+    assert load.index("_clear_wait()") < load.index("notice_in_top_slot(_line)")
     missing = SRC.split('if data.get("projections_missing"):')[1]
     assert missing.index("_clear_wait()") < missing.index("st.info(PROJECTIONS_MISSING_NOTICE)")
 
@@ -208,6 +208,31 @@ def test_the_not_started_notice_comes_with_the_css_in_the_pages_top_slot(monkeyp
     body = SRC.split("def notice_in_top_slot(")[1].split("\ndef ")[0]
     assert "with TOP_SLOT:" in body                                                  # held with the CSS until it applies
     assert ":not(:has(.fl-title, .fl-wait-wrap, .st-key-entry_gate_card, .fl-notice))" in floodlit.CSS   # shown there
+
+
+@pytest.mark.smoke
+@pytest.mark.parametrize("page", ["Home", "Season Tracker"])
+def test_the_fpl_isnt_answering_notice_is_drawn_in_the_pages_top_slot(page, monkeypatch, fresh_streamlit_cache):
+    """Like the not-started notice: an st.info was painted before the CSS and jumped when it applied."""
+    import requests
+    import fpl_phase1_model as p1
+    from streamlit.testing.v1 import AppTest
+    from conftest import notices
+
+    def timeout(*_a, **_k):
+        raise requests.Timeout("Read timed out (15 s)")
+    monkeypatch.setattr(p1, "fetch_transfers", timeout)
+    at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
+    at.session_state["cfg_team_id"] = TEAM_ID
+    at.session_state["entry_gate_done"] = True
+    goto(at, page)
+    at.run()
+    assert not at.exception, [str(e.value) for e in at.exception]
+    assert not any("isn't answering" in str(i.value) for i in at.info)              # no st.info: painted early
+    raw = [str(m.value) for m in at.markdown if "fl-notice" in str(m.value) and "<style" not in str(m.value)]
+    assert len(raw) == 1 and raw[0].startswith("<div class='fl-wide'><div class='fl-notice'>"), raw
+    assert notices(at) == ["FPL isn't answering right now, so there's no advice until it does. "
+                           "Try again in a few minutes."]
 
 
 def test_the_ai_tab_case_stays_in_the_layout_check():
@@ -301,6 +326,8 @@ def test_every_page_shows_the_data_status_once_no_photo_and_phone_rows_without_l
     assert srcs <= allowed, (page, srcs - allowed)          # T1: only images the data job found load (step 2b)
     for rows in (m for m in md if "class='fl-rows'" in m):
         assert not re.search(r"https?://|data:image", rows), (page, rows[:200])          # F1, P1
+        starts = re.findall(r"<span class='k'>Starts</span> ([^<]*)</span>", rows)      # Players: as laptops show
+        assert all(s.endswith("%") or s == "\u2014" for s in starts), (page, starts[:5])  # it, "93%", not "0.93"
     assert not at.metric, page                                                           # S1, F3
 
 # ── Images the page's requests load (ImageWatch): this page's only, and none still loading ─────────────────

@@ -122,6 +122,43 @@ def test_precompute_writes_the_files_the_app_reads(tmp_path, monkeypatch):
     assert "photos_ok" in json.loads((data / "photos.json").read_text())   # (the synthetic players have no photos)
 
 
+def _with_codes(boot, fx, by_player):
+    """The same season with FPL's photo codes on the players and clubs (the photo check needs them)."""
+    for e in boot["elements"]:
+        e["code"] = 1000 + e["id"]
+    for t in boot["teams"]:
+        t["code"] = t["id"]
+    return boot, fx, by_player
+
+
+def test_the_meta_records_the_photo_check_and_the_fixture_details(tmp_path, monkeypatch):
+    """pipeline_meta.json: what the photo check found and what fixture_details.csv holds; a later run whose photo
+    check fails keeps the last photos note, and a size cap that cuts players says so."""
+    code, data = _run(tmp_path, monkeypatch, _with_codes)
+    assert code == 0
+    meta = json.loads((data / "pipeline_meta.json").read_text())
+    ph = meta["photos"]
+    assert (ph["photos_checked"], ph["full_check"], ph["photos_loaded"], ph["photos_missing"], ph["logos_loaded"]) == \
+        (20, True, 20, 0, 4)                          # the first run checks everyone; every image loads here
+    assert ph["last_full_check"] == json.loads((data / "photos.json").read_text())["full_check"]
+    details = pd.read_csv(data / "fixture_details.csv")
+    fd = meta["fixture_details"]
+    assert (fd["rows"], fd["players"], fd["bytes"]) == \
+        (len(details), details["player_id"].nunique(), (data / "fixture_details.csv").stat().st_size)
+    assert fd["capped"] is False and fd["players_left_out"] == 0 and fd["cap_bytes"] == precompute.FIXTURE_DETAILS_MAX_BYTES
+
+    def no_check(*a, **k):
+        raise OSError("FPL's image server is down")
+    monkeypatch.setattr(photos, "refresh", no_check)
+    monkeypatch.setattr(precompute, "FIXTURE_DETAILS_MAX_BYTES", 1500)
+    assert precompute.main() == 0
+    again = json.loads((data / "pipeline_meta.json").read_text())
+    assert again["photos"] == ph                                       # kept when the projections rewrite the file
+    fd = again["fixture_details"]
+    assert fd["capped"] is True and fd["players_left_out"] > 0 and fd["bytes"] <= 1500 + fd["rows"] + 1
+    assert fd["players"] == details["player_id"].nunique() - fd["players_left_out"]
+
+
 def test_a_blank_next_gw_projects_zero(tmp_path, monkeypatch):
     """Audit #11: the per-90 share follows the fixture count, so a blanking player projects 0."""
     code, data = _run(tmp_path, monkeypatch)

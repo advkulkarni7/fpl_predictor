@@ -124,8 +124,8 @@ def add_value_columns(df: pd.DataFrame, min_start: float = VALUE_MIN_START) -> p
       pts_horizon     next GW + the proj_gw weeks after it
       value_horizon   pts_horizon per £m
       start_horizon   mean chance of starting over those weeks (start_gw columns; else p_plays_full)
-      likely_starter  start_horizon >= min_start (True when unknown), so cheap players who rarely start
-                     don't flood the value lists"""
+      likely_starter  start_horizon >= min_start, so cheap players who rarely start don't flood the value lists;
+                     False when the start chance is unknown (it reads "start chance unknown", never likely)"""
     if df is None or df.empty or "price" not in df.columns:
         return df
     out = df.copy()
@@ -144,7 +144,7 @@ def add_value_columns(df: pd.DataFrame, min_start: float = VALUE_MIN_START) -> p
     else:
         start = pd.Series(np.nan, index=out.index)
     out["start_horizon"] = start.round(2)
-    out["likely_starter"] = start.isna() | (start >= min_start)
+    out["likely_starter"] = start.notna() & (start >= min_start)
     return out
 
 

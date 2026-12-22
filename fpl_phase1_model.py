@@ -1,8 +1,8 @@
 """
-FPL AI Assistant: FPL API access, the per-player history cache and the old XGBoost model.
+FPL Analytics: FPL API access, the per-player history cache and the old XGBoost model.
 
   API        fetch_bootstrap / fixtures / current GW / my team / transfers / GW points, the
-             free-transfer estimate, selling prices, the transfer scorecard
+             free-transfer estimate, selling prices (the Season page's records: season_record.py)
   History    build_player_history_df: per-player match history with rolling and EWMA form
              features, cached in player_history_cache.csv and refetched only for clubs that played
   Old model  train_models: one XGBoost model per position (predicted_pts), 3-fold time-series CV;
@@ -450,33 +450,6 @@ def fetch_gw_live(gw: int) -> dict:
     data = _request_json(f"{BASE_URL}/event/{gw}/live/", label=f"event/{gw}/live")
     return {int(e["id"]): {"points": int(e["stats"]["total_points"]), "minutes": int(e["stats"].get("minutes", 0) or 0)}
             for e in data.get("elements", [])}
-
-
-def score_transfers(transfers: list, chips_played: list, gw_points: dict, last_finished_gw: int) -> list:
-    """
-    How each real transfer turned out: points of the player in minus the player out, in the GW of
-    the transfer and over that GW plus the next two. Free Hit transfers are skipped (that squad
-    reverts); Wildcard transfers count and are marked.
-
-    gw_points: {gw: {player_id: points}} for finished GWs.
-    Returns rows {event, player_in, player_out, gain_1gw, gain_3gw (None until GW+2 has finished),
-    wildcard}.
-    """
-    chip_by_gw = {int(c.get("event") or 0): c.get("name") for c in chips_played or []}
-    rows = []
-    for t in sorted(transfers or [], key=lambda t: (int(t.get("event") or 0), str(t.get("time", "")))):
-        gw = int(t.get("event") or 0)
-        if gw < 1 or gw > last_finished_gw or chip_by_gw.get(gw) == "freehit":
-            continue
-        pin, pout = int(t["element_in"]), int(t["element_out"])
-        diff = lambda g: gw_points.get(g, {}).get(pin, 0) - gw_points.get(g, {}).get(pout, 0)
-        rows.append({
-            "event": gw, "player_in": pin, "player_out": pout,
-            "gain_1gw": diff(gw),
-            "gain_3gw": sum(diff(g) for g in range(gw, gw + 3)) if gw + 2 <= last_finished_gw else None,
-            "wildcard": chip_by_gw.get(gw) == "wildcard",
-        })
-    return rows
 
 
 def free_hit_played_in(chips_played: list, gw: int) -> bool:

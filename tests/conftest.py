@@ -35,3 +35,12 @@ def goto(at, page: str) -> None:
         at.query_params["view"] = view
     elif "view" in at.query_params:
         del at.query_params["view"]
+
+
+def notices(at) -> list[str]:
+    """The page's one-line notices in its top slot (ui_html.notice_html: not started, FPL isn't answering), as
+    plain text."""
+    import html
+    import re
+    return [html.unescape(re.sub(r"<[^>]+>", "", str(m.value))) for m in at.markdown
+            if "fl-notice" in str(m.value) and "<style" not in str(m.value)]
