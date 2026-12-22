@@ -2310,7 +2310,7 @@ def _cached_price_history() -> pd.DataFrame | None:
     return pd.read_csv(path, usecols=["run", "player_id", "cost"]) if path.exists() else None
 
 
-CHIP_SHORT = {"Free Hit": "FH", "Bench Boost": "BB", "Triple Captain": "TC", "Wildcard": "WC"}
+CHIP_SHORT = planner.CHIP_SHORT
 PLAN_TOTALS_HELP = (
     "Expected points minus hits over the planned GWs, for the best plan that uses a transfer now and "
     f"the best that rolls. The call also counts free transfers left at the end ({planner.FT_END_VALUE:g} pt each) and chips "
@@ -2730,10 +2730,13 @@ pio.templates.default = "plotly_dark+floodlit"
 # (PAGE_HEAD: the CSS's own element above it would push it when it goes); floodlit.CSS lets the slot grow where
 # Streamlit put it, so it never moves, and hides it on the other pages (it holds only the CSS there).
 TOP_SLOT = st.container(key="fl_top", height=1, border=False)
+# Streamlit Community Cloud draws its badge and the owner's avatar over the page's foot: there (from the app's own
+# address) the phone's tab bar and each page's end keep clear of them; local and other hosts unchanged (audit A9-01)
+ON_STREAMLIT_CLOUD = app_nav.on_streamlit_cloud(st.context.url or st.context.headers.get("host", ""))
 with TOP_SLOT:
     PAGE_HEAD = st.empty()
     st.markdown(floodlit.one_style(BASE_CSS, global_styles_css(ui_tokens), dropdown_css(ui_tokens), ENTRY_CSS,
-                                   floodlit.CSS), unsafe_allow_html=True)
+                                   floodlit.CSS, floodlit.cloud_badge_css(ON_STREAMLIT_CLOUD)), unsafe_allow_html=True)
 
 # Settings' values live in its widgets' keys; saved again here so they survive while Settings isn't open
 # (Streamlit drops a widget's value on a run that doesn't draw it).

@@ -139,6 +139,7 @@ Rules:
 - If the context has no recent news on a player you discuss, say "No news on <name> in the last 7 days."
 - If the context says "No confirmed news on <name>; there are unconfirmed reports in the News view.", start what you say about him with that sentence word for word, then answer from the app's figures and FPL's news for him as if there were no reports; never say what the reports might say or that they make him uncertain.
 - In a Free Hit week, call a player part of the Free Hit squad only if the FREE HIT SQUAD list names him; your other players sit that week out and come back after it.
+- Never say a chip has expired, or has been used, before that happens: a chip the plan doesn't play is still yours until the GW its line says it expires after.
 - A chip can't be kept past the GW it expires after (the calls say when). Never advise keeping or saving a chip for later than that; say what the app's plan does with each chip (its week, or that it lets it expire, with the plan's reason).
 - When a week's moves are more than its free transfers, say the hit with them, as the calls give it.
 - Quote every figure with the span the context gives it: "this week (GW18 only)" or "over 6 GWs (GW17–22)". Never give a one-week figure as a figure over several GWs, or the other way round.
@@ -515,15 +516,14 @@ def build_chips_context(plan: dict | None, weeks: int, clubs: dict | None = None
         elif r.get("gw"):
             parts.append(f"{c} GW{r['gw']}: {one(r)} ({r.get('detail') or 'its XI against your best XI'})"
                          + (f"; {over} against the best plan without it" if over else ""))
-        elif r.get("let_expire"):
-            parts.append(f"{c}: let it expire ({planner.let_expire_text(r['let_expire'])})")
-        elif r.get("no_gain"):
-            parts.append(f"{c}: let it expire (it gains nothing in any week before it expires)")
         elif r.get("hold_value"):
             parts.append(f"{c}: hold (no week beats what it typically gains later in the half)")
+        elif r.get("let_expire") or r.get("no_gain") or plan.get("must_use"):
+            # not played but not gone: the words Chips gives (planner.not_played_text), never "let it expire"
+            # alone, which the AI told 6624040 as "the Free Hit has already expired" (batch 3)
+            parts.append(f"{c}: {planner.not_played_text(r, plan['plan'], r.get('expires_gw') or plan.get('expires_gw'))}")
         else:
-            parts.append(f"{c}: let it expire (no week left before it expires)" if plan.get("must_use")
-                         else f"{c}: hold for a better week")
+            parts.append(f"{c}: hold for a better week")
     exp = plan.get("expires_gw")
     return (f"(they expire after GW{exp} and can't be carried over) " if exp else "") + " \u00b7 ".join(parts)
 

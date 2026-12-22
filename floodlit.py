@@ -59,6 +59,9 @@ BAR_PX = 60                 # the top bar's height (laptop: the 44 px tabs; phon
 BAR_GAP_PX = 12             # space under the top bar
 BOTTOM_BAR_PX = 56          # the phone's tab bar: its 56 px tabs (plus 4 px above and the safe area below)
 SAFE_MIN_PX = 8             # space under the phone's tab bar when the browser reports no safe area
+PHONE_FOOT_PX = 112         # space at a phone page's foot: its last lines stay above the tab bar
+CLOUD_BADGE_PX = 46         # Streamlit Community Cloud's badge and the owner's avatar: 46 px high, fixed at the foot of
+                            # the page, over the app (measured on the live app, 22 Dec: 360-430 px wide)
 PITCH_TILE_PX = 108         # a pitch tile: the 32 px shirt and three lines of label (name, fixture and points, start)
 PITCH_TILE_PHONE_PX = 116   # on a phone a name can take two lines
 SELECT_PX = 72              # a select box with its label (measured)
@@ -566,7 +569,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   border-radius: 20px !important; background: var(--fl-card) !important; border: 1px solid var(--fl-border) !important; }}
 [class*="st-key-fl_more_"] [data-testid="stPageLink"] a p {{ font-size: 16px !important; font-weight: 700 !important; }}
 @media (max-width: {PHONE_MAX_PX}px) {{
-  [data-testid="stMainBlockContainer"] {{ padding-bottom: 112px !important; }}
+  [data-testid="stMainBlockContainer"] {{ padding-bottom: {PHONE_FOOT_PX}px !important; }}
   [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] > *, .fl-wide {{ width: calc(100vw - {2 * PHONE_SIDE_PX}px) !important;
     margin-left: calc(50% - 50vw + {PHONE_SIDE_PX}px) !important; }}
   .st-key-fl_topbar {{ margin: 0 -20px {BAR_GAP_PX}px; padding: 0 20px !important; width: calc(100% + 40px) !important; }}
@@ -595,6 +598,21 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 @keyframes fl-rise {{ from {{ opacity: 0; transform: translateY(14px); }} to {{ opacity: 1; transform: none; }} }}
 @media (prefers-reduced-motion: reduce) {{
   *, *::before, *::after {{ animation: none !important; transition: none !important; scroll-behavior: auto !important; }}
+}}
+</style>"""
+
+
+def cloud_badge_css(on_cloud: bool) -> str:
+    """On Streamlit Community Cloud only (app_nav.on_streamlit_cloud): its badge and the owner's avatar cover the foot
+    of the page, so on a phone the tab bar's tabs sit CLOUD_BADGE_PX higher (its padding below grows by that much and
+    its background fills under the badge: every tab, More included, clear of it) and each page ends that much higher
+    too. '' elsewhere: local and any other host unchanged."""
+    if not on_cloud:
+        return ""
+    return f"""<style>
+@media (max-width: {PHONE_MAX_PX}px) {{
+  .st-key-fl_bottombar {{ padding-bottom: calc(max({SAFE_MIN_PX}px, env(safe-area-inset-bottom)) + {CLOUD_BADGE_PX}px) !important; }}
+  [data-testid="stMainBlockContainer"] {{ padding-bottom: {PHONE_FOOT_PX + CLOUD_BADGE_PX}px !important; }}
 }}
 </style>"""
 
