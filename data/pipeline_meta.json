@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T23:53:17.758557+00:00",
+  "generated_at": "2026-12-22T00:27:04.848259+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -174,13 +174,41 @@
     "model_metrics_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.json",
     "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
   },
+  "fixture_details": {
+    "rows": 2476,
+    "players": 431,
+    "bytes": 382088,
+    "cap_bytes": 600000,
+    "capped": false,
+    "players_left_out": 0,
+    "at": "2026-12-22T00:27:04.867844+00:00"
+  },
+  "photos": {
+    "photos_checked": 0,
+    "full_check": false,
+    "last_full_check": "2026-12-21T23:53:17.800574+00:00",
+    "photos_loaded": 635,
+    "photos_missing": 51,
+    "logos_loaded": 20,
+    "at": "2026-12-22T00:27:04.875619+00:00"
+  },
+  "top1k": {
+    "status": "ok",
+    "gw": 16,
+    "at": "2026-12-21T23:53:27Z",
+    "managers": 1000,
+    "players": 168,
+    "requests": 1020,
+    "missing": 0,
+    "seconds": 202.7
+  },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
     "at": "2026-12-21T22:53:15+00:00",
@@ -197,15 +225,5 @@
     "status": "ok",
     "tokens": 1801,
     "tokens_24h": 21414
-  },
-  "top1k": {
-    "status": "ok",
-    "gw": 16,
-    "at": "2026-12-21T23:53:27Z",
-    "managers": 1000,
-    "players": 168,
-    "requests": 1020,
-    "missing": 0,
-    "seconds": 202.7
   }
 }
