@@ -785,6 +785,13 @@ def apply_moves(squad: pd.DataFrame, pool: pd.DataFrame, moves: list[dict]) -> p
 CHIP_WEEKS = ("Free Hit", "Wildcard")   # weeks whose transfers aren't paid with free transfers
 
 
+def kept_text(free_transfers: int) -> str:
+    """What a Free Hit or Wildcard week leaves of your free transfers, in words."""
+    ft = int(free_transfers)
+    return f"your {ft} free transfer{'s' if ft != 1 else ''} carr{'y' if ft != 1 else 'ies'} over" if ft > 0 \
+        else "no free transfers are used"
+
+
 def recommendation(best_next_gain: float, free_transfers: int, dgw_next_week_gw: int | None = None,
                    squad_has_blank: bool = False, chip_this_week: str | None = None) -> tuple[str, list[str]]:
     """USE NOW / BORDERLINE / ROLL / NO FREE TRANSFERS from the best next-GW XI gain (>= 2.0 use,
@@ -794,7 +801,7 @@ def recommendation(best_next_gain: float, free_transfers: int, dgw_next_week_gw:
     ft = int(free_transfers)
     g = float(best_next_gain or 0.0)
     if chip_this_week in CHIP_WEEKS:
-        keep = f"your {ft} free transfer{'s' if ft != 1 else ''} carr{'y' if ft != 1 else 'ies'} over" if ft > 0 else "no free transfers are used"
+        keep = kept_text(ft)
         how = ("make this week's changes in the Free Hit squad (it reverts after the GW)"
                if chip_this_week == "Free Hit" else "rebuild the squad with the Wildcard")
         return f"{chip_this_week.upper()} WEEK", [f"{chip_this_week} planned next GW: {how}; {keep}."]
