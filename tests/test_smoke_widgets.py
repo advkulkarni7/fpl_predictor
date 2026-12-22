@@ -85,21 +85,23 @@ def test_home_shows_the_plan_once_the_transfer_planner_made_it(monkeypatch):
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert calls == [1]
-    tp = re.sub(r"<[^>]+>", "", html.unescape(" ".join(str(m.value) for m in at.markdown)))
+    tp = html.unescape(" ".join(str(m.value) for m in at.markdown))
     goto(at, "Home")
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
     assert calls == [1] and "Quick check" not in captions(at)    # the stored plan, not a new one
     assert "Quick check" not in " ".join(str(m.value) for m in at.markdown)
     home = html.unescape(" ".join(str(m.value) for m in at.markdown))
-    # the whole card (a card with one line under the call, e.g. FREE HIT WEEK, ends "</div></div>")
-    card = re.search(r"<div class='kpi-label'>Transfer</div>.*?</div>\s*</div>", home, re.S).group(0)
-    subs = re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", card, re.S)
-    move = subs[0]
-    if "\u2192" in move:
-        assert f"Plan: {move}" in tp                                  # top card: the plan's moves
-    if len(subs) > 1:
-        assert subs[1] in tp                                          # the same totals, side by side
+
+    def call_card(page: str) -> list[str]:
+        """The Transfer call card: the call, then the lines under it (the moves, the use-vs-roll totals). A card
+        with one line under the call (e.g. FREE HIT WEEK) ends "</div></div>"."""
+        card = re.search(r"<div class='kpi-label'>Transfer</div>.*?</div>\s*</div>", page, re.S).group(0)
+        call = re.search(r"home-decision-value'>(.*?)</div>", card).group(1)
+        return [call] + re.findall(r"home-decision-sub'[^>]*>(.*?)(?: &#9432;| \u24d8)?</div>", card, re.S)
+
+    # one plan in the same words on both pages: the same call card (no page writes "Plan: " any more)
+    assert call_card(home) == call_card(tp) and len(call_card(home)) >= 2, (call_card(home), call_card(tp))
 
 
 @pytest.mark.smoke
