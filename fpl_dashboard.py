@@ -2390,13 +2390,13 @@ def chip_plan_summary(plan: dict | None, gains: bool = False) -> str:
         return ""
     parts = [f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}"
              + (f" {_signed(float(r.get('gain', 0.0)), 1)} pts" if gains else "") for r in plan["plan"] if r["gw"]]
-    unplayed = [CHIP_SHORT.get(r["chip"], r["chip"]) for r in plan["plan"] if not r["gw"]]
-    txt = " · ".join(parts)
-    if unplayed:
-        txt += (" · " if txt else "") + (
-            f"{'/'.join(unplayed)} won't fit before GW{plan['expires_gw']}"
-            if plan.get("must_use") else f"hold {'/'.join(unplayed)} for a better week"
-        )
+    short = lambda rows: "/".join(CHIP_SHORT.get(r["chip"], r["chip"]) for r in rows)
+    no_gain = [r for r in plan["plan"] if not r["gw"] and r.get("no_gain")]      # planner.chip_plan_after
+    unplayed = [r for r in plan["plan"] if not r["gw"] and not r.get("no_gain")]
+    bits = ([f"{short(no_gain)} won't gain anything before it expires"] if no_gain else []) + (
+        [f"{short(unplayed)} won't fit before GW{plan['expires_gw']}" if plan.get("must_use")
+         else f"hold {short(unplayed)} for a better week"] if unplayed else [])
+    txt = " · ".join(parts + bits)
     return f"{txt} ({planner.chip_basis_text(plan)})" if gains and parts else txt
 
 
@@ -2474,11 +2474,14 @@ def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_
     """(recommendation, reasons): the same call on Home and the Transfer Planner. The week-by-week
     plan's roll-or-use call when there is one (its first reason: the call's margin over the
     alternative), else the fixed thresholds on the best next-GW move. A Free Hit (or Wildcard) the
-    chip plan plays next GW overrides it."""
+    chip plan plays next GW overrides it: with the plan, its one line (planner.first_week_line: the Free Hit
+    and when the next planned move happens), the same on both pages."""
     best = opts.get("best_next") or {}
     chip_now = ((chip_plan or {}).get("this_gw") or {}).get("chip")
     if week_plan and chip_now != "Free Hit":
         return planner.transfer_call(week_plan, free_transfers, names or {})
+    if week_plan:
+        return "FREE HIT WEEK", [planner.first_week_line(week_plan, names or {})]
     dgw = (chip_info or {}).get("dgw_gws") or []
     dgw_gw = int(current_gw) + 2 if any(d.get("gw") == int(current_gw) + 2 for d in dgw) else None
     has_blank = (bool(my_team_df["is_blank_next_gw"].fillna(False).astype(bool).any())
@@ -3469,7 +3472,7 @@ def transfer_card(opts: dict, call: str, reasons: list[str]) -> tuple[str, str, 
     best = opts.get("best_next")
     if week_plan and reasons:
         move = planner.first_week_line(week_plan, PLAYER_NAMES)
-        if call != "FREE HIT WEEK":         # else the reasons are the Free Hit fallback's
+        if call != "FREE HIT WEEK":         # else the reason is the move line itself (transfer_decision)
             margin = reasons[0]             # the call's margin over the alternative (or the totals)
     elif call in {"USE NOW", "BORDERLINE"} and best:
         move = f"{_move_text(best)} ({_signed(float(best['gain_next']), 1)} pts)"
@@ -4958,8 +4961,15 @@ elif page == "Use Chips":
             if _wk_rows and not ON_BACKUP_MODEL:
                 st.markdown("**Why this week**")
                 st.markdown(chip_weeks_html(_wk_rows, _wk_chips), unsafe_allow_html=True)
+                # planner.plan_team places expiring chips by the plan's total, so ▶ can sit on a smaller gain
+                _expiring = planner.expiring_chips(_have, [w.gw for w in _plan.weeks]) if _plan is not None else {}
+                _off_best = any(round(max(x[c] for x in _wk_rows), 1) > round(r[c], 1)
+                                for r in _wk_rows for c in r["planned"] if c in _expiring)
                 caption(f"Points each chip adds, {_basis} (the same figures as Home); "
-                           "\u25b6 = the week it's planned for.")
+                           "\u25b6 = the week it's planned for." + (
+                               f" Chips that expire go in the weeks where the plan's {len(_plan.weeks)}-GW total is "
+                               "highest, transfers included (one chip a GW), so \u25b6 can sit on a week with a "
+                               "smaller gain." if _off_best else ""))
 
         if "Triple Captain" in _have and _values.get("Triple Captain"):
             render_section_header("Triple Captain")
