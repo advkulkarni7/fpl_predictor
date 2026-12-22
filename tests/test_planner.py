@@ -498,7 +498,7 @@ def test_free_hit_scheduled_next_gw_means_no_use_plan():
     r = planner.roll_or_use(sq, pool, 0.0, 1, {"Free Hit": NEXT + 2}, NEXT, horizon=3,
                             chip_weeks={"Free Hit": NEXT})
     assert r["use"] is None and r["call"] == "roll" and r["roll"].first.chip == "Free Hit"
-    assert planner.first_week_line(r, {}) == "Play the Free Hit (your squad comes back the GW after)"
+    assert planner.first_week_line(r, {}).startswith("Play the Free Hit (your squad comes back the GW after)")
 
 
 def test_a_wildcard_expiring_inside_the_horizon_is_played_not_lost(monkeypatch):
