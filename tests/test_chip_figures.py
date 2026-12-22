@@ -146,11 +146,13 @@ def test_one_chip_figure_on_my_squad_use_chips_home_and_the_ai_context(monkeypat
         assert shown.group(3) == use_chips[chip][1], (shown.group(0), use_chips)     # Home = Use Chips
     at.session_state["_pending_ai_question"] = "Which chip should I play?"
     page("AI Analyst")
-    for chip, (gw, gain) in use_chips.items():
-        want = (f"{short[chip]} GW{gw} {plan_fig[chip]}, {gain} pts that week" if chip in plan_fig   # plan figure first
-                else f"{short[chip]} GW{gw} {gain} pts")
-        assert want in seen["chip_plan"], (seen["chip_plan"], chip, gain)
-    assert "with the plan's squad" in seen["chip_plan"]
+    for chip, (gw, gain) in use_chips.items():     # batch 2: each figure with its span (audit A7-02)
+        assert f"{chip} GW{gw}: {gain} pts this week (GW{gw} only)" in seen["chip_plan"], (seen["chip_plan"], chip)
+        if chip in plan_fig:
+            assert f"{plan_fig[chip]} against the best plan without it" in seen["chip_plan"], (seen["chip_plan"], chip)
+    if "Bench Boost" in use_chips:
+        assert f"the bench in the Bench Boost week (GW{use_chips['Bench Boost'][0]}, from the plan's squad that week): " \
+            in seen["chip_plan"]
 
 
 def test_a_player_the_plan_sells_never_appears_in_bench_upgrades():
