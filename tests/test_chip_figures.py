@@ -154,3 +154,23 @@ def test_a_player_the_plan_sells_never_appears_in_bench_upgrades():
     assert all(u["in_id"] not in set(at["player_id"]) for u in ups)
     # on today's squad the sold player is the top upgrade: the bug this fixes
     assert planner.bench_upgrades(sq, pool, 0.0, f"proj_gw{NEXT + 1}")[0]["out_id"] == 7
+
+
+def test_a_free_hit_is_measured_against_the_squad_going_into_its_week():
+    """A Free Hit replaces that week's transfers: next GW its "your XI" is today's squad as it stands, the header's
+    projection (chip_planner.xi_projection), not the squad after the plan's move; the Bench Boost keeps the move."""
+    sq = squad(3, {2: [1.0, 2.0, 1.0]})
+    pool = players(100, {"Defender": [9.0, 3.0]}, 3, price=5.0)    # bought for next GW, where he scores 9
+    ids1 = [100 if i == 7 else i for i in sq["player_id"]]
+    plan = planner.Plan([_week(NEXT, ids1, [(7, 100)]), _week(NEXT + 1, ids1), _week(NEXT + 2, ids1)], 100.0, 100.0, 1)
+    chip_plan = chip_planner.plan_chips(sq, pd.concat([sq, pool]), {"available_chips": ["Bench Boost"],
+                                        "chip_expiry": {"Bench Boost": NEXT + 2}}, NEXT - 1, 0.0)
+    after = planner.chip_plan_after(chip_plan, {"use": plan, "roll": None, "call": "use"}, sq, pool, 0.0)
+    best = chip_plan["values"]["Free Hit"][NEXT]["best"]
+    moved, _ = planner.plan_squad_at(plan, NEXT, sq, pool, 0.0)
+    fh = after["values"]["Free Hit"][NEXT]
+    assert chip_planner.gw_chip_values(moved, NEXT, NEXT, best)["Free Hit"]["own"] != fh["own"]   # the move counts
+    assert fh == chip_planner.gw_chip_values(sq, NEXT, NEXT, best)["Free Hit"]
+    assert chip_planner.xi_shown(fh) == chip_planner.xi_projection(sq, NEXT, NEXT, best)          # the header's figure
+    bb = chip_planner.gw_chip_values(moved, NEXT, NEXT, best, plan.weeks[0].captain)["Bench Boost"]
+    assert after["values"]["Bench Boost"][NEXT] == bb                                              # after the move

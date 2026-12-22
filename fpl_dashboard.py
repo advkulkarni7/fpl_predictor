@@ -3278,8 +3278,9 @@ if chip_plan and ON_BACKUP_MODEL:
 
 
 def header_projection() -> float | None:
-    """Your current XI's projected points for the next GW, best lineup and captain twice, as Use Chips writes "your
-    XI" (chip_planner.xi_projection, with that GW's Free Hit XI when the chip plan has one); None without a squad."""
+    """Your XI as it stands (your squad with the moves already made), next GW: best lineup, captain twice. The very
+    figure Use Chips writes "your XI" for next GW (chip_planner.xi_projection, with that GW's Free Hit XI when the
+    chip plan has one; planner.free_hit_squad_at); None without a squad."""
     if my_team is None or my_team.empty:
         return None
     fh = ((chip_plan or {}).get("free_hit") or {}).get(NEXT_GW)
@@ -3304,9 +3305,11 @@ def free_hit_squad(fh_gw: int, plan) -> tuple:
           or cached_free_hit(my_team, others, int(fh_gw), nxt, float(bank_balance)))
     if fh.squad.empty:
         return fh, None, None
-    own_sq, _ = planner.plan_squad_at(plan, int(fh_gw), my_team, others, float(bank_balance))
-    # that GW's Free Hit figure as the chip plan has it (the same squad: the plan's that GW), so the totals and
-    # gain are the figure Home and My Squad show; worked out here for a GW it lacks
+    # the squad going into that GW (a Free Hit replaces that week's transfers): next GW, your squad as it stands, so
+    # "your XI" is the header's projection
+    own_sq, _ = planner.free_hit_squad_at(plan, int(fh_gw), my_team, others, float(bank_balance))
+    # that GW's Free Hit figure as the chip plan has it (the same squad), so the totals and gain are the figure Home
+    # and My Squad show; worked out here for a GW it lacks
     fhv = ((((chip_plan or {}).get("values") or {}).get("Free Hit") or {}).get(int(fh_gw))
            or chip_planner.gw_chip_values(own_sq, int(fh_gw), nxt, fh.points)["Free Hit"])
     own_ids = set(own_sq["player_id"])
@@ -4888,7 +4891,8 @@ elif page == "Use Chips":
             if _fh_sum is None:
                 st.info(f"No Free Hit squad of 15 fits your money in GW{_fh_gw}.")
             else:
-                _whose = "the plan's squad that GW" if _plan is not None else "today's squad"
+                _whose = ("your squad going into that GW as the plan has it, before that week's transfers (a Free "
+                          "Hit replaces them); next GW, your squad as it stands" if _plan is not None else "today's squad")
                 st.markdown(
                     f"GW{_fh_gw}: Free Hit XI **{_fh_sum['total']:.1f} pts** vs **{_fh_sum['own_total']:.1f}** for your XI "
                     f"(**{_signed(_fh_sum['gain'], 1)}**) "
