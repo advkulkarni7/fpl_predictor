@@ -39,7 +39,7 @@ def test_the_season_page_shows_the_records_in_order():
     assert [t for t in titles if t in SECTIONS] == SECTIONS, titles
     tables = {tuple(f.value.columns): f.value for f in at.dataframe}
     season = tables[("GW", "Points", "Hits", "Overall rank", "Rank move")]
-    last = season_record.last_finished(p1.fetch_bootstrap()["events"])
+    last = season_record.counted_gws(p1.fetch_bootstrap()["events"], p1.fetch_fixtures())["last"]
     played = [r for r in p1.fetch_entry_history(TEAM_ID)["current"] if r["event"] <= last]
     assert len(season) == len(played) and season.iloc[0]["GW"] == f"GW{played[-1]['event']}"   # the latest first
     transfers = tables[("GW", "Out", "In", "Window", "Out pts", "In pts", "Net", "Hit")]
@@ -54,7 +54,7 @@ def test_the_season_page_shows_the_records_in_order():
 @pytest.mark.smoke
 def test_a_team_with_no_finished_gameweek_sees_one_plain_line(monkeypatch, fresh_streamlit_cache):
     real = p1.fetch_entry_history
-    last = season_record.last_finished(p1.fetch_bootstrap()["events"])
+    last = season_record.counted_gws(p1.fetch_bootstrap()["events"], p1.fetch_fixtures())["last"]
 
     def first_gw_not_finished(team_id):
         h = real(team_id)

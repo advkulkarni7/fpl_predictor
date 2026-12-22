@@ -116,3 +116,39 @@ def test_no_armband_points_when_neither_captain_nor_vice_played():
     rows = [(p, p, 1, p == 1, p == 2) for p in range(3, 12)] + [(1, 12, 0, True, False), (2, 13, 0, False, True)]
     w = sr.captain_week(5, picks(rows), {4: 8})
     assert w["captain"] is None and w["captain_pts"] == 0 and w["best"] == 4 and w["missed"] == 8
+
+
+# ── Which GWs count: all matches played, provisional until FPL finishes the GW ─────────────────────
+
+def match(fid: int, gw: int | None, played: bool = True) -> dict:
+    """One FPL fixture record: played means FPL marked it finished_provisional and its score and stats are in."""
+    return {"id": fid, "event": gw, "finished": False, "finished_provisional": played,
+            "team_h_score": 2 if played else None, "team_a_score": 1 if played else None,
+            "stats": [{"identifier": "goals_scored"}] if played else []}
+
+
+def events(finished_through: int) -> list[dict]:
+    return [{"id": g, "finished": g <= finished_through} for g in range(1, 20)]
+
+
+def test_a_gw_counts_once_all_its_matches_are_played_and_is_provisional():
+    fixtures = [match(1, 15), match(2, 15), match(3, 16), match(4, 16), match(5, 17, played=False),
+                match(6, None, played=False)]                          # one not scheduled yet: no GW to hold up
+    assert sr.counted_gws(events(15), fixtures) == {"last": 16, "provisional": [16]}
+    assert sr.provisional_text([16]) == "GW16 provisional: bonus may still change"
+    gw_rows = [{"event": g, "points": 50, "total_points": 50 * g, "overall_rank": 1000 - g} for g in (15, 16)]
+    assert [r["gw"] for r in sr.season_by_gw(gw_rows, 16)] == [15, 16]   # the season total includes GW16
+
+
+def test_a_match_still_to_play_means_the_gw_doesnt_count():
+    fixtures = [match(1, 15), match(3, 16), match(4, 16, played=False)]
+    assert sr.counted_gws(events(15), fixtures) == {"last": 15, "provisional": []}
+    in_play = dict(match(4, 16), team_h_score=None, stats=[])         # ended in FPL's eyes, but no score or stats yet
+    assert sr.counted_gws(events(15), [match(1, 15), match(3, 16), in_play])["last"] == 15
+
+
+def test_fpl_finishing_the_gw_drops_the_label():
+    fixtures = [dict(match(f, gw), finished=True) for f, gw in ((1, 15), (3, 16), (4, 16))]
+    assert sr.counted_gws(events(16), fixtures) == {"last": 16, "provisional": []}
+    assert sr.provisional_text([]) == ""
+    assert sr.counted_gws(events(0), []) == {"last": 0, "provisional": []}   # before the season: nothing counts

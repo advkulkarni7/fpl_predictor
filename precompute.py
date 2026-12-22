@@ -30,6 +30,7 @@ from fpl_phase2_fixtures import (
 import chip_planner
 import fpl_model_v2
 import photos
+import projection_inputs
 import tracking
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -40,7 +41,8 @@ PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
 TOP1K_META_KEY = "top1k"    # pipeline_meta.json's note from the top-1,000 step, kept when this rewrites the file
 PHOTOS_META_KEY = "photos"                  # its note on the photo check (photos.refresh)
 DETAILS_META_KEY = "fixture_details"        # its note on data/fixture_details.csv
-CARRIED_META_KEYS = (TOP1K_META_KEY, PHOTOS_META_KEY, DETAILS_META_KEY)   # kept from the last run when this has none
+# kept from the last run when this has none; the due step's decision (projections_check) is written before this runs
+CARRIED_META_KEYS = (TOP1K_META_KEY, PHOTOS_META_KEY, DETAILS_META_KEY, projection_inputs.CHECK_META_KEY)
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
@@ -136,6 +138,12 @@ def run_pipeline() -> dict:
     fixtures_df = fetch_fixtures()
     current_gw = fetch_current_gw(bootstrap)
     print(f"Current GW: {current_gw}")
+    # What these projections are made from (prices, status, fixtures played): later runs redo them when it changes
+    try:
+        inputs = projection_inputs.fingerprint(bootstrap.get("elements", []), fixtures_df)
+    except (KeyError, TypeError, ValueError) as exc:     # recorded as an error: later runs' time rules decide
+        inputs = {"error": f"{type(exc).__name__}: {exc}"}
+        pipeline_warnings.append(f"No fingerprint of the projections' inputs: {exc}")
 
     history_df = build_player_history_df(bootstrap, refresh=False, fixtures_df=fixtures_df)
     print(f"History rows: {len(history_df)}")
@@ -242,6 +250,7 @@ def run_pipeline() -> dict:
         "model_v2": v2_info,
         "tracking": tracking_info,
         "team_difficulty": custom_diff,
+        "inputs": inputs,
         "odds_record": odds_record if v2_info.get("status") == "ok" else None,
         "fixture_details": fixture_details if v2_info.get("status") == "ok" else None,
     }
@@ -390,6 +399,7 @@ def save_outputs(pipeline: dict) -> None:
         "row_count_predictions": int(len(pred_df)),
         "row_count_fixture_scores": int(len(enriched_df)),
         "row_count_history": int(len(pipeline["history_df"])),
+        projection_inputs.INPUTS_META_KEY: pipeline.get("inputs") or {"error": "not recorded"},
         "files": {
             "fpl_predictions_csv": str(PREDICTIONS_CSV.as_posix()),
             "player_fixture_scores_csv": str(FIXTURE_SCORES_CSV.as_posix()),
