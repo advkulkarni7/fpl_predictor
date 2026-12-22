@@ -73,7 +73,7 @@ def test_an_expiring_free_hit_is_played_in_its_best_week_and_that_weeks_move_wai
                                planner.team_chips(_info(chips)))
     assert calls == [{"chip": "Free Hit", "call": f"Play GW{NEXT}", "reason": calls[0]["reason"]}]
     # its gain over the whole plan against the best plan without it, and why
-    assert calls[0]["reason"].endswith(f"over {WEEKS} GWs, since the GW{NEXT} moves wait a week")
+    assert calls[0]["reason"].endswith(f"over {WEEKS} GWs (the GW{NEXT} moves wait a week)")
     assert r["chip_gain"]["Free Hit"]["pts"] > 0
 
 
@@ -128,8 +128,8 @@ def test_a_small_expiring_free_hit_gain_is_let_expire():
     after = planner.chip_plan_after(sched, r)
     assert planner.chip_calls(r, after, planner.team_chips(_info(chips))) == [
         {"chip": "Free Hit", "call": "Let it expire",
-         "reason": f"+0.3 in GW{NEXT} doesn't cover the free transfer it costs "
-                   f"(-1.0 over {WEEKS} GWs, since the GW{NEXT} move waits a week)"}]
+         "reason": f"+0.3 in GW{NEXT} doesn't cover the free transfer it costs: "
+                   f"-1.0 over {WEEKS} GWs (the GW{NEXT} move waits a week)"}]
 
 
 def test_a_small_expiring_bench_boost_gain_is_still_played_when_the_free_hit_is_let_expire():

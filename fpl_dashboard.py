@@ -112,7 +112,7 @@ for _import_attempt in range(2):
         from ui_html import (safe_text as _safe_text, html_one_line, decision_banner_html,
                              freshness_label as data_age_label, last_passed_deadline, availability_html,
                              start_text, fpl_flag_text, team_label,
-                             captain_gap_text, safety_left_out_text, free_hit_list_html,
+                             captain_gain_text, safety_left_out_text, free_hit_list_html,
                              chip_weeks_html, age_text as ui_age_text, ROTATION_TEXT as ui_rotation_text,
                              free_hit_record_html)
         BACKEND_AVAILABLE = True
@@ -2383,15 +2383,31 @@ def cached_chip_plan(my_team_df: pd.DataFrame, all_players_df: pd.DataFrame,
         return None
 
 
-def chip_plan_summary(plan: dict | None, gains: bool = False) -> str:
-    """'BB GW16 · FH GW17 · TC GW19' (+ chips let expire, gaining nothing or not fitting); with gains, each chip's points and
-    the squad they're worked out with ('BB GW16 +17.0 pts · … (with the plan's squad)')."""
+def chip_lead_figure(row: dict, plan: dict, then: bool = False) -> str:
+    """Home's chip card leads with this: an expiring Free Hit's gain over the whole plan ('+0.6 over 6 GWs (the
+    GW17 move waits a week)', planner.plan_gain_text), else the chip's points that week ('+13.8 pts with the plan's
+    squad'; 'then' for a later week)."""
+    if row.get("plan_gain"):
+        return planner.plan_gain_text(row["plan_gain"])
+    return f"{_signed(float(row.get('gain', 0.0)), 1)} pts {'then ' if then else ''}{planner.chip_basis_text(plan)}"
+
+
+def chip_plan_summary(plan: dict | None, gains: bool = False, lead: str | None = None) -> str:
+    """'BB GW16 · FH GW17 · TC GW19' (+ chips let expire, gaining nothing or not fitting); an expiring Free Hit's gain
+    over the plan after it ('FH GW17, +0.6 over 6 GWs (…)'), except for lead, the chip Home's card leads with
+    (chip_lead_figure). With gains (the AI Analyst), each chip's points, a Free Hit's plan figure first, and the
+    squad they're worked out with ('FH GW17 +0.6 over 6 GWs (…), +4.8 pts that week · BB GW19 +13.8 pts (with the
+    plan's squad)')."""
     if not plan:
         return ""
-    parts = [f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}"
-             + (f" {_signed(float(r.get('gain', 0.0)), 1)} pts" if gains else "")
-             + (f" ({planner.plan_gain_text(r['plan_gain'])})" if r.get("plan_gain") else "")   # chip_plan_after
-             for r in plan["plan"] if r["gw"]]
+
+    def part(r: dict) -> str:
+        name, pts = f"{CHIP_SHORT.get(r['chip'], r['chip'])} GW{r['gw']}", f"{_signed(float(r.get('gain', 0.0)), 1)} pts"
+        over = planner.plan_gain_text(r["plan_gain"]) if r.get("plan_gain") else ""     # planner.chip_plan_after
+        if gains:
+            return f"{name} {over}, {pts} that week" if over else f"{name} {pts}"
+        return f"{name}, {over}" if over and r["chip"] != lead else name
+    parts = [part(r) for r in plan["plan"] if r["gw"]]
     short = lambda rows: "/".join(CHIP_SHORT.get(r["chip"], r["chip"]) for r in rows)
     let = [r for r in plan["plan"] if not r["gw"] and r.get("let_expire")]       # planner.chip_plan_after
     no_gain = [r for r in plan["plan"] if not r["gw"] and r.get("no_gain")]
@@ -3406,13 +3422,9 @@ PLAYER_NAMES = dict(zip(pd.concat([my_team, others])["player_id"], pd.concat([my
 # 6-GW plan plays it (every page that shows a captain has the plan)
 tc_this_week = bool(chip_plan and (chip_plan.get("this_gw") or {}).get("chip") == "Triple Captain")
 CAP_MULT = 3 if tc_this_week else 2
-CAP_EV_HELP = (
-    "Cap EV ranks captains: 2 x xPts plus a small bonus for a higher ceiling "
-    "(0.15 x the gap between his high and low projections). The points you'd expect "
-    "from the armband are 2 x xPts (3 x in a Triple Captain week). Safe and differential picks use "
-    "FPL's ownership (selected by %), only a stand-in for effective ownership: it doesn't know who "
-    "your rivals own or captain."
-)
+CAP_OWNERSHIP_HELP = ("Safe and differential picks use FPL's ownership (selected by %), only a stand-in for "
+                      "effective ownership: it doesn't know who your rivals own or captain.")
+CAP_EV_HELP = f"{ui_html.CAPTAIN_SCORE_HELP} {CAP_OWNERSHIP_HELP}"
 
 
 def captain_picks_line(xi_result: dict | None) -> str:
@@ -3431,15 +3443,16 @@ def captain_picks_line(xi_result: dict | None) -> str:
 
 
 def captain_gap(xi_result: dict | None) -> tuple[str, str]:
-    """('2.5 ahead of Ødegaard, the next best', what the number is, for an ⓘ): the XI pick's captain's lead
-    among the XI's players with a fixture (tm.captain_margin); ('', '') without a next best. Home and My Squad."""
+    """('about 1.3 pts more than Gabriel as captain', what the figure is, for an ⓘ): the armband's expected gain
+    on the XI pick's captain over the next best among the XI's players with a fixture (tm.captain_gain, this
+    week's multiplier); ('', '') without a next best. Home, My Squad and the AI Analyst."""
     xi = (xi_result or {}).get("starting_xi")
     if xi is None or xi.empty:
         return "", ""
     blank = (xi["is_blank_next_gw"].fillna(False).astype(bool) if "is_blank_next_gw" in xi.columns
              else pd.Series(False, index=xi.index))
     playing = xi[~blank]
-    return captain_gap_text(tm.captain_margin(playing, pick_points_col(playing)))
+    return captain_gain_text(tm.captain_gain(playing, pick_points_col(playing), CAP_MULT), CAP_MULT)
 
 
 def player_row(pid) -> pd.Series | None:
@@ -3645,11 +3658,12 @@ if page == "Home":
         captain_pick = str(top_cap_home["player_name"])
         _armband = (f"{CAP_MULT} \u00d7 {_xpts(top_cap_home):.2f} xPts = {_xpts(top_cap_home) * CAP_MULT:.1f} pts"
                     + (" (Triple Captain)" if tc_this_week else ""))
-        captain_line = captain_gap(xi_result)[0] or _armband
+        _gain_txt, _gain_help = captain_gap(xi_result)
+        captain_line = _gain_txt or _armband
         captain_help = " ".join(p for p in (
-            f"{_armband}.", f"Vice-captain: {_vice['player_name']}." if _vice is not None else "",
+            _gain_help, f"{_armband}.", f"Vice-captain: {_vice['player_name']}." if _vice is not None else "",
             *(f"\u26a0 {w}." for w in xi_result.get("start_warnings", [])),
-            f"{captain_picks_line(xi_result)}." if captain_picks_line(xi_result) else "", CAP_EV_HELP) if p)
+            f"{captain_picks_line(xi_result)}." if captain_picks_line(xi_result) else "", CAP_OWNERSHIP_HELP) if p)
     else:
         captain_pick = "No clear captain"
         captain_line, captain_help = "No captain with a fixture", ""
@@ -3681,13 +3695,13 @@ if page == "Home":
             _chip_color  = "#FFB98A"
         elif _cp_now:
             _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
-            _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} pts {planner.chip_basis_text(chip_plan)} "
-                            f"· plan {chip_plan_summary(chip_plan)}")
+            _chip_sub    = (f"{chip_lead_figure(_cp_now, chip_plan)} "
+                            f"· plan {chip_plan_summary(chip_plan, lead=_cp_now['chip'])}")
             _chip_color  = "#FFD45C"
         elif _cp_next:
             _chip_action = f"{CHIP_SHORT.get(_cp_next['chip'], _cp_next['chip'])} GW{_cp_next['gw']}"
-            _chip_sub    = (f"No chip this GW · {_signed(float(_cp_next.get('gain', 0.0)), 1)} pts then "
-                            f"{planner.chip_basis_text(chip_plan)} · plan {chip_plan_summary(chip_plan)}")
+            _chip_sub    = (f"No chip this GW · {chip_lead_figure(_cp_next, chip_plan, then=True)} "
+                            f"· plan {chip_plan_summary(chip_plan, lead=_cp_next['chip'])}")
             _chip_color  = "#FFB98A"
         else:
             _cp_let = [r for r in chip_plan["plan"] if r.get("let_expire")]     # planner.chip_plan_after
@@ -6029,8 +6043,10 @@ elif page == "AI Analyst":
                       "move": planner.first_week_line(week_plan, PLAYER_NAMES) if week_plan else "",
                       "why": _treasons[0] if _treasons else "",
                       "move_ids": [x for move in (_first.moves if _first else []) for x in move],
-                      "captain": (f"{_cap['player_name']} ({_xpts(_cap):.2f} xPts, captain score "
-                                  f"{float(_cap.get('captain_ev', 0) or 0):.1f})") if _cap is not None else "",
+                      # Home's captain line (captain_gap): the armband's expected gain, not the captain score
+                      "captain": (f"{_cap['player_name']} ({_xpts(_cap):.2f} xPts)"
+                                  + (f": {captain_gap(xi_result)[0]}" if captain_gap(xi_result)[0] else ""))
+                                 if _cap is not None else "",
                       "vice": str(_vc["player_name"]) if _vc is not None else ""}
         except Exception:
             logging.getLogger(__name__).exception("Transfer numbers for the analyst failed")

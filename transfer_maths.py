@@ -432,14 +432,19 @@ def captain_score(xi: pd.DataFrame, col: str = "expected_pts") -> pd.Series:
     return _captain_score(xi, col)[0]
 
 
-def captain_margin(xi: pd.DataFrame, col: str = "expected_pts") -> tuple[str, float, str] | None:
-    """(the next-best captain's name, how far behind the pick he is, the score's name: "Cap EV" or
-    "xPts"), on the score the pick is made on; None with fewer than two players."""
+def captain_gain(xi: pd.DataFrame, col: str = "expected_pts", mult: int = 2) -> tuple[str, float, float, str] | None:
+    """(the next-best captain's name, the points the armband on the pick gains over him, the pick's projection less
+    his, the score the pick is made on: "Cap EV" or "xPts"); None with fewer than two players. The next best is
+    the second on the captain score; the projections are as shown (one decimal). The captain's points count mult
+    times (2, a Triple Captain 3) and the other's still once, so the gain is (mult - 1) x the difference. A
+    difference below 0: the captain score's bonus for a higher ceiling is what puts the pick first."""
     if len(xi) < 2:
         return None
     score, unit = _captain_score(xi, col)
     top2 = score.fillna(-1e9).nlargest(2)
-    return str(xi.loc[top2.index[1], "player_name"]), round(float(top2.iloc[0] - top2.iloc[1]), 2), unit
+    pts = _pts(xi, col)
+    lead = round(round(float(pts.loc[top2.index[0]]), 1) - round(float(pts.loc[top2.index[1]]), 1), 1)
+    return str(xi.loc[top2.index[1], "player_name"]), round((int(mult) - 1) * lead, 1), lead, unit
 
 
 # Scout's two-player compare: (label, column, format, which is better). Each figure in its own units.

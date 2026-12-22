@@ -177,20 +177,29 @@ def availability_html(start: float | None, chance_of_playing: float | None, star
             + (f"<span class='xi-role' style='color:var(--warning);'>{safe_text(flag)}</span>" if flag else ""))
 
 
-# The ⓘ on the captain's lead: Cap EV in plain words (transfer_maths: 2 x xPts + 0.15 x the high-low gap).
-CAPTAIN_SCORE_HELP = ("The captain score: double his projected points, plus a little for a wider range of "
-                      "outcomes.")
-PROJECTED_POINTS_HELP = "Projected points next GW."
+# The ⓘ on the captain's gain: how the pick is made (Cap EV, transfer_maths: 2 x xPts + 0.15 x the high-low gap)
+# and what the figure is (tm.captain_gain: the expected points difference).
+CAPTAIN_GAIN_FIGURE = ("The figure shown is the expected points difference: the armband counts his points once "
+                       "more, so captaining him instead of the next option gains his projection less theirs (twice "
+                       "that in a Triple Captain week).")
+CAPTAIN_SCORE_HELP = ("The captain is picked on a captain score: his projected points doubled, plus a bonus for "
+                      "haul potential (a wider range between his high and low projections). " + CAPTAIN_GAIN_FIGURE)
+PROJECTED_POINTS_HELP = "The captain is the player with the most projected points. " + CAPTAIN_GAIN_FIGURE
 
 
-def captain_gap_text(margin: tuple[str, float, str] | None) -> tuple[str, str]:
-    """('2.5 ahead of Ødegaard, the next best', what the number is, for an ⓘ) from tm.captain_margin;
-    ('', '') without a next-best captain."""
-    if not margin:
+def captain_gain_text(gain: tuple[str, float, float, str] | None, mult: int = 2) -> tuple[str, str]:
+    """('about 1.3 pts more than Gabriel as captain', what the figure is, for an ⓘ) from tm.captain_gain; when the
+    pick projects less than the next best (the captain score's bonus for a higher ceiling puts him first), words
+    instead of a figure: 'picked for his higher ceiling; Gabriel projects 0.2 more'. ('', '') without a next best."""
+    if not gain:
         return "", ""
-    name, gap, unit = margin
-    return (f"{gap:.1f} ahead of {name}, the next best",
-            CAPTAIN_SCORE_HELP if unit == "Cap EV" else PROJECTED_POINTS_HELP)
+    name, pts, lead, unit = gain
+    help_txt = CAPTAIN_SCORE_HELP if unit == "Cap EV" else PROJECTED_POINTS_HELP
+    if lead < 0:
+        return f"picked for his higher ceiling; {name} projects {-lead:.1f} more", help_txt
+    if lead == 0:
+        return f"about level with {name} as captain", help_txt
+    return f"about {pts:.1f} pts more than {name} as {'Triple Captain' if int(mult) == 3 else 'captain'}", help_txt
 
 
 def decision_banner_html(title: str, primary_action: str, reasons: list | None) -> str:
