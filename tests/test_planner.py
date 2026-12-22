@@ -269,13 +269,13 @@ def test_transfer_call_shows_both_totals_and_the_moves():
     label, reasons = planner.transfer_call(_result(120.0, 110.0), 1, names)
     assert label == "USE NOW"
     assert reasons[0] == "Beats rolling by 1.0 pts over 2 GWs."                       # the call's margin first
-    assert reasons[1] == "Use now: 100.0 pts over 2 GWs \u00b7 Roll and make 2 next GW: 99.0 pts over 2 GWs"
+    assert reasons[1] == "Use now: 100.0 pts over 2 GWs \u00b7 Roll, then 2 moves in GW17: 99.0 pts over 2 GWs"
     assert reasons[2] == "GW16: Konsa \u2192 Gabriel."
     label, reasons = planner.transfer_call(_result(110.0, 120.0), 1, names)
     # rolling scores fewer points but keeps a free transfer: the margin is on the planner's objective
     assert reasons[0] == ("Beats using a transfer now by 10.0 pts over 2 GWs, counting the free transfers "
                           "and chips it keeps for later.")
-    assert label == "ROLL" and reasons[1].startswith("Roll and make 2 next GW: 99.0")
+    assert label == "ROLL" and reasons[1].startswith("Roll, then 2 moves in GW17: 99.0")
     assert planner.transfer_call(_result(110.0, 120.0), 0, names)[0] == "NO FREE TRANSFERS"
     label, reasons = planner.transfer_call(_result(120.0, 119.9, close=True), 1, names)
     assert label == "BORDERLINE" and "your call" in reasons[-1]

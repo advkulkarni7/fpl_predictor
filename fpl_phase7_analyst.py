@@ -129,6 +129,8 @@ Rules:
 - If the context has no recent news on a player you discuss, say "No news on <name> in the last 7 days."
 - If the context says "No confirmed news on <name>; there are unconfirmed reports in the News view.", start what you say about him with that sentence word for word, then answer from the app's figures and FPL's news for him as if there were no reports; never say what the reports might say or that they make him uncertain.
 - In a Free Hit week, call a player part of the Free Hit squad only if the FREE HIT SQUAD list names him; your other players sit that week out and come back after it.
+- A chip can't be kept past the GW it expires after (the calls say when). Never advise keeping or saving a chip for later than that; say what the app's plan does with each chip (its week, or that it lets it expire, with the plan's reason).
+- When a week's moves are more than its free transfers, say the hit with them, as the calls give it.
 - The app's calls (transfer, captain, chips) are for the next deadline and come first, each with its figure as the calls give it (the captain's gain over the next best, a chip's gain over the plan first). If you would do something else, show both: the app's call with its reason, then yours and why. Never silently contradict the app's figures; your bottom line follows the app's call unless you have shown both.
 - Never invent a figure, a fact, a player or a date that isn't in the context.
 - End with one bold bottom line."""
@@ -247,9 +249,10 @@ def generate_proactive_alerts(my_team: pd.DataFrame, xi_result: dict, news_map: 
 # ─────────────────────────────────────────
 
 def build_squad_context(my_team: pd.DataFrame, xi_result: dict, bank_balance: float, free_transfers: int,
-                        available_chips: list, current_gw: int) -> str:
+                        available_chips: list, current_gw: int, playing: str = "") -> str:
     """The squad as the app picks it: bank, free transfers, chips, the XI with projections and start chances,
-    the captain and vice, the bench."""
+    the captain and vice, the bench. playing: the squad that plays next GW instead ('Free Hit squad'), whose
+    captain the calls give: then no captain from this squad."""
     lines = [f"=== MY SQUAD, GW{current_gw + 1} (app) ===",
              f"Bank: £{bank_balance:.1f}M | Free transfers: {int(free_transfers)} | "
              f"Chips: {', '.join(available_chips) if available_chips else 'None'}"]
@@ -259,9 +262,11 @@ def build_squad_context(my_team: pd.DataFrame, xi_result: dict, bank_balance: fl
         cap = cap if cap is not None else {}
         vc = vc if vc is not None else {}
         # the captain's gain over the next best is in the calls (Home's line); no captain score, which isn't points
+        armband = (f"Captain and vice: the {playing}'s (in the calls), as it plays GW{current_gw + 1}" if playing else
+                   f"Captain: {cap.get('player_name', '?')} ({_xpts(cap):.2f} xPts) | "
+                   f"Vice: {vc.get('player_name', '?')} ({_xpts(vc):.2f} xPts)")
         lines.append(f"XI {xi_result.get('formation', '?')}, {xi_result.get('total_xpts', 0)} xPts (top scorer doubled) | "
-                     f"Captain: {cap.get('player_name', '?')} ({_xpts(cap):.2f} xPts) | "
-                     f"Vice: {vc.get('player_name', '?')} ({_xpts(vc):.2f} xPts)")
+                     + armband)
         xi = xi_result.get("starting_xi", pd.DataFrame())
         if xi is not None and not xi.empty:
             lines.append("Starting XI:")
@@ -291,7 +296,9 @@ def build_calls_context(calls: dict | None, chip_plan: str, next_gw: int) -> str
         lines.append(f"In GW{next_gw} the app plays the Free Hit: no transfer is made that week, the free transfers "
                      f"carry over to GW{next_gw + 1}, and the squad comes back after GW{next_gw}.")
     if c.get("captain"):
-        lines.append(f"Captain: {c['captain']}" + (f" | vice: {c['vice']}" if c.get("vice") else ""))
+        # in a Free Hit or Wildcard week, that squad's captain (it, not today's squad, plays the week)
+        who = f"Captain ({c['captain_squad']}, the squad that plays GW{next_gw})" if c.get("captain_squad") else "Captain"
+        lines.append(f"{who}: {c['captain']}" + (f" | vice: {c['vice']}" if c.get("vice") else ""))
     lines.append(f"Chips: {chip_plan}" if chip_plan else "Chips: no chip plan")
     return "\n".join(lines)
 
@@ -456,7 +463,8 @@ def assemble_context(question: str, my_team: pd.DataFrame, enriched_df: pd.DataF
     # (text, the sources it holds): a part cut for length takes its sources with it
     parts = [(f"[{deadline_context_text(deadline_status)} Data: {data_time or 'unknown'}]\n"
               + build_calls_context(calls, chip_plan, current_gw + 1), app),
-             (build_squad_context(my_team, xi_result, bank_balance, free_transfers, available_chips, current_gw), []),
+             (build_squad_context(my_team, xi_result, bank_balance, free_transfers, available_chips, current_gw,
+                                  (calls or {}).get("captain_squad", "")), []),
              ("=== RULES ===\n" + RULES_2026_27, [])]
     if free_hit:                    # a Free Hit week: the Chips page's squad, before anything that could be cut
         parts.insert(1, (build_free_hit_context(free_hit), []))

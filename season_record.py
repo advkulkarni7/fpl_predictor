@@ -68,12 +68,16 @@ def with_entry_rank(gw_rows: list, entry: dict, last: int) -> list:
     """entry/{id}/history/ rows with the latest counted GW's overall rank set to FPL's entry/{id}/ overall rank, the
     header's figure (team_view.header_figures), when the entry's current GW is that GW: while a GW is provisional the
     two differ (22 Dec, GW16: history 1,883,025, entry 1,981,552), so every page shows one rank and the latest GW's
-    rank move follows from it. Past GWs keep their own ranks. Unchanged when the entry is for another GW (a later one
-    being played) or gives no rank. last: counted_gws' "last"."""
-    rank, gw = (entry or {}).get("summary_overall_rank"), (entry or {}).get("current_event")
-    if not rank or gw is None or int(gw) != int(last):
+    rank move follows from it. The season total likewise (batch 1, A3-01): the entry's summary_overall_points, which
+    the history's total_points lags while the GW is live (4713363: 1,170 vs 1,174). Past GWs keep their own ranks and
+    totals. Unchanged when the entry is for another GW (a later one being played) or gives neither. last:
+    counted_gws' "last"."""
+    e = entry or {}
+    rank, gw, pts = e.get("summary_overall_rank"), e.get("current_event"), e.get("summary_overall_points")
+    new = {**({"overall_rank": int(rank)} if rank else {}), **({"total_points": int(pts)} if pts is not None else {})}
+    if not new or gw is None or int(gw) != int(last):
         return list(gw_rows or [])
-    return [dict(r, overall_rank=int(rank)) if r.get("event") is not None and int(r["event"]) == int(last) else r
+    return [dict(r, **new) if r.get("event") is not None and int(r["event"]) == int(last) else r
             for r in gw_rows or []]
 
 

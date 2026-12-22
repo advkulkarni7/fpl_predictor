@@ -99,9 +99,10 @@ FPL_ENTRY_LINK = re.compile(r"/entry/(\d+)")    # fantasy.premierleague.com/entr
 
 
 def team_id_from_text(text: str | None) -> int | None:
-    """A team ID typed or pasted: the number after /entry/ in an FPL link, else the digits typed (spaces
-    and other separators ignored); None when there is no positive number."""
+    """A team ID typed or pasted, in the URL's ?team_id= too: the number after /entry/ in an FPL link, else a run of
+    digits (spaces around it ignored); None for anything else ('-5', '5x', '5 5': never another team's number) or
+    no positive number."""
     s = str(text or "").strip()
     m = FPL_ENTRY_LINK.search(s)
-    digits = m.group(1) if m else ("".join(ch for ch in s if ch.isdigit()) if "/" not in s else "")
+    digits = m.group(1) if m else (s if s.isdigit() and s.isascii() else "")
     return int(digits) if digits and int(digits) > 0 else None

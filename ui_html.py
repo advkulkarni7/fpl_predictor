@@ -432,6 +432,16 @@ def fdr_band(difficulty: float) -> int:
     return int(min(FDR_MAX, max(FDR_MIN, math.floor(float(difficulty) + 0.5))))
 
 
+def fdr_chip_html(difficulty: float, home: bool, colours: dict) -> str:
+    """'H D3' for a player's next fixture (Home's player details): the app's 1-5 difficulty (decimals) as the Fixtures
+    grid shows it, FPL's whole-number band (fdr_band) in its colours (colours: band -> (cell, text)), the exact
+    figure on hover. Never cut down (2.92 is D3, not D2; batch 1, A14-03)."""
+    band = fdr_band(difficulty)
+    bg, fg = colours[band]
+    return (f"{'H' if home else 'A'} <span title='Difficulty {float(difficulty):.1f} (1 easy to 5 hard)' "
+            f"style='background:{bg};color:{fg};padding:0 0.35rem;border-radius:4px;'>D{band}</span>")
+
+
 def fixture_grid_html(rows: list[dict], gws: list[int], colours: dict) -> str:
     """The fixture difficulty grid: a row per team (its name on laptops, its short name on phones), a cell per GW
     with the opponent's short name and H or A, in FPL's difficulty colours (colours: band -> (cell, text)); a

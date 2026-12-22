@@ -7,6 +7,9 @@ player_history_cache.csv
 player_history_cache.meta.json
 fpl_predictions_phase3.csv
 config.py
+# keys never go in the repo (audit A13-01/A13-02: a compiled config.py was committed on 22 Feb, before these rules)
+.streamlit/secrets.toml
+.env
 *.log
 shap_*.png
 .venv/

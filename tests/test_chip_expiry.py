@@ -68,7 +68,8 @@ def test_an_expiring_free_hit_is_played_in_its_best_week_and_that_weeks_move_wai
     assert p.weeks[1].free_transfers == p.weeks[0].free_transfers == 1    # kept, no +1 for the Free Hit week
     line = planner.first_week_line(r, {})
     assert line.startswith("Play the Free Hit") and f"Planned moves in GW{NEXT + 1}:" in line
-    assert line.endswith("(your 1 free transfer carries over)")
+    # batch 1 (A2-02): the week's 2 moves with 1 free transfer cost a hit, and the line says so
+    assert line.endswith("(your 1 free transfer carries over; 2 moves with 1 free transfer: \u22124 hit)")
     calls = planner.chip_calls(r, planner.chip_plan_after(_schedule(sq, pool, chips, {"Free Hit": LAST}), r),
                                planner.team_chips(_info(chips)))
     assert calls == [{"chip": "Free Hit", "call": f"Play GW{NEXT}", "reason": calls[0]["reason"]}]
@@ -103,7 +104,8 @@ def test_an_expiring_chip_with_no_gaining_week_says_it_wont_gain_anything():
     r = planner.plan_team(sq, pool, 0.0, 1, _info(chips), sched, NEXT)
     assert all(w.chip is None for w in planner.best_plan(r).weeks)
     calls = planner.chip_calls(r, planner.chip_plan_after(sched, r), planner.team_chips(_info(chips)))
-    assert calls == [{"chip": "Free Hit", "call": "Hold",
+    # batch 1: an expiring chip can't be kept, so it's let expire, never "Hold"
+    assert calls == [{"chip": "Free Hit", "call": "Let it expire",
                       "reason": f"Won't gain anything before it expires after GW{LAST}"}]
     assert not planner.gains_before_expiry(sched, "Free Hit", list(range(NEXT, LAST + 1)))
 
