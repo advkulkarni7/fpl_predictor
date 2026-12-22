@@ -744,6 +744,26 @@ Display only: no projection, transfer, captain, chip or autosub call changes.
 - [x] **Live check** (5558831 at 390 and 1366): Players: "All positions", "Price £3.8M–£15.9M", "Min xPts 0.0", nothing over its column, no floating values; "Halland" shows "No player called Halland. Did you mean Haaland?", "1 player shown" and Haaland in the table. Season: 942 after GW16 (FPL 942), GW16 102 pts as in the header, the provisional line and "Overall rank after GW16". No errors. batch-3 deleted on GitHub and locally.
 - [x] **First scheduled run on main** (#685, cron-job.org, 02:53 UTC, on `43277ae`: batch 3 and chip-hold): projections redone, "the last projections recorded no fingerprint of their inputs yet"; status ready, no warnings, model v2 ok; fingerprint recorded (160 fixtures counted as played); its `projections_check` kept through the projections' rewrite (`d2b0d0e`).
 
+### Expiring Free Hit: let it expire when its gain doesn't cover the free transfer (branch `chip-hold`, from main `cb521f8`, 22 Dec 2026) — merged (`43277ae`), live
+
+- [x] **Two FPL rules checked in the code first**:
+  - A Free Hit or Wildcard week keeps the saved free transfers without adding one, capped at 5. Already modelled: `ft[t+1] <= ft[t] - u[t] + 1 - wc - fh`, `ft <= tm.MAX_FREE_TRANSFERS`.
+  - No Free Hit the GW after one (the first half's in GW19 and the second half's in GW20). A single plan can't break it, because `chip_info` holds only the next deadline's half; but after a GW19 Free Hit, the GW20 plan could schedule the second-half Free Hit straight into GW20. Fixed in `chip_planner.plan_chips` (reads `chips_used`); test `test_no_free_hit_in_gw20_after_one_in_gw19`.
+- [x] **The fix** (`planner.py`):
+  - The placement search also solves the placements without the expiring Free Hit (`FT_CHIPS`, `let_go_placements`), with the same precise solves.
+  - `pick_placement` ranks each group by the solver's objective, as chip-expiry did. It lets the Free Hit expire only when the best let-go plan beats the best played one by more than `EXPIRE_MARGIN` (0.2) on `plan_value`: points over the plan, less hits, plus `FT_END_VALUE` (1.0) for each free transfer left at the end.
+  - Bench Boost and Triple Captain cost no free transfer, so one that gains is always played.
+  - **Advait's call (22 Dec)**: decide on points plus free transfers, not the objective. The objective's bench term counts no bench in a Free Hit week, and judged by it, 5558831's Free Hit (+0.59 points over 6 GWs, 3 free transfers at the end either way) was 0.75 behind. Under Later.
+- [x] **On the pages**:
+  - A let-go Free Hit reads "Let it expire · +0.3 in GW16 doesn't cover the free transfer it costs (-1.0 over 6 GWs, since the GW16 move waits a week)" on Chips, and "LET FH EXPIRE" or "let FH expire: …" on Home's chip card.
+  - A played Free Hit shows its gain over the whole plan against the best plan without it, and why (`chip_gain`, `plan_gain_text`, `_move_waits`): "+4.8 pts (vs your best XI) · +0.6 over 6 GWs, since the GW17 move waits a week". Home's chip card and the AI Analyst quote it (`chip_plan_summary`).
+- [x] **Checks**:
+  - Tests: 4 new in `tests/test_chip_expiry.py` and `tests/test_chip_hold.py` (a small expiring Free Hit let go; a small Bench Boost still played beside it; totals within 0.2 still play the chip; no Free Hit in GW20 after GW19), each failing on main; the chip-expiry tests pass.
+  - The three teams on the same data (01:09 UTC): every transfer, captain and chip call is unchanged (5558831 Free Hit GW17, Bench Boost GW19); only 5558831's chip text adds the plan figure.
+  - Home's first visit for 5558831: 11.7 s before, 11.9 s after (7 → 10 solves).
+  - Full suite 908 passed, 2 skipped. origin/main had moved (batch 3, `876555b`) and was merged in with no conflicts (`43277ae`, data/ main's); the full suite on the merged tree: 930 passed, 2 skipped (`test_freshness_label`, which depends on the clock).
+- [x] **Release**: pull request #13, Tests run 45 passed; main fast-forwarded `876555b..43277ae`, no force; the live app rebooted by Advait. Live check (5558831 at 390 and 1366, data of 02:53 UTC): Home, Transfers and Chips load with no errors; Home's transfer card equals Transfers'; Chips and Home's chip card both show "+0.6 over 6 GWs, since the GW17 move waits a week"; 54837 and 863740 as before. chip-hold deleted on GitHub (fully in main, #13 shown merged) and locally.
+
 ## Season-start updates (each summer, before the GW1 deadline)
 
 Values that are right for one season only; check each against FPL's 2027/28 game before GW1.
