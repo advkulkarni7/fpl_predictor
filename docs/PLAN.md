@@ -764,6 +764,34 @@ Display only: no projection, transfer, captain, chip or autosub call changes.
   - Full suite 908 passed, 2 skipped. origin/main had moved (batch 3, `876555b`) and was merged in with no conflicts (`43277ae`, data/ main's); the full suite on the merged tree: 930 passed, 2 skipped (`test_freshness_label`, which depends on the clock).
 - [x] **Release**: pull request #13, Tests run 45 passed; main fast-forwarded `876555b..43277ae`, no force; the live app rebooted by Advait. Live check (5558831 at 390 and 1366, data of 02:53 UTC): Home, Transfers and Chips load with no errors; Home's transfer card equals Transfers'; Chips and Home's chip card both show "+0.6 over 6 GWs, since the GW17 move waits a week"; 54837 and 863740 as before. chip-hold deleted on GitHub (fully in main, #13 shown merged) and locally.
 
+### Captain line and chip card: the figures that mean points (branch `card-figures`, from main `0f580f6`, 22 Dec 2026) — merged (`b824da5`), live
+
+Display only: no transfer, captain or chip call changes.
+
+- [x] **Two facts checked in the code first**:
+  - Home's captain line ("2.7 ahead of Gabriel, the next best") was the gap between captain scores: the data's `captain_ev` = 2 × `expected_pts` + 0.15 × (high − low) (`fpl_phase2_fixtures`), while the pitch shows `expected_pts` (Haaland 6.0, Gabriel 4.7).
+  - The planner counts a captain's points twice (`lin + cap`) and a Triple Captain's three times (`+ x3`), so the armband on A instead of B gains A − B, or 2 × (A − B) in a Triple Captain week.
+- [x] **Captain line**:
+  - `tm.captain_gain` replaces `tm.captain_margin`. The next best is still the second on the captain score; the gain is (multiplier − 1) × the projections' difference as the pitch shows them (one decimal).
+  - `ui_html.captain_gain_text` words it:
+    - "about 1.3 pts more than Gabriel as captain" (Triple Captain week: "about 2.6 pts more than Gabriel as Triple Captain");
+    - "picked for his higher ceiling; Gabriel projects 0.2 more" when the pick projects less (the ceiling bonus puts him first);
+    - "about level with Gabriel as captain" when they project the same.
+  - The ⓘ (`ui_html.CAPTAIN_SCORE_HELP`) explains the captain score (projection doubled, plus a bonus for haul potential) and that the figure is the expected points difference.
+  - The same line is on Home, My Squad's captain box and stat card, and in the AI Analyst's calls; the analyst's context no longer has a raw captain score.
+  - The "Why?" card and the player panel (`why_captain_lines`) never showed the gap: fixtures, team xG, chance to score, last scores.
+- [x] **Chip card**:
+  - Home leads with an expiring Free Hit's gain over the plan (`chip_lead_figure`, `planner.plan_gain_text`, now "+0.6 over 6 GWs (the GW17 move waits a week)"): "PLAY FH · +0.6 over 6 GWs (the GW17 move waits a week) · plan FH GW17 · BB GW19".
+  - The week's figure stays on Chips ("+4.8 pts (vs your best XI) · +0.6 over 6 GWs (…)").
+  - `chip_plan_summary(gains=True)`, the analyst's chip text, puts the plan figure first: "FH GW17 +0.6 over 6 GWs (…), +4.8 pts that week · BB GW19 +13.8 pts (with the plan's squad)".
+  - The analyst's prompt now asks for each of the app's calls "with its figure as the calls give it". Without that, its captain answer named Haaland without the 1.3.
+- [x] **Checks**:
+  - `tests/test_captain_gain.py` (a normal week, a Triple Captain week, the higher-ceiling and level wording), failing on main. On that data main's line said "2.7 ahead of Gabriel" where the gain is 1.3, and "0.8 ahead" where Gabriel projects 0.2 more.
+  - Home's captain line and chip card for 5558831 at 390 and 1366 (local, the 01:09 data): the line matches the pitch (6.0 − 4.7), the chip card's figure matches Chips.
+  - AI Analyst: "Who should I captain?" quotes "about 1.3 pts more than Gabriel"; "When should I play my Free Hit?" quotes "+0.6 pts … over the next six GWs and a +4.8 pts bump for GW 17", then the GW18 move.
+  - Full suite 933 passed, 2 skipped (the clock-dependent freshness tests).
+- [x] **Release**: main hadn't moved (nothing to merge); pull request #15, Tests run 50 passed; main fast-forwarded `0f580f6..b824da5`, no force; the live app rebooted by Advait. Live check (5558831 at 390 and 1366): the captain line "about 1.3 pts more than Gabriel as captain" against the pitch's 6.0 and 4.7; the chip card "PLAY FH · +0.6 over 6 GWs (the GW17 move waits a week) · plan FH GW17 · BB GW19", the same plan figure as Chips. card-figures deleted on GitHub (fully in main, #15 shown merged) and locally.
+
 ## Season-start updates (each summer, before the GW1 deadline)
 
 Values that are right for one season only; check each against FPL's 2027/28 game before GW1.
