@@ -228,9 +228,9 @@
     "tokens_24h": 4926
   },
   "projections_check": {
-    "at": "2026-12-23T17:53:15.804407+00:00",
-    "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed",
-    "check": "player status or chance of playing changed since the last projections"
+    "at": "2026-12-23T18:23:23.503819+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 0.5 h old, no deadline within 3 h",
+    "check": "no change since the last projections"
   }
 }
