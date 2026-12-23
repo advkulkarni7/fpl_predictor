@@ -2723,6 +2723,9 @@ import plotly.io as pio   # noqa: E402
 pio.templates["floodlit"] = go.layout.Template(layout={**PLOTLY_THEME, "legend": {"font": {"size": 13}},
                                                        "hoverlabel": {"font": {"size": 13}}})
 pio.templates.default = "plotly_dark+floodlit"
+# Streamlit Community Cloud draws its badge and the owner's avatar over the page's foot: there (from the app's own
+# address) the phone's tab bar and each page's end keep clear of them; local and other hosts unchanged (audit A9-01)
+ON_STREAMLIT_CLOUD = app_nav.on_streamlit_cloud(st.context.url or st.context.headers.get("host", ""))
 # every style in one block, the page's first element (layout check A1). On a first visit it applies only once
 # Streamlit's raw-HTML chunk has loaded (st.html waits for its own chunk the same way), so it goes in the page's top
 # slot, which Streamlit holds at 1 px until the CSS applies (st.container(height=1)): its loading placeholder never
@@ -2730,9 +2733,6 @@ pio.templates.default = "plotly_dark+floodlit"
 # (PAGE_HEAD: the CSS's own element above it would push it when it goes); floodlit.CSS lets the slot grow where
 # Streamlit put it, so it never moves, and hides it on the other pages (it holds only the CSS there).
 TOP_SLOT = st.container(key="fl_top", height=1, border=False)
-# Streamlit Community Cloud draws its badge and the owner's avatar over the page's foot: there (from the app's own
-# address) the phone's tab bar and each page's end keep clear of them; local and other hosts unchanged (audit A9-01)
-ON_STREAMLIT_CLOUD = app_nav.on_streamlit_cloud(st.context.url or st.context.headers.get("host", ""))
 with TOP_SLOT:
     PAGE_HEAD = st.empty()
     st.markdown(floodlit.one_style(BASE_CSS, global_styles_css(ui_tokens), dropdown_css(ui_tokens), ENTRY_CSS,
