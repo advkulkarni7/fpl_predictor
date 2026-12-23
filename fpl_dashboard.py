@@ -1416,6 +1416,9 @@ def render_news_view() -> None:
     club = _r.selectbox("Club", ["All clubs", *clubs], key="fl_news_club")
     rows = news.view_rows(NEWS, NEWS_NOW, players_raw, bootstrap.get("teams", []),
                           None if everyone else my_team["player_id"], clubs.get(club))
+    # when the news last changed, or that the last news run failed (audit A1-05: the data job can't fail on it)
+    if line := news.status_line(NEWS, (snapshot_meta or {}).get(news.RUN_META_KEY), NEWS_NOW):
+        caption(line)
     if not rows:
         st.markdown("<div class='fl-small'>No news facts here from the last 7 days.</div>", unsafe_allow_html=True)
         return
@@ -1763,6 +1766,7 @@ def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float 
         "pipeline_version": meta.get("pipeline_version", "file-precompute"),
         "warnings": list(meta.get("warnings", []) or []),
         "model_v2_status": str((meta.get("model_v2") or {}).get("status", "") or ""),
+        news.RUN_META_KEY: meta.get(news.RUN_META_KEY),          # the last news run (the News view's line)
     }
     return age_hours <= float(max_age_hours), snapshot_meta
 

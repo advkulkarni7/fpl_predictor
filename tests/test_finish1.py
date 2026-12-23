@@ -161,6 +161,96 @@ def test_fpl_calls_share_one_connection_and_keep_no_cookies():
         srv.shutdown()
 
 
+# ── The data job: A1-03, A1-04 ────────────────────────────────────────────────────────────────────────────────────
+
+def test_model_v2_reads_last_seasons_columns_as_numbers():
+    """A1-04: with no last-season rows (a season's start, a new arrival) every column is of mixed objects, and fillna
+    on it downcasts, which pandas will stop doing: a future pandas could change the projections silently."""
+    import types
+    import warnings
+    import pandas as pd
+    import fpl_model_v2 as v2
+    data = types.SimpleNamespace(
+        pm=pd.DataFrame({"player_id": [1, 1], "kickoff": pd.to_datetime(["2026-09-01", "2026-09-08"], utc=True),
+                         "round": [1, 2], "minutes": [90, 90], "team": [1, 1], "fixture": [1, 2],
+                         "expected_goals": [0.5, 0.5], "expected_assists": [0.1, 0.1], "saves": [0, 0],
+                         "bonus": [0, 0], "yellow_cards": [0, 0], "red_cards": [0, 0], "defensive_contribution": [0, 0],
+                         "pos": ["MID", "MID"]}),
+        tm=pd.DataFrame({"fixture": [1, 2], "team": [1, 1], "xg": [1.5, 1.5], "xg_opp": [1.0, 1.0]}),
+        ls_player=pd.DataFrame(columns=["ls_xg", "ls_expo", "ls_xa", "ls_expo_a", "ls_dc_app60", "ls_dc_hits",
+                                        "ls_apps", "ls_bonus", "ls_min", "ls_yc", "ls_rc"]),
+        players=pd.DataFrame({"pos": ["MID"]}, index=[1]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        rates = v2.player_rates(data, pd.Timestamp("2026-09-20", tz="UTC"), 3)
+    assert rates.loc[1, "share_xg"] > 0
+
+
+def test_a_news_run_that_crashes_says_so_and_the_next_one_clears_it(tmp_path, monkeypatch, capsys):
+    """A1-05: the news step can't fail the data job (continue-on-error), so a crash left only the last good note."""
+    import json
+    import sys
+    from datetime import datetime, timezone
+    sys.path.insert(0, str(ROOT / "jobs"))
+    import collect_news
+    import news
+    import precompute
+    meta = tmp_path / "pipeline_meta.json"
+    meta.write_text(json.dumps({"generated_at": "2026-12-23T16:34:00+00:00"}), encoding="utf-8")
+    monkeypatch.setattr(collect_news, "META_PATH", meta)
+    monkeypatch.setattr(collect_news.note_failure, "__defaults__", (meta,))
+
+    def boom(*a, **k):
+        raise KeyError("items")
+    monkeypatch.setattr(collect_news, "run", boom)
+    assert collect_news.main() == 1
+    note = json.loads(meta.read_text(encoding="utf-8"))[news.RUN_META_KEY]
+    assert note["status"] == "failed" and note["error"] == "KeyError" and note["at"]
+    assert "::warning title=News::The news run failed: KeyError" in capsys.readouterr().out
+    now = datetime(2026, 12, 23, 20, 0, tzinfo=timezone.utc)
+    line = news.status_line({"updated": "2026-12-23T14:00:00Z"}, {**note, "at": "2026-12-23T19:00:00Z"}, now)
+    assert line == "The news couldn't be updated 1h ago: these are the facts from 6h ago."
+    assert collect_news.sync_meta({"sources": {}, "facts": {}}, meta)               # a run that completes clears it
+    assert json.loads(meta.read_text(encoding="utf-8"))[news.RUN_META_KEY] == {"status": "ok"}
+    assert not collect_news.sync_meta({"sources": {}, "facts": {}}, meta)           # and then writes nothing
+    assert news.status_line({"updated": "2026-12-23T18:00:00Z"}, {"status": "ok"}, now) == \
+        "News updated 2h ago, checked every hour."
+    assert news.RUN_META_KEY in precompute.CARRIED_META_KEYS                         # a projections run keeps it
+
+
+def test_workflow_actions_run_on_node_24_and_are_pinned_by_commit():
+    """A1-02 (GitHub's Node 20 deprecation warnings) and A13-05 (actions pinned by tag, not commit)."""
+    import re
+    for name in ("precompute.yaml", "tests.yaml"):
+        text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        uses = re.findall(r"uses: (actions/[\w-]+)@(\S+)\s*(#.*)?", text)
+        assert uses, name
+        for action, ref, note in uses:
+            assert re.fullmatch(r"[0-9a-f]{40}", ref) and "Node 24" in (note or ""), (name, action, ref)
+
+
+def test_warnings_sent_to_github_are_escaped():
+    """A13-05: a pipeline warning echoed as a '::warning::' line unescaped could be cut at a line break or a '%'."""
+    import sys
+    sys.path.insert(0, str(ROOT / "jobs"))
+    from precompute_due import github_warning
+    assert github_warning("Odds: 1, 2", "50% left\nsee run") == "::warning title=Odds%3A 1%2C 2::50%25 left%0Asee run"
+    text = (ROOT / ".github" / "workflows" / "precompute.yaml").read_text(encoding="utf-8")
+    assert "print(f\"::warning" not in text and text.count("github_warning(") >= 2
+
+
+def test_the_dev_container_keeps_streamlits_protections_on():
+    """A13-05: the Codespaces dev container ran Streamlit with its CORS and XSRF checks off."""
+    text = (ROOT / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    assert "enableXsrfProtection false" not in text and "enableCORS false" not in text
+
+
+def test_the_data_jobs_note_holds_no_runner_paths():
+    """A1-03: pipeline_meta.json's "files" held the runner's absolute paths (/home/runner/work/...), read by nothing."""
+    src = (ROOT / "precompute.py").read_text(encoding="utf-8")
+    assert '"files": {' not in src and ".as_posix())" not in src
+
+
 # ── Layout: Home's three calls on a phone's first screen (A9-03), their order (A11-05), Fixtures' chips (A11-02) ──
 
 def test_a_card_line_keeps_its_figure_on_a_phone_and_the_rest_for_wider_screens():

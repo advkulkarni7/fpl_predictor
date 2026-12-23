@@ -29,6 +29,7 @@ from fpl_phase2_fixtures import (
 
 import chip_planner
 import fpl_model_v2
+import news
 import photos
 import projection_inputs
 import tracking
@@ -43,7 +44,7 @@ PHOTOS_META_KEY = "photos"                  # its note on the photo check (photo
 DETAILS_META_KEY = "fixture_details"        # its note on data/fixture_details.csv
 # kept from the last run when this has none (the run's decision on the projections, projections_check, is added by the
 # workflow's commit step: an older run's isn't carried over)
-CARRIED_META_KEYS = (TOP1K_META_KEY, PHOTOS_META_KEY, DETAILS_META_KEY)
+CARRIED_META_KEYS = (TOP1K_META_KEY, PHOTOS_META_KEY, DETAILS_META_KEY, news.RUN_META_KEY)   # news: the last news run
 MODEL_METRICS_CSV  = DATA_DIR / "model_metrics.csv"
 TEAM_DIFFICULTY_JSON = DATA_DIR / "team_difficulty.json"   # per-team defence/attack ratings (Fixture Planner)
 MODEL_METRICS_JSON = DATA_DIR / "model_metrics.json"
@@ -401,13 +402,6 @@ def save_outputs(pipeline: dict) -> None:
         "row_count_fixture_scores": int(len(enriched_df)),
         "row_count_history": int(len(pipeline["history_df"])),
         projection_inputs.INPUTS_META_KEY: pipeline.get("inputs") or {"error": "not recorded"},
-        "files": {
-            "fpl_predictions_csv": str(PREDICTIONS_CSV.as_posix()),
-            "player_fixture_scores_csv": str(FIXTURE_SCORES_CSV.as_posix()),
-            "model_metrics_csv":  str(MODEL_METRICS_CSV.as_posix()),
-            "model_metrics_json": str(MODEL_METRICS_JSON.as_posix()),
-            "pipeline_meta_json": str(PIPELINE_META_JSON.as_posix()),
-        },
     }
     details = pipeline.get("fixture_details")
     if details is not None and not details.empty:    # for Why this captain and the player page (display only)

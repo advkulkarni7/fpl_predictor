@@ -18,8 +18,10 @@
     }
   },
   "updateContentCommand": "[ -f packages.txt ] && sudo apt update && sudo apt upgrade -y && sudo xargs apt install -y <packages.txt; [ -f requirements.txt ] && pip3 install --user -r requirements.txt; pip3 install --user streamlit; echo '✅ Packages installed and Requirements met'",
+  // Streamlit's own protections stay on (audit A13-05: this turned off its CORS and XSRF checks): the forwarded port
+  // serves the page and its connection from one address, so neither is needed off
   "postAttachCommand": {
-    "server": "streamlit run fpl_dashboard.py --server.enableCORS false --server.enableXsrfProtection false"
+    "server": "streamlit run fpl_dashboard.py"
   },
   "portsAttributes": {
     "8501": {

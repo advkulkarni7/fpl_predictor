@@ -67,6 +67,12 @@ def test_season_titles_its_chart_in_text_and_keeps_each_number_with_its_unit(off
     assert re.search(r"\d\u00a0pts", sentence) and not re.search(r"\d pts", sentence), sentence
 
 
+def test_news_says_when_the_news_last_changed(offline_app):
+    at = _open(5558831, "News")
+    assert any(re.fullmatch(r"News updated (just now|\d+[mhd] ago), checked every hour\.", str(c.value))
+               for c in at.caption), [str(c.value) for c in at.caption]
+
+
 def test_fixtures_holds_the_team_lists_height_for_the_teams_it_holds(offline_app):
     at = _open(5558831, "Fixture Planner")
     teams = next(w for w in at.multiselect if str(w.key).startswith("fp_teams_"))

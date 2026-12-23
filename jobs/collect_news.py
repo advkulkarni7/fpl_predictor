@@ -28,8 +28,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "jobs"))     # precompute_due, beside this script (also when a test imports it)
 import ai_client  # noqa: E402
 import news  # noqa: E402
+from precompute_due import github_warning  # noqa: E402
 
 DATA_DIR = ROOT / "data"
 NEWS_PATH = DATA_DIR / news.NEWS_FILE
@@ -186,7 +188,8 @@ def sync_meta(data: dict, meta_path: Path = META_PATH) -> bool:
     except (OSError, ValueError) as exc:
         print(f"pipeline_meta.json not updated ({type(exc).__name__}): no projections run has written it yet")
         return False
-    want = {"news_sources": data.get("sources") or {}, "news_facts": data.get("facts") or {"status": "skipped"}}
+    want = {"news_sources": data.get("sources") or {}, "news_facts": data.get("facts") or {"status": "skipped"},
+            news.RUN_META_KEY: {"status": "ok"}}      # no time: a run that changes nothing writes nothing
     if all(meta.get(k) == v for k, v in want.items()):
         return False
     meta.update(want)
@@ -235,9 +238,29 @@ def run(now: datetime, force: bool, env: dict, fetch=http_get, news_path: Path =
     return summary
 
 
+def note_failure(now: datetime, exc: BaseException, meta_path: Path = META_PATH) -> bool:
+    """A news run that crashed (audit A1-05: the step can't fail the job, so it left only the last good note):
+    pipeline_meta.json's news_run says when and what (the News view says so; the next run that completes clears it),
+    and the run gets a warning. True if the note was written."""
+    print(github_warning("News", f"The news run failed: {type(exc).__name__}: {exc}"))
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        print(f"pipeline_meta.json not updated ({type(err).__name__})")
+        return False
+    meta[news.RUN_META_KEY] = {"status": "failed", "at": news.iso(now), "error": type(exc).__name__}
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8", newline="\n")
+    return True
+
+
 def main() -> int:
     force = os.environ.get("FORCE", "").lower() == "true"
-    run(datetime.now(timezone.utc), force, dict(os.environ))
+    now = datetime.now(timezone.utc)
+    try:
+        run(now, force, dict(os.environ))
+    except Exception as exc:      # any crash: noted, then the step fails (the job's later steps still run)
+        note_failure(now, exc)
+        return 1
     return 0
 
 

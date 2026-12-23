@@ -28,6 +28,7 @@ from pathlib import Path
 from fpl_season import counted_fixture_ids
 
 NEWS_FILE = "news.json"
+RUN_META_KEY = "news_run"   # pipeline_meta.json's note of the last news run: {"status": "ok"} or a crash's time and error
 KEEP_DAYS = 7               # items older than a week are dropped (the brief: the last 7 days)
 MAX_ITEMS = 600             # at most 600 items in the file (the brief)
 PENDING_MAX_HOURS = 48      # an item not yet sent to the AI is retried for 2 days, then kept without a fact
@@ -598,6 +599,17 @@ def ago_text(published: str | None, now: datetime) -> str:
     if mins < 60:
         return f"{mins}m ago"
     return f"{mins // 60}h ago" if mins < 48 * 60 else f"{mins // (24 * 60)}d ago"
+
+
+def status_line(data: dict, run: dict | None, now: datetime) -> str:
+    """The News view's first line: when the news last changed ('News updated 2h ago, checked every hour'), or, when
+    the last news run crashed (pipeline_meta.json's RUN_META_KEY), that these are the facts from before it."""
+    updated = ago_text(data.get("updated"), now)
+    if (run or {}).get("status") == "failed":
+        failed = ago_text(run.get("at"), now)
+        return (f"The news couldn't be updated{' ' + failed if failed else ''}: these are the facts from "
+                f"{updated or 'the last update'}.")
+    return f"News updated {updated}, checked every hour." if updated else ""
 
 
 def fpl_flags(chance) -> bool:

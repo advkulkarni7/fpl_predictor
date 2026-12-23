@@ -40,7 +40,7 @@ jobs:
       # triggered on: a run queued behind another (the concurrency group) then starts from the data that
       # run just pushed, so its own commit doesn't clash with it (run #678, 21 Dec).
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0 (Node 24), pinned by commit
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 1
@@ -53,7 +53,7 @@ jobs:
 
       - name: Set up Python
         if: steps.due.outputs.run == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0 (Node 24)
         with:
           python-version: "3.11"
           cache: pip
@@ -72,14 +72,14 @@ jobs:
       # (fpl_season.py, the same rule fpl_model_v2 uses).
       - name: Cache last season's files (v2 priors)
         if: steps.due.outputs.run == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25   # v5.1.0 (Node 24)
         with:
           path: .cache
           key: vaastav-prior-${{ steps.due.outputs.prior }}
 
       - name: Cache the FPL per-player history
         if: steps.due.outputs.run == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25   # v5.1.0 (Node 24)
         with:
           path: |
             player_history_cache.csv
@@ -97,16 +97,18 @@ jobs:
         if: steps.due.outputs.run == 'true'
         run: |
           python - <<'PY'
-          import json, os
+          import json, os, sys
+          sys.path.insert(0, "jobs")
+          from precompute_due import github_warning     # the text escaped as GitHub's commands need (audit A13-05)
           meta = json.load(open("data/pipeline_meta.json"))
           v2 = (meta.get("model_v2") or {}).get("status")
           warnings = meta.get("warnings") or []
           lines = []
           if v2 != "ok":
-              print(f"::warning title=Backup model::Model v2 status '{v2}': today's projections use the backup model.")
+              print(github_warning("Backup model", f"Model v2 status '{v2}': today's projections use the backup model."))
               lines.append(f"- Model v2 status **{v2}**: projections use the backup model.")
           for w in warnings[:10]:
-              print(f"::warning title=Pipeline warning::{w}")
+              print(github_warning("Pipeline warning", w))
               lines.append(f"- {w}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
               f.write("## Precompute\n" + ("\n".join(lines) if lines else "All steps ok (model v2 in use).") + "\n")

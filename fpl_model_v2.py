@@ -606,7 +606,9 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
     ls = data.ls_player.reindex(cur.index.union(data.ls_player.index))
     cur = cur.reindex(ls.index).fillna(0.0)
     lw = W_LAST
-    tot = lambda c, lc: cur[c] + lw * ls[lc].fillna(0)
+    # last season's columns as numbers first: fillna on a column of mixed objects downcasts, which pandas will stop doing
+    # (audit A1-04: a future pandas could change these figures silently)
+    tot = lambda c, lc: cur[c] + lw * ls[lc].astype(float).fillna(0)
     pos = data.players["pos"]
     out = pd.DataFrame(index=cur.index)
     out["pos"] = pos.reindex(out.index)

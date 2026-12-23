@@ -20,8 +20,8 @@ jobs:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0 (Node 24), pinned by commit
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0 (Node 24)
         with:
           python-version: ${{ matrix.python-version }}
       - name: Every file compiles
@@ -37,9 +37,9 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0 (Node 24), pinned by commit
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0 (Node 24)
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -52,6 +52,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest==8.4.2
 
-      # The smoke tests open every dashboard page against the live FPL API (2-3 min); run them locally.
+      # Every page opens here on fixed data and FPL's recorded answers, never the network (tests/test_pages_offline.py,
+      # ~1 min). The smoke tests open pages against the live FPL API (2-3 min); run them locally.
       - name: Fast tests
         run: python -m pytest -q -m "not smoke"

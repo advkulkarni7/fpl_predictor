@@ -46,6 +46,13 @@ NO_FINGERPRINT = "the last projections recorded no fingerprint of their inputs y
 NOTE_FILE = "projections_check.json"   # this run's decision, in the runner's temp folder until a commit takes it
 
 
+def github_warning(title: str, message: str) -> str:
+    """A GitHub Actions warning line (an annotation on the run) with its text escaped as GitHub's workflow commands
+    need: a '%', a line break or (in the title) ':' and ',' in the text would otherwise cut or change it (audit A13-05)."""
+    esc = lambda s: str(s).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")   # noqa: E731
+    return f"::warning title={esc(title).replace(':', '%3A').replace(',', '%2C')}::{esc(message)}"
+
+
 def _ts(value) -> datetime | None:
     try:
         dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
