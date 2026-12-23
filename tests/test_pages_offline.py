@@ -67,6 +67,45 @@ def test_season_titles_its_chart_in_text_and_keeps_each_number_with_its_unit(off
     assert re.search(r"\d\u00a0pts", sentence) and not re.search(r"\d pts", sentence), sentence
 
 
+def _money(raw: str) -> float:
+    return float(re.search(r"Money available.*?\u00a3(\d+\.\d)M", raw, re.S).group(1))
+
+
+def test_a_player_new_in_fpl_stays_in_the_squad_and_the_money(offline_app, monkeypatch):
+    """Rare case #5 (audit A8-01): a squad player FPL added after the last data run (in its list and the picks, not in
+    the projections) dropped out: the squad was 14, the money £6.7M less. Now he stays at 0 points, said so."""
+    import fpl_phase1_model as p1
+    raw = _raw(_open(5558831, "Home"))
+    before = _money(raw)
+    answer = p1._http_get
+    picks_url = p1.BASE_URL + "/entry/5558831/event/16/picks/"
+    gone = {"id": json.loads(answer(picks_url, 15)._content)["picks"][-1]["element"]}   # the last bench player
+
+    def swapped(url: str, timeout: float):
+        r = answer(url, timeout)
+        if url.rstrip("/").endswith("bootstrap-static") or url.rstrip("/").endswith("event/16/picks"):
+            body = json.loads(r._content)
+            if "elements" in body:          # FPL adds a January signing at the same club and price
+                was = next(e for e in body["elements"] if e["id"] == gone["id"])
+                body["elements"].append({**was, "id": 9999, "first_name": "New", "second_name": "Signing",
+                                         "web_name": "Signing", "code": 999999})
+            else:                            # and he's in the squad in place of the last bench player
+                body["picks"][-1] = {**body["picks"][-1], "element": 9999}
+            r._content = json.dumps(body).encode("utf-8")
+        return r
+    import streamlit as st
+    st.cache_data.clear()
+    monkeypatch.setattr(p1, "_http_get", swapped)
+    at = _open(5558831, "Home")
+    raw = _raw(at)
+    tiles = [b for b in at.button if str(b.key).startswith("fl_pl_")]
+    assert len(tiles) == 15 and any(str(b.key) == "fl_pl_9999" for b in tiles)
+    tile = next(b for b in tiles if str(b.key) == "fl_pl_9999")
+    assert "No projection yet" in str(tile.label) and "next data run" in str(tile.help)
+    assert "No projection yet for Signing (new in FPL since the last data run)" in " ".join(str(i.value) for i in at.info)
+    assert abs(_money(raw) - before) < 1.0, (before, _money(raw))          # not £6.7M less
+
+
 def test_news_says_when_the_news_last_changed(offline_app):
     at = _open(5558831, "News")
     assert any(re.fullmatch(r"News updated (just now|\d+[mhd] ago), checked every hour\.", str(c.value))

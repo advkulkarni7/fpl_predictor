@@ -100,6 +100,53 @@ def shift_to_next_gw(df: pd.DataFrame, next_gw: int) -> tuple[pd.DataFrame, bool
 CAP_EV_RANGE = 0.15   # Cap EV's bonus per point of the high-low gap (fpl_phase2_fixtures' captain score)
 
 
+UNPROJECTED_COL = "no_projection"     # a squad player FPL added after the last data run (unprojected_rows)
+UNPROJECTED_TEXT = "No projection yet: updated at the next data run"
+# a projection row's columns that describe the club's fixtures, the same for every player of a club
+_CLUB_COLS = ("is_blank", "is_double", "n_fixtures", "is_home", "opponent_encoded", "opp_strength", "difficulty",
+              "gw_number", "avg_difficulty", "blank_gws", "double_gws", "non_blank_gws", "is_blank_next_gw",
+              "is_home_next_gw", "fixture_trend", "fixture_run_label")
+
+
+def is_unprojected(row) -> bool:
+    """Whether a player's row is one of unprojected_rows' (no projection yet): False for a row without the flag."""
+    v = row.get(UNPROJECTED_COL) if hasattr(row, "get") else None
+    return v is not None and not pd.isna(v) and bool(v)
+
+
+def unprojected_rows(df: pd.DataFrame, ids: list, bootstrap: dict) -> pd.DataFrame:
+    """Rows for the squad's players the projections don't have (FPL added them after the last data run: audit A8-01),
+    so none drops out of the squad or the money: from FPL's own list (name, club, position, price, status), every
+    projected figure 0, start chances unknown, the fixture columns his club's (a teammate's row), flagged
+    UNPROJECTED_COL. A player FPL doesn't list either gets no row. Empty when none is missing."""
+    els = {int(e["id"]): e for e in bootstrap.get("elements", []) or []}
+    pos = {int(t["id"]): t.get("singular_name") for t in bootstrap.get("element_types", []) or []}
+    clubs = {int(t["id"]): t.get("name") for t in bootstrap.get("teams", []) or []}
+    rows = []
+    for pid in ids:
+        e = els.get(int(pid))
+        if e is None:
+            continue
+        mate = df[pd.to_numeric(df["team_id"], errors="coerce") == int(e["team"])].head(1)
+        row = {}
+        for c in df.columns:
+            club = c in _CLUB_COLS or (c.startswith("gw") and c[2:].split("_")[0].isdigit())
+            if club:
+                row[c] = mate[c].iloc[0] if not mate.empty else np.nan
+            elif c.startswith("start_gw") or not pd.api.types.is_numeric_dtype(df[c]):
+                row[c] = np.nan if c.startswith("start_gw") else None
+            else:
+                row[c] = False if pd.api.types.is_bool_dtype(df[c]) else 0.0
+        chance = e.get("chance_of_playing_next_round")
+        row.update({"player_id": int(pid), "player_name": f"{e.get('first_name', '')} {e.get('second_name', '')}".strip(),
+                    "position": pos.get(int(e["element_type"])), "team_name": clubs.get(int(e["team"])),
+                    "team_id": int(e["team"]), "price": float(e.get("now_cost") or 0) / 10.0,
+                    "player_status": e.get("status"), "chance_of_playing": 100.0 if chance is None else float(chance),
+                    "selected_pct": float(e.get("selected_by_percent") or 0.0), UNPROJECTED_COL: True})
+        rows.append(row)
+    return pd.DataFrame(rows, columns=[*df.columns, *([UNPROJECTED_COL] if UNPROJECTED_COL not in df.columns else [])])
+
+
 def captain_ev(pts, low=None, high=None) -> pd.Series:
     """Cap EV, the captain score: 2 x points + CAP_EV_RANGE x the high-low gap (2 x points without one)."""
     base = 2.0 * pd.to_numeric(pts, errors="coerce")

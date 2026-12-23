@@ -251,6 +251,40 @@ def test_the_data_jobs_note_holds_no_runner_paths():
     assert '"files": {' not in src and ".as_posix())" not in src
 
 
+# ── Rare case #5 (A8-01): a squad player FPL added after the last data run ─────────────────────────────────────────
+
+def test_a_squad_player_missing_from_the_projections_gets_a_row_at_0_points():
+    import math
+    import pandas as pd
+    import transfer_maths as tm
+    df = pd.DataFrame({"player_id": [1, 2], "player_name": ["A A", "B B"], "position": ["Midfielder", "Forward"],
+                       "team_name": ["Arsenal", "Spurs"], "team_id": [1, 18], "price": [6.0, 7.0],
+                       "expected_pts": [5.0, 4.0], "proj_gw17": [5.0, 4.0], "start_gw17": [0.9, 0.8],
+                       "gw17_opponent": ["CRY", "LIV"], "gw17_difficulty": [2.0, 4.0], "is_blank_next_gw": [False, False],
+                       "has_history": [True, True], "xpts_source": ["v2", "v2"], "chance_of_playing": [100, 75]})
+    boot = {"elements": [{"id": 9, "first_name": "New", "second_name": "Signing", "web_name": "Signing", "team": 18,
+                          "element_type": 3, "now_cost": 82, "status": "a", "chance_of_playing_next_round": None,
+                          "selected_by_percent": "1.5"}],
+            "element_types": [{"id": 3, "singular_name": "Midfielder"}], "teams": [{"id": 18, "name": "Spurs"}]}
+    rows = tm.unprojected_rows(df, [9, 404], boot)                 # 404: not in FPL's list either: no row
+    assert len(rows) == 1
+    r = rows.iloc[0]
+    assert (r["player_id"], r["player_name"], r["position"], r["team_name"], r["price"]) == (9, "New Signing", "Midfielder", "Spurs", 8.2)
+    assert r["expected_pts"] == 0.0 and r["proj_gw17"] == 0.0 and math.isnan(r["start_gw17"])     # 0 points, start unknown
+    assert (r["gw17_opponent"], r["gw17_difficulty"]) == ("LIV", 4.0)                              # his club's fixture
+    assert tm.is_unprojected(r) and not r["has_history"] and r["chance_of_playing"] == 100.0
+    assert not tm.is_unprojected(df.iloc[0]) and not tm.is_unprojected(df.assign(**{tm.UNPROJECTED_COL: None}).iloc[0])
+
+
+def test_the_data_jobs_change_check_says_a_player_was_added():
+    import projection_inputs as pi
+    els = [{"id": i, "now_cost": 50, "status": "a", "chance_of_playing_next_round": None} for i in range(1, 6)]
+    old, new = pi.fingerprint(els, []), pi.fingerprint(els + [{"id": 6, "now_cost": 45, "status": "a"}], [])
+    assert pi.changes(old, new)[0] == "1 new player in FPL"
+    assert pi.changes({k: v for k, v in old.items() if k != "player_count"}, new) == ["player prices changed",
+                                                                                      "player status or chance of playing changed"]
+
+
 # ── Layout: Home's three calls on a phone's first screen (A9-03), their order (A11-05), Fixtures' chips (A11-02) ──
 
 def test_a_card_line_keeps_its_figure_on_a_phone_and_the_rest_for_wider_screens():

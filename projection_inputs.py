@@ -32,7 +32,7 @@ def fingerprint(elements: list[dict], fixtures) -> dict:
     played = sorted(fpl_season.counted_fixture_ids(fixtures))
     return {"prices": _digest([[int(e["id"]), e.get("now_cost")] for e in players]),
             "status": _digest([[int(e["id"]), e.get("status"), e.get("chance_of_playing_next_round")] for e in players]),
-            "played": _digest(played), "played_count": len(played)}
+            "played": _digest(played), "played_count": len(played), "player_count": len(players)}
 
 
 def changes(old: dict, new: dict) -> list[str]:
@@ -42,6 +42,9 @@ def changes(old: dict, new: dict) -> list[str]:
     if not isinstance(old, dict) or any(not isinstance(old.get(k), str) for k in PARTS):
         raise ValueError(f"the last projections recorded no fingerprint ({old!r:.80})")
     out = []
+    added = int(new.get("player_count") or 0) - int(old.get("player_count") or new.get("player_count") or 0)
+    if added > 0:     # every player's ID is in the prices' digest too: a new one always counts (audit A8-01)
+        out.append(f"{added} new player{'' if added == 1 else 's'} in FPL")
     if old["prices"] != new["prices"]:
         out.append("player prices changed")
     if old["status"] != new["status"]:

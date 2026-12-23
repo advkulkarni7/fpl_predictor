@@ -54,6 +54,15 @@ def pending_transfers_text(moves: list[str], gw: int, free_transfers: int, hit: 
             + f" {PENDING_CHIP_CAVEAT}.")
 
 
+def unprojected_text(names: list[str]) -> str:
+    """The notice when a squad player is new in FPL since the last data run (transfer_maths.unprojected_rows): 'No
+    projection yet for Kulusevski (new in FPL since the last data run): updated at the next data run. Until then the
+    advice counts him at 0 points, in your squad and your money.'"""
+    one = len(names) == 1
+    return (f"No projection yet for {', '.join(names)} (new in FPL since the last data run): updated at the next data "
+            f"run. Until then the advice counts {'him' if one else 'them'} at 0 points, in your squad and your money.")
+
+
 def link_word(text, limit: int = 20) -> str:
     """Text from the page's URL quoted in a notice (Markdown): its letters and digits only, at most `limit`, so a
     crafted link can't put a link or formatting in the app's words (audit A13-04). The player page's and the

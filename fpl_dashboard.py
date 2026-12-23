@@ -1813,6 +1813,15 @@ def _build_runtime_from_precomputed_files(
     if not my_player_ids:
         return None
 
+    # A squad player FPL added after the last data run isn't in the files yet: he stays in the squad and the money,
+    # at 0 points, flagged "no projection yet" (audit A8-01: he dropped out, the squad was 14 and the money £6.7M less)
+    missing = [pid for pid in my_player_ids if pid not in set(enriched_df["player_id"].dropna().astype(int))]
+    new_rows = tm.unprojected_rows(enriched_df, missing, bootstrap) if missing else pd.DataFrame()
+    if not new_rows.empty:
+        enriched_df = pd.concat([enriched_df.assign(**{tm.UNPROJECTED_COL: False}), new_rows], ignore_index=True)
+        enriched_df["player_id"] = enriched_df["player_id"].astype("Int64")
+        enriched_df["team_id"] = enriched_df["team_id"].astype("Int64")
+
     # After a deadline, until the next precompute run, the files still describe the week that just
     # started: use their projection for the live next GW instead.
     enriched_df, gw_shifted = tm.shift_to_next_gw(enriched_df, int(current_gw) + 1)
@@ -1841,6 +1850,7 @@ def _build_runtime_from_precomputed_files(
             f"The GW{int(current_gw)} deadline has passed and new projections aren't in yet, so the "
             f"advice uses the last update's projections for GW{int(current_gw) + 1}."
         ) if gw_shifted else None,
+        "unprojected": new_rows["player_id"].astype(int).tolist() if not new_rows.empty else [],
     }
 
 
@@ -3241,6 +3251,9 @@ if data.get("stale_notice"):
     st.warning(str(data["stale_notice"]))
 if data.get("gw_notice"):
     st.info(str(data["gw_notice"]))
+if data.get("unprojected"):      # a squad player new in FPL since the last data run (tm.unprojected_rows)
+    _wn = {e["id"]: e.get("web_name", str(e["id"])) for e in data["bootstrap"].get("elements", [])}
+    st.info(ui_html.unprojected_text([_wn.get(p, str(p)) for p in data["unprojected"]]))
 _pend = (data.get("transfer_info") or {}).get("pending") or {}
 if _pend.get("pending"):
     _wn = {e["id"]: e.get("web_name", str(e["id"])) for e in data["bootstrap"].get("elements", [])}
@@ -3908,10 +3921,11 @@ if page == "Home":
         chance = start_chance(row)
         warn = (f"\n{ui_rotation_text} {round(chance * 100):.0f}%"
                 if chance is not None and chance < tm.VALUE_MIN_START else "")
-        label = (f"**{PLAYER_NAMES.get(pid, row['player_name'])}{role}**\n"
-                 f"{team_view.fixture_text(nxt[NEXT_GW])} \u00b7 {_xpts(row):.1f}{warn}")
+        new = tm.is_unprojected(row)        # new in FPL since the last data run: no points to show
+        label = (f"**{PLAYER_NAMES.get(pid, row['player_name'])}{role}**\n{team_view.fixture_text(nxt[NEXT_GW])}"
+                 + ("\nNo projection yet \u24d8" if new else f" \u00b7 {_xpts(row):.1f}{warn}"))
         st.button(label, key=f"fl_pl_{pid}", on_click=_pick, args=(pid,),
-                  type="primary" if _picked == pid else "secondary")
+                  type="primary" if _picked == pid else "secondary", help=tm.UNPROJECTED_TEXT if new else None)
 
     def _details(pid: int) -> None:
         row = player_row(pid)
@@ -3920,7 +3934,8 @@ if page == "Home":
         fx = team_view.next_fixtures(_fixtures_list, int(row.get("team_id") or 0), _detail_gws, _team_short_name)
         fixtures = [(f"GW{g}", team_view.fixture_text(fx[g]),
                      " + ".join(team_view.fdr_text(f.difficulty) for f in fx[g]) or "\u2014") for g in _detail_gws]
-        points = [(f"GW{g}", f"{week_points(row, g):.1f}") for g in _detail_gws]
+        new = tm.is_unprojected(row)          # no projection yet: a dash, not 0.0
+        points = [(f"GW{g}", "\u2013" if new else f"{week_points(row, g):.1f}") for g in _detail_gws]
         sell = row.get("sell_price") if pid in set(my_team["player_id"]) else None
         # Close sits at the panel's top right, beside the player tapped, so it is never under the phone's tab
         # bar (layout check H3); Plan a transfer under the details
