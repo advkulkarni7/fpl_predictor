@@ -1,3 +1,5 @@
+History rewritten on 23 Dec 2026 to remove Claude attribution and compiled files; commit IDs before this date are the old ones (see docs/commit-map-2026-12-23.txt).
+
 # Plan
 
 Working rules are in `CLAUDE.md`. One step per session; stop for review after each.
