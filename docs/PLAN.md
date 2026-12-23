@@ -857,6 +857,49 @@ Every open Medium and Low finding got a FIX or SKIP decision, written into `docs
 - [x] **Release**: main hadn't moved (`e950c29`), nothing to merge in; pull request #19, Tests run #67 passed; main fast-forwarded `e950c29..c837af5`, no force; #19 shows merged; Advait rebooted the live app.
 - [x] **Live check** (5558831; Home, Transfers, Chips, Players, Fixtures, News, Season, an unknown page and a crafted bad ID, at 390 WebKit and 1366 Chromium): no errors; "Deadline Saturday 26 December at 06:00 EST"; Players "Median Price £4.9M · All 686 shown · Top xPts 6.1"; Fixtures' slider "GW range GW17–GW21" with its track inset and no value off the edge, the switch 44 px; `/nonexistent?team_id=5558831` ends at `/?team_id=5558831`; the crafted link's text shown as plain letters. (Home at 390 was blank on the first load after the reboot and fine on a reload.) Screenshots in `D:\FPL\audit-2026-12-22\batch4\shots\live\`. fix-batch-4 deleted on GitHub and locally.
 
+### Finish the Later list (23 Dec 2026): phases 0-4, each its own branch and release
+
+Advait's brief: phase 0 confirm the branches; phase 1 (`finish-1`) no call may change: speed, layout, data job and testing,
+rare cases; phase 2 (`finish-2`) code health; phase 3 (`finish-3`) model and planner, each change kept only if it passes
+the two-season accuracy test or the paired replay; phase 4 docs. Each phase: origin/main merged in, pull request, Tests,
+main fast-forwarded (no force), Advait reboots, then the live check; a failed live check is reverted (no force) and the run
+stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.py` records/replays FPL's answers,
+`harness.py` runs every page in-process, `cmp_text.py` diffs two runs, `plan_dump.py` dumps `plan_team`'s whole result,
+`run_timing.sh` times pages in a browser on a fresh server; `snap\` the frozen FPL answers and `data\` of 23 Dec 16:34 UTC;
+`out\` the results). Worktrees: `D:\FPL\finish-base` (origin/main `c874a64`, detached: the "before"), `D:\FPL\finish-1`.
+
+- [x] **Phase 0** (no release): GitHub has only `main` and `staging`; locally `main`, `staging` (worktree
+  `D:\FPL\night-staging`) and `next-step3` (worktree `D:\FPL\night-s3`, unpushed, left as it is). Nothing else. Staging
+  left as it is (no phase tests on the stage app so far).
+- [ ] **Phase 1** (branch `finish-1`, from origin/main `c874a64`):
+  - [x] **Speed, Home** (A12-01, the Later item "a faster expiring-chip search"): confirmed in the code. With the
+    Wildcard in the expiring-chip search, four chips over GW17-19 are 30 placements; each was solved quickly and up to
+    7 again precisely (6624040: 35 solves, 90 s of solver time, 32 s on 3 threads), then the rest of Home. Fix
+    (`planner.PlacementSearch`): a placement's LP relaxation (~0.1 s) or quick solve's bound caps what its plan can
+    score, so it's solved only if it could be the best plan of a group the result reads (the pick; the let-expire group
+    only when it could beat the pick by `EXPIRE_MARGIN`; without each FT chip the pick plays, for its gain; with the
+    Wildcard when the pick has none), and solved again precisely only when the full search would. Every result is the
+    full search's (proof in the docstring; a 250-case randomized test against the old search; `plan_team`'s whole
+    result identical for all 6 audit teams on the same inputs). Solves: 6624040 11 of 35, 2735635 10 of 37, 8125051 8
+    of 35. `plan_team` also makes the shortlist once for all its solves. Timed alone, Home's first visit, FPL answers
+    replayed from the snapshot (`run_timing.sh`), before → after: **cold server** 6624040 40.3 → 22.3 s, 2735635
+    47.1 → 22.9 s, 8125051 45.5 → 16.7 s; **a server already warm, the team's first visit** 43.4 → 19.6 s, 40.6 →
+    18.7 s, 39.3 → 14.7 s; **warm** (the plan stored) 2.0-4.7 → 1.8-2.7 s. Streamlit's Community Cloud gives an app at
+    most 2 cores, so the solver time saved (half) matters more there than the 3 threads' wall time.
+  - [x] **Speed, Season** (A12-03's Season part): its cold first load was mostly FPL calls: every `requests.get` opened
+    a new connection (~0.4 s each, ~0.9 s with 8 at once) and a season makes ~40 calls (16 GWs' points and picks). Now
+    every FPL call shares one pool of connections (`fpl_phase1_model._SESSION`, no cookies kept, as before; tests count
+    calls at `_http_get`): 0.05 s a call. Tried and dropped: each player's own history instead of 16 GWs' live answers
+    (0.8 MB instead of 8 MB, the same figures for 37 players × 16 GWs) — with shared connections both take ~0.9 s, so
+    the simpler code stays. Timed alone with live FPL answers, 3 interleaved rounds: **Season cold** 14.5 / 12.8 / 13.5
+    → 8.2 / 7.4 / 7.4 s (median 13.5 → 7.4, −45%); warm 2.9 s both. The rest of a cold load: the server's first run
+    (~2 s), the chip plan for the header's projected XI (1.4 s), drawing (~1.2 s).
+  - Calls and pages on the same data (`harness.py`, all pages for 5558831, 54837, 863740, 6624040, 2735635 and
+    8125051): every page's text and tables identical before and after (only "updated 1h 27m ago" moves with the clock).
+  - Next: layout (A9-03, Season's title and "1.8 pts", A11-05, A11-02's chips), the data job (A1-02 to A1-05), CI page
+    tests on fixed data (A14-08), the workflow pins and dev container (A13-05), then the new-player (#5, A8-01) and
+    Free Hit bank (#8, A8-02) rare cases.
+
 ## Season-start updates (each summer, before the GW1 deadline)
 
 Values that are right for one season only; check each against FPL's 2027/28 game before GW1.
