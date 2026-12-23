@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T11:57:56.239706+00:00",
+  "generated_at": "2026-12-23T12:24:01.651705+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -92,6 +92,11 @@
         "return_gw": 18
       },
       {
+        "player": "Coyle",
+        "news": "Concussion - Expected back 29 Dec",
+        "return_gw": 18
+      },
+      {
         "player": "Okafor",
         "news": "Thigh injury - Expected back 1 Jan",
         "return_gw": 19
@@ -174,7 +179,7 @@
   "row_count_history": 10636,
   "inputs_fingerprint": {
     "prices": "46258a2e45f3cec9",
-    "status": "f667834c12729c2b",
+    "status": "dd8826b4049c8bc9",
     "played": "5c514f03c26a52d9",
     "played_count": 160
   },
@@ -186,13 +191,13 @@
     "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
   },
   "fixture_details": {
-    "rows": 2476,
+    "rows": 2475,
     "players": 431,
-    "bytes": 382465,
+    "bytes": 382310,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-23T11:57:56.258856+00:00"
+    "at": "2026-12-23T12:24:01.682412+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -201,7 +206,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-23T11:57:56.266749+00:00"
+    "at": "2026-12-23T12:24:01.693152+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -214,31 +219,31 @@
     "seconds": 202.7
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "failed",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 656,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-23T11:57:56+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 0,
-    "no_fact": 1,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 1,
     "pending": 0,
-    "tokens_24h": 2754,
+    "requests": 1,
     "requests_24h": 4,
-    "at": "2026-12-23T11:57:56+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 656,
+    "tokens_24h": 2754
   },
   "projections_check": {
-    "at": "2026-12-23T11:54:24.128603+00:00",
+    "at": "2026-12-23T12:23:15.976996+00:00",
     "redo": true,
     "reason": "since the last projections: player status or chance of playing changed",
     "check": "player status or chance of playing changed since the last projections"
