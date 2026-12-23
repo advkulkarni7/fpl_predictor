@@ -896,9 +896,32 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     (~2 s), the chip plan for the header's projected XI (1.4 s), drawing (~1.2 s).
   - Calls and pages on the same data (`harness.py`, all pages for 5558831, 54837, 863740, 6624040, 2735635 and
     8125051): every page's text and tables identical before and after (only "updated 1h 27m ago" moves with the clock).
-  - Next: layout (A9-03, Season's title and "1.8 pts", A11-05, A11-02's chips), the data job (A1-02 to A1-05), CI page
-    tests on fixed data (A14-08), the workflow pins and dev container (A13-05), then the new-player (#5, A8-01) and
-    Free Hit bank (#8, A8-02) rare cases.
+  - [x] **Layout** (commit `08c837e`), each measured in a browser on the frozen data:
+    - **A9-03**: on a 390×844 phone the chip card ended at 787-883 px against the tab bar at 775. On a phone the chip
+      card now keeps the call and its figure ("PLAY WC · +9.8 over 6 GWs"; why and the plan list, which Chips has, show
+      from 640 px up: `ui_html.CardLine`), the captain card's top 1,000 line shows from 640 px up (each player's page
+      has his top 1,000 figures), and the Wildcard line no longer says "(see the week-by-week plan)" (its card links the
+      plan). Nothing more important moved down: the three calls' headlines and figures stay. Chip card ends now: 737-767
+      px at 390 for all 6 teams (430: 695-723). At 360×800 it still ends below the fold (783-857 px; the check's sizes
+      are 390 and 1366). The 96 px above the page is Streamlit's own and kept (layout check A1).
+    - **Season at 360-390**: the accuracy chart's title is a caption above it (a chart's own title can't wrap); its
+      sentence goes through `nowrap_units` ("1.8 pts" was split). Season's layout checks pass at 360, 390 and 1366.
+    - **A11-05**: Home's blocks are now, on the page, the transfer card, the right column (captain, chip, Worth a look,
+      Money), then the pitch; a CSS grid with Streamlit's own column widths places them (the right column spans a third,
+      flexible row, so it never stretches the transfer card's row: a 20 px gap at 768 otherwise). Laptop positions
+      identical to main's at 768-1920; Tab goes See the plan, Free Hit list, Why?, Chips, Worth a look, then the 15
+      players.
+    - **A11-02**: Fixtures' team chips 44 px tall on a phone, two a row across the whole box (its clear and open buttons
+      on their own row under them; no name cut at 360-430), the space for typing a 44 px cell: the list's height follows
+      from the number of teams (`floodlit.team_chips_px`) and is held before it draws (`team_chips_css`, via `st.html`).
+      Measured equal to the drawn height (198 and 348 px); layout shift at 360 none in 4 loads and 6 cold-server loads.
+  - [x] **A14-08's remaining part**: `tests/test_pages_offline.py` (not smoke, so GitHub's Tests run it) opens all 11
+    pages for 5558831 and 54837 on fixed data and FPL's recorded answers (`tests/fixtures/offline`, 623 KB gzip: the
+    data files of 23 Dec 16:34 UTC and 37 answers a team; each GW's live points kept for those teams' players), through
+    `conftest.offline_app`, which also fails any other request: no network. Plus the layout checks above that need a page.
+    The wider silent-except test (A14-08's other part) waits for phase 2's error handling, as the audit said.
+  - Next: the data job (A1-02 to A1-05), the workflow pins and dev container (A13-05), then the new-player (#5, A8-01)
+    and Free Hit bank (#8, A8-02) rare cases.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 
