@@ -70,6 +70,10 @@ INPUT_PX = 68               # a text or number box, or a slider, with its label 
 INPUT_TWO_LINE_PX = 88      # a number box whose label takes two lines on a phone (measured)
 RADIO_PHONE_PX = 116        # Fixtures' two-option radio on a phone, its options 44 px tall (measured 23 Dec, Chromium
                             # 390: 96 before batch 4's 44 px radios)
+CHIP_GAP_PX = 6             # Fixtures' team list on a phone: between its 44 px chips (team_chips_css)
+CHIPS_LABEL_PX = 28         # and its label above the box,
+CHIPS_BUTTONS_PX = 26       # its clear and open buttons' row under the chips, with the box's border (measured 23 Dec,
+                            # 360-430 px)
 KPI_MIN_PX = 150            # a stat card's narrowest width: four fit 720 px (a tablet), two a phone
 SETTINGS_MAX_PX = 560       # Settings' column on a laptop: its boxes at a readable width
 LINK_PX = 48                # a page link's slot in a card: the 44 px link and its 4 px margin (measured)
@@ -232,9 +236,19 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   padding: 0 !important; animation: none !important; }}
 .st-key-fl_home_transfer [data-testid="stPageLink"], .st-key-fl_home_chip [data-testid="stPageLink"],
 .st-key-fl_tp_call [data-testid="stPageLink"] {{ margin-left: -12px; }}
-/* Home: one pair of columns (laptop: transfer card and pitch | captain, chip, Worth a look, Money) */
-.st-key-fl_home_grid [data-testid="stHorizontalBlock"] {{ align-items: flex-start !important; gap: 16px !important; }}
-.st-key-fl_home_grid [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{ gap: 16px !important; }}
+/* Home: two columns (laptop: transfer card and pitch | captain, chip, Worth a look, Money). On the page the pitch comes
+   last (Tab reaches the three calls first: audit A11-05), so a grid places the blocks: the right column spans the
+   transfer card's row, the pitch's and a flexible third row, which alone takes any height it has over the other two
+   (a spanning block otherwise grows every row it spans: a gap under the transfer card at 768 px) */
+@media (min-width: {PHONE_MAX_PX + 1}px) {{
+  .st-key-fl_home_grid {{ display: grid !important;      /* Streamlit's own 2:1 columns' widths, a 16 px gap */
+    grid-template-columns: minmax(0, calc(200% / 3 - 8px)) minmax(0, calc(100% / 3 - 8px));
+    grid-template-rows: auto auto 1fr; column-gap: 16px !important; row-gap: 0 !important; align-items: start; }}
+  .st-key-fl_home_grid > div:has(> .st-key-fl_home_lead) {{ grid-column: 1; grid-row: 1; margin-bottom: 16px; }}
+  .st-key-fl_home_grid > div:has(> .st-key-fl_home_right) {{ grid-column: 2; grid-row: 1 / 4; }}
+  .st-key-fl_home_grid > div:has(> .st-key-fl_home_left) {{ grid-column: 1; grid-row: 2; }}
+}}
+.st-key-fl_home_right, .st-key-fl_home_left {{ gap: 16px !important; }}
 /* Why this captain: its button at the captain card's top right, adding no height to the closed card */
 .st-key-fl_home_captain {{ position: relative; }}
 .st-key-fl_home_captain .st-key-fl_why_cap_btn {{ position: absolute !important; top: 10px; right: 12px; z-index: 2;
@@ -253,12 +267,12 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   .st-key-fl_home_transfer, .st-key-fl_home_captain, .st-key-fl_home_chip, .st-key-fl_tp_call, .st-key-fl_tp_focus {{
     padding: 14px 16px 6px !important; }}
   .fl-move-text {{ display: none !important; }}       /* the Out -> In rows say the same */
+  .fl-wide-only {{ display: none !important; }}       /* a call card's extra (ui_html.CardLine): the three calls fit */
   .fl-moves {{ margin-top: 8px; gap: 6px; }}
-  /* the three calls first, in order, then the pitch and the rest: the columns' wrappers step aside */
-  .st-key-fl_home_grid > div > [data-testid="stHorizontalBlock"] {{ flex-direction: column !important; }}
-  .st-key-fl_home_grid > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
-  .st-key-fl_home_grid > div > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] > [data-testid="stVerticalBlock"] {{
-    display: contents !important; }}
+  /* the three calls first, in order, then the pitch and the rest: the columns' boxes step aside */
+  .st-key-fl_home_grid > div:has(> .st-key-fl_home_lead), .st-key-fl_home_lead,
+  .st-key-fl_home_grid > div:has(> .st-key-fl_home_right), .st-key-fl_home_right,
+  .st-key-fl_home_grid > div:has(> .st-key-fl_home_left), .st-key-fl_home_left {{ display: contents !important; }}
   .st-key-fl_home_grid div:has(> .st-key-fl_home_transfer) {{ order: 1; }}
   .st-key-fl_home_grid div:has(> .st-key-fl_home_captain) {{ order: 2; }}
   .st-key-fl_home_grid div:has(> .st-key-fl_home_chip) {{ order: 3; }}
@@ -333,9 +347,18 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 @media (max-width: {PHONE_MAX_PX}px) {{
   .st-key-cfg_bank_override, .st-key-cfg_free_transfers {{ min-height: {INPUT_TWO_LINE_PX}px; }}
   .st-key-fp_rate_for {{ min-height: {RADIO_PHONE_PX}px; }}
-  /* a radio's options and a switch at least 44 px tall on a phone (audit A11-02: 22-24 px). Not a multiselect's
-     chips: 44 px chips made Fixtures' team list grow after it drew (layout shift 0.118 at 360, batch 4) */
+  /* a radio's options and a switch at least 44 px tall on a phone (audit A11-02: 22-24 px) */
   .stRadio [role="radiogroup"] label, .stCheckbox label {{ min-height: {TAP_PX}px; align-items: center !important; }}
+  /* Fixtures' team list (audit A11-02): its chips 44 px tall, two a row across the whole box (its clear and open
+     buttons on a row of their own under them), the space for typing a 44 px cell after them. Every row's height is
+     known, so team_chips_css holds the list's full height before it draws: 44 px chips that wrap as their names
+     allow grew the list after it drew (layout shift 0.118 at 360, batch 4) */
+  [class*="st-key-fp_teams_"] [data-baseweb="select"] > div {{ flex-wrap: wrap !important; }}
+  [class*="st-key-fp_teams_"] [data-baseweb="select"] > div > div:first-child {{ flex: 1 1 100% !important;
+    display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: {CHIP_GAP_PX}px; align-items: stretch; }}
+  [class*="st-key-fp_teams_"] [data-baseweb="select"] > div > div:first-child > * {{ min-height: {TAP_PX}px; }}
+  [class*="st-key-fp_teams_"] [data-baseweb="select"] > div > div:last-child {{ margin-left: auto; }}
+  [class*="st-key-fp_teams_"] [data-baseweb="tag"] {{ margin: 0 !important; max-width: none !important; }}
 }}
 /* stat cards (ui_html.stat_cards_html): one grid, as many a row as fit, none alone when all fit (P3) */
 .fl-kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax({KPI_MIN_PX}px, 1fr)); gap: 12px; margin: 4px 0 12px; }}
@@ -626,6 +649,20 @@ def cloud_badge_css(on_cloud: bool) -> str:
 def one_style(*blocks: str) -> str:
     """Several <style> blocks as one, for the page's first element (CSS hides an element that holds only CSS)."""
     return "<style>" + "\n".join(re.sub(r"</?style>", "", b) for b in blocks) + "</style>"
+
+
+def team_chips_px(n: int) -> int:
+    """Fixtures' team list on a phone with n teams chosen (CSS: two 44 px chips a row, then the 44 px cell for typing,
+    then its buttons' row): its height with its label."""
+    rows = int(n) // 2 + 1
+    return CHIPS_LABEL_PX + rows * TAP_PX + (rows - 1) * CHIP_GAP_PX + CHIPS_BUTTONS_PX
+
+
+def team_chips_css(n: int) -> str:
+    """Fixtures' team list's full height on a phone (team_chips_px), held before it draws, so nothing below it moves.
+    CSS only: it takes no room."""
+    return (f"<style>@media (max-width: {PHONE_MAX_PX}px) {{ [class*='st-key-fp_teams_'] {{ "
+            f"min-height: {team_chips_px(n)}px !important; }} }}</style>")
 
 
 def active_tab_css(phone_tab: str, laptop_tab: str) -> str:

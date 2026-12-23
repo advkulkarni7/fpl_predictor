@@ -1,3 +1,6 @@
+import gzip
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -6,9 +9,50 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 TEAM_ID = 5558831
+OFFLINE = ROOT / "tests" / "fixtures" / "offline"   # fixed data and FPL's answers, 23 Dec 2026 (offline_app)
+OFFLINE_TEAMS = (5558831, 54837)                    # the teams it has answers for (54837: no chips left)
 
 
 import pytest  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def offline_data(tmp_path_factory) -> Path:
+    """tests/fixtures/offline/data's files, unzipped once: the data/ folder of 23 Dec 2026 16:34 UTC."""
+    data = tmp_path_factory.mktemp("offline_data")
+    for f in (OFFLINE / "data").glob("*.gz"):
+        (data / f.name[:-3]).write_bytes(gzip.decompress(f.read_bytes()))
+    return data
+
+
+@pytest.fixture
+def offline_app(monkeypatch, offline_data, fresh_streamlit_cache) -> list:
+    """The app on fixed data and FPL's recorded answers, never the network (GitHub's Tests open pages with it: audit
+    A14-08): FPL_DATA_DIR is offline_data, every FPL call (fpl_phase1_model._http_get) is answered from
+    tests/fixtures/offline/fpl (recorded 23 Dec 2026 16:38 UTC for OFFLINE_TEAMS; each GW's live points kept for the
+    players those teams picked or transferred), and any other request fails. Gives the URLs it had no answer for."""
+    import requests
+    import fpl_phase1_model as p1
+    monkeypatch.setenv("FPL_DATA_DIR", str(offline_data))
+    missed: list = []
+
+    def answer(url: str, timeout: float) -> requests.Response:
+        key = re.sub(r"[^A-Za-z0-9_.-]", "__", url.split("/api/", 1)[-1].strip("/"))
+        f = OFFLINE / "fpl" / f"{key}.json.gz"
+        if not f.exists():
+            missed.append(url)
+            raise requests.ConnectionError(f"offline: no recorded answer for {url}")
+        rec = json.loads(gzip.decompress(f.read_bytes()))
+        r = requests.models.Response()
+        r.status_code, r._content, r.url, r.encoding = rec["status"], rec["body"].encode("utf-8"), url, "utf-8"
+        return r
+
+    def no_network(self, method, url, *a, **k):
+        missed.append(url)
+        raise requests.ConnectionError(f"offline: {url}")
+    monkeypatch.setattr(p1, "_http_get", answer)
+    monkeypatch.setattr(requests.sessions.Session, "request", no_network)
+    return missed
 
 
 @pytest.fixture

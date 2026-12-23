@@ -2379,13 +2379,13 @@ def cached_chip_plan(my_team_df: pd.DataFrame, all_players_df: pd.DataFrame,
         return None
 
 
-def chip_lead_figure(row: dict, plan: dict, then: bool = False) -> str:
-    """Home's chip card leads with this: an expiring Free Hit's gain over the whole plan ('+0.6 over 6 GWs (the
-    GW17 move waits a week)', planner.plan_gain_text), else the chip's points that week ('+13.8 pts with the plan's
-    squad'; 'then' for a later week)."""
+def chip_lead_figure(row: dict, plan: dict, then: bool = False) -> tuple[str, str]:
+    """Home's chip card leads with this, (the figure, why): an expiring Free Hit's gain over the whole plan ('+0.6
+    over 6 GWs', ' (the GW17 move waits a week)': planner.plan_gain_parts), else the chip's points that week
+    ('+13.8 pts with the plan's squad', ''; 'then' for a later week)."""
     if row.get("plan_gain"):
-        return planner.plan_gain_text(row["plan_gain"])
-    return f"{_signed(float(row.get('gain', 0.0)), 1)} pts {'then ' if then else ''}{planner.chip_basis_text(plan)}"
+        return planner.plan_gain_parts(row["plan_gain"])
+    return f"{_signed(float(row.get('gain', 0.0)), 1)} pts {'then ' if then else ''}{planner.chip_basis_text(plan)}", ""
 
 
 def chip_plan_summary(plan: dict | None, lead: str | None = None) -> str:
@@ -3739,13 +3739,15 @@ if page == "Home":
         _chip_label = f"Chips ({_cp_exp})"
         if _cp_now:     # Home always has the week-by-week plan here (PLAN_PAGES): it plays the chip planner's week
             _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
-            _chip_sub    = (f"{chip_lead_figure(_cp_now, chip_plan)} "
-                            f"· plan {chip_plan_summary(chip_plan, lead=_cp_now['chip'])}")
+            # the call and its figure; why and the plan list (on Chips) only where a phone's first screen isn't the limit
+            _lead, _why = chip_lead_figure(_cp_now, chip_plan)
+            _chip_sub    = ui_html.CardLine(_lead, f"{_why} \u00b7 plan {chip_plan_summary(chip_plan, lead=_cp_now['chip'])}")
             _chip_color  = "#FFD45C"
         elif _cp_next:
             _chip_action = f"{CHIP_SHORT.get(_cp_next['chip'], _cp_next['chip'])} GW{_cp_next['gw']}"
-            _chip_sub    = (f"No chip this GW · {chip_lead_figure(_cp_next, chip_plan, then=True)} "
-                            f"· plan {chip_plan_summary(chip_plan, lead=_cp_next['chip'])}")
+            _lead, _why = chip_lead_figure(_cp_next, chip_plan, then=True)
+            _chip_sub    = ui_html.CardLine(f"No chip this GW \u00b7 {_lead}",
+                                            f"{_why} \u00b7 plan {chip_plan_summary(chip_plan, lead=_cp_next['chip'])}")
             _chip_color  = "#FFB98A"
         else:
             _cp_let = [r for r in chip_plan["plan"] if r.get("let_expire")]     # planner.chip_plan_after
@@ -3829,12 +3831,13 @@ if page == "Home":
     _first = planner.best_plan(week_plan).first if week_plan else None
 
     qp_team = team_link_params()
-    # One pair of columns (layout check H1): left the transfer card, then the pitch; right the captain and chip
-    # cards, Worth a look and Money. On a phone the three calls come first (floodlit.CSS orders them: transfer,
-    # captain, chip, then the pitch and the rest).
+    # Two columns (layout check H1): left the transfer card, then the pitch; right the captain and chip cards, Worth a
+    # look and Money. In that order on the page, the pitch last, so Tab reaches the three calls before the pitch's 15
+    # players (audit A11-05); floodlit.CSS places them in the columns. On a phone the three calls come first, then the
+    # pitch and the rest.
     with st.container(key="fl_home_grid"):
-        _left, _right = st.columns([2, 1], gap="medium")
-    with _left:
+        _lead, _right, _left = (st.container(key=k) for k in ("fl_home_lead", "fl_home_right", "fl_home_left"))
+    with _lead:
         with st.container(key="fl_home_transfer"):
             st.markdown(ui_html.call_card_html(     # the same lines as Transfers' card (audit A4-01)
                 "Transfer", transfer_call,
@@ -3851,7 +3854,9 @@ if page == "Home":
             st.markdown(ui_html.call_card_html("Captain", _display_name(captain_pick), [
                 captain_squad_line,
                 (captain_line, captain_help),
-                top1k.captain_line(TOP1K, _cap_options, PLAYER_NAMES),     # '' without this gameweek's file
+                # '' without this gameweek's file; not on a phone, where the three calls fill the first screen (each
+                # player's page has his top 1,000 figures)
+                ui_html.CardLine(top1k.captain_line(TOP1K, _cap_options, PLAYER_NAMES), wide_only=True),
                 news.captain_news(NEWS, top_cap_home["player_id"] if top_cap_home is not None else None,
                                   _vice["player_id"] if _vice is not None else None, players_raw, NEWS_NOW)]),
                         unsafe_allow_html=True)
@@ -4578,6 +4583,8 @@ elif page == "Fixture Planner":
     preset = _f1.selectbox("Team preset", list(preset_map.keys()), key="fp_preset")
     sort_mode = _f2.selectbox("Sort mode", ["Easiest overall", "Easiest next 2", "Blank risk"], key="fp_sort")
     show_all_teams = _f3.toggle("Show all 20 teams", value=False, key="fp_all")
+    # on a phone the list's full height for the teams it holds, before it draws (floodlit.team_chips_css)
+    st.html(floodlit.team_chips_css(len(st.session_state.get(f"fp_teams_{preset}", preset_map.get(preset, [])))))
     custom_team_selection = st.multiselect(
         "Custom teams",
         all_team_names,
@@ -5656,7 +5663,9 @@ elif page == "Season Tracker":
             _pos_order = ["Goalkeeper", "Defender", "Midfielder", "Forward"]
             _last_gw = int(_track.gw.max())
             _lt = _track[_track.gw == _last_gw].set_index("position").reindex(_pos_order).reset_index()
-            st.markdown(_safe_text(season_record.accuracy_text(_last_gw, _lt.to_dict("records"))))
+            st.markdown(_safe_text(ui_html.nowrap_units(season_record.accuracy_text(_last_gw, _lt.to_dict("records")))))
+            # the chart's title as text above it: a chart's own title can't wrap, and a phone cut it (360-390 px)
+            caption("How well the app ordered players, by GW (dashed: its usual)")
             _fig_tr = go.Figure()
             for _i, _pos in enumerate(_pos_order):
                 _tp = _track[_track.position == _pos].sort_values("gw")
@@ -5674,9 +5683,7 @@ elif page == "Season Tracker":
                 ))
             _fig_tr.update_layout(
                 **PLOTLY_THEME, height=320,
-                title=dict(text="How well the app ordered players, by GW (dashed: its usual)",
-                           font=dict(color=PLOTLY_ACCENT, size=13, family=floodlit.FONT)),
-                yaxis_title="Order match (1 = perfect)", margin=dict(l=10, r=10, t=50, b=30),
+                yaxis_title="Order match (1 = perfect)", margin=dict(l=10, r=10, t=20, b=30),
                 legend=dict(orientation="h", y=-0.2),
             )
             st.plotly_chart(_fig_tr, width="stretch", theme=None, config={"displayModeBar": False})

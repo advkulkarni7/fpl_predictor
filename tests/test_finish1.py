@@ -6,8 +6,11 @@ import threading
 
 import pytest
 
+import floodlit
 import fpl_phase1_model as p1
 import planner
+import ui_html
+from conftest import ROOT
 
 FT = planner.FT_CHIPS
 CHIPS = ("Free Hit", "Bench Boost", "Triple Captain", "Wildcard")
@@ -156,3 +159,35 @@ def test_fpl_calls_share_one_connection_and_keep_no_cookies():
         assert all(cookie is None for _, cookie in _Server.seen), _Server.seen
     finally:
         srv.shutdown()
+
+
+# ── Layout: Home's three calls on a phone's first screen (A9-03), their order (A11-05), Fixtures' chips (A11-02) ──
+
+def test_a_card_line_keeps_its_figure_on_a_phone_and_the_rest_for_wider_screens():
+    card = ui_html.call_card_html("Chips", "PLAY WC", [
+        ui_html.CardLine("+9.8 over 6 GWs", " \u00b7 plan WC GW17 \u00b7 TC GW18"),
+        ui_html.CardLine("Top 1,000 (GW16): Haaland 94%", wide_only=True), ("about 0.7 pts more", "help")])
+    assert "<div class='home-decision-sub'>+9.8 over 6\u00a0GWs<span class='fl-wide-only'> \u00b7 plan WC GW17" in card
+    assert "<div class='fl-wide-only home-decision-sub'>Top 1,000 (GW16): Haaland 94%</div>" in card
+    phone = floodlit.CSS.split(f"@media (max-width: {floodlit.PHONE_MAX_PX}px)")
+    assert any(".fl-wide-only { display: none !important; }" in block.split("@media")[0] for block in phone[1:])
+
+
+def test_the_wildcard_line_doesnt_point_at_the_plan_its_card_links():
+    week = planner.Week(17, "Wildcard", [(1, 2), (3, 4)], 1, 0, 60.0, [], None, [])
+    plan = planner.Plan(weeks=[week], total=60.0, objective=60.0, ft_end=1)
+    assert planner.first_week_line({"call": "wildcard", "wildcard": plan}, {}) == "Play the Wildcard: 2 changes"
+
+
+def test_home_places_its_blocks_with_a_grid_so_the_pitch_can_come_last():
+    css = floodlit.CSS
+    assert "grid-template-rows: auto auto 1fr" in css and "div:has(> .st-key-fl_home_right) { grid-column: 2; grid-row: 1 / 4; }" in css
+    src = (ROOT / "fpl_dashboard.py").read_text(encoding="utf-8")
+    assert '("fl_home_lead", "fl_home_right", "fl_home_left")' in src     # the transfer card, the right column, the pitch
+
+
+def test_the_team_lists_height_follows_from_how_many_teams_it_holds():
+    # two 44 px chips a row, then the 44 px cell for typing, then the buttons' row (measured: 5 teams 198 px, 11 348 px)
+    assert [floodlit.team_chips_px(n) for n in (0, 1, 2, 5, 11)] == [98, 98, 148, 198, 348]
+    assert "min-height: 348px" in floodlit.team_chips_css(11) and f"max-width: {floodlit.PHONE_MAX_PX}px" in floodlit.team_chips_css(11)
+    assert 'grid-template-columns: repeat(2, minmax(0, 1fr))' in floodlit.CSS

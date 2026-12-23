@@ -1011,7 +1011,12 @@ def plan_gain_text(g: dict) -> str:
     """An expiring Free Hit's or Wildcard's gain over the whole plan against the best plan without it
     (chip_plan_after's "plan_gain"), in words: '+0.6 over 6 GWs (the GW17 move waits a week)'. On Chips, Home (its
     lead) and for the analyst (first)."""
-    return f"{_signed1(g['pts'])} over {g['gws']} GWs" + (f" ({g['why']})" if g.get("why") else "")
+    return "".join(plan_gain_parts(g))
+
+
+def plan_gain_parts(g: dict) -> tuple[str, str]:
+    """plan_gain_text in two: the figure ('+0.6 over 6 GWs') and why (' (the GW17 move waits a week)', or '')."""
+    return f"{_signed1(g['pts'])} over {g['gws']} GWs", (f" ({g['why']})" if g.get("why") else "")
 
 
 def let_expire_text(let: dict) -> str:
@@ -1141,7 +1146,7 @@ def first_week_line(result: dict, names: dict) -> str:
     plan = best_plan(result)
     w = plan.first
     if w.chip == "Wildcard":
-        return f"Play the Wildcard: {len(w.moves)} change{'s' if len(w.moves) != 1 else ''} (see the week-by-week plan)"
+        return f"Play the Wildcard: {len(w.moves)} change{'s' if len(w.moves) != 1 else ''}"     # the card links the plan
     if w.chip == "Free Hit":
         later = next((x for x in plan.weeks[1:] if x.moves and x.chip not in tm.CHIP_WEEKS), None)
         kept = tm.kept_text(w.free_transfers)

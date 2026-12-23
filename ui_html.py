@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -652,18 +653,30 @@ def move_row_html(out_shirt: str, out_name: str, out_start: str, in_shirt: str, 
             f"<span class='fl-arrow' aria-hidden='true'>\u2192</span>{side(in_shirt, in_name, in_start, 'In')}</span>")
 
 
+@dataclass(frozen=True)
+class CardLine:
+    """A call card line that phones shorten, so Home's three calls fit a phone's first screen (audit A9-03): more, the
+    rest of the line, and a wide_only line show only on screens wider than a phone's (floodlit's .fl-wide-only)."""
+    text: str
+    more: str = ""
+    wide_only: bool = False
+
+
 def call_card_html(title: str, call: str, lines: list, extra_html: str = "", value_color: str = "") -> str:
-    """A Home call card: its title, the call, then its lines (text, or (text, help) for an ⓘ), then any extra
-    HTML (the moves: phones then hide the first line, the same moves in words). The markup Home's tests read:
+    """A Home call card: its title, the call, then its lines (text, (text, help) for an ⓘ, or a CardLine), then any
+    extra HTML (the moves: phones then hide the first line, the same moves in words). The markup Home's tests read:
     kpi-label, home-decision-value, home-decision-sub."""
     def line(x, first: bool) -> str:
-        text, help_txt = x if isinstance(x, tuple) else (x, "")
-        text = nowrap_units(text)
-        cls = ("fl-move-text " if first and extra_html else "") + "home-decision-sub"
+        cut = x if isinstance(x, CardLine) else CardLine(x[0] if isinstance(x, tuple) else x)
+        help_txt = x[1] if isinstance(x, tuple) else ""
+        text = safe_text(nowrap_units(cut.text)) + (
+            f"<span class='fl-wide-only'>{safe_text(nowrap_units(cut.more))}</span>" if cut.more else "")
+        cls = ("fl-move-text " if first and extra_html else "") + ("fl-wide-only " if cut.wide_only else "") \
+            + "home-decision-sub"
         if help_txt:
-            return f"<div class='{cls}' title='{safe_text(help_txt)}'>{safe_text(text)} &#9432;</div>"
-        return f"<div class='{cls}'>{safe_text(text)}</div>"
-    shown = [x for x in lines if x and (x[0] if isinstance(x, tuple) else x)]
+            return f"<div class='{cls}' title='{safe_text(help_txt)}'>{text} &#9432;</div>"
+        return f"<div class='{cls}'>{text}</div>"
+    shown = [x for x in lines if x and (x.text if isinstance(x, CardLine) else x[0] if isinstance(x, tuple) else x)]
     return (f"<div class='fpl-card home-decision-card'><div class='kpi-label'>{safe_text(title)}</div>"
             f"<div class='home-decision-value'"
             + (f" style='color:{safe_text(value_color)};'" if value_color else "") + f">{safe_text(call)}</div>"

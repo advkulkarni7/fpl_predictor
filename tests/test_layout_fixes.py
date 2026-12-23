@@ -111,9 +111,10 @@ def test_fixtures_draws_the_grid_not_a_heatmap_chart():
 @pytest.mark.smoke
 def test_home_is_one_pair_of_columns_and_the_captain_card_has_one_line_of_why():
     raw = _markdown(_app())
-    # left column (transfer card, then the pitch) before the right one (captain, chip, Worth a look, Money)
-    assert raw.index("kpi-label'>Transfer<") < raw.index(">My team<") < raw.index("kpi-label'>Captain<") \
-        < raw.index("kpi-label'>Chip") < raw.index(">Worth a look<") < raw.index(">Money<")
+    # the transfer card, the right column (captain, chip, Worth a look, Money), then the pitch: Tab reaches the three
+    # calls before the pitch's 15 players (audit A11-05); floodlit.CSS's grid puts the pitch under the transfer card
+    assert raw.index("kpi-label'>Transfer<") < raw.index("kpi-label'>Captain<") < raw.index("kpi-label'>Chip") \
+        < raw.index(">Worth a look<") < raw.index(">Money<") < raw.index(">My team<")
     card = re.search(r"kpi-label'>Captain</div>(.*?)</div></div>", raw).group(1)
     subs = re.findall(r"<div class='home-decision-sub'[^>]*>(.*?)</div>", card)
     # one line of why; the top 1,000's captaincy (top1k.captain_line, when data/top1k.json is this GW's) is its own, and
