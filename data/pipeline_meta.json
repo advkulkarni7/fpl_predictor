@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T12:24:01.651705+00:00",
+  "generated_at": "2026-12-23T14:53:59.464824+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,11 +20,11 @@
     "odds_source": "the-odds-api",
     "fixtures_with_odds": 21,
     "odds_api": {
-      "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
-      "credits_left": 493,
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 492,
       "credits_last": 1,
-      "last_call": "2026-12-23T06:23:53.023745+00:00"
+      "last_call": "2026-12-23T14:53:49.930160+00:00"
     },
     "odds_checks": {
       "used": 21,
@@ -95,11 +95,6 @@
         "player": "Coyle",
         "news": "Concussion - Expected back 29 Dec",
         "return_gw": 18
-      },
-      {
-        "player": "Okafor",
-        "news": "Thigh injury - Expected back 1 Jan",
-        "return_gw": 19
       },
       {
         "player": "Ampadu",
@@ -179,7 +174,7 @@
   "row_count_history": 10636,
   "inputs_fingerprint": {
     "prices": "46258a2e45f3cec9",
-    "status": "dd8826b4049c8bc9",
+    "status": "73cc28326573ecc7",
     "played": "5c514f03c26a52d9",
     "played_count": 160
   },
@@ -191,13 +186,13 @@
     "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
   },
   "fixture_details": {
-    "rows": 2475,
+    "rows": 2476,
     "players": 431,
-    "bytes": 382310,
+    "bytes": 382290,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-23T12:24:01.682412+00:00"
+    "at": "2026-12-23T14:53:59.499428+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -206,7 +201,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-23T12:24:01.693152+00:00"
+    "at": "2026-12-23T14:53:59.510847+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -227,25 +222,25 @@
     "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 2,
-    "tokens": 705,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-23T12:53:32+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 0,
-    "no_fact": 2,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 2,
     "pending": 0,
-    "tokens_24h": 3459,
+    "requests": 1,
     "requests_24h": 5,
-    "at": "2026-12-23T12:53:32+00:00"
+    "sent": 2,
+    "status": "ok",
+    "tokens": 705,
+    "tokens_24h": 3459
   },
   "projections_check": {
-    "at": "2026-12-23T12:53:32.439408+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 0.5 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2026-12-23T14:53:16.720461+00:00",
+    "redo": true,
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
