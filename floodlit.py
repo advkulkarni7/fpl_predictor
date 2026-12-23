@@ -23,9 +23,10 @@ GLOW = ("radial-gradient(55% 38% at 6% -6%, rgba(255,236,170,0.20), transparent 
         "radial-gradient(55% 38% at 94% -6%, rgba(255,236,170,0.14), transparent 72%)")
 FONT = "Archivo, 'Helvetica Neue', Arial, sans-serif"   # Archivo comes from .streamlit/config.toml
 # FPL's fixture difficulty colours (fantasy.premierleague.com's fixture ticker), 1 easiest to 5 hardest:
-# (cell, text on it)
+# (cell, text on it). Band 4 is a little darker than FPL's #FF1751, whose white text measured 3.82:1; #E8003A, the
+# same red, gives 4.68:1 (the rule is 4.5:1: audit A11-03, batch 4). Every pair is at least 4.5:1 (tests/test_batch4.py).
 FDR_COLOURS = {1: ("#375523", "#FFFFFF"), 2: ("#01FC7A", "#0F1B33"), 3: ("#E7E7E7", "#0F1B33"),
-               4: ("#FF1751", "#FFFFFF"), 5: ("#80072D", "#FFFFFF")}
+               4: ("#E8003A", "#FFFFFF"), 5: ("#80072D", "#FFFFFF")}
 
 PHONE_MAX_PX = 639          # the phone layout: under 640 px wide
 TOPBAR_LABELS_PX = 1180     # the top bar shows its tabs' names from this width (narrower: icons; one line either way)
@@ -67,7 +68,8 @@ PITCH_TILE_PHONE_PX = 116   # on a phone a name can take two lines
 SELECT_PX = 72              # a select box with its label (measured)
 INPUT_PX = 68               # a text or number box, or a slider, with its label (measured)
 INPUT_TWO_LINE_PX = 88      # a number box whose label takes two lines on a phone (measured)
-RADIO_PHONE_PX = 96         # Fixtures' two-option radio on a phone (measured)
+RADIO_PHONE_PX = 116        # Fixtures' two-option radio on a phone, its options 44 px tall (measured 23 Dec, Chromium
+                            # 390: 96 before batch 4's 44 px radios)
 KPI_MIN_PX = 150            # a stat card's narrowest width: four fit 720 px (a tablet), two a phone
 SETTINGS_MAX_PX = 560       # Settings' column on a laptop: its boxes at a readable width
 LINK_PX = 48                # a page link's slot in a card: the 44 px link and its 4 px margin (measured)
@@ -331,6 +333,9 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 @media (max-width: {PHONE_MAX_PX}px) {{
   .st-key-cfg_bank_override, .st-key-cfg_free_transfers {{ min-height: {INPUT_TWO_LINE_PX}px; }}
   .st-key-fp_rate_for {{ min-height: {RADIO_PHONE_PX}px; }}
+  /* a radio's options and a switch at least 44 px tall on a phone (audit A11-02: 22-24 px). Not a multiselect's
+     chips: 44 px chips made Fixtures' team list grow after it drew (layout shift 0.118 at 360, batch 4) */
+  .stRadio [role="radiogroup"] label, .stCheckbox label {{ min-height: {TAP_PX}px; align-items: center !important; }}
 }}
 /* stat cards (ui_html.stat_cards_html): one grid, as many a row as fit, none alone when all fit (P3) */
 .fl-kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax({KPI_MIN_PX}px, 1fr)); gap: 12px; margin: 4px 0 12px; }}
@@ -578,6 +583,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
   .fpl-header {{ justify-content: space-between; }}
   .st-key-fl_hdr > div:has(> .st-key-fl_nav_{GEAR_KEY}) {{ display: none !important; }}   /* phones: Settings stays under More */
   .st-key-fl_bottombar {{ display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 999990;
+    width: auto !important;   /* left and right set it: Streamlit's 100% plus the padding was 8 px past the screen (A9-05) */
     background: var(--fl-page); border-top: 1px solid var(--fl-border);   /* solid: nothing shows through (A8) */
     height: {BOTTOM_BAR_PX}px; box-sizing: content-box;    /* its size from the first paint (A1) */
     padding: 4px 4px max({SAFE_MIN_PX}px, env(safe-area-inset-bottom)) !important;   /* clear of the iPhone home bar (A9) */

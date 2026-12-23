@@ -60,6 +60,16 @@ def page_of(section: str, view: str | None) -> str:
     return PAGE_OF.get((section, view_of(section, view)), "Home")
 
 
+def unknown_page(asked_hash: str | None, asked_name: str | None, pages: dict[str, str]) -> bool:
+    """Whether the browser asked for a page the app doesn't have (/nonexistent): Streamlit then runs Home, and the
+    new URL it writes drops the query string, the team with it (audit A6-04). asked_hash and asked_name: what the
+    browser asked for, a page's hash (a link in the app) or its URL path (an address typed or opened); pages:
+    {hash: URL path} of the app's pages (Home's path is "")."""
+    if asked_hash:
+        return asked_hash not in pages
+    return bool(asked_name) and asked_name not in pages.values()
+
+
 def player_page_params(player_id: int) -> dict[str, str]:
     """The URL's view and player for a player's page under Players (the team's ID goes with them, as everywhere)."""
     return {"view": "player", "player": str(int(player_id))}

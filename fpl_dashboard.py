@@ -1127,14 +1127,14 @@ def global_styles_css(tokens: dict) -> str:
         .stSlider [role="slider"] {{
             box-shadow: 0 0 0 2px {tokens["surface"]}, 0 0 0 3px {tokens["primary"]} !important;
         }}
-        /* Players' filters: the chosen values are in the sliders' labels; the floating ones ran into each other and
-           past the column's edge. The track is inset so a knob's tap area at either end stays inside its column (two
-           sliders side by side had their knobs' tap areas overlapping): half the tap area, less the half knob
-           Streamlit already insets it by */
-        .st-key-px_filters [data-testid="stSliderThumbValue"] {{
+        /* Players' filters and Fixtures' GW range (batch 4, audit A9-02: its "17" hung off a phone's left edge): the
+           chosen values are in the sliders' labels; the floating ones ran into each other and past the column's edge.
+           The track is inset so a knob's tap area at either end stays inside its column (two sliders side by side had
+           their knobs' tap areas overlapping): half the tap area, less the half knob Streamlit already insets it by */
+        .st-key-px_filters [data-testid="stSliderThumbValue"], .st-key-fp_gws [data-testid="stSliderThumbValue"] {{
             display: none !important;
         }}
-        .st-key-px_filters [data-baseweb="slider"] {{
+        .st-key-px_filters [data-baseweb="slider"], .st-key-fp_gws [data-baseweb="slider"] {{
             margin: 0 {(floodlit.TAP_PX - floodlit.SLIDER_KNOB_PX) // 2}px !important;
             width: calc(100% - {floodlit.TAP_PX - floodlit.SLIDER_KNOB_PX}px) !important;
         }}
@@ -1583,8 +1583,9 @@ def render_entry_gate():
     with st.container(key="entry_gate_card"):
         _bad_id = str(st.query_params.get("team_id", "") or "").strip()
         if _bad_id and _load_last_team_id() is None:      # a link with something that isn't a team ID (E3)
-            st.warning(f"\u201c{_bad_id[:20]}\u201d in the link isn't a team ID. Enter the number from your "
-                       "FPL web address, or paste the link.")
+            _word = ui_html.link_word(_bad_id)      # letters and digits only: never a link (audit A13-04)
+            st.warning((f"\u201c{_word}\u201d in the link isn't a team ID." if _word else "The link has no team ID.")
+                       + " Enter the number from your FPL web address, or paste the link.")
         st.markdown(f"<div class='entry-kicker'>{_safe_text(app_nav.APP_NAME)}</div>"
                     "<div class='entry-title'>Your personal FPL decision engine</div>"
                     "<div class='entry-sub'>Transfer advice, captain picks, fixture analysis and AI-powered "
@@ -2231,7 +2232,7 @@ def verify_runtime_schema(my_team_df: pd.DataFrame, others_df: pd.DataFrame, fix
     missing_my = sorted(core_cols - set(my_team_df.columns))
     missing_other = sorted(core_cols - set(others_df.columns))
     if missing_my:
-        issues.append(f"My Squad missing columns: {', '.join(missing_my)}")
+        issues.append(f"Your squad missing columns: {', '.join(missing_my)}")
     if missing_other:
         issues.append(f"Player pool missing columns: {', '.join(missing_other)}")
     fixture_cols = {"event", "team_h", "team_a", "team_h_difficulty", "team_a_difficulty"}
@@ -2328,8 +2329,9 @@ PLAN_STORE_SIZE = 256     # week-by-week plans kept, one per team and data versi
 
 @st.cache_resource(show_spinner=False)
 def _plan_store() -> "OrderedDict[str, dict | None]":
-    """Week-by-week plans by plan_key, shared by every session: made on the Transfer Planner or Use
-    Chips (a plan takes 5-10 s), then shown on Home, My Squad and the AI Analyst."""
+    """Week-by-week plans by plan_key, shared by every session: made by the first page that needs one (Home on a
+    first visit; a plan with chips to place can take 20-35 s), then shown on Home, Transfers, Chips and the AI
+    Analyst."""
     from collections import OrderedDict
     return OrderedDict()
 
@@ -2756,6 +2758,14 @@ ANALYST_READY = bool(analyst_status().get("llm_ready", False))
 NAV_PAGES = {s.key: st.Page(_run_page, title=s.title, icon=s.icon, url_path=s.key, default=(s.key == "home"))
              for s in app_nav.SECTIONS}
 _nav_page = st.navigation(list(NAV_PAGES.values()), position="hidden")
+_pages_asked = getattr(get_script_run_ctx(), "pages_manager", None)    # Streamlit's own: every name read guarded,
+_pages_all = getattr(_pages_asked, "get_pages", None)                    # so a later Streamlit only skips this
+if (callable(_pages_all) and st.query_params.get("team_id")
+        and app_nav.unknown_page(getattr(_pages_asked, "intended_page_script_hash", None),
+                                 getattr(_pages_asked, "intended_page_name", None),
+                                 {h: str(p.get("url_pathname") or "") for h, p in _pages_all().items()})):
+    # an unknown page opens Home, and Streamlit's new URL for it drops the query: the team goes back in (audit A6-04)
+    st.query_params["team_id"] = st.query_params["team_id"]
 section = next(k for k, p in NAV_PAGES.items() if p is _nav_page)
 nav_view = app_nav.view_of(section, st.query_params.get("view"))
 page = app_nav.page_of(section, nav_view)
@@ -3230,11 +3240,8 @@ if data.get("gw_notice"):
 _pend = (data.get("transfer_info") or {}).get("pending") or {}
 if _pend.get("pending"):
     _wn = {e["id"]: e.get("web_name", str(e["id"])) for e in data["bootstrap"].get("elements", [])}
-    _moves = ", ".join(f"{_wn.get(o, o)} \u2192 {_wn.get(i, i)}" for o, i in _pend["pending"])
-    _n = len(_pend["pending"])
-    st.info(f"Includes the {_n} transfer{'s' if _n != 1 else ''} you've made for GW{int(data['current_gw']) + 1}: "
-            f"{_moves}. {_pend['free_transfers']} free transfer{'s' if _pend['free_transfers'] != 1 else ''} left"
-            + (f", \u2212{_pend['hit']} hit taken." if _pend["hit"] else "."))
+    st.info(ui_html.pending_transfers_text([f"{_wn.get(o, o)} \u2192 {_wn.get(i, i)}" for o, i in _pend["pending"]],
+                                           int(data["current_gw"]) + 1, int(_pend["free_transfers"]), int(_pend["hit"])))
 # If model v2 failed on the last precompute run, the old model's numbers are in the files.
 ON_BACKUP_MODEL = isinstance(snapshot_meta, dict) and snapshot_meta.get("model_v2_status", "ok") not in ("", "ok")
 if ON_BACKUP_MODEL:
@@ -3284,6 +3291,8 @@ enriched_df = tm.add_value_columns(enriched_df)
 my_team = tm.add_value_columns(my_team)
 others = tm.add_value_columns(others)
 HORIZON_PTS = f"{tm.HORIZON_GWS}-GW pts"   # the label of a player's points over the plan's weeks (tm.HORIZON_GWS)
+# Players' tables: points and points per £M to one decimal, as on the rest of the app (audit A4-04, A10-02)
+ONE_DECIMAL_POINTS = {c: st.column_config.NumberColumn(format="%.1f") for c in ("xPts", HORIZON_PTS, "pts/£M")}
 # the data job's fixture run (avg difficulty, Run, blanks, doubles) covers its own window, FIXTURE_LOOKAHEAD weeks
 FIXTURE_WINDOW_NOTE = (f"Avg difficulty, Run, blanks and doubles cover the next {FIXTURE_LOOKAHEAD} GWs (the data's "
                        f"fixture window); points and value cover the plan's {tm.HORIZON_GWS}.")
@@ -3389,9 +3398,9 @@ def free_hit_squad(fh_gw: int, plan) -> tuple:
                                        ownership_map))
 
 
-def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | None, dict | None, bool]:
-    """(the week-by-week plan, chip_planner's schedule as the plan plays it, whether a plan was made
-    for this team and data): planned here only if compute is set, else read from the store."""
+def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | None, dict | None]:
+    """(the week-by-week plan, chip_planner's schedule as the plan plays it): planned here only if compute is set,
+    else read from the store."""
     chip_info_json = json.dumps(chip_info, default=str)
     key = plan_key(my_team, others, float(bank_balance), int(free_transfers), chip_info_json,
                    [(r["chip"], r["gw"]) for r in (schedule or {}).get("plan", [])], int(current_gw) + 1,
@@ -3421,12 +3430,12 @@ def week_plan_and_chips(schedule: dict | None, compute: bool) -> tuple[dict | No
             while len(store) > PLAN_STORE_SIZE:
                 store.popitem(last=False)
         after = store[chips_key]
-    return result, after, key in store
+    return result, after
 
 
-week_plan, week_planned = None, False
+week_plan = None
 if page in PLAN_PAGES:
-    week_plan, chip_plan, week_planned = week_plan_and_chips(chip_plan, compute=True)
+    week_plan, chip_plan = week_plan_and_chips(chip_plan, compute=True)
 if PLAN_WAIT is not None:      # the plan is ready (made or stored): Home's cards replace the placeholder
     _clear_wait()
     st.session_state.setdefault("_planned_teams", set()).add(team_id_input)
@@ -3728,13 +3737,7 @@ if page == "Home":
         _cp_next = next((r for r in chip_plan["plan"] if r["gw"]), None)
         _cp_exp  = f"expire after GW{chip_plan['expires_gw']}"
         _chip_label = f"Chips ({_cp_exp})"
-        if _cp_now and not week_planned:
-            # the chip planner's week; the 6-GW plan decides play or hold (it could keep it)
-            _chip_action = f"{CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])} GW{_cp_now['gw']}"
-            _chip_sub    = (f"{_signed(float(_cp_now['gain']), 1)} pts {planner.chip_basis_text(chip_plan)} · scheduled; "
-                            f"the plan on the Transfer Planner decides play or hold · {chip_plan_summary(chip_plan)}")
-            _chip_color  = "#FFB98A"
-        elif _cp_now:
+        if _cp_now:     # Home always has the week-by-week plan here (PLAN_PAGES): it plays the chip planner's week
             _chip_action = f"PLAY {CHIP_SHORT.get(_cp_now['chip'], _cp_now['chip'])}"
             _chip_sub    = (f"{chip_lead_figure(_cp_now, chip_plan)} "
                             f"· plan {chip_plan_summary(chip_plan, lead=_cp_now['chip'])}")
@@ -3833,9 +3836,9 @@ if page == "Home":
         _left, _right = st.columns([2, 1], gap="medium")
     with _left:
         with st.container(key="fl_home_transfer"):
-            st.markdown(ui_html.call_card_html(
+            st.markdown(ui_html.call_card_html(     # the same lines as Transfers' card (audit A4-01)
                 "Transfer", transfer_call,
-                [transfer_move, (transfer_compare, PLAN_TOTALS_HELP) if transfer_compare else ""],
+                transfer_view.call_card_lines(transfer_move, transfer_compare, transfer_reasons, PLAN_TOTALS_HELP),
                 _moves_html), unsafe_allow_html=True)
             with st.container(horizontal=True, key="fl_home_links"):
                 st.page_link(NAV_PAGES["transfers"], label="See the plan", icon=":material/arrow_forward:",
@@ -4584,8 +4587,13 @@ elif page == "Fixture Planner":
     )
     _f4, _f5 = st.columns(2, vertical_alignment="bottom")
     with _f4:
+        # its chosen GWs in its label, as Players' sliders (its floating values are hidden: CSS .st-key-fp_gws, A9-02);
+        # a widget with a key keeps its value when its label changes
+        _gw_lo, _gw_hi = st.session_state.get("fp_gws") or (default_start, default_end)
+        if _gw_lo not in future_gws or _gw_hi not in future_gws:
+            _gw_lo, _gw_hi = default_start, default_end
         gw_start, gw_end = st.select_slider(
-            "GW range",
+            f"GW range GW{int(_gw_lo)}" + (f"\u2013GW{int(_gw_hi)}" if _gw_hi != _gw_lo else ""),
             options=future_gws,
             value=(default_start, default_end),
             key="fp_gws",
@@ -4769,9 +4777,9 @@ elif page == "Fixture Planner":
                 "expected_pts":"xPts","avg_difficulty":"Avg Diff",
                 "fixture_run_label":"Run","blank_gws":"Blanks",
                 "double_gws":"DGWs","pts_horizon":HORIZON_PTS,
-                "value_horizon":"Pts/£M","ownership":"Owned%"
+                "value_horizon":"pts/£M","ownership":"Owned%"
             }), width="stretch", hide_index=True,
-            column_config=PICTURE_CONFIG)
+            column_config={**PICTURE_CONFIG, **ONE_DECIMAL_POINTS})
 
 
 elif page == "Transfer Planner":
@@ -4849,9 +4857,7 @@ elif page == "Transfer Planner":
     _move_line, _margin_line, _moves_html = transfer_card(topts, tp_call, tp_reasons)
     with st.container(key="fl_tp_call"):
         st.markdown(ui_html.call_card_html(
-            "Transfer", tp_call,
-            [_move_line] + [(r, PLAN_TOTALS_HELP) if r == _margin_line else r
-                            for r in transfer_view.card_lines(tp_reasons, _move_line)],
+            "Transfer", tp_call, transfer_view.call_card_lines(_move_line, _margin_line, tp_reasons, PLAN_TOTALS_HELP),
             _moves_html), unsafe_allow_html=True)
         if week_plan and planner.best_plan(week_plan).first.chip == "Free Hit":
             st.page_link(NAV_PAGES["chips"], label="Free Hit list", icon=":material/list:", query_params=team_link_params())
@@ -4915,7 +4921,9 @@ elif page == "Transfer Planner":
         if _ok.empty:
             caption("No single move fits your bank and the 3-a-club rule.")
         else:
-            st.markdown("<div class='fl-card-title'>Single moves</div>", unsafe_allow_html=True)
+            st.markdown("<div class='fl-card-title'>Single moves</div><div class='fl-line'>"
+                        f"{_safe_text(ui_html.nowrap_units(transfer_view.SINGLE_MOVES_NOTE))}</div>",
+                        unsafe_allow_html=True)
             show_table(_ok.sort_values(["gain_horizon", "gain_next"], ascending=False, kind="stable").head(OTHER_MOVES)
                        .assign(Move=lambda d: d["out_name"] + " \u2192 " + d["in_name"])[
                            ["Move", "cost", "gain_next", "gain_horizon"]].rename(columns={
@@ -5092,7 +5100,7 @@ elif page == "Use Chips":
             caption(f"Bench points each GW, {_basis}: what a Bench Boost adds that week.")
 
 elif page == "Scout":
-    render_section_header("Scout")
+    # (its "Scout" title, the page's old name, went in batch 4: audit A14-10; the view switch above says Players)
 
     # Price slider spans the pool's real prices (a stored range outside them is reset)
     _price_lo = round(float(enriched_df["price"].min()), 1)
@@ -5187,11 +5195,13 @@ elif page == "Scout":
     caption(f"{len(pool)} player{'' if len(pool) == 1 else 's'} shown")
     if not pool.empty:
         points_col_pool = pick_points_col(pool)
+        # one decimal and "£4.9M" as elsewhere (audit A10-02); each figure says the set it's over (A4-05: the Value
+        # chart's median price is over the active players only)
         pool_stats = [
             {"label": "Shown", "value": str(len(pool)), "delta": "Filtered players", "tone": "neutral"},
-            {"label": "Avg xPts" if points_col_pool == "expected_pts" else "Avg Pred", "value": f"{float(pd.to_numeric(pool[points_col_pool], errors='coerce').fillna(0).mean()):.2f}", "delta": "Current filtered pool", "tone": "positive"},
-            {"label": "Median Price", "value": f"£{float(pool['price'].median()):.1f}", "delta": "Current filtered pool", "tone": "neutral"},
-            {"label": "Top xPts" if points_col_pool == "expected_pts" else "Top Pred", "value": f"{float(pd.to_numeric(pool[points_col_pool], errors='coerce').fillna(0).max()):.2f}", "delta": "Highest in filter", "tone": "positive"},
+            {"label": "Avg xPts" if points_col_pool == "expected_pts" else "Avg Pred", "value": f"{float(pd.to_numeric(pool[points_col_pool], errors='coerce').fillna(0).mean()):.1f}", "delta": f"All {len(pool)} shown", "tone": "positive"},
+            {"label": "Median Price", "value": f"£{float(pool['price'].median()):.1f}M", "delta": f"All {len(pool)} shown", "tone": "neutral"},
+            {"label": "Top xPts" if points_col_pool == "expected_pts" else "Top Pred", "value": f"{float(pd.to_numeric(pool[points_col_pool], errors='coerce').fillna(0).max()):.1f}", "delta": "Highest in filter", "tone": "positive"},
         ]
         render_stat_cards(pool_stats)
 
@@ -5222,6 +5232,7 @@ elif page == "Scout":
             active = plot_df[plot_df["xpts_val"] > 0.5]
             x_med = float(active["price"].median()) if not active.empty else float(plot_df["price"].median())
             y_med = float(active["xpts_val"].median()) if not active.empty else float(plot_df["xpts_val"].median())
+            _med_of = "active players" if not active.empty else "all shown"    # the lines' set (audit A4-05)
 
             # Top picks (5 labels): players to buy, so not your own, and likely to start
             pick_pool = plot_df[~plot_df["player_id"].isin(data["my_player_ids"]) & plot_df["likely_starter"]]
@@ -5240,14 +5251,14 @@ elif page == "Scout":
                 hover_data={
                     "team_name": True,
                     "price": ":.1f",
-                    "xpts_val": ":.2f",
+                    "xpts_val": ":.1f",
                     "fixture_run_label": True,
                     "ownership": ":.1f",
                     "pts_horizon": ":.1f",
-                    "value_index": ":.2f",
+                    "value_index": ":.1f",
                 },
                 labels={"price": "Price (£M)", "xpts_val": "xPts", "pts_horizon": HORIZON_PTS,
-                        "value_index": f"Pts/£M ({tm.HORIZON_GWS} GWs)"},
+                        "value_index": f"pts/£M ({tm.HORIZON_GWS} GWs)"},
                 color_discrete_map=POSITION_COLOR_MAP,
             )
 
@@ -5255,12 +5266,12 @@ elif page == "Scout":
             # computed on active players only
             fig.add_hline(
                 y=y_med, line_dash="dot", line_color=PLOTLY_ACCENT, line_width=1,
-                annotation_text=f"Median xPts ({y_med:.1f})", annotation_position="top left",
+                annotation_text=f"Median xPts of {_med_of} ({y_med:.1f})", annotation_position="top left",
                 annotation_font=dict(size=13, color=PLOTLY_ACCENT),
             )
             fig.add_vline(
                 x=x_med, line_dash="dot", line_color=PLOTLY_ACCENT, line_width=1,
-                annotation_text=f"Median Price (£{x_med:.1f}M)", annotation_position="top right",
+                annotation_text=f"Median price of {_med_of} (£{x_med:.1f}M)", annotation_position="top right",
                 annotation_font=dict(size=13, color=PLOTLY_ACCENT),
             )
 
@@ -5330,9 +5341,9 @@ elif page == "Scout":
             for i, (_, row) in enumerate(top_strip.iterrows(), 1):
                 with strip_cols[(i - 1) % len(strip_cols)]:
                     objective_label = (
-                        f"{float(row.get('value_index', 0.0)):.2f} pts/£M"
+                        f"{float(row.get('value_index', 0.0)):.1f} pts/£M"
                         if mode == "Value"
-                        else f"{float(row.get('xpts_val', _xpts(row))):.2f} xPts"
+                        else f"{float(row.get('xpts_val', _xpts(row))):.1f} xPts"
                         if mode == "Ceiling"
                         else start_text(row.get("start_next"))
                     )
@@ -5364,7 +5375,7 @@ elif page == "Scout":
                 .rename(columns={
                     "player_name": "Player",
                     "team_name": "Team", "position": "Pos", "price": "£",
-                    "xpts_val": "xPts", "pts_horizon": HORIZON_PTS, "value_index": "Pts/£M", "fixture_run_label": "Run",
+                    "xpts_val": "xPts", "pts_horizon": HORIZON_PTS, "value_index": "pts/£M", "fixture_run_label": "Run",
                 })
             )
             with st.expander("View shortlist table"):
@@ -5373,9 +5384,7 @@ elif page == "Scout":
                     column_config={
                         **PICTURE_CONFIG,
                         "£": st.column_config.NumberColumn(format="£%.1f"),
-                        "xPts": st.column_config.NumberColumn(format="%.2f"),
-                        "Pts/£M": st.column_config.NumberColumn(format="%.2f"),
-                        HORIZON_PTS: st.column_config.NumberColumn(format="%.1f"),
+                        **ONE_DECIMAL_POINTS,
                     },
                 )
 
@@ -5421,13 +5430,13 @@ elif page == "Scout":
 
             id_col1, id_col2 = st.columns(2)
             with id_col1:
-                p1_subtitle = f"£{p1['price']:.1f}M | {_xpts(p1):.2f} xPts"
+                p1_subtitle = f"£{p1['price']:.1f}M | {_xpts(p1):.1f} xPts"
                 st.markdown(
                     f"<div class='fpl-card'>{ui_html.identity_html(picture_of(p1['player_id']), p1['player_name'], p1['team_name'], p1_subtitle, LOGO_BY_CLUB.get(p1['team_name'], ''))}</div>",
                     unsafe_allow_html=True,
                 )
             with id_col2:
-                p2_subtitle = f"£{p2['price']:.1f}M | {_xpts(p2):.2f} xPts"
+                p2_subtitle = f"£{p2['price']:.1f}M | {_xpts(p2):.1f} xPts"
                 st.markdown(
                     f"<div class='fpl-card'>{ui_html.identity_html(picture_of(p2['player_id']), p2['player_name'], p2['team_name'], p2_subtitle, LOGO_BY_CLUB.get(p2['team_name'], ''))}</div>",
                     unsafe_allow_html=True,
@@ -5474,12 +5483,12 @@ elif page == "Scout":
         if "predicted_price_change" in pool.columns:
             disp_cols.append("predicted_price_change")
         _top1k_col = f"Top 1k GW{int(TOP1K['gw'])}" if TOP1K else None    # % of the top 1,000 who own him
-        disp_pool = with_pictures(pool[disp_cols].assign(**(
-            {"top1k": pool["player_id"].map(lambda p: top1k.whole_pct(top1k.owned_pct(TOP1K, p)))} if _top1k_col else {})),
+        disp_pool = with_pictures(pool[disp_cols].assign(**(     # unrounded, one decimal: 99.8%, never cut to 99 (A4-04)
+            {"top1k": pool["player_id"].map(lambda p: top1k.owned_pct(TOP1K, p))} if _top1k_col else {})),
             pool["player_id"]).rename(columns={
             "player_name":"Player","team_name":"Team","position":"Pos",
             "price":"£","expected_pts":"xPts","pts_horizon":HORIZON_PTS,
-            "value_horizon":"Pts/£M","start_horizon":"Starts","fixture_run_label":"Run",
+            "value_horizon":"pts/£M","start_horizon":"Starts","fixture_run_label":"Run",
             "blank_gws":"Blanks","double_gws":"DGWs","predicted_price_change":"Price Δ",
             **({"top1k": _top1k_col} if _top1k_col else {}),
         }).sort_values("xPts" if "expected_pts" in pool.columns else HORIZON_PTS, ascending=False)
@@ -5487,9 +5496,10 @@ elif page == "Scout":
             disp_pool, width="stretch", hide_index=True,
             column_config={
                 **PICTURE_CONFIG,
+                **ONE_DECIMAL_POINTS,
                 "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw=f"each of the next {tm.HORIZON_GWS} GWs")),
-                **({_top1k_col: st.column_config.NumberColumn(
-                    format="%d%%", help=f"The share of the top 1,000 managers who own him in GW{int(TOP1K['gw'])}")}
+                **({_top1k_col: st.column_config.NumberColumn(     # a number, so the column sorts by it
+                    format="%.1f%%", help=f"The share of the top 1,000 managers who own him in GW{int(TOP1K['gw'])}")}
                    if _top1k_col else {}),
             },
             row_ids=pool.loc[disp_pool.index, "player_id"].astype(int).tolist(), on_row=open_player_page,   # his page
@@ -5991,7 +6001,7 @@ elif page == "Player":
             else (_ids[0] if _ids else None)
     if _unknown:
         # a link with a player who isn't in today's data (A6-03): say so; nobody else is shown in his place
-        st.info(f"No player \u201c{''.join(ch for ch in _asked if ch.isalnum())[:20]}\u201d in today's data. "
+        st.info(f"No player \u201c{ui_html.link_word(_asked)}\u201d in today's data. "
                 "Pick one below.")
         with st.container(key="fl_player_pick"):     # its full height held while it loads (floodlit.CSS)
             _choice = st.selectbox("Player", _ids, index=None, placeholder="Pick a player", key="fl_pick_player_none",
@@ -6079,7 +6089,7 @@ elif page == "AI Analyst":
         st.session_state["analyst_messages"] = st.session_state["analyst_messages"][-30:]
         _history = [{"role": m["role"], "content": m["content"]} for m in st.session_state["analyst_messages"][:-1]]
         # the same plan, calls and figures as Home and the Transfer Planner (made here if no page made it yet)
-        week_plan, chip_plan, _planned = week_plan_and_chips(chip_plan, compute=True)
+        week_plan, chip_plan = week_plan_and_chips(chip_plan, compute=True)
         # the Transfers page's plan cards (transfer_view.plan_cards): the AI quotes the page's own figures
         _calls, _plan_cards = {}, transfer_view.plan_cards(week_plan, PLAYER_NAMES)
         # the planned Free Hit's squad in whichever week the plan plays it (audit A7-04): the same list as Chips

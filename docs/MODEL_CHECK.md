@@ -381,7 +381,7 @@ Written 2026-12-17. Weights: `analysis/out/final_predictor_weights.json`. Calibr
    - Chance of playing: as given for GW+1; later weeks recover by 25 points a week; players who have left score 0.
 3. **Upcoming odds**, used at 75% for team goals and clean sheets where available:
    - first football-data.co.uk `fixtures.csv` (Premier League rows),
-   - then The Odds API (`ODDS_API_KEY`, one call of 2 credits per run),
+   - then The Odds API (`ODDS_API_KEY`), only when football-data has no odds for the next GW: the match result in one region, 1 credit a call, at most one call every 6 hours (`fpl_model_v2.ODDS_API_MIN_HOURS`); between calls the last call's prices are used again,
    - otherwise model only.
    `pipeline_meta.json` records the odds source.
 4. **Next GW:** `expected_pts` becomes the per-position mix, and `pts_low`/`pts_high` become v2's q10/q90.
@@ -992,7 +992,7 @@ columns in precompute (`fpl_model_v2.HORIZON_SCALE`):
 - This season's mean distance from 1.00 over weeks 2–8: 0.036 → 0.031 (closer, but mixed by week: weeks 3, 6 and 7 closer, week 2 slightly further, weeks 4, 5 and 8 overshoot below 1). This season's later weeks run less high than 2025/26's.
 - 5-week-sum ranking: 0.4883 → 0.4884 (2025/26), 0.4951 → 0.4952 (2026/27).
 - **Kept** (this season closer to 1.00 on average, 5-week ranking not lower). In a local precompute the next 8 GWs' totals go from rising (879, 895, 904, 935, 923, 934, 932, 937) to level (881, 870, 876, 871, 867, 876, 850, 847).
-- **Chip plan: unchanged.** The chip planner doesn't use the `proj_gw` weeks: it scales next GW's xPts by each later fixture's difficulty (`chip_planner.project_gw_points`). The scale changes the Transfer Planner's 5-GW gains only. Switching the chip planner to the weekly projections is a Phase 3 to-do.
+- **Chip plan: unchanged when this was written.** The chip planner then scaled next GW's xPts by each later fixture's difficulty, so the scale changed the Transfer Planner's 5-GW gains only. Since Phase 3 (`00f41c0`, 17 Dec) it uses the `proj_gw` weeks: `chip_planner.project_gw_points` takes `proj_gw{n}` when the data has it, the difficulty scaling only as a fallback, so the scale now reaches the chip plan too.
 - The GW+4 tracking reference (a within-position ranking) doesn't move with a constant scale; its predicted / actual should now sit near 1.00.
 
 ## Season Tracker range

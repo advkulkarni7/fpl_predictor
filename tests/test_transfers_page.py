@@ -125,7 +125,8 @@ def test_why_rows_give_each_gw_its_fixture_and_points_with_blanks_as_zero():
     fixtures = [{"event": 17, "team_h": 1, "team_a": 2, "team_h_difficulty": 2, "team_a_difficulty": 4},
                 {"event": 19, "team_h": 3, "team_a": 1, "team_h_difficulty": 3, "team_a_difficulty": 3}]
     rows = tv.why_rows(row, {17: "expected_pts", 18: "proj_gw18", 19: "proj_gw19"}, fixtures, {2: "CHE", 3: "ARS"})
-    assert rows == [{"gw": 17, "fixture": "CHE (H)", "pts": 4.3}, {"gw": 18, "fixture": "No game", "pts": 3.0},
+    # batch 4 (audit A4-04): the points unrounded (why_html rounds each week, and the total once)
+    assert rows == [{"gw": 17, "fixture": "CHE (H)", "pts": 4.26}, {"gw": 18, "fixture": "No game", "pts": 3.0},
                     {"gw": 19, "fixture": "ARS (A)", "pts": 0.0}]
 
 
@@ -134,7 +135,8 @@ def test_why_html_totals_add_up_as_shown():
     i = [{"gw": 17, "fixture": "ARS (A)", "pts": 5.1}, {"gw": 18, "fixture": "LIV (H)", "pts": 3.9}]
     h = ui_html.why_html(("<svg></svg>", "Saka", "Starts 90% next GW"), ("<svg></svg>", "Palmer", "Starts 85% next GW"), o, i)
     assert "CHE (H) <b>4.3</b>" in h and "No game <b>0.0</b>" in h and "<b>4.3</b></td><td><b>9.0</b>" in h
-    assert ">2\u00a0GWs<" in h and "Starts 85% next GW" in h and "\n" not in h
+    # batch 4 (audit A4-04): the total's row has an ⓘ (a total is the unrounded weeks', rounded once)
+    assert ">2\u00a0GWs\u00a0&#9432;<" in h and "Starts 85% next GW" in h and "\n" not in h
 
 
 # ── renderers ──────────────────────────────────────────────────────────────────────────────────────

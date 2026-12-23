@@ -13,7 +13,8 @@ import planner
 
 
 @pytest.mark.parametrize("address,cloud", [
-    ("https://fplanalytics.streamlit.app/~/+/", True), ("https://fplanalytics-staging.streamlit.app/", True),
+    # batch 4: the staging app's address is fplanalytics-stage
+    ("https://fplanalytics.streamlit.app/~/+/", True), ("https://fplanalytics-stage.streamlit.app/", True),
     ("fplanalytics.streamlit.app", True), ("fplanalytics.streamlit.app:443", True),
     ("http://localhost:8501/", False), ("localhost:8622", False), ("http://127.0.0.1:8501", False),
     ("https://streamlit.app", False), ("https://fpl.streamlit.app.example.com/", False), ("https://example.com/", False),

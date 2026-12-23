@@ -975,7 +975,7 @@ def wildcard_call(result: dict | None, expiry: int) -> tuple[str, str]:
             return "Let it expire", let_expire_text({"gw": over["gw"], "plan": g})
         return f"Play GW{over['gw']}", f"{plan_gain_text(g)} against not playing it before it expires after GW{expiry}"
     if plan is None or no_wc is None:
-        return "Hold", "Planned on the Transfer Planner"
+        return "Hold", "Planned on Transfers"
     n = len(plan.weeks)
     keep = (f"; keeping it counts as +{chip_planner.WILDCARD_HOLD_VALUE:g}"
             if _hold_value("Wildcard", expiry, plan.weeks[-1].gw, plan.first.gw) else "")
@@ -1142,10 +1142,7 @@ def transfer_call(result: dict, free_transfers: int, names: dict) -> tuple[str, 
         reasons.append(f"{diff} over {n} GWs: closer than the projections can tell apart, so either is "
                        "fine. The plan shown is the planner's pick.")
     elif result.get("close") and call != "wildcard":
-        if result.get("precise", True):
-            label = "BORDERLINE"
-            reasons.append("The plans are within the planner's precision: your call.")
-        else:
-            label = "CLOSE CALL"
-            reasons.append("Too close for the quick check: the Transfer Planner settles it.")
+        # (a quick check's wording went in batch 4, audit A14-12: the app's one caller, plan_team, always solves precisely)
+        label = "BORDERLINE"
+        reasons.append("The plans are within the planner's precision: your call.")
     return label, reasons

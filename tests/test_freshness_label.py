@@ -40,16 +40,22 @@ def test_top_bar_says_waiting_when_the_data_predates_the_last_deadline(before_de
     import re
     import shutil
 
-    import requests
     from streamlit.testing.v1 import AppTest
 
+    import ui_html
     from conftest import ROOT, TEAM_ID
+    # batch 4 (audit A1-01): this skipped on most days (no real deadline in the last 29 h). The app now sees FPL's
+    # events plus one deadline 2 h before its own clock, so a run made before that deadline is 2.5 h old: waiting,
+    # not stale, on any day. The events the app passes are checked to be FPL's.
+    seen = []
+
+    def recent_deadline(events, now):
+        seen.append(events)
+        return last_passed_deadline(list(events or []) + [{"id": 0, "deadline_time": (now - timedelta(hours=2))
+                                                           .isoformat()}], now)
+    monkeypatch.setattr(ui_html, "last_passed_deadline", recent_deadline)
     now = datetime.now(timezone.utc)
-    events = requests.get("https://fantasy.premierleague.com/api/bootstrap-static/", timeout=30).json()["events"]
-    deadline = last_passed_deadline(events, now)
-    if deadline is None or now - deadline > timedelta(hours=29):
-        pytest.skip("no deadline in the last 29 h: data made before it would be stale, not waiting")
-    made = deadline - timedelta(minutes=30) if before_deadline else now - timedelta(minutes=1)
+    made = now - timedelta(hours=2, minutes=30) if before_deadline else now - timedelta(minutes=1)
     d = tmp_path / "data"
     shutil.copytree(ROOT / "data", d)
     meta = json.loads((d / "pipeline_meta.json").read_text(encoding="utf-8"))
@@ -61,6 +67,7 @@ def test_top_bar_says_waiting_when_the_data_predates_the_last_deadline(before_de
     at.session_state["entry_gate_done"] = True
     at.run()
     assert not at.exception, [str(e.value) for e in at.exception]
+    assert seen and all(e.get("deadline_time") for e in seen[0]) and len(seen[0]) >= 38   # FPL's 38 GWs
     text = " ".join(str(m.value) for m in at.markdown)
     word = "Waiting for new projections" if before_deadline else "Projections fresh"
     assert re.search(rf"{word} \u00b7 updated (\d+h )?\d+m ago", text), text[:300]

@@ -42,7 +42,7 @@ import time
 # ── what passes (the design brief and the layout check) ─────────────────────────────────────────────
 PALETTE = ("#0F1B33", "#17284D", "#2B3D66", "#3A4E7C", "#F3F6FB", "#A9B6CF", "#FFD45C", "#FFE48F", "#FF9F5A", "#FFB98A",
            # FPL's fixture difficulty colours (floodlit.FDR_COLOURS), the fixture grid's cells
-           "#375523", "#01FC7A", "#E7E7E7", "#FF1751", "#80072D", "#FFFFFF")
+           "#375523", "#01FC7A", "#E7E7E7", "#E8003A", "#80072D", "#FFFFFF")   # band 4 darker: batch 4, A11-03
 PALETTE_TOLERANCE = 18      # summed RGB difference still counted as the palette colour (anti-aliasing, blends)
 TYPE_SCALE_PX = (13, 15, 16, 22, 32)   # labels, card titles, body, big numbers, page title
 TYPE_TOLERANCE_PX = 0.2     # a computed size this close to a scale size is it (0.96 rem = 15.36 px is not 15)

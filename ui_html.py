@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from transfer_maths import HORIZON_GWS
@@ -37,6 +37,27 @@ def freshness_label(created_at: datetime, now: datetime, last_deadline: datetime
     if last_deadline is not None and created_at < last_deadline <= now:
         return f"Waiting for new projections \u00b7 {age}", "waiting"
     return f"Projections fresh \u00b7 {age}", "fresh"
+
+
+PENDING_CHIP_CAVEAT = "(unless you've played a Wildcard or Free Hit this GW)"
+
+
+def pending_transfers_text(moves: list[str], gw: int, free_transfers: int, hit: int) -> str:
+    """The notice over every page when transfers are already made for the next GW: 'Includes the 1 transfer you've made
+    for GW17: Saka → Palmer. 0 free transfers left, −4 hit taken (unless …).' FPL's public data doesn't show a
+    Wildcard or Free Hit played for that GW before its deadline, so its moves count against free transfers here: the
+    caveat says so (audit A14-05)."""
+    n, ft = len(moves), int(free_transfers)
+    return (f"Includes the {n} transfer{'s' if n != 1 else ''} you've made for GW{int(gw)}: {', '.join(moves)}. "
+            f"{ft} free transfer{'s' if ft != 1 else ''} left" + (f", \u2212{int(hit)} hit taken" if hit else "")
+            + f" {PENDING_CHIP_CAVEAT}.")
+
+
+def link_word(text, limit: int = 20) -> str:
+    """Text from the page's URL quoted in a notice (Markdown): its letters and digits only, at most `limit`, so a
+    crafted link can't put a link or formatting in the app's words (audit A13-04). The player page's and the
+    entry screen's notices."""
+    return "".join(ch for ch in str(text or "") if ch.isalnum())[:limit]
 
 
 def safe_text(text) -> str:
@@ -410,10 +431,11 @@ def rows_html(rows: list[dict], columns: list[str], labels: dict | None = None, 
 
 
 def row_html(row: dict, title_col: str | None, rest: list[str], labels: dict, formats: dict) -> str:
-    """One phone row card (rows_html): its title, then the other columns as 'label value' pairs."""
+    """One phone row card (rows_html): its title, then the other columns as 'label value' pairs, a number never split
+    from its unit ('6 GWs' on one line: nowrap_units, audit A9-04)."""
     title = safe_text(cell_text(row.get(title_col), formats.get(title_col))) if title_col else ""
     kv = "".join(f"<span class='fl-kv'><span class='k'>{safe_text(labels.get(c, c))}</span> "
-                 f"{safe_text(cell_text(row.get(c), formats.get(c)))}</span>" for c in rest
+                 f"{safe_text(nowrap_units(cell_text(row.get(c), formats.get(c))))}</span>" for c in rest
                  if str(row.get(c) if row.get(c) is not None else "-").strip())   # an empty cell: no label alone
     return f"<div class='fl-row'><div class='fl-row-title'>{title}</div>{kv}</div>"
 
@@ -548,21 +570,27 @@ def close_call_text(chosen: str, alt: str, pts_gap: float, price_gap: float) -> 
 def why_html(out_side: tuple[str, str, str], in_side: tuple[str, str, str], out_rows: list[dict],
              in_rows: list[dict]) -> str:
     """'Why this transfer': the player out and the player in, each (shirt, name, start chance), and per GW of the
-    horizon each one's fixture and projected points, with the totals."""
+    horizon each one's fixture and projected points, with the totals: the unrounded weeks added and rounded once
+    (audit A4-04: the rounded weeks added gave 18.8 for his 18.9), so a total can be 0.1 off the weeks shown (its ⓘ)."""
     def head(side, tag):
         shirt, name, start = side
         return (f"<div class='fl-why-who'>{shirt}<span class='fl-side-text'><span class='fl-tag'>{tag}</span>"
                 f"<span class='fl-pname-sm'>{safe_text(name)}</span><span class='fl-small'>{safe_text(start)}</span></span></div>")
+    one = lambda x: f"{round(float(x), 1) + 0.0:.1f}"   # noqa: E731  never '-0.0'
     body = "".join(
-        f"<tr><th scope='row'>GW{int(o['gw'])}</th><td>{safe_text(o['fixture'])} <b>{float(o['pts']):.1f}</b></td>"
-        f"<td>{safe_text(i['fixture'])} <b>{float(i['pts']):.1f}</b></td></tr>" for o, i in zip(out_rows, in_rows))
-    tot = lambda rows: sum(float(r["pts"]) for r in rows)   # noqa: E731
+        f"<tr><th scope='row'>GW{int(o['gw'])}</th><td>{safe_text(o['fixture'])} <b>{one(o['pts'])}</b></td>"
+        f"<td>{safe_text(i['fixture'])} <b>{one(i['pts'])}</b></td></tr>" for o, i in zip(out_rows, in_rows))
+    tot = lambda rows: one(sum(float(r["pts"]) for r in rows))   # noqa: E731
     return (f"<div class='fpl-card fl-card fl-why'><div class='fl-why-heads'>{head(out_side, 'Out')}"
             f"<span class='fl-arrow' aria-hidden='true'>\u2192</span>{head(in_side, 'In')}</div>"
             f"<table><thead><tr><th scope='col'>GW</th><th scope='col'>{safe_text(out_side[1])}</th>"
             f"<th scope='col'>{safe_text(in_side[1])}</th></tr></thead><tbody>{body}</tbody>"
-            f"<tfoot><tr><th scope='row'>{len(out_rows)}\u00a0GWs</th><td><b>{tot(out_rows):.1f}</b></td>"
-            f"<td><b>{tot(in_rows):.1f}</b></td></tr></tfoot></table></div>")
+            f"<tfoot><tr><th scope='row' title='{safe_text(WHY_TOTAL_HELP)}'>{len(out_rows)}\u00a0GWs\u00a0&#9432;</th>"
+            f"<td><b>{tot(out_rows)}</b></td><td><b>{tot(in_rows)}</b></td></tr></tfoot></table></div>")
+
+
+WHY_TOTAL_HELP = ("Each week's projected points added before rounding, so a total can be 0.1 more or less than the "
+                  "rounded weeks above it added.")
 
 
 PHOTO_ASPECT = 110 / 140   # FPL's player photos are 110 x 140 px
@@ -592,12 +620,26 @@ def identity_html(picture: str, name: str, club: str, subtitle: str = "", logo: 
 # ── Home (step C, 20 Dec 2026) ───────────────────────────────────────────────────────────────────────
 
 def deadline_long_text(deadline: datetime, tz_name: str | None) -> str:
-    """'Deadline Saturday 26 December at 06:00' in the viewer's time zone (UTC, and said so, when unknown)."""
+    """'Deadline Saturday 26 December at 06:00 EST' in the viewer's time zone, named (zone_text: a shared screenshot
+    or a device set to another zone said nothing of it, audit A10-04); UTC when the zone is unknown. 'at 06:00 EST'
+    stays on one line (a 360 px phone wraps the line before it)."""
     try:
-        local, zone = deadline.astimezone(ZoneInfo(str(tz_name))), ""
+        local = deadline.astimezone(ZoneInfo(str(tz_name)))
     except (ZoneInfoNotFoundError, ValueError, TypeError):
-        local, zone = deadline.astimezone(timezone.utc), " UTC"
-    return f"Deadline {local:%A} {local.day} {local:%B} at {local:%H:%M}{zone}"
+        local = deadline.astimezone(timezone.utc)
+    return f"Deadline {local:%A} {local.day} {local:%B} at\u00a0{local:%H:%M}\u00a0{zone_text(local)}"
+
+
+def zone_text(local: datetime) -> str:
+    """A time's zone in a few letters: its short name ('GMT', 'EST', 'IST', 'UTC'), else its offset from UTC
+    ('UTC+4', 'UTC+5:30', 'UTC\u22123') for a zone whose short name is only a number."""
+    name = local.tzname() or ""
+    if name.isalpha():
+        return name
+    minutes = round((local.utcoffset() or timedelta(0)).total_seconds() / 60)
+    sign = "+" if minutes >= 0 else "\u2212"
+    h, m = divmod(abs(minutes), 60)
+    return f"UTC{sign}{h}" + (f":{m:02d}" if m else "")
 
 
 def move_row_html(out_shirt: str, out_name: str, out_start: str, in_shirt: str, in_name: str, in_start: str) -> str:

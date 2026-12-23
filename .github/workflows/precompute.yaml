@@ -2,7 +2,8 @@ name: FPL Precompute Pipeline
 
 on:
   schedule:
-    # Hourly at :23 (off the busy top of the hour). GitHub drops many scheduled runs (Dec 2026: 1-2 a
+    # GitHub's schedule: hourly at :23 (off the busy top of the hour); cron-job.org also starts runs at :23 and
+    # :53 (workflow_dispatch, from 22 Dec). GitHub drops many scheduled runs (Dec 2026: 1-2 a
     # day of the old 6-hourly ones were created, none failed), so the job is scheduled often and the
     # "Is a run due?" step decides: a deadline passed since the projections were made, something they
     # use changed (prices, status or chance of playing, fixtures newly played), a deadline within 3 h,
