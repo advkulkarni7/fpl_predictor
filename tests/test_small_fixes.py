@@ -6,9 +6,9 @@ import sys
 
 import pandas as pd
 import pytest
-import requests
 from streamlit.testing.v1 import AppTest
 
+import fpl_phase1_model as p1
 import fpl_phase2_fixtures as p2
 from conftest import ROOT, TEAM_ID, goto
 
@@ -61,13 +61,13 @@ def test_importing_modules_sets_up_no_file_logging(tmp_path):
 def test_refresh_refetches_only_this_users_team(monkeypatch, fresh_streamlit_cache):
     other = 1                                             # any other valid team
     calls = []
-    real_get = requests.get
+    real_get = p1._http_get
 
     def counting_get(url, *a, **kw):
         calls.append(url)
         return real_get(url, *a, **kw)
 
-    monkeypatch.setattr(requests, "get", counting_get)
+    monkeypatch.setattr(p1, "_http_get", counting_get)
 
     def session(team):
         at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)

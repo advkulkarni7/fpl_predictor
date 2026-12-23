@@ -4,22 +4,22 @@ import subprocess
 import sys
 
 import pytest
-import requests
 from streamlit.testing.v1 import AppTest
 
+import fpl_phase1_model as p1
 from conftest import ROOT, TEAM_ID, goto
 
 
 @pytest.mark.smoke
 def test_one_entry_history_fetch_per_load(monkeypatch, fresh_streamlit_cache):
     calls = []
-    real_get = requests.get
+    real_get = p1._http_get
 
-    def counting_get(url, *a, **kw):          # every FPL request ends here (p1._request_json too)
+    def counting_get(url, *a, **kw):          # every FPL request ends here (p1._request_json)
         calls.append(url)
         return real_get(url, *a, **kw)
 
-    monkeypatch.setattr(requests, "get", counting_get)
+    monkeypatch.setattr(p1, "_http_get", counting_get)
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True

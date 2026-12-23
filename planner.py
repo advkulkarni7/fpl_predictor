@@ -159,7 +159,8 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
                ft_end_value: float = FT_END_VALUE, time_limit: float = TIME_LIMIT_S,
                chip_weeks: dict[str, int | list[int]] | None = None, precise: bool = True,
                free_hit: dict[int, chip_planner.FreeHitPick] | None = None,
-               play: tuple[tuple[str, ...], int] | None = None) -> Plan | None:
+               play: tuple[tuple[str, ...], int] | None = None, relax: bool = False,
+               short: pd.DataFrame | None = None) -> Plan | float | None:
     """The best plan for the next `horizon` GWs. chips: {chip: last GW it can be played} for the chips
     you have; chip_weeks: {chip: the GW, or GWs, it may be played} (play it in one of them or hold it; a GW
     outside the horizon holds it); free_hit: {GW: the Free Hit squad} from chip_planner's schedule (made here
@@ -169,11 +170,13 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     least one, no hit), "roll" (none), "wildcard" (the Wildcard next GW) or "wc_later" (the Wildcard
     in the one later week chip_weeks allows). precise: stop within
     GAP_ABS points of the best plan, else within FAST_GAP (the plan's bound says how far it can be).
-    None if HiGHS is missing or no plan is feasible."""
+    relax: return only the most any such plan can score, the same model with every variable continuous (its LP
+    relaxation, ~0.1 s: PlacementSearch). short: the shortlist (shortlist(squad, pool, the horizon's columns)) when
+    the caller has it (plan_team makes it once for all its solves). None if HiGHS is missing or no plan is feasible."""
     try:
         import pulp
         gaps = {"gapRel": 0.0, "gapAbs": GAP_ABS} if precise else {"gapRel": FAST_GAP, "gapAbs": GAP_ABS}
-        solver = pulp.HiGHS(msg=False, timeLimit=time_limit, threads=1, **gaps)
+        solver = pulp.HiGHS(msg=False, timeLimit=time_limit, threads=1, **({"mip": False} if relax else gaps))
         if not solver.available():
             raise ImportError("highspy")
     except ImportError as exc:
@@ -183,7 +186,7 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
     t0 = time.time()
     wk = week_columns(squad, next_gw, horizon)
     gws = sorted(wk)
-    sl = shortlist(squad, pool, list(wk.values())).reset_index(drop=True)
+    sl = (shortlist(squad, pool, list(wk.values())) if short is None else short).reset_index(drop=True)
     n = len(sl)
     P, T = range(n), range(len(gws))
     pos = sl["position"].tolist()
@@ -315,6 +318,8 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
         # PuLP 3.3 has no status for some HiGHS stops (e.g. kMemoryLimit) and raises KeyError: no plan
         log.warning("Planner: %s plan stopped by the solver (%s)", week1, exc)
         return None
+    if relax:
+        return float(pulp.value(m.objective)) if pulp.LpStatus[m.status] == "Optimal" else None
     if pulp.LpStatus[m.status] != "Optimal" and m.sol_status <= 0:
         log.warning("Planner: no plan (%s)", pulp.LpStatus[m.status])
         return None
@@ -620,9 +625,142 @@ def _move_waits(with_chip: Plan, without: Plan, gw: int) -> str:
     return f"{what} {verb} a week" if later[0] == gw + 1 else f"{what} {verb} until GW{later[0]}"
 
 
+BOUND_EPS = 0.01          # a plan is ruled out only when its bound is this far below the best plan it must beat (the
+                          # solver's tolerances), so ruling one out never changes the result
+PLAYED, LET = ("let_go", False), ("let_go", True)
+
+
+def placement_groups(pl: dict[str, int], let_go: list[dict[str, int]]) -> tuple[tuple, ...]:
+    """The groups best_chip_placement takes a best plan from that this placement is in: played (PLAYED) or let expire
+    (LET), and with or without each FT chip ((chip, True / False): each one's gain)."""
+    return (("let_go", pl in let_go),) + tuple((c, c in pl) for c in FT_CHIPS)
+
+
+class PlacementSearch:
+    """The placements' plans best_chip_placement reads, solved only as far as they can change its result. The full
+    search solves every placement (to FAST_GAP when there are more than SHORTLIST_ALL, else precisely), solves again
+    precisely each quick plan not already within GAP_ABS whose bound reaches the best quick plan of a group it's in,
+    then takes the best plan of a few groups: played (the pick), let expire (only when it beats the pick by
+    EXPIRE_MARGIN), without each FT chip the pick plays (its gain), and with the Wildcard when the pick has none.
+    Here a plan is solved only when it could be the best of one of those: no plan of a placement scores more than its
+    LP relaxation (plan_weeks' relax, ~0.1 s) or its quick solve's bound, so one below the best plan already found is
+    never that group's best. Whether a quick plan would be solved again is worked out from the other plans' bounds the
+    same way. The plans returned (run) give best_chip_placement the full search's result; the time saved is in the
+    plans never solved. solve(placement, "relax" | "quick" | "precise") -> float | Plan | None."""
+
+    def __init__(self, pls: list[dict[str, int]], let_go: list[dict[str, int]], quick: bool, solve,
+                 threads: int = PLACEMENT_THREADS):
+        self.pls, self.quick, self.solve, self.threads = pls, quick, solve, threads
+        self.keys = [placement_groups(pl, let_go) for pl in pls]
+        self.lp: list[float] = []
+        self.q: dict[int, Plan | None] = {}       # quick solves (FAST_GAP)
+        self.f: dict[int, Plan | None] = {}       # each placement's plan as the full search ends with it
+        self.solves = {"relax": 0, "quick": 0, "precise": 0}
+
+    def members(self, k: tuple) -> list[int]:
+        return [i for i in range(len(self.pls)) if k in self.keys[i]]
+
+    def bound(self, i: int) -> float:
+        """The most i's plan can score: its plan's own score once known, else its quick solve's bound, else its LP's."""
+        for d, val in ((self.f, lambda p: p.objective), (self.q, lambda p: p.bound)):
+            if i in d:
+                return float("-inf") if d[i] is None else val(d[i])
+        return self.lp[i]
+
+    def final(self, i: int) -> list[tuple[str, int]]:
+        """Settle i's plan if what is known allows (self.f), else the solves that would: [(how, placement)]."""
+        if i in self.f:
+            return []
+        if not self.quick:
+            return [("precise", i)]
+        if i not in self.q:
+            return [("quick", i)]
+        p = self.q[i]
+        if p is None or p.precise:
+            self.f[i] = p
+            return []
+        wants: list[tuple[str, int]] = []
+        for k in self.keys[i]:     # solved again iff its bound reaches the best quick plan of a group it's in
+            rivals = [y for y in self.members(k) if y != i]
+            if any(self.q.get(y) is not None and self.q[y].objective > p.bound for y in rivals):
+                continue
+            unknown = [y for y in rivals if y not in self.q and self.lp[y] > p.bound - BOUND_EPS]
+            if not unknown:
+                return [("precise", i)]
+            wants += [("quick", y) for y in unknown]
+        if not wants:
+            self.f[i] = p
+        return wants
+
+    def best(self, k: tuple) -> tuple[int | None, list[tuple[str, int]]]:
+        """(group k's best plan, the first one on a tie as max takes it; [] ) once settled, else (None, the solves
+        it waits on)."""
+        while True:
+            mem = self.members(k)
+            known = [i for i in mem if i in self.f and self.f[i] is not None]
+            top = max(known, key=lambda i: (self.f[i].objective, -i), default=None)
+            floor = self.f[top].objective - BOUND_EPS if top is not None else float("-inf")
+            open_ = sorted((i for i in mem if i not in self.f and self.bound(i) >= floor), key=lambda i: -self.bound(i))
+            if not open_:
+                return top, []
+            wants: list[tuple[str, int]] = []
+            for i in open_:
+                w = self.final(i)
+                if not w:
+                    break             # settled without a solve: look again
+                wants += w
+            else:
+                return None, list(dict.fromkeys(wants))
+
+    def wants(self) -> list[tuple[str, int]]:
+        """The solves best_chip_placement's result still waits on (pick_placement, then each FT chip's gain), [] when
+        none."""
+        played, w = self.best(PLAYED)
+        if w:
+            return w
+        pv = plan_value(self.f[played]) if played is not None else None
+        let = None
+        if self.members(LET) and (pv is None or max(self.bound(i) for i in self.members(LET))
+                                  >= pv + EXPIRE_MARGIN - BOUND_EPS):
+            let, w = self.best(LET)
+            if w:
+                return w
+        wins = let is not None and (pv is None or plan_value(self.f[let]) > pv + EXPIRE_MARGIN)
+        placed = self.pls[let] if wins else self.pls[played] if played is not None else None
+        if placed is None:
+            return []
+        gone = {c for c in self.pls[played] if c in FT_CHIPS and c not in placed} if wins and played is not None \
+            else set()
+        out: list[tuple[str, int]] = []
+        for c in FT_CHIPS:
+            if c in placed:
+                out += self.best((c, False))[1]
+            elif (c == "Wildcard" or c in gone) and not (played is not None and c in self.pls[played]):
+                out += self.best((c, True))[1]
+        return list(dict.fromkeys(out))
+
+    def run(self) -> list[tuple[dict[str, int], Plan]]:
+        """[(placement, its plan)] for the placements settled, in their order: what best_chip_placement reads."""
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=self.threads) as ex:      # HiGHS runs outside the GIL
+            self.lp = [float("inf") if b is None else b for b in ex.map(lambda pl: self.solve(pl, "relax"), self.pls)]
+            self.solves["relax"] = len(self.pls)
+            while batch := sorted(self.wants(), key=lambda w: -self.bound(w[1]))[:self.threads]:
+                for (how, i), p in zip(batch, ex.map(lambda w: self.solve(self.pls[w[1]], w[0]), batch)):
+                    self.solves[how] += 1
+                    if how == "quick":
+                        if p is not None:     # within GAP_ABS of its bound: not solved again
+                            p.precise = p.precise or p.bound - p.objective <= GAP_ABS
+                        self.q[i] = p
+                    else:                     # a precise re-solve that fails keeps the quick plan
+                        self.f[i] = p if p is not None or not self.quick else self.q[i]
+        return [(self.pls[i], self.f[i]) for i in sorted(self.f) if self.f[i] is not None]
+
+
 def best_chip_placement(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
                         chips: dict[str, int], next_gw: int, weeks: dict, placements: list[dict[str, int]],
-                        free_hit: dict | None = None, let_go: list[dict[str, int]] = ()
+                        free_hit: dict | None = None, let_go: list[dict[str, int]] = (),
+                        short: pd.DataFrame | None = None
                         ) -> tuple[dict[str, int], dict[str, int], dict[str, dict], dict[str, Plan]] | None:
     """pick_placement over every placement's best plan (plan_weeks, precise, next GW free, a Wildcard that doesn't
     expire kept): each placement's transfers re-solved around its chip weeks, the chips' gains in the plan's
@@ -630,36 +768,19 @@ def best_chip_placement(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, fr
     expire {chip: GW}, {chip: {"gw", "pts", "why"}}: each Free Hit's or Wildcard's gain over the plan against the
     best plan without it (plan_value), played or let expire, {chip: that best plan without it} for the chips
     played). An expiring Wildcard the placement leaves out (let expire, or its weeks went to chips that score more)
-    is let expire at its best plan's week. None if none is feasible."""
-    from concurrent.futures import ThreadPoolExecutor
+    is let expire at its best plan's week. None if none is feasible. Only the plans this reads are solved
+    (PlacementSearch: ~half of them for four chips over GW17-19, the same result)."""
     # every chip held but the placement's and the fixed weeks' (one left out of a placement isn't played anywhere)
     held = {**{c: [] for c in chips}, **weeks, **({"Wildcard": []} if "Wildcard" in weeks else {})}
     let_go = [pl for pl in let_go if pl not in placements]
-
-    def solve(pl: dict[str, int], fine: bool = True) -> tuple[dict[str, int], Plan | None]:
-        return pl, plan_weeks(squad, pool, bank, free_transfers, chips, next_gw, chip_weeks={**held, **pl},
-                              free_hit=free_hit, play=(tuple(pl), len(pl)), precise=fine)
-
-    def solve_all(pls: list[dict[str, int]], fine: bool) -> list[tuple[dict[str, int], Plan]]:
-        with ThreadPoolExecutor(max_workers=PLACEMENT_THREADS) as ex:      # HiGHS runs outside the GIL
-            return [(pl, p) for pl, p in ex.map(lambda pl: solve(pl, fine), pls) if p is not None]
-    if len(placements) + len(let_go) <= SHORTLIST_ALL:
-        done = solve_all(placements + let_go, True)
-    else:
-        # Quick solves (FAST_GAP) of every placement; one whose quick solve isn't already within GAP_ABS of its best
-        # (its bound) is solved again precisely only if that bound reaches the best quick plan of a group that
-        # decides: played, let expire, with and without each FT chip (its gain). The others can't change the pick.
-        quick = solve_all(placements + let_go, False)
-        for _, p in quick:
-            p.precise = p.precise or p.bound - p.objective <= GAP_ABS
-        groups = [[x for x in quick if (x[0] in let_go) == grp] for grp in (False, True)] \
-            + [[x for x in quick if (c in x[0]) == has] for c in FT_CHIPS for has in (True, False)]
-        again: list[dict[str, int]] = []
-        for rows in groups:
-            top = max((p.objective for _, p in rows), default=float("inf"))
-            again += [pl for pl, p in rows if not p.precise and p.bound >= top and pl not in again]
-        fine = solve_all(again, True)
-        done = [next((x for x in fine if x[0] == pl), (pl, p)) for pl, p in quick]
+    search = PlacementSearch(placements + let_go, let_go, len(placements) + len(let_go) > SHORTLIST_ALL,
+                             lambda pl, how: plan_weeks(squad, pool, bank, free_transfers, chips, next_gw,
+                                                        chip_weeks={**held, **pl}, free_hit=free_hit,
+                                                        play=(tuple(pl), len(pl)), precise=how == "precise",
+                                                        relax=how == "relax", short=short))
+    done = search.run()
+    log.info("Chip placement search: %d placements, %d solved quickly, %d precisely", len(search.pls),
+             search.solves["quick"], search.solves["precise"])
     scored = lambda grp: [(pl, p.objective, plan_value(p)) for pl, p in done if (pl in let_go) == grp]
     picked = pick_placement(scored(False), scored(True))
     if picked is None:
@@ -703,6 +824,7 @@ def plan_team(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfe
     have = team_chips(chip_info) if use_chips else {}
     weeks = scheduled_chip_weeks(chip_plan, have, next_gw)
     expiring = expiring_chips(have, sorted(week_columns(squad, next_gw)))
+    short = shortlist(squad, pool, list(week_columns(squad, next_gw).values()))   # the same for every solve below
     play = expiring_play(chip_plan, expiring)
     free_hit = (chip_plan or {}).get("free_hit")
     gone: dict[str, int] = {}
@@ -719,7 +841,7 @@ def plan_team(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfe
         best = best_chip_placement(squad, pool, bank, free_transfers, chips, next_gw,
                                    {**fixed, **({"Wildcard": weeks["Wildcard"]} if wc_own else {})},
                                    chip_placements(expiring, play, blocked, chip_plan), free_hit,
-                                   let_go_placements(expiring, play, blocked, chip_plan))
+                                   let_go_placements(expiring, play, blocked, chip_plan), short)
         if best is not None:
             placed, gone, gains, without = best
             weeks = {c: g for c, g in weeks.items() if c not in expiring} | placed
@@ -734,7 +856,7 @@ def plan_team(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfe
     # a Wildcard the search places next GW: its plan is the Wildcard plan (the same model), not solved again
     given = {"wildcard": without["_chosen"]} if weeks.get("Wildcard") == int(next_gw) and "_chosen" in without else None
     result = roll_or_use(squad, pool, bank, free_transfers, {c: have[c] for c in weeks}, next_gw, chip_weeks=weeks,
-                         free_hit=free_hit, play=play, given=given)
+                         free_hit=free_hit, play=play, given=given, short=short)
     if result is not None:
         result.update({k: v for k, v in (("let_expire", gone), ("chip_gain", gains)) if v})
         if "Wildcard" in without:

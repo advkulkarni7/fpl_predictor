@@ -3,9 +3,9 @@ fetches all of it again at once; a finished GW's picks and points stay cached a 
 import ast
 
 import pytest
-import requests
 from streamlit.testing.v1 import AppTest
 
+import fpl_phase1_model as p1
 from conftest import ROOT, TEAM_ID, goto
 
 OWN_DATA = ("cached_entry_history", "_cached_entry", "cached_transfers", "load_all_data", "_recent_pick_answer")
@@ -47,13 +47,13 @@ def test_own_data_is_kept_five_minutes_and_refresh_is_in_its_key():
 @pytest.mark.smoke
 def test_refresh_fetches_all_your_own_data_again(monkeypatch, fresh_streamlit_cache):
     calls = []
-    real_get = requests.get
+    real_get = p1._http_get
 
     def counting_get(url, *a, **kw):
         calls.append(url)
         return real_get(url, *a, **kw)
 
-    monkeypatch.setattr(requests, "get", counting_get)
+    monkeypatch.setattr(p1, "_http_get", counting_get)
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID
     at.session_state["entry_gate_done"] = True

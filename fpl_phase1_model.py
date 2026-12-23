@@ -15,6 +15,7 @@ FPL Analytics: FPL API access, the per-player history cache and the old XGBoost 
 import os
 import sys
 import json
+import http.cookiejar
 import logging
 import requests
 import pandas as pd
@@ -76,6 +77,17 @@ API_TIMEOUT_SECONDS = 15
 API_REQUEST_RETRIES = 2
 API_RETRY_BACKOFF_SECONDS = 1.5
 
+# One pool of connections for every FPL call (_http_get): a new connection to FPL costs ~0.4 s, a reused one ~0.05 s,
+# and a page's first load makes 6 (Home) to 30+ (Season) calls. Stateless as requests.get was: it keeps no cookies.
+_SESSION = requests.Session()
+_SESSION.mount("https://", requests.adapters.HTTPAdapter(pool_connections=2, pool_maxsize=16))
+_SESSION.cookies.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
+
+
+def _http_get(url: str, timeout: float) -> requests.Response:
+    """GET url on the shared connections (tests count FPL calls here)."""
+    return _SESSION.get(url, timeout=timeout)
+
 # ─────────────────────────────────────────
 # 1. API HELPERS
 # ─────────────────────────────────────────
@@ -104,7 +116,7 @@ def _request_json(
     last_exc: Exception | None = None
     for attempt in range(retries + 1):
         try:
-            response = requests.get(url, timeout=timeout)
+            response = _http_get(url, timeout)
             response.raise_for_status()
             return response.json()
         except requests.exceptions.RequestException as exc:
