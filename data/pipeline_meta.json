@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T17:53:58.056308+00:00",
+  "generated_at": "2026-12-23T19:23:56.792666+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -164,7 +164,7 @@
   "row_count_history": 10636,
   "inputs_fingerprint": {
     "prices": "46258a2e45f3cec9",
-    "status": "8d6d3d69d96169a0",
+    "status": "bf0af3f7309ee5e7",
     "played": "5c514f03c26a52d9",
     "played_count": 160
   },
@@ -178,11 +178,11 @@
   "fixture_details": {
     "rows": 2478,
     "players": 431,
-    "bytes": 382583,
+    "bytes": 382581,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-23T17:53:58.093364+00:00"
+    "at": "2026-12-23T19:23:56.816686+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -191,7 +191,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-23T17:53:58.105929+00:00"
+    "at": "2026-12-23T19:23:56.826080+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -228,9 +228,9 @@
     "tokens_24h": 4926
   },
   "projections_check": {
-    "at": "2026-12-23T18:23:23.503819+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 0.5 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2026-12-23T19:23:15.654422+00:00",
+    "redo": true,
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
