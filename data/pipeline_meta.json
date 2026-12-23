@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T00:24:02.559548+00:00",
+  "generated_at": "2026-12-23T06:24:02.915974+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,11 +20,11 @@
     "odds_source": "the-odds-api",
     "fixtures_with_odds": 21,
     "odds_api": {
-      "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
-      "credits_left": 494,
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 493,
       "credits_last": 1,
-      "last_call": "2026-12-22T22:11:07.211899+00:00"
+      "last_call": "2026-12-23T06:23:53.023745+00:00"
     },
     "odds_checks": {
       "used": 21,
@@ -183,20 +183,20 @@
   "fixture_details": {
     "rows": 2476,
     "players": 431,
-    "bytes": 382511,
+    "bytes": 382461,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-23T00:24:02.593021+00:00"
+    "at": "2026-12-23T06:24:02.948155+00:00"
   },
   "photos": {
-    "photos_checked": 686,
-    "full_check": true,
+    "photos_checked": 0,
+    "full_check": false,
     "last_full_check": "2026-12-23T00:24:02.603616+00:00",
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-23T00:24:08.301851+00:00"
+    "at": "2026-12-23T06:24:02.959174+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -233,9 +233,9 @@
     "tokens_24h": 2499
   },
   "projections_check": {
-    "at": "2026-12-23T00:23:16.584695+00:00",
+    "at": "2026-12-23T06:23:15.494286+00:00",
     "redo": true,
-    "reason": "since the last projections: player prices changed",
-    "check": "player prices changed since the last projections"
+    "reason": "data is 6.0 h old",
+    "check": "no change since the last projections"
   }
 }

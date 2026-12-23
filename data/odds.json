@@ -1,10 +1,10 @@
 {
- "fetched_at": "2026-12-23T00:23:52.823630+00:00",
+ "fetched_at": "2026-12-23T06:23:53.023745+00:00",
  "next_gw": 17,
  "odds_api": {
-  "last_call": "2026-12-22T22:11:07.211899+00:00",
-  "credits_left": 494,
-  "credits_used": 6,
+  "last_call": "2026-12-23T06:23:53.023745+00:00",
+  "credits_left": 493,
+  "credits_used": 7,
   "credits_last": 1,
   "rows": [
    {
@@ -13,12 +13,12 @@
     "team_h": 2,
     "team_a": 13,
     "kickoff": "2026-12-26T12:30:00Z",
-    "p_home": 0.4294913852400725,
-    "p_draw": 0.27758809766564674,
-    "p_away": 0.2929205170942807,
+    "p_home": 0.4309579680582243,
+    "p_draw": 0.27656059289373813,
+    "p_away": 0.29248143904803764,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Tottenham Hotspur",
@@ -26,12 +26,12 @@
     "team_h": 19,
     "team_a": 3,
     "kickoff": "2026-12-26T15:00:00Z",
-    "p_home": 0.4297854960525124,
-    "p_draw": 0.26800177624723953,
-    "p_away": 0.30221272770024815,
+    "p_home": 0.4283785559866722,
+    "p_draw": 0.2676798024353663,
+    "p_away": 0.3039416415779616,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Ipswich Town",
@@ -39,12 +39,12 @@
     "team_h": 12,
     "team_a": 4,
     "kickoff": "2026-12-26T15:00:00Z",
-    "p_home": 0.21110569529932982,
-    "p_draw": 0.23126175726109016,
-    "p_away": 0.55763254743958,
+    "p_home": 0.21072178549286497,
+    "p_draw": 0.23094725255870643,
+    "p_away": 0.5583309619484286,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Fulham",
@@ -52,12 +52,12 @@
     "team_h": 10,
     "team_a": 5,
     "kickoff": "2026-12-26T15:00:00Z",
-    "p_home": 0.24140794103623903,
-    "p_draw": 0.2589054795174556,
-    "p_away": 0.4996865794463054,
+    "p_home": 0.24120270036750072,
+    "p_draw": 0.25919565208358836,
+    "p_away": 0.4996016475489108,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Everton",
@@ -65,12 +65,12 @@
     "team_h": 9,
     "team_a": 20,
     "kickoff": "2026-12-26T15:00:00Z",
-    "p_home": 0.513273962557198,
-    "p_draw": 0.2746234111433059,
-    "p_away": 0.21210262629949606,
+    "p_home": 0.5136765071147664,
+    "p_draw": 0.27378009275633247,
+    "p_away": 0.2125434001289012,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Hull City",
@@ -78,12 +78,12 @@
     "team_h": 11,
     "team_a": 14,
     "kickoff": "2026-12-26T17:30:00Z",
-    "p_home": 0.16528338735777698,
-    "p_draw": 0.21219949012703263,
-    "p_away": 0.6225171225151904,
+    "p_home": 0.16481053782290048,
+    "p_draw": 0.212617654196004,
+    "p_away": 0.6225718079810955,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Newcastle United",
@@ -91,12 +91,12 @@
     "team_h": 17,
     "team_a": 15,
     "kickoff": "2026-12-26T20:00:00Z",
-    "p_home": 0.25077630481065094,
-    "p_draw": 0.2347444700110953,
-    "p_away": 0.5144792251782537,
+    "p_home": 0.2502083341586905,
+    "p_draw": 0.23480946971002487,
+    "p_away": 0.5149821961312846,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Coventry City",
@@ -104,12 +104,12 @@
     "team_h": 7,
     "team_a": 6,
     "kickoff": "2026-12-27T14:00:00Z",
-    "p_home": 0.20580071415680537,
-    "p_draw": 0.21921303576879353,
-    "p_away": 0.5749862500744013,
+    "p_home": 0.20442269680213915,
+    "p_draw": 0.22091548111489043,
+    "p_away": 0.5746618220829705,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Manchester United",
@@ -117,12 +117,12 @@
     "team_h": 16,
     "team_a": 18,
     "kickoff": "2026-12-27T16:30:00Z",
-    "p_home": 0.45244410699690896,
-    "p_draw": 0.2547476191929924,
-    "p_away": 0.2928082738100985,
+    "p_home": 0.45327306841651954,
+    "p_draw": 0.2540874557717095,
+    "p_away": 0.29263947581177085,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 20
+    "bookmakers": 19
    },
    {
     "home": "Crystal Palace",
@@ -130,12 +130,12 @@
     "team_h": 8,
     "team_a": 1,
     "kickoff": "2026-12-27T19:00:00Z",
-    "p_home": 0.1426512471971162,
-    "p_draw": 0.19974757180090905,
-    "p_away": 0.6576011810019746,
+    "p_home": 0.1424319441637055,
+    "p_draw": 0.19881337809430022,
+    "p_away": 0.6587546777419944,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 19
+    "bookmakers": 18
    },
    {
     "home": "Tottenham Hotspur",
@@ -143,12 +143,12 @@
     "team_h": 19,
     "team_a": 5,
     "kickoff": "2026-12-29T19:30:00Z",
-    "p_home": 0.3706158911619707,
-    "p_draw": 0.2657596040693346,
-    "p_away": 0.3636245047686947,
+    "p_home": 0.3704515469676468,
+    "p_draw": 0.2668658922554858,
+    "p_away": 0.3626825607768674,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 17
+    "bookmakers": 16
    },
    {
     "home": "Hull City",
@@ -156,12 +156,12 @@
     "team_h": 11,
     "team_a": 13,
     "kickoff": "2026-12-29T19:30:00Z",
-    "p_home": 0.19660494706300086,
-    "p_draw": 0.2593039335204584,
-    "p_away": 0.5440911194165408,
+    "p_home": 0.19655343685864501,
+    "p_draw": 0.2592293829404818,
+    "p_away": 0.5442171802008731,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 17
+    "bookmakers": 16
    },
    {
     "home": "Everton",
@@ -169,12 +169,12 @@
     "team_h": 9,
     "team_a": 15,
     "kickoff": "2026-12-29T20:15:00Z",
-    "p_home": 0.20647547506098177,
-    "p_draw": 0.22943188115155871,
-    "p_away": 0.5640926437874595,
+    "p_home": 0.2067374752238045,
+    "p_draw": 0.22927036367392942,
+    "p_away": 0.563992161102266,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 17
+    "bookmakers": 16
    },
    {
     "home": "Fulham",
@@ -182,12 +182,12 @@
     "team_h": 10,
     "team_a": 1,
     "kickoff": "2026-12-30T19:30:00Z",
-    "p_home": 0.18404589128601856,
-    "p_draw": 0.23240996607582526,
-    "p_away": 0.5835441426381562,
+    "p_home": 0.184482339524579,
+    "p_draw": 0.2323777009941694,
+    "p_away": 0.5831399594812516,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 16
+    "bookmakers": 15
    },
    {
     "home": "Crystal Palace",
@@ -195,12 +195,12 @@
     "team_h": 8,
     "team_a": 3,
     "kickoff": "2026-12-30T19:30:00Z",
-    "p_home": 0.26497021297495843,
-    "p_draw": 0.24921962861226127,
-    "p_away": 0.48581015841278025,
+    "p_home": 0.26553891080795283,
+    "p_draw": 0.2489895927682491,
+    "p_away": 0.485471496423798,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 16
+    "bookmakers": 15
    },
    {
     "home": "Coventry City",
@@ -208,12 +208,12 @@
     "team_h": 7,
     "team_a": 4,
     "kickoff": "2026-12-30T19:30:00Z",
-    "p_home": 0.2478451657034194,
-    "p_draw": 0.239833336764185,
-    "p_away": 0.5123214975323955,
+    "p_home": 0.2481398506993902,
+    "p_draw": 0.2395944671870729,
+    "p_away": 0.512265682113537,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 16
+    "bookmakers": 15
    },
    {
     "home": "Manchester United",
@@ -221,12 +221,12 @@
     "team_h": 16,
     "team_a": 20,
     "kickoff": "2026-12-30T19:30:00Z",
-    "p_home": 0.5731938774472838,
-    "p_draw": 0.2362338035707648,
-    "p_away": 0.19057231898195148,
+    "p_home": 0.5728488693156606,
+    "p_draw": 0.23636676082443175,
+    "p_away": 0.19078436985990768,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 16
+    "bookmakers": 15
    },
    {
     "home": "Newcastle United",
@@ -234,12 +234,12 @@
     "team_h": 17,
     "team_a": 18,
     "kickoff": "2026-12-30T19:30:00Z",
-    "p_home": 0.4477399532555338,
-    "p_draw": 0.2617545807676467,
-    "p_away": 0.2905054659768195,
+    "p_home": 0.448193260160973,
+    "p_draw": 0.2616450011695999,
+    "p_away": 0.29016173866942696,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 16
+    "bookmakers": 15
    },
    {
     "home": "Aston Villa",
@@ -247,12 +247,12 @@
     "team_h": 2,
     "team_a": 14,
     "kickoff": "2026-12-30T20:15:00Z",
-    "p_home": 0.3577818941828299,
-    "p_draw": 0.2392644345072374,
-    "p_away": 0.4029536713099327,
+    "p_home": 0.3576090791965322,
+    "p_draw": 0.2388887403687919,
+    "p_away": 0.40350218043467584,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 16
+    "bookmakers": 15
    },
    {
     "home": "Ipswich Town",
@@ -260,12 +260,12 @@
     "team_h": 12,
     "team_a": 6,
     "kickoff": "2026-12-30T20:15:00Z",
-    "p_home": 0.21738448323516288,
-    "p_draw": 0.22644608011388248,
-    "p_away": 0.5561694366509545,
+    "p_home": 0.2180809977039723,
+    "p_draw": 0.2266270658601218,
+    "p_away": 0.5552919364359059,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 16
+    "bookmakers": 15
    },
    {
     "home": "Sunderland",
@@ -273,34 +273,34 @@
     "team_h": 20,
     "team_a": 11,
     "kickoff": "2027-01-02T15:00:00Z",
-    "p_home": 0.4741465421136457,
-    "p_draw": 0.2778859134049064,
-    "p_away": 0.2479675444814478,
+    "p_home": 0.47395934194692757,
+    "p_draw": 0.2775430856460277,
+    "p_away": 0.24849757240704473,
     "p_over": null,
     "source": "the-odds-api",
-    "bookmakers": 10
+    "bookmakers": 9
    }
   ],
-  "called": false,
-  "why": "last call under 6 h ago: its prices are used again"
+  "called": true,
+  "why": "football-data has no odds for the next GW"
  },
  "fixtures": [
   {
    "gw": 17,
    "team_h": 2,
    "team_a": 13,
-   "p_home": 0.429,
-   "p_draw": 0.278,
-   "p_away": 0.293,
+   "p_home": 0.431,
+   "p_draw": 0.277,
+   "p_away": 0.292,
    "source": "the-odds-api"
   },
   {
    "gw": 17,
    "team_h": 9,
    "team_a": 20,
-   "p_home": 0.513,
-   "p_draw": 0.275,
-   "p_away": 0.212,
+   "p_home": 0.514,
+   "p_draw": 0.274,
+   "p_away": 0.213,
    "source": "the-odds-api"
   },
   {
@@ -325,9 +325,9 @@
    "gw": 17,
    "team_h": 19,
    "team_a": 3,
-   "p_home": 0.43,
+   "p_home": 0.428,
    "p_draw": 0.268,
-   "p_away": 0.302,
+   "p_away": 0.304,
    "source": "the-odds-api"
   },
   {
@@ -335,7 +335,7 @@
    "team_h": 11,
    "team_a": 14,
    "p_home": 0.165,
-   "p_draw": 0.212,
+   "p_draw": 0.213,
    "p_away": 0.623,
    "source": "the-odds-api"
   },
@@ -343,17 +343,17 @@
    "gw": 17,
    "team_h": 17,
    "team_a": 15,
-   "p_home": 0.251,
+   "p_home": 0.25,
    "p_draw": 0.235,
-   "p_away": 0.514,
+   "p_away": 0.515,
    "source": "the-odds-api"
   },
   {
    "gw": 17,
    "team_h": 7,
    "team_a": 6,
-   "p_home": 0.206,
-   "p_draw": 0.219,
+   "p_home": 0.204,
+   "p_draw": 0.221,
    "p_away": 0.575,
    "source": "the-odds-api"
   },
@@ -361,8 +361,8 @@
    "gw": 17,
    "team_h": 16,
    "team_a": 18,
-   "p_home": 0.452,
-   "p_draw": 0.255,
+   "p_home": 0.453,
+   "p_draw": 0.254,
    "p_away": 0.293,
    "source": "the-odds-api"
   },
@@ -370,9 +370,9 @@
    "gw": 17,
    "team_h": 8,
    "team_a": 1,
-   "p_home": 0.143,
-   "p_draw": 0.2,
-   "p_away": 0.658,
+   "p_home": 0.142,
+   "p_draw": 0.199,
+   "p_away": 0.659,
    "source": "the-odds-api"
   }
  ],
