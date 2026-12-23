@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T15:53:54.777167+00:00",
+  "generated_at": "2026-12-23T16:23:48.811569+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -179,7 +179,7 @@
   "row_count_history": 10636,
   "inputs_fingerprint": {
     "prices": "46258a2e45f3cec9",
-    "status": "a84533a96f8fcdcc",
+    "status": "fe43baebc7d831e4",
     "played": "5c514f03c26a52d9",
     "played_count": 160
   },
@@ -197,7 +197,7 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-23T15:53:54.809227+00:00"
+    "at": "2026-12-23T16:23:48.835175+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -206,7 +206,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-23T15:53:54.820279+00:00"
+    "at": "2026-12-23T16:23:48.844635+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -219,31 +219,31 @@
     "seconds": 202.7
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-23T12:53:32+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 0,
-    "irrelevant": 0,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 2,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 5,
-    "sent": 2,
     "status": "ok",
-    "tokens": 705,
-    "tokens_24h": 3459
+    "model": "openai/gpt-oss-20b",
+    "sent": 1,
+    "tokens": 708,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 1,
+    "no_fact": 0,
+    "irrelevant": 0,
+    "pending": 0,
+    "tokens_24h": 4167,
+    "requests_24h": 6,
+    "at": "2026-12-23T16:23:49+00:00"
   },
   "projections_check": {
-    "at": "2026-12-23T15:53:15.118069+00:00",
+    "at": "2026-12-23T16:23:15.421794+00:00",
     "redo": true,
     "reason": "since the last projections: player status or chance of playing changed",
     "check": "player status or chance of playing changed since the last projections"
