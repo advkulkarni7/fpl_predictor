@@ -209,33 +209,33 @@
     "seconds": 202.7
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-22T21:23:14+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 0,
-    "irrelevant": 1,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 0,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 2,
-    "sent": 1,
     "status": "ok",
-    "tokens": 698,
-    "tokens_24h": 2499
+    "model": "openai/gpt-oss-20b",
+    "sent": 1,
+    "tokens": 674,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 0,
+    "no_fact": 1,
+    "irrelevant": 0,
+    "pending": 0,
+    "tokens_24h": 1372,
+    "requests_24h": 2,
+    "at": "2026-12-23T08:53:18+00:00"
   },
   "projections_check": {
-    "at": "2026-12-23T06:23:15.494286+00:00",
-    "redo": true,
-    "reason": "data is 6.0 h old",
+    "at": "2026-12-23T08:53:17.764380+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 2.5 h old, no deadline within 3 h",
     "check": "no change since the last projections"
   }
 }
