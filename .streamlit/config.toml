@@ -18,3 +18,8 @@ dataframeHeaderBackgroundColor = "#17284D"
 dataframeBorderColor = "#2B3D66"
 codeBackgroundColor = "#0F1B33"
 codeTextColor = "#F3F6FB"
+
+# A crash shows visitors its error type only, not its message or traceback (audit A13-03, batch 4); the
+# traceback still goes to the server's log.
+[client]
+showErrorDetails = "type"

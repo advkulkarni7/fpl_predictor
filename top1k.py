@@ -92,8 +92,9 @@ def whole_pct(value: float) -> int:
     return min(round(v), 99) if v < 100 else 100
 
 
-def _pct(value: float) -> str:
-    """A whole percent: '<1%' and '>99%' when a few managers are the difference."""
+def pct_text(value: float) -> str:
+    """A whole percent: '<1%' and '>99%' when a few managers are the difference. Every top 1,000 figure the app
+    shows: the cards, the player page and Players' column (audit A4-04: it showed 99 for 99.8%)."""
     v = float(value)
     return "<1%" if 0 < v < 0.5 else (">99%" if 99.5 <= v < 100 else f"{whole_pct(v)}%")
 
@@ -111,7 +112,7 @@ def captain_line(data: dict, pids: list, names: dict) -> str:
     """Home's captain card: 'Top 1,000 (GW16): Haaland 78% · Palmer 9%', for the top captain options, or ''."""
     if not data or not pids:
         return ""
-    parts = [f"{names.get(int(p), p)} {_pct(_row(data, p).get('captained', 0.0))}" for p in pids]
+    parts = [f"{names.get(int(p), p)} {pct_text(_row(data, p).get('captained', 0.0))}" for p in pids]
     return f"Top 1,000 (GW{int(data['gw'])}): " + " \u00b7 ".join(parts)
 
 
@@ -119,7 +120,7 @@ def owned_line(data: dict, pid) -> str:
     """The player panel: 'Owned by 63% of the top 1,000 (GW16)', or ''."""
     if not data:
         return ""
-    return f"Owned by {_pct(_row(data, pid).get('owned', 0.0))} of the top 1,000 (GW{int(data['gw'])})"
+    return f"Owned by {pct_text(_row(data, pid).get('owned', 0.0))} of the top 1,000 (GW{int(data['gw'])})"
 
 
 def page_line(data: dict, pid) -> str:
@@ -127,5 +128,5 @@ def page_line(data: dict, pid) -> str:
     if not data:
         return ""
     r = _row(data, pid)
-    return (f"Top 1,000 (GW{int(data['gw'])}): owned {_pct(r.get('owned', 0.0))} \u00b7 "
-            f"started {_pct(r.get('started', 0.0))} \u00b7 captained {_pct(r.get('captained', 0.0))}")
+    return (f"Top 1,000 (GW{int(data['gw'])}): owned {pct_text(r.get('owned', 0.0))} \u00b7 "
+            f"started {pct_text(r.get('started', 0.0))} \u00b7 captained {pct_text(r.get('captained', 0.0))}")

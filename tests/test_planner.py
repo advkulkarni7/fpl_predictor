@@ -383,7 +383,8 @@ def test_fast_solves_settle_clear_calls_and_close_ones_are_solved_again(monkeypa
                         fast={"use": (363.0, 365.5), "roll": (362.0, 364.0)})
     r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, precise=False, hit_margin=4.0)
     assert r["close"] and not r["precise"] and all(not precise for _, precise in calls)
-    assert planner.transfer_call(r, 1, {})[0] == "CLOSE CALL"
+    # batch 4 (audit A14-12): transfer_call's quick-check wording ("CLOSE CALL ... the Transfer Planner settles it")
+    # went: the app never asks for a quick check (plan_team solves precisely)
     # a use plan without a hit still leaves room for a hit plan up to its bound minus the margin
     _stub_plans(monkeypatch, use=(364.17, 364.3), roll=(362.0, 362.1), fast={"use": (363.0, 368.0)})
     r = planner.roll_or_use(None, None, 0.0, 1, {}, NEXT, hit_margin=4.0)

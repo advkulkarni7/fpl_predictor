@@ -10,6 +10,8 @@ config.py
 # keys never go in the repo (audit A13-01/A13-02: a compiled config.py was committed on 22 Feb, before these rules)
 .streamlit/secrets.toml
 .env
+# Claude Code's local folder: its worktrees hold copies of config.py (audit A13-05, batch 4)
+.claude/
 *.log
 shap_*.png
 .venv/

@@ -108,16 +108,23 @@ def close_calls(singles: pd.DataFrame, moves: list[tuple[int, int]], bank_left: 
 
 def why_rows(row: pd.Series, gw_cols: dict[int, str], fixtures: list[dict], short_names: dict) -> list[dict]:
     """A player's next GWs for "why this transfer": {"gw", "fixture" ('ARS (H)', 'No game'), "pts"} per GW of the
-    horizon (gw_cols: planner.week_columns), from FPL's fixtures and the projections."""
+    horizon (gw_cols: planner.week_columns), from FPL's fixtures and the projections. The points are unrounded:
+    ui_html.why_html rounds each week, and the total once (audit A4-04)."""
     gws = list(gw_cols)
     fx = team_view.next_fixtures(fixtures, int(row.get("team_id") or 0), gws, short_names)
     return [{"gw": g, "fixture": team_view.fixture_text(fx[g]), "pts": _points(row, gw_cols[g])} for g in gws]
 
 
 def _points(row: pd.Series, col: str) -> float:
-    """A projection rounded to one decimal; 0.0 when it's missing (no game, or no projection that far ahead)."""
+    """A projection as it is; 0.0 when it's missing (no game, or no projection that far ahead)."""
     v = pd.to_numeric(row.get(col), errors="coerce")
-    return 0.0 if v is None or pd.isna(v) else round(float(v), 1) + 0.0
+    return 0.0 if v is None or pd.isna(v) else float(v)
+
+
+# Under Transfers' "Single moves" (audit A4-03): its figures are tm.single_moves' best-XI gains, not the players' own
+# projections that Why this transfer lists
+SINGLE_MOVES_NOTE = (f"Next GW and {tm.HORIZON_GWS} GWs are what the move adds to your best XI, so a week he'd sit on "
+                     "your bench adds nothing (Why this transfer lists each player's own projected points).")
 
 
 PLAN_TOTALS_STARTS = ("Use now", "Roll", "Wildcard now")   # planner.transfer_call's totals line starts with a plan's name
@@ -127,6 +134,13 @@ def card_lines(reasons: list[str], move_line: str) -> list[str]:
     """The call card's lines on Transfers: planner.transfer_call's reasons less the move line (the card's first
     line already) and the plans' totals line (the plan cards show each plan's total)."""
     return [r for r in reasons if r and r != move_line and not r.startswith(PLAN_TOTALS_STARTS)]
+
+
+def call_card_lines(move_line: str, margin_line: str, reasons: list[str], margin_help: str) -> list:
+    """The transfer call card's lines, one list for Home and Transfers (audit A4-01: Home showed only the first
+    reason, so a close call's or a close hit's line was on Transfers only): the move line, then card_lines, the
+    margin line with its ⓘ (ui_html.call_card_html's (text, help))."""
+    return [move_line] + [(r, margin_help) if r == margin_line else r for r in card_lines(reasons, move_line)]
 
 
 def money_for_moves(moves: list[tuple[int, int]], squad: pd.DataFrame, pool: pd.DataFrame,

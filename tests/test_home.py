@@ -68,8 +68,9 @@ def test_worth_a_look_names_each_player_with_a_plain_reason_or_nobody():
 
 def test_the_deadline_in_full_words_in_the_viewers_time():
     d = datetime(2026, 12, 26, 11, 0, tzinfo=timezone.utc)
-    assert ui_html.deadline_long_text(d, "America/New_York") == "Deadline Saturday 26 December at 06:00"
-    assert ui_html.deadline_long_text(d, None) == "Deadline Saturday 26 December at 11:00 UTC"
+    # batch 4 (audit A10-04): the viewer's zone is named, 'at 06:00 EST' on one line
+    assert ui_html.deadline_long_text(d, "America/New_York") == "Deadline Saturday 26 December at\u00a006:00\u00a0EST"
+    assert ui_html.deadline_long_text(d, None) == "Deadline Saturday 26 December at\u00a011:00\u00a0UTC"
 
 
 def test_call_cards_keep_the_markup_and_show_each_help():
@@ -90,6 +91,12 @@ def _card(at, label: str) -> str:
     return html.unescape(m.group(1)).strip() if m else ""
 
 
+def _whole_card(at, label: str) -> str:
+    """A call card's whole markup: the call, every line under it (with each ⓘ's text) and the moves."""
+    return next((str(m.value) for m in at.markdown
+                 if f"<div class='kpi-label'>{label}</div><div class='home-decision-value'" in str(m.value)), "")
+
+
 @pytest.mark.smoke
 @pytest.mark.parametrize("team", [5558831, 54837, 863740])
 def test_homes_calls_from_the_first_visit_equal_transfers_and_chips(team, fresh_streamlit_cache):
@@ -106,10 +113,13 @@ def test_homes_calls_from_the_first_visit_equal_transfers_and_chips(team, fresh_
     home_call, home_cap = _card(at, "Transfer"), _card(at, "Captain")
     home_chip = _card(at, r"(?:Chips|Wildcard|Chip|Bench Boost|Triple Captain|Free Hit)")
     assert home_call and home_cap and home_chip
+    home_card = _whole_card(at, "Transfer")
     goto(at, "Transfer Planner")
     at.run()
     tp = _card(at, "Transfer")                     # step D: Transfers' call card, in Home's style
     assert tp == home_call, (tp, home_call)
+    # batch 4 (audit A4-01, A14-08): the whole card, not only its call: the same lines under it on both pages
+    assert home_card and _whole_card(at, "Transfer") == home_card, (_whole_card(at, "Transfer"), home_card)
     goto(at, "Use Chips")
     at.run()
     calls = [d.value for d in at.dataframe if {"Chip", "Call"} <= set(d.value.columns)]

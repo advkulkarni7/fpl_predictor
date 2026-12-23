@@ -811,7 +811,8 @@ def recommendation(best_next_gain: float, free_transfers: int, dgw_next_week_gw:
                if chip_this_week == "Free Hit" else "rebuild the squad with the Wildcard")
         return f"{chip_this_week.upper()} WEEK", [f"{chip_this_week} planned next GW: {how}; {keep}."]
     if ft <= 0:
-        return "NO FREE TRANSFERS", ["No free transfers left: any move costs a \u22124 hit (see Take a Hit)."]
+        return "NO FREE TRANSFERS", ["No free transfers left: any move costs a \u22124 hit (see Moves worth a hit "
+                                     "on Transfers)."]
     if ft >= MAX_FREE_TRANSFERS and g > 0:
         return "USE NOW", [f"You have {ft} free transfers (the maximum) - rolling would waste one."]
     if squad_has_blank:

@@ -159,5 +159,6 @@ def test_the_busy_line_says_how_long_to_wait_when_groq_says():
 def test_the_quick_question_has_a_real_minus():
     assert "Is it worth taking a \u22124 hit this week?" in an.QUICK_QUESTIONS
     assert an.detect_question_intent("Is it worth taking a \u22124 hit this week?")["about_transfer"]
-    assert tm.recommendation(0.0, 0, None, False, None) == (
-        "NO FREE TRANSFERS", ["No free transfers left: any move costs a \u22124 hit (see Take a Hit)."])
+    assert tm.recommendation(0.0, 0, None, False, None) == (     # batch 4 (A14-10): today's page name
+        "NO FREE TRANSFERS", ["No free transfers left: any move costs a \u22124 hit (see Moves worth a hit on "
+                              "Transfers)."])

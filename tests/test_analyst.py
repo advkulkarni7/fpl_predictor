@@ -354,8 +354,8 @@ def test_in_a_free_hit_week_the_page_sends_the_same_15_as_use_chips(monkeypatch)
         return ai_client.Reply("ok (app). **ok**", 100, 10, "stop", 90)
     at, _ = _page(monkeypatch, answer)
     part = next((p for p in seen[0].split("\n\n") if p.startswith("=== FREE HIT SQUAD")), None)
-    if part is None:
-        pytest.skip("not a Free Hit week for the test team with today's data")
+    if part is None:   # batch 4 (audit A1-01): since batch 2 the list goes for any planned week, not next GW's only
+        pytest.skip("no Free Hit in the test team's chip plan with today's data (used, or the plan doesn't play it)")
     entries = [e for line in part.splitlines()[2:] for e in line.split(": ", 1)[1].split("; ")]
     # batch 2: each player's club, price and points in his brackets ("GK Trafford (LEE, £5.2M, 4.5 pts)")
     names = [_re.match(r"(?:Bench GK: |Sub \d: )?(?:GK|DEF|MID|FWD) (.+?) \([A-Z]{3}, \u00a3", e).group(1)
