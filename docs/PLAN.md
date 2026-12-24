@@ -957,6 +957,14 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     chip call and every table identical; text differs only where intended: the pitch after the right column in the
     page's order, "(see the week-by-week plan)" gone, Season's joined "1.8 pts" and its caption, the News line. No
     page raised an error.
+  - **Layout checks** (capture.py `--only layout`, all 8 sizes, the app with the AI Analyst's key so its tab shows,
+    others 54837, 863740, 6624040, 11452068; the frozen data, unrecorded FPL answers fetched live; no stub app: it
+    isn't in the repo): first run 5 problems (Home's layout shift 1.289 at 360, two 112-123 px gaps on Settings at 360,
+    11452068's Chips 0.125 and More 0.129 at 1366); none came back in targeted re-runs on main and the branch (2 rounds
+    each, plus a fresh server with the plan made during the load); a second full run: **0 problems**.
+  - **Full suite** (`-n 4`): 1045 passed, 1 skipped, 1 failed: `test_chip_figures`' Home check read the HTML with each
+    tag as a space, so the phone-only span left two spaces inside "+1.8 over 6 GWs (the GW17 …)"; it now collapses
+    spaces (the text is unchanged). Run again after that fix: see the release line below.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 

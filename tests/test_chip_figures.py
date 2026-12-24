@@ -137,6 +137,7 @@ def test_one_chip_figure_on_my_squad_use_chips_home_and_the_ai_context(monkeypat
         cell = table.loc[table["Chip"] == chip, f"GW{gw}"].iloc[0]
         assert cell == f"\u25b6 {gain}", (chip, cell, gain)                         # My Squad = Use Chips
     home = re.sub(r"<[^>]+>", " ", page("Home")).replace("\u00a0", " ")     # ui_html.nowrap_units' spaces
+    home = re.sub(r" {2,}", " ", home)       # a phone-only part of a line is a span inside it (ui_html.CardLine)
     for chip, fig in plan_fig.items():                                          # Home = Use Chips: the plan figure
         assert fig in home, (chip, fig)
     shown = re.search(r"(FH|BB|TC)(?: GW(\d+))? ([+-]\d+\.\d) pts", re.sub(r"PLAY (FH|BB|TC)", r"\1", home))
