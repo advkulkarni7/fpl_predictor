@@ -920,8 +920,43 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     data files of 23 Dec 16:34 UTC and 37 answers a team; each GW's live points kept for those teams' players), through
     `conftest.offline_app`, which also fails any other request: no network. Plus the layout checks above that need a page.
     The wider silent-except test (A14-08's other part) waits for phase 2's error handling, as the audit said.
-  - Next: the data job (A1-02 to A1-05), the workflow pins and dev container (A13-05), then the new-player (#5, A8-01)
-    and Free Hit bank (#8, A8-02) rare cases.
+  - [x] **The data job and its workflows** (commit `0aeade5`):
+    - **A1-02 / A13-05**: GitHub's Node 20 warning came from `actions/checkout@v4`, `setup-python@v5`, `cache@v4`. Now
+      checkout v5.1.0, setup-python v6.3.0 and cache v5.1.0 (the first Node 24 majors, the smallest step; checked:
+      `runs.using: node24` at each pinned commit, our inputs still there), pinned by commit SHA with the version in a
+      comment, in both workflows. Warnings go out through `jobs/precompute_due.github_warning` (GitHub's escaping of
+      `%`, line breaks, and `:`/`,` in titles). The dev container no longer turns off Streamlit's CORS and XSRF checks.
+    - **A1-03**: pipeline_meta.json's `files` (the runner's paths) removed; nothing read it.
+    - **A1-04**: `fpl_model_v2.player_rates` reads last season's columns as numbers before `fillna` (the warning came
+      from an empty last-season frame, as at a season start). Model v2's live projections on the same inputs
+      (snapshot answers, the local history cache, last season's files, odds off): 686×26 projections and the fixture
+      details identical before and after.
+    - **A1-05**: a news run that crashes now notes when and why in pipeline_meta.json's `news_run` (`collect_news.
+      note_failure`), warns the run and fails its step (the job goes on: `continue-on-error`); the next run that
+      completes writes `{"status": "ok"}` (no time, so a quiet run still commits nothing); projections runs carry the
+      note over. The News view's first line: "News updated 5h ago, checked every hour.", or "The news couldn't be
+      updated 1h ago: these are the facts from 6h ago."
+  - [x] **Rare case #5** (A8-01, commit `04f0a32`): confirmed: the squad was the projection file cut by the squad's IDs,
+    so a player FPL added after the last data run dropped out. `transfer_maths.unprojected_rows` gives him a row from
+    FPL's own data (0 points, start chance unknown, his club's fixtures from a teammate's row, flagged); the pitch tile
+    says "No projection yet ⓘ" (help: "No projection yet: updated at the next data run"), his details show dashes, and
+    a notice names him and says the advice counts him at 0 in the squad and the money. The data job's change check
+    already counted a new player (every player's ID is in the prices' fingerprint); it now also says "1 new player in
+    FPL". Offline test: 5558831 with its last bench player swapped for a new one: 15 tiles, the notice, money within
+    £1M (it was £6.7M less).
+  - [x] **Rare case #8** (A8-02): **no change**: FPL's rule, from real data (`D:\FPL\finish-work\tools\fh_bank.py`,
+    `fh_value.py`): its history row for a Free Hit GW holds the permanent team. 40 Free Hit weeks in FPL's overall league:
+    the bank always equals the week before's. 5 with no move the week after: the value is the permanent squad at that
+    GW's prices plus that bank, not the Free Hit squad's (3338716 GW14: 1,058 = 1,047 + 11; the Free Hit squad 1,046;
+    1654 GW9, 876095 GW13, 754869 GW14, 7940727 GW12 likewise). The GW16 Free Hit teams' entry figures equal their
+    history rows. The app plans from that bank and shows that value, so it already follows FPL's rule; the audit's stub
+    set a Free Hit week bank FPL never gives.
+  - **A12-03** (Players warm): measured, not changed: 3.5 s on the branch (main 3.8 s); ~1.8 s on the server, 0.5 s of
+    it building the two charts, the rest drawing them and the 683-row table. Stays on the Later list.
+  - Calls before and after on the same data (all 11 pages, 6 teams, `h_base2` vs `h_new2`): every transfer, captain and
+    chip call and every table identical; text differs only where intended: the pitch after the right column in the
+    page's order, "(see the week-by-week plan)" gone, Season's joined "1.8 pts" and its caption, the News line. No
+    page raised an error.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 
