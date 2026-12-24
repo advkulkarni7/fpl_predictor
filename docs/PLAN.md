@@ -1118,12 +1118,16 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
   - Done meanwhile: the data job on the frozen inputs twice (`D:\FPL\finish-work\tools\pre_run.py`: main's code →
     `out\f3data_base`, the branch with the changed model → `out\f3data_new`) and the "before" pages for the 6 teams
     (`out\h3_base`, no errors).
-  - Next, on Advait's answer: if the model changes go ahead, switch their settings on (`CLUB_OUTFIELD_STARTERS` 10,
-    `CLUB_KEEPERS` 1, `SAVE_PSEUDO_XG` 6, `SAVE_LAST_SEASON` True), refit TO_ACTUAL's v2 values (keepers (−0.224,
-    1.079), defenders (0.108, 0.929), midfielders (0.079, 0.927), forwards (0.110, 0.947, 3.514, 0.10)) and
-    `tracking.TWO_SEASON_AVG` (GW-weighted: about 0.360 / 0.450 / 0.536 / 0.568), then the "after" pages, the
-    comparison of every call and figure for the 6 teams, layout checks, full suite, release. If not, release A2-06 and
-    A8-04 alone (the model settings and their tests removed).
+  - **Advait (24 Dec): release the three model changes with A2-06 and A8-04** (their test is accuracy, better in both
+    seasons; −0.02 and −0.23 in the replay are inside its noise). Done: settings on (`CLUB_OUTFIELD_STARTERS` 10,
+    `CLUB_KEEPERS` 1, `SAVE_PSEUDO_XG` 6, `SAVE_LAST_SEASON` True), TO_ACTUAL's v2 refitted (keepers (−0.224, 1.079),
+    defenders (0.108, 0.929), midfielders (0.079, 0.927), forwards (0.110, 0.947, 3.514, 0.10)),
+    `tracking.TWO_SEASON_AVG` 0.360 / 0.450 / 0.536 / 0.568. The data job on the frozen inputs with the released code
+    (`out\f3data_final`) is within 0.01 pts of the tested run.
+  - **Calls before and after** (6 teams, all 11 pages, `out\h3_base` vs `out\h3_new`, no page error): no call changes
+    kind; the moves, Wildcard squads and margins move, and 8125051's Triple Captain and Bench Boost swap weeks (GW18 /
+    GW19). The list with numbers is in MODEL_CHECK.md ("Calls before and after"). "Why this number" still adds up.
+  - Next: layout checks, full suite, release.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 

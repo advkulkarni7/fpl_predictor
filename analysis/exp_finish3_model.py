@@ -5,7 +5,8 @@ bootstrap 95% intervals). Kept only if at least as accurate in both seasons.
   run NAME    v2 walk-forward on both seasons with NAME's settings (one process each, so several can run at once)
   rank NAME   ranking test of NAME against "base" (the current model)
 
-NAME: base (today's settings), club_outfield (A5-01: a club-match's outfield start chances scaled to 10),
+NAME: base (the settings as they are; the runs of 24 Dec had all three off, and the three are on since they were kept,
+so to repeat those runs set them back first), club_outfield (A5-01: a club-match's outfield start chances scaled to 10),
 club_keepers (A5-02: its keepers' to 1), saves6 (A5-03: 6 xG of pseudo-exposure for the save rate),
 saves6_last (A5-03 as PLAN proposes: 6 xG and last season's saves at W_LAST), or several joined with "+".
 Writes analysis/out/cand_f3{name}_v2_{season}.csv and exp_finish3_{name}_ranking.csv.

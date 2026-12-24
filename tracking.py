@@ -28,9 +28,9 @@ PROJ_DIR = DATA_DIR / "projections"
 TRACKING_CSV = DATA_DIR / "model_tracking.csv"
 
 # Within-position rank correlation of the production predictor (per-position mix), active players,
-# GW-weighted over the two backtest seasons: 2025/26 GW4-38 and 2026/27 GW4-15. Updated for the
-# Phase 2 minutes model and midfield mix (docs/MODEL_CHECK.md, "Phase 2, item 2b").
-TWO_SEASON_AVG = {"Goalkeeper": 0.352, "Defender": 0.449, "Midfielder": 0.535, "Forward": 0.565}
+# GW-weighted over the two backtest seasons: 2025/26 GW4-38 and 2026/27 GW4-15. Updated for finish phase 3's model
+# (club start chances, keepers, save rate; docs/MODEL_CHECK.md; was 0.352 / 0.449 / 0.535 / 0.565).
+TWO_SEASON_AVG = {"Goalkeeper": 0.360, "Defender": 0.450, "Midfielder": 0.536, "Forward": 0.568}
 # The same for the GW+4 projection (v2, weeks cut at the deadline 4 GWs earlier; wrap-up item 8,
 # analysis/exp_horizon.py).
 TWO_SEASON_AVG_PLUS4 = {"Goalkeeper": 0.234, "Defender": 0.345, "Midfielder": 0.389, "Forward": 0.432}

@@ -1341,6 +1341,28 @@ refitted; the 10 starts, 0 time-limit hits; today's model reproduces the base ru
 
 Per start the changed model moves −3.05 to +3.53 pts/GW (paths split at the first different transfer); the bench
 term's own share on it is +0.50 (2025/26, no start worse) and −0.32 (2026/27, one start −2.10).
+
+**Released** (Advait, 24 Dec: the model changes' own test is accuracy, better in both seasons; their replay
+differences, −0.02 and −0.23, are well inside its noise): the three model changes, with v2's rescale refitted and
+`tracking.TWO_SEASON_AVG` updated (GW-weighted two-season ranking of the released model: keepers 0.352 → 0.360,
+defenders 0.449 → 0.450, midfielders 0.535 → 0.536, forwards 0.565 → 0.568; the GW+4 averages were not re-measured).
+
+**Calls before and after on the same inputs** (the data job run on the frozen inputs of 23 Dec with main's code and
+with the released code; all 11 pages for 6 teams): no call changes kind; what moves:
+
+| Team | Call | Before | After |
+|---|---|---|---|
+| 5558831 | roll (Free Hit GW17, Bench Boost GW19) | Free Hit +1.5 over 6 GWs; plan 351.7 | Free Hit +2.8; plan 347.4 |
+| 54837 | use, captain Haaland | Vuskovic → De Cuyper, N.Jackson → Barry, Szoboszlai → Barnes; beats rolling by 1.0 | Van Hecke → De Cuyper, Vuskovic → Branthwaite, N.Jackson → Barry; by 0.6 |
+| 863740 | use (a close call), captain Haaland | Egan → Silva, +0.5 for using now | Mateta → Calvert-Lewin, −0.1 |
+| 6624040 | Wildcard GW17, TC GW18, BB GW19, captain Gibbs-White | 10 changes, +10.1; vice Gabriel | 11 changes, +9.5; vice Branthwaite |
+| 2735635 | Wildcard GW17, TC GW18, BB GW19, captain Haaland | 10 changes, +16.0 | 9 changes, +15.1 |
+| 8125051 | Wildcard GW17, captain Haaland | 9 changes, +5.2; TC GW18, BB GW19 | 8 changes, +4.5; **BB GW18, TC GW19** |
+
+The header's projected XI: 52.4 → 52.5, 54.7 → 55.6, 53.5 → 54.1, 34.7 → 35.1, 48.3 → 49.3, 49.5 → 49.9. Every
+page's projected figures move with the model (661 changed lines over the 66 pages, no page error); "Why this number"
+still adds up (Haaland: parts 6.0, blend −0.1, shown 5.9, was 6.1, 0.0, 6.1). A2-06 solved 54837's and 863740's
+runner-up plans again precisely ("quoted"); no captain changed.
 - **Every chip's placement**: a Free Hit, Bench Boost or Triple Captain that doesn't expire within the plan was offered
   only in chip_planner's week; here every week of the plan is tried, each with its transfers re-solved
   (`planner.with_optional`). 2025/26 goes down (the GW4 start 62.23 → 57.60: one transfer at GW9 split the paths),

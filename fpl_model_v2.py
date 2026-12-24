@@ -53,10 +53,11 @@ SHARE_PSEUDO_EXPOSURE = 2.0   # team-xG units of position-average prior in share
 RECENT_GWS = 6
 W_RECENT, W_SEASON, W_LAST = 2.0, 1.0, 0.5
 RATE_PSEUDO_APPS = 4.0     # prior pseudo-appearances for DC / bonus / card rates
-SAVE_PSEUDO_XG = 3.0       # a keeper's saves per xG faced: pseudo-exposure of the keepers' average (audit A5-03)
-SAVE_LAST_SEASON = False   # ... with last season's saves and xG faced at W_LAST (audit A5-03)
-CLUB_OUTFIELD_STARTERS = None   # a club-match's outfield start chances scaled to this many (audit A5-01); None: as modelled
-CLUB_KEEPERS = None             # and its keepers' to this many (audit A5-02); None: as modelled
+# Finish phase 3 (24 Dec 2026, docs/MODEL_CHECK.md): each more accurate in both seasons, kept; was 3.0 / False / None
+SAVE_PSEUDO_XG = 6.0       # a keeper's saves per xG faced: pseudo-exposure of the keepers' average (audit A5-03)
+SAVE_LAST_SEASON = True    # ... with last season's saves and xG faced at W_LAST (audit A5-03)
+CLUB_OUTFIELD_STARTERS = 10.0   # a club-match's outfield start chances scaled to this many (audit A5-01); None: as modelled
+CLUB_KEEPERS = 1.0              # and its keepers' to this many (audit A5-02); None: as modelled
 N_SIMS = 1000
 # Phase 2 item 3 switches (defaults = behaviour before item 3)
 DEF_SHRINK = 0.0           # extra ridge pulling defence ratings towards the league average
@@ -1058,13 +1059,15 @@ DETAIL_WEEKS = tm.HORIZON_GWS   # the fixture details cover the plan's 6 GWs (= 
 # fitted on 2025/26 and checked on 2026/27 (analysis/rescale.py, docs/MODEL_CHECK.md "Scale").
 # Without it the old model runs ~15% low for midfielders, so GW+1 sat below weeks 2-8.
 # v2's row was refitted after the Phase 2 minutes change (analysis/out/cand_minutes_lean_v2_affine.json).
+# v2's a + b x refitted on 2025/26 for finish phase 3's model (club start chances, keepers, save rate; was GKP (-0.380,
+# 1.161), DEF (0.125, 0.928), MID (0.112, 0.917), FWD (0.137, 0.943)): analysis/exp_finish3_model.py, apply(rescale=True)
 TO_ACTUAL = {
-    "GKP": {"old": (1.214, 0.678), "v2": (-0.380, 1.161), "ppg90": (1.076, 0.563)},
-    "DEF": {"old": (0.751, 0.830), "v2": (0.125, 0.928), "ppg90": (0.946, 0.552)},
-    "MID": {"old": (0.805, 0.839), "v2": (0.112, 0.917), "ppg90": (0.908, 0.585)},
+    "GKP": {"old": (1.214, 0.678), "v2": (-0.224, 1.079), "ppg90": (1.076, 0.563)},
+    "DEF": {"old": (0.751, 0.830), "v2": (0.108, 0.929), "ppg90": (0.946, 0.552)},
+    "MID": {"old": (0.805, 0.839), "v2": (0.079, 0.927), "ppg90": (0.908, 0.585)},
     # FWD v2: extra slope 0.10 above a prediction of 3.514 (the top fifth of active forwards), so the
     # forwards in each GW's top 50 score what they're predicted (Phase 2 item 6, chosen on 2025/26)
-    "FWD": {"old": (1.005, 0.809), "v2": (0.137, 0.943, 3.514, 0.10), "ppg90": (1.049, 0.551)}
+    "FWD": {"old": (1.005, 0.809), "v2": (0.110, 0.947, 3.514, 0.10), "ppg90": (1.049, 0.551)}
 }
 
 
