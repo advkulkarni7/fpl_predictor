@@ -47,9 +47,6 @@ HORIZON = 6               # GWs planned together (the data has 8 proj_gw weeks)
 SHORTLIST_PER_POS = 5     # best players per position you don't own, by points over the horizon
 SHORTLIST_CHEAP = 1       # plus the cheapest one per position who scores (a downgrade that funds upgrades)
 BENCH_WEIGHT = 0.1        # bench points outside Bench Boost weeks: the season replay's squad rule
-FH_BENCH = False          # a Free Hit week counts its pick's bench at BENCH_WEIGHT too, as every other week does
-PLACE_ALL_CHIPS = False   # every Free Hit / Bench Boost / Triple Captain the team holds gets the placement search's
-                          # week, not only those expiring within the plan (else chip_planner's week)
 FT_END_VALUE = 1.0        # points per free transfer left after the horizon: the best of 0 / 1 / 2 in the replay (MODEL_CHECK.md)
 TIME_LIMIT_S = 20.0       # per solve, a safety net: team 5558831's solves take ~5-7 s each to GAP_ABS; at
                           # the limit the best plan found so far is used (logged, and a close call if the
@@ -310,9 +307,7 @@ def plan_weeks(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transf
                                            + (x3[i][t] if x3 is not None else 0)
                                            + (bbx[i][t] if bbx is not None else 0)) for i in P)
                    + (fh_pick[t].points * use("Free Hit", t) if t in fh_pick else 0.0) for t in T}
-    fh_bench = (pulp.lpSum(BENCH_WEIGHT * float(fh_pick[t].bench["_p"].sum()) * use("Free Hit", t)
-                           for t in fh_pick if not fh_pick[t].bench.empty) if FH_BENCH else 0.0)
-    m += (pulp.lpSum(week_pts.values()) + fh_bench
+    m += (pulp.lpSum(week_pts.values())
           + BENCH_WEIGHT * pulp.lpSum(pts[t][i] * (bq[i][t] if bq is not None else s[i][t] - lin[i][t]
                                                    - (bbx[i][t] if bbx is not None else 0))
                                        for i in P for t in T)
@@ -419,7 +414,8 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
     use), "roll" (likewise), "wildcard", "wc_later", "hit": the best plan with a hit next GW or None,
     "no_wc": the plan the call would take without a Wildcard (for its gain), "call": "use" / "roll" /
     "wildcard", "close", "precise": whether a precise solve settled or tried to, "hit_close",
-    "margin", "resolved": the keys solved again, "seconds"}; None if nothing could be planned. With
+    "margin", "resolved": the keys solved again to settle the call, "quoted": the other plans within QUOTE_CLOSE of
+    it solved again so the cards' gaps are right, "seconds"}; None if nothing could be planned. With
     the Free Hit scheduled next GW there is no use plan (no transfers in a Free Hit week). given: {key: plan} already
     solved (plan_team: the search's plan with the Wildcard placed next GW), used as they are."""
     from concurrent.futures import ThreadPoolExecutor
@@ -466,6 +462,7 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
         return None
     key, settled, again = _decide(found, margin)
     resolved: set[str] = set()
+    quoted: set[str] = set()
     if not settled and precise:
         resolved = {k for k in again if found[k].precise is False}
         solve(resolved, True)
@@ -475,10 +472,9 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
         found = {k: p for k, p in plans.items() if p is not None}
         key, settled, _ = _decide(found, margin)
     if precise:   # the plans quoted close to the chosen one, solved to GAP_ABS (none can overtake it: the call stands)
-        close = {k for k, p in found.items() if k != key and k in week_chips and not p.precise
-                 and p.bound - p.objective > GAP_ABS and found[key].total - p.total <= QUOTE_CLOSE}
-        solve(close, True)
-        resolved |= close
+        quoted = {k for k, p in found.items() if k != key and k in week_chips and not p.precise
+                  and p.bound - p.objective > GAP_ABS and found[key].total - p.total <= QUOTE_CLOSE}
+        solve(quoted, True)
         found = {k: p for k, p in plans.items() if p is not None}
         key, settled, _ = _decide(found, margin)
     use, free = found.get("use"), found.get("free")
@@ -495,7 +491,7 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
     return {**shown, "wildcard": found.get("wildcard"), "wc_later": found.get("wc_later"), "hit": hit,
             "no_wc": no_wc, "call": call, "close": not settled, "precise": precise, "margin": margin,
             "hit_close": hit is not None and key != "use" and hit.objective > called.objective,
-            "resolved": sorted(resolved), "seconds": round(time.time() - t0, 2)}
+            "resolved": sorted(resolved), "quoted": sorted(quoted), "seconds": round(time.time() - t0, 2)}
 
 
 def team_chips(chip_info: dict | None) -> dict[str, int]:
@@ -576,11 +572,6 @@ def chip_placements(expiring: dict[str, list[int]], play: tuple[tuple[str, ...],
         for weeks in itertools.product(*options):
             if len(set(weeks)) == len(weeks):
                 out.append(dict(zip(group, weeks)))
-    return _capped(out, chip_plan, limit)
-
-
-def _capped(out: list[dict[str, int]], chip_plan: dict | None, limit: int) -> list[dict[str, int]]:
-    """Over limit placements, the limit best by chip_planner's per-week gains; each Wildcard week keeps its best."""
     if len(out) > limit:
         values = (chip_plan or {}).get("values") or {}
         score = lambda p: sum(float((values.get(c, {}).get(g) or {}).get("gain", 0.0)) for c, g in p.items())
@@ -590,24 +581,6 @@ def _capped(out: list[dict[str, int]], chip_plan: dict | None, limit: int) -> li
         rest = [p for p in ranked if p not in wc_best][:max(0, limit - len(wc_best))]
         out = [p for p in ranked if p in wc_best or p in rest]
     return out
-
-
-def with_optional(placements: list[dict[str, int]], optional: dict[str, list[int]], blocked: set[int],
-                  chip_plan: dict | None = None, limit: int = PLACEMENTS_MAX) -> list[dict[str, int]]:
-    """PLACE_ALL_CHIPS: each placement with every way to offer the optional chips (held ones that don't expire within
-    the plan) a week of their own (the plan plays or holds each there), capped as chip_placements is."""
-    if not optional:
-        return placements
-    out: list[dict[str, int]] = []
-    for base in placements:
-        options = [[g for g in optional[c] if g not in blocked and g not in base.values()] or [None] for c in optional]
-        for wk in itertools.product(*options):
-            given = [g for g in wk if g is not None]
-            if len(set(given)) == len(given):
-                pl = {**base, **{c: g for c, g in zip(optional, wk) if g is not None}}
-                if pl not in out:
-                    out.append(pl)
-    return _capped(out, chip_plan, limit)
 
 
 def let_go_placements(expiring: dict[str, list[int]], play: tuple[tuple[str, ...], int], blocked: set[int],
@@ -797,7 +770,7 @@ class PlacementSearch:
 def best_chip_placement(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfers: int,
                         chips: dict[str, int], next_gw: int, weeks: dict, placements: list[dict[str, int]],
                         free_hit: dict | None = None, let_go: list[dict[str, int]] = (),
-                        short: pd.DataFrame | None = None, optional: frozenset = frozenset()
+                        short: pd.DataFrame | None = None
                         ) -> tuple[dict[str, int], dict[str, int], dict[str, dict], dict[str, Plan]] | None:
     """pick_placement over every placement's best plan (plan_weeks, precise, next GW free, a Wildcard that doesn't
     expire kept): each placement's transfers re-solved around its chip weeks, the chips' gains in the plan's
@@ -810,12 +783,10 @@ def best_chip_placement(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, fr
     # every chip held but the placement's and the fixed weeks' (one left out of a placement isn't played anywhere)
     held = {**{c: [] for c in chips}, **weeks, **({"Wildcard": []} if "Wildcard" in weeks else {})}
     let_go = [pl for pl in let_go if pl not in placements]
-    # a placement's chips are played in their weeks, but an optional one (PLACE_ALL_CHIPS) is only offered there
-    forced_of = lambda pl: (lambda f: (f, len(f)) if f else None)(tuple(c for c in pl if c not in optional))
     search = PlacementSearch(placements + let_go, let_go, len(placements) + len(let_go) > SHORTLIST_ALL,
                              lambda pl, how: plan_weeks(squad, pool, bank, free_transfers, chips, next_gw,
                                                         chip_weeks={**held, **pl}, free_hit=free_hit,
-                                                        play=forced_of(pl), precise=how == "precise",
+                                                        play=(tuple(pl), len(pl)), precise=how == "precise",
                                                         relax=how == "relax", short=short))
     done = search.run()
     log.info("Chip placement search: %d placements, %d solved quickly, %d precisely", len(search.pls),
@@ -830,8 +801,6 @@ def best_chip_placement(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, fr
     played = best([(pl, p) for pl, p in done if pl not in let_go])
     gains, without = {}, {}
     for c in FT_CHIPS:
-        if c in optional:    # only offered: no gain or expiry of its own here
-            continue
         if c in placed:      # played: against the best plan without it
             alt = best([(pl, p) for pl, p in done if c not in pl])
             if alt is not None:
@@ -867,9 +836,6 @@ def plan_team(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfe
     expiring = expiring_chips(have, sorted(week_columns(squad, next_gw)))
     short = shortlist(squad, pool, list(week_columns(squad, next_gw).values()))   # the same for every solve below
     play = expiring_play(chip_plan, expiring)
-    gws = sorted(week_columns(squad, next_gw))
-    optional = ({c: [g for g in gws if g <= have[c]] for c in chip_planner.PLANNABLE_CHIPS
-                 if c in have and c not in expiring and any(g <= have[c] for g in gws)} if PLACE_ALL_CHIPS else {})
     free_hit = (chip_plan or {}).get("free_hit")
     gone: dict[str, int] = {}
     gains: dict[str, dict] = {}
@@ -877,22 +843,19 @@ def plan_team(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_transfe
     searched = False
     # an expiring chip that gains in no week isn't played (chip_plan_after: "won't gain anything before it expires")
     weeks = {c: g for c, g in weeks.items() if c not in expiring or (play is not None and c in play[0])}
-    if play is not None or optional:
-        fixed = {c: g for c, g in weeks.items() if c not in expiring and c not in optional and c != "Wildcard"}
+    if play is not None:
+        fixed = {c: g for c, g in weeks.items() if c not in expiring and c != "Wildcard"}
         blocked = set().union(*(_gw_set(g) for g in fixed.values()))
         wc_own = "Wildcard" in weeks and "Wildcard" not in expiring     # its own solves, after the search
-        chips = {c: have[c] for c in {*fixed, *(play[0] if play else ()), *optional, *(["Wildcard"] if wc_own else [])}}
+        chips = {c: have[c] for c in {*fixed, *play[0], *(["Wildcard"] if wc_own else [])}}
         best = best_chip_placement(squad, pool, bank, free_transfers, chips, next_gw,
                                    {**fixed, **({"Wildcard": weeks["Wildcard"]} if wc_own else {})},
-                                   with_optional(chip_placements(expiring, play, blocked, chip_plan) if play else [{}],
-                                                 optional, blocked, chip_plan), free_hit,
-                                   with_optional(let_go_placements(expiring, play, blocked, chip_plan) if play else [],
-                                                 optional, blocked, chip_plan), short, frozenset(optional))
+                                   chip_placements(expiring, play, blocked, chip_plan), free_hit,
+                                   let_go_placements(expiring, play, blocked, chip_plan), short)
         if best is not None:
             placed, gone, gains, without = best
-            weeks = {c: g for c, g in weeks.items() if c not in expiring and c not in optional} | placed
-            forced = {c: g for c, g in placed.items() if c not in optional}
-            play = (tuple(forced), len(forced)) if forced else None
+            weeks = {c: g for c, g in weeks.items() if c not in expiring} | placed
+            play = (tuple(placed), len(placed)) if placed else None
             searched = True
         else:
             play = None

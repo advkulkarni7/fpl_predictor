@@ -110,7 +110,7 @@ def test_a_runner_up_within_two_points_is_solved_precisely(monkeypatch):
     squad = pd.DataFrame({"player_id": [1]})
     r = planner.roll_or_use(squad, squad, 0.0, 1, {}, 17)
     assert r["call"] == "use" and not r["close"]            # settled on the fast solves: roll can't reach 100
-    assert r["roll"].total == 99.4 and r["roll"].precise and "roll" in r["resolved"]
+    assert r["roll"].total == 99.4 and r["roll"].precise and r["quoted"] == ["roll"] and r["resolved"] == []
     far = []                                                  # a plan more than 2 pts behind keeps its fast solve
 
     def fake_far(*args, week1=None, precise=True, **kw):

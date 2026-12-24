@@ -1310,3 +1310,40 @@ intervals); kept only if at least as accurate in both seasons. Change minus toda
   only. Live, the scaling runs after the flags, so a suspended player's share goes to his club-mates.
 - v2's points rescale is refitted on the changed model's 2025/26 walk-forward, as the ranking test does and as
   production's was for today's model.
+
+# Finish phase 3: planner items in the paired season replay (`analysis/exp_finish3_replay.py`, 2026-12-24)
+
+The app's decision logic (chip_planner's schedule + `planner.plan_team`, each week's first moves and chip) with one
+planner setting changed, against today's, on the same data, predictions, starts and chip deadlines: 2025/26 from
+GW4, 8, 12, 16, 20 and 24 to GW38, 2026/27 from GW4, 6, 8 and 10 to GW15. Three runs at a time; the app's 20 s limit
+per solve lifted, as in the 20 Dec decision checks (with it, three base runs stopped 1-4 solves while other jobs
+shared the CPU, and every chip's search 174 times in one start), so every run below has **0 time-limit hits** and
+every GW a plan. Points per GW, the paired difference over the starts with its bootstrap 95% interval:
+
+| Change | 2025/26 (6 starts): today → new | diff | 2026/27 (4 starts): today → new | diff | Verdict |
+|---|---|---|---|---|---|
+| A Free Hit week counts its bench (`planner.FH_BENCH`) | 62.73 → 63.23 | **+0.50 (−0.13, +1.27)**, 2/6 better, 3/6 same | 57.93 → 59.25 | **+1.32 (0.00, +2.70)**, 2/4 better, 2/4 same | passed alone; dropped after the together test (below) |
+| Every chip gets the placement search (`planner.PLACE_ALL_CHIPS`) | 62.73 → 62.22 | **−0.50 (−2.33, +1.00)**, 3/6 better | 57.93 → 59.11 | +1.18 (−0.50, +4.05), 1/4 better, 2/4 same | dropped |
+
+- **The Free Hit bench term**: the planner's objective counted `BENCH_WEIGHT` × the bench every week but a Free Hit's,
+  which biased it against the Free Hit (Later list). Counting its pick's bench the same way (`FH_BENCH`) passed on
+  today's model (neither season down), but not together with the changed model (below). Dropped by Advait (24 Dec),
+  on the Later list to retest with more 2026/27 starts.
+
+**The changed model in the replay** (today's walk-forward and freshly made planner projections, `--f3 base`,
+against the changed model's, `exp_planner_horizon.py --f3 club_outfield+club_keepers+saves6_last`, with v2's rescale
+refitted; the 10 starts, 0 time-limit hits; today's model reproduces the base runs above exactly):
+
+| | 2025/26: today → new | diff | 2026/27: today → new | diff |
+|---|---|---|---|---|
+| The changed model (A5-01/02/03) | 62.73 → 62.71 | −0.02 (−1.72, +1.81), 3/6 better | 57.93 → 57.70 | −0.23 (−1.53, +1.40), 1/4 better |
+| The changed model with the Free Hit bench term | 62.73 → 63.21 | +0.48 (−0.86, +2.06), 3/6 better | 57.93 → 57.38 | **−0.55 (−1.08, −0.01)**, 1/4 better |
+
+Per start the changed model moves −3.05 to +3.53 pts/GW (paths split at the first different transfer); the bench
+term's own share on it is +0.50 (2025/26, no start worse) and −0.32 (2026/27, one start −2.10).
+- **Every chip's placement**: a Free Hit, Bench Boost or Triple Captain that doesn't expire within the plan was offered
+  only in chip_planner's week; here every week of the plan is tried, each with its transfers re-solved
+  (`planner.with_optional`). 2025/26 goes down (the GW4 start 62.23 → 57.60: one transfer at GW9 split the paths),
+  and planning took about 10 times as long (that start 96 minutes against 10; the first, limited run averaged
+  ~135 s a GW against ~17 s). Dropped; the code is removed.
+- **Triple Captain**: checked against FPL's 2026/27 rules, no mismatch, so no replay (docs/PLAN.md).

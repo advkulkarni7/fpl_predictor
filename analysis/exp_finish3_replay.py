@@ -8,8 +8,7 @@ GW38, 2026/27 GW4-10 to GW15; the replay's last GW is the chips' deadline).
                              its 95% bootstrap interval over the starts, the starts better / the same, and the solver
                              time-limit hits and GWs without a plan of both runs (a valid comparison has none)
 
-VARIANT: planner settings joined with "+" (base: none; fh_bench: planner.FH_BENCH; all_chips:
-planner.PLACE_ALL_CHIPS), optionally "@MODEL": a model of exp_finish3_model.py (its settings and v2 rescale, its
+VARIANT: planner settings joined with "+" (SETTINGS; base: none), optionally "@MODEL": a model of exp_finish3_model.py (its settings and v2 rescale, its
 walk-forward predictions, and the planner's projections from exp_planner_horizon.py --f3 MODEL); without it, today's
 walk-forward (cand_f3base) and planner_horizon_{season}.
 Writes analysis/out/finish3_replay/{variant}_{season}_{start}.csv (git-ignored): per GW points, chip, captain, moves.
@@ -38,7 +37,10 @@ OUT = HERE / "out"
 RUNS = OUT / "finish3_replay"
 LIFTED_LIMIT_S = 3600.0   # every solve runs to its gap (the app's 20 s safety net lifted, as the 20 Dec decision checks
                           # did): a run is valid only with no solve stopped early, and three at a time share the CPU
-SETTINGS = {"base": {}, "fh_bench": {"FH_BENCH": True}, "all_chips": {"PLACE_ALL_CHIPS": True}}
+# Planner settings to compare. The two tested on 24 Dec (planner.FH_BENCH, a Free Hit week counting its bench, and
+# planner.PLACE_ALL_CHIPS, every chip in the placement search) were dropped with their code (commit a0c06b4 has
+# both): to retest one, put its setting back in planner.py and here.
+SETTINGS = {"base": {}}
 SEASONS = ("2025-26", "2026-27")
 BOOTSTRAP_DRAWS = 5000
 
