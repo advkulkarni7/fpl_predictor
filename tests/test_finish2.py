@@ -119,6 +119,8 @@ def test_a_module_that_fails_to_load_is_said_on_the_page_not_a_crash(offline_app
     import builtins
 
     from streamlit.testing.v1 import AppTest
+
+    import backend_reload
     real = builtins.__import__
 
     def fake(name, *a, **k):
@@ -126,6 +128,9 @@ def test_a_module_that_fails_to_load_is_said_on_the_page_not_a_crash(offline_app
             raise ImportError("simulated")
         return real(name, *a, **k)
     monkeypatch.setattr(builtins, "__import__", fake)
+    # the app's retry reloads every back-end module: not in the test process, where it would leave other modules
+    # holding the old classes (precompute's HistoryFetchError: test_fpl_updating failed after this test on GitHub)
+    monkeypatch.setattr(backend_reload, "reload_stale", lambda *a, **k: [])
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=120)
     at.session_state["cfg_team_id"] = 5558831
     at.run()

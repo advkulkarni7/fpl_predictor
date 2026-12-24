@@ -1035,7 +1035,12 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     luck. Put on the Later list (a not-started team's view held until the bars are drawn, as the not-started notice
     was on 21 Dec: layout check `analyst_shift`).
   - **Full suite** (`-n 4`, smoke tests included): 1060 passed, 1 skipped (exit 0).
-  - [ ] Next: release (phase 1's live check passed).
+  - Release: origin/main (`3a53b61`, news data only) merged in, data/ main's only; pull request #21. GitHub's fast
+    tests failed on all three Pythons: `test_fpl_updating`'s HistoryFetchError case. Cause: the new import-failure test
+    let the app's retry reload every back-end module in the test process, so precompute kept the old
+    HistoryFetchError class; GitHub runs the tests in one process in file order (locally `-n 4` split them). The test
+    now stubs that reload; the fast suite run like GitHub's (one process): 921 passed, 1 skipped.
+  - [ ] Next: Tests on #21, then fast-forward main.
   - **A14-13 proposal** (no refactor in this run): split `fpl_dashboard.py` (≈6,000 lines) one page at a time, as each
     page is next touched for another reason: (1) move a page's module-level block into `pages/<name>.py` with one
     `render(ctx)` function, where `ctx` is a small dataclass of what the page reads today from globals (team, data,
