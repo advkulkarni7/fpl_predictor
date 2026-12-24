@@ -968,6 +968,12 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
   - [x] **Release**: origin/main (`7e0e148`, a data refresh) merged in, data/ main's only; pull request #20: Tests (7
     checks, syntax 3.10-3.13 and fast tests 3.11-3.13, on the Node 24 actions) passed; main fast-forwarded
     `7e0e148..de7a20a`, no force; #20 shows merged. Advait asked to reboot the live app; the live check follows it.
+  - [x] **Live check** (24 Dec, after Advait's reboot; https://fplanalytics.streamlit.app, read at its own path `/~/+/`:
+    the page around it is Streamlit's frame): phase 1's text is live (Season's chart caption, the News view's "checked
+    every hour" line). Layout checks on the changed pages (Home, Transfers, Chips, Fixtures, Season, More) at 390 and
+    1366 for 5558831 and 6624040: 1 problem, Home at 390 for 5558831 ("Captain and chips" tab's underline not under
+    it), gone on 3 re-runs (caught mid-animation). Home's first visit for 6624040: **18.1 s** (the audit's live
+    measure 23.3 s), 3.7 s warm. Passed.
 - [ ] **Phase 2** (branch `finish-2`, from origin/main `de7a20a`; baseline worktree `D:\FPL\finish-base2`), built while
   phase 1's reboot is pending: not released before phase 1's live check. Tests: `tests/test_finish2.py` (15, each
   failing on `de7a20a`), `tests/test_no_silent_except.py` (widened). Done (code, not yet released):
@@ -1029,7 +1035,7 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     luck. Put on the Later list (a not-started team's view held until the bars are drawn, as the not-started notice
     was on 21 Dec: layout check `analyst_shift`).
   - **Full suite** (`-n 4`, smoke tests included): 1060 passed, 1 skipped (exit 0).
-  - [ ] Next: release after phase 1's live check (waiting on Advait's reboot of the live app).
+  - [ ] Next: release (phase 1's live check passed).
   - **A14-13 proposal** (no refactor in this run): split `fpl_dashboard.py` (≈6,000 lines) one page at a time, as each
     page is next touched for another reason: (1) move a page's module-level block into `pages/<name>.py` with one
     `render(ctx)` function, where `ctx` is a small dataclass of what the page reads today from globals (team, data,
