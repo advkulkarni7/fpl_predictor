@@ -210,23 +210,23 @@
   "news_facts": {
     "status": "ok",
     "model": "openai/gpt-oss-20b",
-    "sent": 2,
-    "tokens": 839,
+    "sent": 1,
+    "tokens": 713,
     "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
-    "facts": 1,
+    "facts": 0,
     "no_fact": 1,
     "irrelevant": 0,
     "pending": 0,
-    "tokens_24h": 4467,
+    "tokens_24h": 4475,
     "requests_24h": 6,
-    "at": "2026-12-24T12:23:53+00:00"
+    "at": "2026-12-24T13:23:16+00:00"
   },
   "projections_check": {
-    "at": "2026-12-24T12:23:15.098372+00:00",
-    "redo": true,
-    "reason": "data is 6.0 h old",
+    "at": "2026-12-24T13:23:15.825849+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 1.0 h old, no deadline within 3 h",
     "check": "no change since the last projections"
   }
 }
