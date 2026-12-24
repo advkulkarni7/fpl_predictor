@@ -200,33 +200,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-24T13:23:16+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 0,
-    "irrelevant": 0,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 1,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 6,
-    "sent": 1,
     "status": "ok",
-    "tokens": 713,
-    "tokens_24h": 4475
+    "model": "openai/gpt-oss-20b",
+    "sent": 1,
+    "tokens": 774,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 1,
+    "no_fact": 0,
+    "irrelevant": 0,
+    "pending": 0,
+    "tokens_24h": 4541,
+    "requests_24h": 6,
+    "at": "2026-12-24T16:37:38+00:00"
   },
   "projections_check": {
-    "at": "2026-12-24T14:23:15.023028+00:00",
-    "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed",
-    "check": "player status or chance of playing changed since the last projections"
+    "at": "2026-12-24T16:37:37.915345+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 2.2 h old, no deadline within 3 h",
+    "check": "no change since the last projections"
   }
 }
