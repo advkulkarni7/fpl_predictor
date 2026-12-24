@@ -228,9 +228,12 @@
     "tokens_24h": 4926
   },
   "projections_check": {
-    "at": "2026-12-24T00:23:14.002293+00:00",
-    "redo": true,
-    "reason": "since the last projections: player prices changed",
-    "check": "player prices changed since the last projections"
+    "at": "2026-12-24T02:23:22.082311+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 2.0 h old, no deadline within 3 h",
+    "check": "no change since the last projections"
+  },
+  "news_run": {
+    "status": "ok"
   }
 }
