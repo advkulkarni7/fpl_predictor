@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-12-24T14:23:45.547056+00:00",
+ "fetched_at": "2026-12-24T20:23:47.451937+00:00",
  "next_gw": 17,
  "odds_api": {
   "last_call": "2026-12-24T12:23:46.702099+00:00",
@@ -282,102 +282,102 @@
    }
   ],
   "called": false,
-  "why": "last call under 6 h ago: its prices are used again"
+  "why": "football-data has the next GW's odds"
  },
  "fixtures": [
   {
    "gw": 17,
    "team_h": 2,
    "team_a": 13,
-   "p_home": 0.436,
-   "p_draw": 0.275,
-   "p_away": 0.289,
-   "source": "the-odds-api"
+   "p_home": 0.435,
+   "p_draw": 0.272,
+   "p_away": 0.293,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 9,
    "team_a": 20,
-   "p_home": 0.509,
-   "p_draw": 0.275,
-   "p_away": 0.216,
-   "source": "the-odds-api"
+   "p_home": 0.508,
+   "p_draw": 0.274,
+   "p_away": 0.218,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 10,
    "team_a": 5,
-   "p_home": 0.239,
-   "p_draw": 0.258,
-   "p_away": 0.502,
-   "source": "the-odds-api"
+   "p_home": 0.242,
+   "p_draw": 0.259,
+   "p_away": 0.499,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 12,
    "team_a": 4,
-   "p_home": 0.211,
-   "p_draw": 0.229,
-   "p_away": 0.56,
-   "source": "the-odds-api"
+   "p_home": 0.21,
+   "p_draw": 0.23,
+   "p_away": 0.559,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 19,
    "team_a": 3,
-   "p_home": 0.425,
+   "p_home": 0.422,
    "p_draw": 0.268,
-   "p_away": 0.308,
-   "source": "the-odds-api"
+   "p_away": 0.31,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 11,
    "team_a": 14,
    "p_home": 0.172,
-   "p_draw": 0.211,
-   "p_away": 0.617,
-   "source": "the-odds-api"
+   "p_draw": 0.212,
+   "p_away": 0.616,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 17,
    "team_a": 15,
-   "p_home": 0.253,
-   "p_draw": 0.236,
-   "p_away": 0.511,
-   "source": "the-odds-api"
+   "p_home": 0.252,
+   "p_draw": 0.238,
+   "p_away": 0.51,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 7,
    "team_a": 6,
-   "p_home": 0.204,
+   "p_home": 0.203,
    "p_draw": 0.22,
    "p_away": 0.577,
-   "source": "the-odds-api"
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 16,
    "team_a": 18,
-   "p_home": 0.467,
-   "p_draw": 0.253,
-   "p_away": 0.279,
-   "source": "the-odds-api"
+   "p_home": 0.468,
+   "p_draw": 0.255,
+   "p_away": 0.277,
+   "source": "football-data"
   },
   {
    "gw": 17,
    "team_h": 8,
    "team_a": 1,
-   "p_home": 0.138,
-   "p_draw": 0.198,
+   "p_home": 0.14,
+   "p_draw": 0.197,
    "p_away": 0.664,
-   "source": "the-odds-api"
+   "source": "football-data"
   }
  ],
  "checks": {
-  "used": 21,
+  "used": 10,
   "failed": []
  }
 }
