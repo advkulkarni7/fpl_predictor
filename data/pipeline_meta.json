@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T06:23:43.557269+00:00",
+  "generated_at": "2026-12-24T12:23:52.983923+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -22,9 +22,9 @@
     "odds_api": {
       "called": true,
       "why": "football-data has no odds for the next GW",
-      "credits_left": 490,
+      "credits_left": 489,
       "credits_last": 1,
-      "last_call": "2026-12-24T06:23:38.077712+00:00"
+      "last_call": "2026-12-24T12:23:46.702099+00:00"
     },
     "odds_checks": {
       "used": 21,
@@ -171,20 +171,20 @@
   "fixture_details": {
     "rows": 2478,
     "players": 431,
-    "bytes": 382751,
+    "bytes": 382845,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-24T06:23:43.578827+00:00"
+    "at": "2026-12-24T12:23:53.007918+00:00"
   },
   "photos": {
-    "photos_checked": 686,
-    "full_check": true,
+    "photos_checked": 0,
+    "full_check": false,
     "last_full_check": "2026-12-24T06:23:43.586652+00:00",
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-24T06:23:47.323484+00:00"
+    "at": "2026-12-24T12:23:53.017180+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -210,23 +210,23 @@
   "news_facts": {
     "status": "ok",
     "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 777,
+    "sent": 2,
+    "tokens": 839,
     "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
     "facts": 1,
-    "no_fact": 0,
+    "no_fact": 1,
     "irrelevant": 0,
     "pending": 0,
-    "tokens_24h": 4284,
+    "tokens_24h": 4467,
     "requests_24h": 6,
-    "at": "2026-12-24T09:53:16+00:00"
+    "at": "2026-12-24T12:23:53+00:00"
   },
   "projections_check": {
-    "at": "2026-12-24T09:53:16.088685+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 3.5 h old, no deadline within 3 h",
+    "at": "2026-12-24T12:23:15.098372+00:00",
+    "redo": true,
+    "reason": "data is 6.0 h old",
     "check": "no change since the last projections"
   }
 }
