@@ -974,7 +974,7 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     1366 for 5558831 and 6624040: 1 problem, Home at 390 for 5558831 ("Captain and chips" tab's underline not under
     it), gone on 3 re-runs (caught mid-animation). Home's first visit for 6624040: **18.1 s** (the audit's live
     measure 23.3 s), 3.7 s warm. Passed.
-- [ ] **Phase 2** (branch `finish-2`, from origin/main `de7a20a`; baseline worktree `D:\FPL\finish-base2`), built while
+- [x] **Phase 2** (branch `finish-2`, from origin/main `de7a20a`; baseline worktree `D:\FPL\finish-base2`), built while
   phase 1's reboot is pending: not released before phase 1's live check. Tests: `tests/test_finish2.py` (15, each
   failing on `de7a20a`), `tests/test_no_silent_except.py` (widened). Done (code, not yet released):
   - [x] **A8-03**: a team's own FPL calls wait 8 s with one retry (`TEAM_TIMEOUT_SECONDS`, `_team_json`): "FPL isn't
@@ -1040,7 +1040,11 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     let the app's retry reload every back-end module in the test process, so precompute kept the old
     HistoryFetchError class; GitHub runs the tests in one process in file order (locally `-n 4` split them). The test
     now stubs that reload; the fast suite run like GitHub's (one process): 921 passed, 1 skipped.
-  - [ ] Next: Tests on #21, then fast-forward main.
+  - [x] Tests on #21 (`a8fcf6d`): 7 checks passed; main fast-forwarded `3a53b61..a8fcf6d`, no force; #21 merged.
+  - [x] **Live check** (24 Dec, after Advait's reboot): phase 2's text is live (Season's "Owned by under 10%", real
+    minus signs); layout checks on the pages it touched (Home, Transfers, Chips, Players, Fixtures, Season) at 390 and
+    1366 for 5558831 and 6624040: 1 problem, Home at 390 for 5558831 ("status line shown 0 times"), gone on 2 re-runs
+    (the line reads "Data as of … Projections fresh"). Passed.
   - **A14-13 proposal** (no refactor in this run): split `fpl_dashboard.py` (≈6,000 lines) one page at a time, as each
     page is next touched for another reason: (1) move a page's module-level block into `pages/<name>.py` with one
     `render(ctx)` function, where `ctx` is a small dataclass of what the page reads today from globals (team, data,
@@ -1049,6 +1053,23 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     builders) into the back-end or view modules they belong to. Each move is checked as phase 1 was: every page's
     text and calls identical before and after for the 6 teams, and the offline page tests. Order: Season (most
     self-contained, ~460 lines), Players, Fixtures, then Home last (it shares the most state).
+- [ ] **Phase 3** (branch `finish-3`, from origin/main `a8fcf6d`; baseline worktree `D:\FPL\finish-base3`; the
+  analysis caches: `analysis/cache` is a junction to the main checkout's, its ignored `analysis/out` inputs copied in).
+  Model items, each alone against today's model (`analysis/exp_finish3_model.py run|rank NAME`: v2 walk-forward on
+  both seasons, then the two-season ranking test; settings in `fpl_model_v2`, off by default until kept). Ranking test,
+  change minus today's (95% interval), all positions:
+  - **A5-01** (a club-match's outfield start chances scaled to 10, `CLUB_OUTFIELD_STARTERS`; each player's chance to
+    play and to play 60 minutes move by the same factor; `scale_club_starts`, after FPL's flags so a player out is
+    replaced): 2025/26 +0.0013 (+0.0002, +0.0024), 2026/27 +0.0005 (−0.0008, +0.0017). Passes both.
+  - **A5-02** (its keepers' to 1, `CLUB_KEEPERS`): keepers +0.0021 (−0.0188, +0.0232), +0.0080 (−0.0128, +0.0315);
+    all +0.0005, +0.0020. Passes both. Suspensions themselves come from FPL's flags live (Kelleher 0 in GW17), which
+    the walk-forward data doesn't hold; the scaling hands his share to Valdimarsson (0.58 → 0.98 in GW17).
+  - **A5-03** (the keepers' save rate): PLAN's proposal, 6 xG of pseudo-exposure and last season's saves and xG faced
+    at W_LAST (`SAVE_PSEUDO_XG`, `SAVE_LAST_SEASON`; last season's xG faced is new, `ls_expo_c`): keepers +0.0064
+    (−0.0028, +0.0152), +0.0106 (−0.0031, +0.0249); all +0.0016, +0.0026. Passes both. (6 xG alone: keepers
+    +0.0014, +0.0013.)
+  - Next: A8-04, A2-06 (not model accuracy: checked in the code), the planner items with the paired season replay,
+    then the kept changes together.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 

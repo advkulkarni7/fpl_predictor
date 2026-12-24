@@ -53,6 +53,10 @@ SHARE_PSEUDO_EXPOSURE = 2.0   # team-xG units of position-average prior in share
 RECENT_GWS = 6
 W_RECENT, W_SEASON, W_LAST = 2.0, 1.0, 0.5
 RATE_PSEUDO_APPS = 4.0     # prior pseudo-appearances for DC / bonus / card rates
+SAVE_PSEUDO_XG = 3.0       # a keeper's saves per xG faced: pseudo-exposure of the keepers' average (audit A5-03)
+SAVE_LAST_SEASON = False   # ... with last season's saves and xG faced at W_LAST (audit A5-03)
+CLUB_OUTFIELD_STARTERS = None   # a club-match's outfield start chances scaled to this many (audit A5-01); None: as modelled
+CLUB_KEEPERS = None             # and its keepers' to this many (audit A5-02); None: as modelled
 N_SIMS = 1000
 # Phase 2 item 3 switches (defaults = behaviour before item 3)
 DEF_SHRINK = 0.0           # extra ridge pulling defence ratings towards the league average
@@ -226,6 +230,9 @@ def _load_last_season(players, ls_dir):
     m["team_xa"] = m.set_index(["fixture", "team"]).index.map(
         m.groupby(["fixture", "team"])["expected_assists"].sum()).values
     m["exposure_a"] = m["team_xa"] * m["minutes"] / 90.0
+    opp = ls_tm.set_index(["fixture", "team_name"])["opp_name"]
+    m["opp_xg"] = [xg.get((f, opp.get((f, t))), np.nan) for f, t in zip(m["fixture"], m["team"])]
+    m["exposure_c"] = m["opp_xg"].fillna(0) * m["minutes"] / 90.0      # opponent xG faced while on the pitch
     pos_map = {"GK": "GKP", "GKP": "GKP", "DEF": "DEF", "MID": "MID", "FWD": "FWD", "AM": "MID"}
     m["pos"] = m["position"].map(pos_map)
     m["dc_hit"] = [(dc >= DC_THRESHOLD.get(p, 99)) and mins >= 60
@@ -238,7 +245,7 @@ def _load_last_season(players, ls_dir):
         ls_expo=("exposure", "sum"), ls_expo_a=("exposure_a", "sum"),
         ls_min=("minutes", "sum"), ls_starts=("starts", "sum"), ls_apps=("app", "sum"),
         ls_app60=("app60", "sum"), ls_dc_app60=("dc_app60", "sum"), ls_dc_hits=("dc_hit", "sum"), ls_bonus=("bonus", "sum"),
-        ls_saves=("saves", "sum"), ls_yc=("yellow_cards", "sum"), ls_rc=("red_cards", "sum"),
+        ls_saves=("saves", "sum"), ls_expo_c=("exposure_c", "sum"), ls_yc=("yellow_cards", "sum"), ls_rc=("red_cards", "sum"),
         ls_matches=("fixture", "nunique"),
     ).reset_index()
     # Match last season to this season's players by full name.
@@ -638,13 +645,57 @@ def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.Data
         yc, rc = tot("yc", "ls_yc")[mask], tot("rc", "ls_rc")[mask]
         out.loc[mask, "yc90"] = (yc + k2 * yc.sum() / max(mins90.sum(), 1)) / (mins90 + k2)
         out.loc[mask, "rc90"] = (rc + k2 * rc.sum() / max(mins90.sum(), 1)) / (mins90 + k2)
-        # GK saves per unit of opponent xG faced
-        sv, ec = cur["saves"][mask], cur["expo_c"][mask]
-        out.loc[mask, "save_ratio"] = (sv + 3.0 * sv.sum() / max(ec.sum(), 1)) / (ec + 3.0)
+        # GK saves per unit of opponent xG faced, shrunk to the keepers' average
+        if SAVE_LAST_SEASON:
+            sv, ec = tot("saves", "ls_saves")[mask], tot("expo_c", "ls_expo_c")[mask]
+        else:
+            sv, ec = cur["saves"][mask], cur["expo_c"][mask]
+        k3 = SAVE_PSEUDO_XG
+        out.loc[mask, "save_ratio"] = (sv + k3 * sv.sum() / max(ec.sum(), 1)) / (ec + k3)
     if "DEF" in out["pos"].values:
         pass
     out.loc[out["pos"] == "GKP", "dc_rate"] = 0.0
     return out
+
+
+def _fill_to(p: np.ndarray, target: float) -> np.ndarray:
+    """p scaled so it sums to target, no value over 1 (what a capped player can't take goes to the others)."""
+    p = p.astype(float).copy()
+    if p.sum() >= target:                     # scaling down: one factor, nothing goes over 1
+        return p * (target / p.sum())
+    for _ in range(20):
+        free = p < 1.0 - 1e-9
+        room = target - p[~free].sum()
+        s = p[free].sum()
+        if s <= 0 or room <= 0:
+            break
+        p[free] *= room / s
+        if (p <= 1.0 + 1e-9).all():
+            break
+        p = np.minimum(p, 1.0)
+    return np.minimum(p, 1.0)
+
+
+def scale_club_starts(rows: pd.DataFrame, outfield: float | None = None, keepers: float | None = None) -> pd.DataFrame:
+    """Each club-match's start chances scaled to `outfield` outfield starters and `keepers` keepers (audit A5-01,
+    A5-02): the model gives each player's chance alone, so a club's can add to 7.6 or 11.6 starters. Each player's
+    chance to play and to play 60 minutes move by his start chance's factor (they decide his points)."""
+    r = rows.copy()
+    for is_gk, target in ((False, outfield), (True, keepers)):
+        if target is None:
+            continue
+        idx = r.index[(r["pos"] == "GKP") == is_gk]
+        for _, g in r.loc[idx].groupby(["team", "fixture"]):
+            p0 = g["p_start"].values
+            if p0.sum() <= 0:
+                continue
+            p1 = _fill_to(p0, target)
+            f = np.where(p0 > 0, p1 / np.where(p0 > 0, p0, 1.0), 1.0)
+            app = np.minimum(g["p_app"].values * f, 1.0)
+            r.loc[g.index, "p_start"] = p1
+            r.loc[g.index, "p_app"] = np.maximum(app, p1)
+            r.loc[g.index, "p_60"] = np.minimum(g["p_60"].values * f, r.loc[g.index, "p_app"].values)
+    return r
 
 
 RATE_COLS = ["share_xg", "share_xa", "dc_rate", "bonus_rate", "yc90", "rc90", "save_ratio"]
@@ -907,6 +958,8 @@ class ModelV2:
             rows["chance_used"] = ch.values
             for c in ["p_start", "p_app", "p_60"]:
                 rows[c] *= ch
+        if CLUB_OUTFIELD_STARTERS is not None or CLUB_KEEPERS is not None:   # after FPL's flags: a player out is replaced
+            rows = scale_club_starts(rows, CLUB_OUTFIELD_STARTERS, CLUB_KEEPERS)
         lam_i = lam.set_index("id")
         home = rows["was_home"].astype(bool).values
         rows["lam_for"] = np.where(home, rows["fixture"].map(lam_i["lam_h"]), rows["fixture"].map(lam_i["lam_a"]))

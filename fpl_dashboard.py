@@ -3048,18 +3048,22 @@ def _render_projections_without_team():
         return
     if "expected_pts" not in p.columns:
         return
-    # FPL's short names for players and clubs (the file has full names), from the bootstrap when FPL answers
-    try:
-        boot = cached_bootstrap()
-    except (requests.RequestException, ValueError) as exc:
-        logging.getLogger(__name__).warning("Short names for the projections unavailable: %s", exc)
-        boot = {}
-    web = {int(e["id"]): e.get("web_name") for e in boot.get("elements", []) if e.get("web_name")}
-    short = {int(t["id"]): t.get("short_name") for t in boot.get("teams", []) if t.get("short_name")}
-    if "player_id" in p.columns:
-        p["player_name"] = p["player_id"].map(web).fillna(p["player_name"])
-    if "team_id" in p.columns:
-        p["team_name"] = p["team_id"].map(short).fillna(p["team_name"])
+    # FPL's short names for players and clubs: the file's own (precompute.add_short_names), so they show when FPL is
+    # down (audit A8-04); a file from before they were stored takes them from the bootstrap when FPL answers
+    if "player_short" in p.columns:
+        p["player_name"], p["team_name"] = p["player_short"], p.get("team_short", p["team_name"])
+    else:
+        try:
+            boot = cached_bootstrap()
+        except (requests.RequestException, ValueError) as exc:
+            logging.getLogger(__name__).warning("Short names for the projections unavailable: %s", exc)
+            boot = {}
+        web = {int(e["id"]): e.get("web_name") for e in boot.get("elements", []) if e.get("web_name")}
+        short = {int(t["id"]): t.get("short_name") for t in boot.get("teams", []) if t.get("short_name")}
+        if "player_id" in p.columns:
+            p["player_name"] = p["player_id"].map(web).fillna(p["player_name"])
+        if "team_id" in p.columns:
+            p["team_name"] = p["team_id"].map(short).fillna(p["team_name"])
     # two tables a row on laptops, each through show_table (stacked rows on phones: layout check H12, H13), at a
     # fixed height that floodlit.CSS keeps while Streamlit loads them, so nothing below jumps (layout check A1)
     st.markdown("<div class='fl-card-title'>Top projected players next GW</div>", unsafe_allow_html=True)

@@ -55,6 +55,8 @@ GAP_ABS = 0.2             # stop within 0.2 pts of the best plan: the roll / use
                           # totals, so each must be nearly exact (a 0.5% gap left ~2 pts, more than many calls)
 FAST_GAP = 0.005          # the first, fast solve: within 0.5%; solved again to GAP_ABS only when the
                           # plans' bounds can't settle the call (1% and 2% were no faster)
+QUOTE_CLOSE = 2.0         # a plan the cards quote within this many points of the chosen one is solved to GAP_ABS too,
+                          # so the gap they show is right (audit A2-06: a fast solve could be ~1.7 pts short)
 SPECULATE_FREE = True     # solve the no-hit "free" plan with the others, not after them (wall ~7.4 -> 5.2 s)
 NEAR_TIE_PTS = 0.5        # use and roll totals closer than this over the horizon are shown as a close call
                           # (Advait's threshold: well inside the projections' error); display only
@@ -465,6 +467,13 @@ def roll_or_use(squad: pd.DataFrame, pool: pd.DataFrame, bank: float, free_trans
         extra = need_free(True)
         solve(extra, True)
         resolved |= extra
+        found = {k: p for k, p in plans.items() if p is not None}
+        key, settled, _ = _decide(found, margin)
+    if precise:   # the plans quoted close to the chosen one, solved to GAP_ABS (none can overtake it: the call stands)
+        close = {k for k, p in found.items() if k != key and k in week_chips and not p.precise
+                 and p.bound - p.objective > GAP_ABS and found[key].total - p.total <= QUOTE_CLOSE}
+        solve(close, True)
+        resolved |= close
         found = {k: p for k, p in plans.items() if p is not None}
         key, settled, _ = _decide(found, margin)
     use, free = found.get("use"), found.get("free")

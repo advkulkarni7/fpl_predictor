@@ -111,6 +111,19 @@ def _build_model_metrics_df(models: dict) -> pd.DataFrame:
 
 
 
+def add_short_names(df: pd.DataFrame, bootstrap: dict) -> pd.DataFrame:
+    """FPL's short names in the file (player_short, team_short), so a page that needs no FPL call shows them when FPL
+    is down (audit A8-04: the team-free projections showed full names then). Not "web_name": transfer_maths._name
+    would take that over the app's names, which tell two players of the same name apart."""
+    web = {int(e["id"]): e.get("web_name") for e in bootstrap.get("elements", []) if e.get("web_name")}
+    short = {int(t["id"]): t.get("short_name") for t in bootstrap.get("teams", []) if t.get("short_name")}
+    out = df.copy()
+    out["player_short"] = out["player_id"].map(web).fillna(out["player_name"])
+    if "team_id" in out.columns:
+        out["team_short"] = out["team_id"].map(short).fillna(out["team_name"])
+    return out
+
+
 def fill_backup_weeks(enriched_df: pd.DataFrame, next_gw: int) -> pd.DataFrame:
     """Model v2 failed, so there are no proj_gw columns: give the backup model weekly projections for
     the weeks with fixture columns (gw{n}_opponent/difficulty, 5 weeks), so the 5-GW transfer gains
@@ -236,6 +249,7 @@ def run_pipeline() -> dict:
         enriched_df = fill_backup_weeks(enriched_df, int(current_gw) + 1)
         v2_info["weekly_fallback"] = "backup next-GW points scaled by fixtures and difficulty"
         print(f"[{_iso_now()}] Weekly projections filled from the backup model")
+    enriched_df = add_short_names(enriched_df, bootstrap)
 
     print(f"Predictions rows: {len(pred_df)}")
     print(f"Fixture scores rows: {len(enriched_df)}")
