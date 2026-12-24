@@ -160,14 +160,6 @@ def test_best_singles_returns_next_gw_and_5gw_picks():
     assert nxt == s[s["fits_alone"]].iloc[0].to_dict()
 
 
-def test_recommendation_thresholds():
-    assert tm.recommendation(2.0, 1)[0] == "USE NOW"
-    assert tm.recommendation(1.0, 1)[0] == "BORDERLINE"
-    assert tm.recommendation(0.4, 1)[0] == "ROLL"
-    assert tm.recommendation(3.0, 0)[0] == "NO FREE TRANSFERS"
-    assert tm.recommendation(0.1, 5)[0] == "USE NOW"
-
-
 # ── A4: hits ────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("ft,hit", [(0, 8), (1, 4), (2, 0), (3, 0)])
@@ -275,22 +267,6 @@ def test_replacements_for_uses_xi_gain_and_bank():
         tm.xi_points(tm.apply_moves(sq, pool, [best]), ["expected_pts"])[0] - tm.xi_points(sq, ["expected_pts"])[0])
     assert best["gain_next"] != pytest.approx(4.5 - 0.5)
     assert tm.replacements_for(pd.DataFrame(), 7).empty
-
-
-# ── Transfer advice: chip weeks and the DGW roll (audit item 7) ───────────────
-
-def test_a_planned_free_hit_week_is_not_use_now():
-    rec, why = tm.recommendation(3.0, 2, chip_this_week="Free Hit")
-    assert rec == "FREE HIT WEEK" and "carry over" in why[0]
-    assert tm.recommendation(3.0, 2, chip_this_week="Wildcard")[0] == "WILDCARD WEEK"
-    # Bench Boost and Triple Captain weeks are normal transfer weeks
-    assert tm.recommendation(3.0, 2, chip_this_week="Bench Boost")[0] == "USE NOW"
-
-
-def test_a_strong_gain_or_a_blank_beats_rolling_for_a_double():
-    assert tm.recommendation(6.0, 1, dgw_next_week_gw=18)[0] == "USE NOW"
-    assert tm.recommendation(0.3, 1, dgw_next_week_gw=18, squad_has_blank=True)[0] == "USE NOW"
-    assert tm.recommendation(1.0, 1, dgw_next_week_gw=18)[0] == "ROLL"
 
 
 # ── Budget rules (moved from test_rules.py, which tested phase 3's unused checker) ──

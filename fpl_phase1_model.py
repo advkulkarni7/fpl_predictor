@@ -76,6 +76,11 @@ BASE_URL = "https://fantasy.premierleague.com/api"
 API_TIMEOUT_SECONDS = 15
 API_REQUEST_RETRIES = 2
 API_RETRY_BACKOFF_SECONDS = 1.5
+# A team's own calls (entry, history, transfers, picks: _team_json), which a visitor waits on: 8 s and one retry, so
+# "FPL isn't answering" comes within ~17.5 s, not ~50 s (audit A8-03). The shared ones (bootstrap, fixtures: cached for
+# everyone) and the data job keep the longer limits.
+TEAM_TIMEOUT_SECONDS = 8
+TEAM_REQUEST_RETRIES = 1
 
 # One pool of connections for every FPL call (_http_get): a new connection to FPL costs ~0.4 s, a reused one ~0.05 s,
 # and a page's first load makes 6 (Home) to 30+ (Season) calls. Stateless as requests.get was: it keeps no cookies.
@@ -133,6 +138,13 @@ def _request_json(
     if last_exc is not None:
         raise last_exc
     raise RuntimeError(f"{label} request failed without an exception")
+
+
+def _team_json(path: str):
+    """One of a team's own FPL calls (entry/{id}/...): _request_json with TEAM_TIMEOUT_SECONDS and TEAM_REQUEST_RETRIES."""
+    return _request_json(f"{BASE_URL}/{path}", label=path.strip("/"), timeout=TEAM_TIMEOUT_SECONDS,
+                         retries=TEAM_REQUEST_RETRIES)
+
 
 def _new_regressor(kind: str = "mean"):
     """
@@ -265,10 +277,7 @@ def fetch_current_gw(bootstrap: dict) -> int:
 
 def fetch_my_team(team_id: int, current_gw: int) -> dict:
     """Picks for your FPL team in the given gameweek. Raises FPLIncompleteAnswer without a picks list."""
-    answer = _request_json(
-        f"{BASE_URL}/entry/{team_id}/event/{current_gw}/picks/",
-        label=f"entry/{team_id}/event/{current_gw}/picks",
-    )
+    answer = _team_json(f"entry/{team_id}/event/{current_gw}/picks/")
     if not isinstance(answer, dict) or not isinstance(answer.get("picks"), list):
         raise FPLIncompleteAnswer(f"entry/{team_id}/event/{current_gw}/picks/ has no picks list")
     return answer
@@ -276,7 +285,7 @@ def fetch_my_team(team_id: int, current_gw: int) -> dict:
 
 def fetch_entry(team_id: int) -> dict:
     """entry/{id}/: the team's name ("name"), manager and overall details. Raises on failure."""
-    return _request_json(f"{BASE_URL}/entry/{team_id}/", label=f"entry/{team_id}")
+    return _team_json(f"entry/{team_id}/")
 
 
 MAX_FREE_TRANSFERS = 5
@@ -318,7 +327,7 @@ def estimate_free_transfers(history_json: dict) -> int:
 def fetch_entry_history(team_id: int) -> dict:
     """entry/{id}/history/: per-GW points, value, bank, transfers and hits, and chips played.
     Raises on failure."""
-    return _request_json(f"{BASE_URL}/entry/{team_id}/history/", label=f"entry/{team_id}/history")
+    return _team_json(f"entry/{team_id}/history/")
 
 
 class FPLIncompleteAnswer(requests.exceptions.RequestException):
@@ -425,7 +434,7 @@ def compute_selling_prices(transfers: list, chips_played: list, squad_ids: list,
 def fetch_transfers(team_id: int) -> list:
     """All of the team's transfers this season (entry/{id}/transfers/; [] when it has made none).
     Raises FPLIncompleteAnswer when the answer isn't a list."""
-    answer = _request_json(f"{BASE_URL}/entry/{team_id}/transfers/", label=f"entry/{team_id}/transfers")
+    answer = _team_json(f"entry/{team_id}/transfers/")
     if not isinstance(answer, list):
         raise FPLIncompleteAnswer(f"entry/{team_id}/transfers/ isn't a list")
     return answer
@@ -440,10 +449,10 @@ def apply_pending_transfers(squad_ids: list, bank: float, free_transfers: int, t
       free_transfers  free transfers left for the next GW
       hit             points hit already taken (4 per transfer beyond the free ones)
       pending         [(player_out, player_in), ...]
-    A transfer whose player out isn't in the squad is skipped."""
+    A transfer whose player out isn't in the squad is skipped in the squad; the free transfers and the hit count every
+    transfer made (free_transfers_left), as FPL does."""
     squad = [int(p) for p in squad_ids]
-    rows = sorted((t for t in transfers or [] if int(t.get("event") or 0) == int(next_gw)),
-                  key=lambda t: str(t.get("time", "")))
+    rows = made_for(transfers, next_gw)
     pending, money = [], 0
     for t in rows:
         out_id, in_id = int(t["element_out"]), int(t["element_in"])
@@ -452,9 +461,21 @@ def apply_pending_transfers(squad_ids: list, bank: float, free_transfers: int, t
         squad[squad.index(out_id)] = in_id
         money += int(t.get("element_out_cost") or 0) - int(t.get("element_in_cost") or 0)
         pending.append((out_id, in_id))
-    n, ft = len(pending), int(free_transfers)
     return {"squad_ids": squad, "bank": round(float(bank) + money / 10, 1),
-            "free_transfers": max(0, ft - n), "hit": 4 * max(0, n - ft), "pending": pending}
+            "free_transfers": free_transfers_left(free_transfers, transfers, next_gw),
+            "hit": 4 * max(0, len(rows) - int(free_transfers)), "pending": pending}
+
+
+def made_for(transfers: list, gw: int) -> list:
+    """The transfers already made for a GW (entry/{id}/transfers/ rows with that event), in the order made."""
+    return sorted((t for t in transfers or [] if int(t.get("event") or 0) == int(gw)), key=lambda t: str(t.get("time", "")))
+
+
+def free_transfers_left(estimate: int, transfers: list, next_gw: int) -> int:
+    """Free transfers left for next_gw: the history's estimate (estimate_free_transfers) less every transfer FPL has
+    already counted for it. The one calculation for the pending-transfers notice, the money card and the plan (audit
+    A14-05: two paths worked it out apart)."""
+    return max(0, min(MAX_FREE_TRANSFERS, int(estimate)) - len(made_for(transfers, next_gw)))
 
 
 def fetch_gw_live(gw: int) -> dict:

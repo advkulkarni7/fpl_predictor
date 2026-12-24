@@ -32,8 +32,11 @@ def test_no_pending_transfers_changes_nothing():
 
 
 def test_a_transfer_whose_player_out_is_not_held_is_skipped():
+    """Skipped in the squad, but FPL counted it: one free transfer used, as the money card and the plan count it
+    (finish-2, A14-05: the notice said 1 free transfer left, the money card 0)."""
     r = p1.apply_pending_transfers([1, 2], 0.0, 1, [tr(7, 8, 50, 50, 16)], next_gw=16)
-    assert r["squad_ids"] == [1, 2] and r["pending"] == [] and r["free_transfers"] == 1
+    assert r["squad_ids"] == [1, 2] and r["pending"] == [] and r["free_transfers"] == 0 and r["hit"] == 0
+    assert r["free_transfers"] == p1.free_transfers_left(1, [tr(7, 8, 50, 50, 16)], 16)
 
 
 @pytest.mark.smoke

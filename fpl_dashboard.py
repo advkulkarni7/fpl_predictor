@@ -1734,41 +1734,32 @@ def load_odds() -> dict:
 
 
 def _precompute_is_fresh(meta_path: Path, data_path: Path, max_age_hours: float = PRECOMPUTE_MAX_AGE_HOURS) -> tuple[bool, dict | None]:
+    """(fresh, the snapshot's meta) for the data files, their age from pipeline_meta.json's own time. Without a
+    readable time the age is unknown: logged, created_at None (the status line says "Data age unknown") and not called
+    stale. A file's date says when it was checked out, not when it was made (audit A14-04: old data read as fresh)."""
     if not data_path.exists():
         return False, None
-
     meta: dict = {}
-    dt = None
-    if meta_path.exists():
-        try:
-            loaded = json.loads(meta_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                meta = loaded
-            for key in ("generated_at", "created_at", "updated_at", "built_at", "timestamp"):
-                if key in meta:
-                    dt = _coerce_snapshot_datetime(meta.get(key))
-                    if dt is not None:
-                        break
-        except Exception:
-            meta = {}
-
-    if dt is None:
-        try:
-            dt = datetime.fromtimestamp(data_path.stat().st_mtime, tz=timezone.utc)
-        except Exception:
-            return False, None
-
-    age_hours = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0)
+    try:
+        loaded = json.loads(meta_path.read_text(encoding="utf-8"))
+        meta = loaded if isinstance(loaded, dict) else {}
+    except (OSError, ValueError) as exc:
+        logging.getLogger(__name__).warning("pipeline_meta.json unreadable (%s): the data's age is unknown", exc)
+    dt = next((t for key in ("generated_at", "created_at", "updated_at", "built_at", "timestamp")
+               if (t := _coerce_snapshot_datetime(meta.get(key))) is not None), None)
+    if dt is None and meta:
+        logging.getLogger(__name__).warning("pipeline_meta.json has no time: the data's age is unknown")
+    age_hours = max(0.0, (datetime.now(timezone.utc) - dt).total_seconds() / 3600.0) if dt is not None else None
     snapshot_meta = {
         "id": meta.get("snapshot_id", "file-precompute"),
-        "created_at": dt.isoformat(),
+        "created_at": dt.isoformat() if dt is not None else None,
         "status": str(meta.get("status", "ready")),
         "pipeline_version": meta.get("pipeline_version", "file-precompute"),
         "warnings": list(meta.get("warnings", []) or []),
         "model_v2_status": str((meta.get("model_v2") or {}).get("status", "") or ""),
         news.RUN_META_KEY: meta.get(news.RUN_META_KEY),          # the last news run (the News view's line)
     }
-    return age_hours <= float(max_age_hours), snapshot_meta
+    return age_hours is None or age_hours <= float(max_age_hours), snapshot_meta
 
 
 def _build_runtime_from_precomputed_files(
@@ -2443,13 +2434,12 @@ def chip_expiry_head(plan: dict | None) -> str:
 def _cached_free_transfer_estimate(team_id: int, refresh: int = 0) -> tuple[int, int]:
     """(free transfers left for the next GW, that GW): the history's estimate less transfers already
     made for it. Raises if the history can't be fetched."""
-    from fpl_phase1_model import estimate_free_transfers
+    from fpl_phase1_model import estimate_free_transfers, free_transfers_left
     hist = cached_entry_history(int(team_id), refresh)
     last_gw = max([int(x["event"]) for x in hist.get("current", []) or []] or [0])
-    ft = int(np.clip(estimate_free_transfers(hist), 0, 5))
     # less the transfers already made for the next GW (load_all_data applies them to the squad too)
-    made = sum(int(t.get("event") or 0) == last_gw + 1 for t in cached_transfers(int(team_id), refresh))
-    return max(0, ft - made), last_gw + 1
+    return free_transfers_left(estimate_free_transfers(hist), cached_transfers(int(team_id), refresh), last_gw + 1), \
+        last_gw + 1
 
 
 def _estimate_free_transfers_for_team(team_id: int) -> tuple[int | None, int | None, Exception | None]:
@@ -2514,25 +2504,20 @@ WILDCARD_EXPIRING_HELP = (
 )
 
 
-def transfer_decision(opts: dict, free_transfers: int, chip_info: dict, current_gw: int,
-                      my_team_df: pd.DataFrame, chip_plan: dict | None = None,
-                      week_plan: dict | None = None, names: dict | None = None) -> tuple[str, list[str]]:
-    """(recommendation, reasons): the same call on Home and the Transfer Planner. The week-by-week
-    plan's roll-or-use call when there is one (its first reason: the call's margin over the
-    alternative), else the fixed thresholds on the best next-GW move. A Free Hit (or Wildcard) the
-    chip plan plays next GW overrides it: with the plan, its one line (planner.first_week_line: the Free Hit
-    and when the next planned move happens), the same on both pages."""
-    best = opts.get("best_next") or {}
+def transfer_decision(free_transfers: int, chip_plan: dict | None = None, week_plan: dict | None = None,
+                      names: dict | None = None) -> tuple[str, list[str]]:
+    """(recommendation, reasons): the same call on Home, Transfers and for the AI Analyst: the week-by-week plan's
+    roll-or-use call (its first reason: the call's margin over the alternative). A Free Hit the chip plan plays next
+    GW overrides it with its one line (planner.first_week_line: the Free Hit and when the next planned move happens).
+    Without the plan (the planner failed, or HiGHS is missing) there's no call, and one line says why (audit A14-02:
+    an older next-GW rule decided it, unsaid)."""
     chip_now = ((chip_plan or {}).get("this_gw") or {}).get("chip")
     if week_plan and chip_now != "Free Hit":
         return planner.transfer_call(week_plan, free_transfers, names or {})
     if week_plan:
         return "FREE HIT WEEK", [planner.first_week_line(week_plan, names or {})]
-    dgw = (chip_info or {}).get("dgw_gws") or []
-    dgw_gw = int(current_gw) + 2 if any(d.get("gw") == int(current_gw) + 2 for d in dgw) else None
-    has_blank = (bool(my_team_df["is_blank_next_gw"].fillna(False).astype(bool).any())
-                 if "is_blank_next_gw" in my_team_df.columns else False)
-    return tm.recommendation(best.get("gain_next", 0.0), free_transfers, dgw_gw, has_blank, chip_now)
+    logging.getLogger(__name__).warning("No week-by-week plan: no transfer call")
+    return ui_html.NO_CALL, [ui_html.NO_PLAN_TEXT]
 
 
 def render_ask_ai_bar(page: str) -> None:
@@ -2554,10 +2539,6 @@ def render_ask_ai_bar(page: str) -> None:
     if _ask_pressed and _inline_question:
         st.session_state["_pending_ai_question"] = _inline_question
         go_to("analyst")
-
-
-def _move_text(m: dict | None) -> str:
-    return f"{m['out_name']} \u2192 {m['in_name']}" if m else "No legal move"
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -2946,9 +2927,9 @@ if section == "home":
                                  "</div>" if _early_deadline else ""))
         _waiting = team_id_input not in st.session_state.get("_planned_teams", set())
         _head = PAGE_HEAD
-        if HOME_HEAD_HTML or _waiting:
-            _head.markdown(_wide(HOME_HEAD_HTML + (ui_html.plan_wait_html(planner.HORIZON) if _waiting else "")),
-                           unsafe_allow_html=True)
+        if HOME_HEAD_HTML or _waiting:     # while the team loads it says if FPL is slow (drawn again without that below)
+            _head.markdown(_wide(HOME_HEAD_HTML + (ui_html.plan_wait_html(planner.HORIZON, loading=True)
+                                                   if _waiting else "")), unsafe_allow_html=True)
         if _waiting:
             PLAN_WAIT = _head
         if HOME_HEAD_HTML:
@@ -3163,6 +3144,9 @@ try:
     if _ft_error is not None:     # the free-transfer estimate's FPL calls failed: same as a failed load
         raise _ft_error
     data = load_all_data(int(team_id_input), team_refresh_n())
+    if PLAN_WAIT is not None:     # FPL has answered: the placeholder stays for the plan, without "FPL is slow"
+        PLAN_WAIT.markdown(_wide(HOME_HEAD_HTML + ui_html.plan_wait_html(planner.HORIZON, loading=False)),
+                           unsafe_allow_html=True)
 except Exception as e:
     _clear_wait()
     logging.getLogger(__name__).warning(f"Loading team {team_id_input} failed: {e}")
@@ -3542,23 +3526,20 @@ def start_text_of(pid) -> str:
     return ui_html.start_text(start_chance(row) if row is not None else None)
 
 
-def transfer_card(opts: dict, call: str, reasons: list[str]) -> tuple[str, str, str]:
+def transfer_card(call: str, reasons: list[str]) -> tuple[str, str, str]:
     """(the move line, the margin line, the moves' Out -> In HTML) of the transfer card: Home's and Transfers' one
-    call, from the stored week-by-week plan (else the best single move). No moves drawn for a roll, a Free Hit or a
-    Wildcard: their line says what to do."""
-    move, margin = "No strong move", ""
-    best = opts.get("best_next")
+    call, from the stored week-by-week plan (without one, transfer_decision's line saying so). No moves drawn for a
+    roll, a Free Hit or a Wildcard: their line says what to do."""
+    move, margin = "", ""
     if week_plan and reasons:
         move = planner.first_week_line(week_plan, PLAYER_NAMES)
         if call != "FREE HIT WEEK":         # else the reason is the move line itself (transfer_decision)
             margin = reasons[0]             # the call's margin over the alternative (or the totals)
-    elif call in {"USE NOW", "BORDERLINE"} and best:
-        move = f"{_move_text(best)} ({_signed(float(best['gain_next']), 1)} pts)"
     elif reasons:
         move = str(reasons[0])
     first = planner.best_plan(week_plan).first if week_plan else None
     html = ""
-    if first is not None and first.chip not in tm.CHIP_WEEKS and move != "No strong move":
+    if first is not None and first.chip not in tm.CHIP_WEEKS and move:
         html = "".join(ui_html.move_row_html(picture_of(o), PLAYER_NAMES.get(o, str(o)), start_text_of(o),
                                              picture_of(i), PLAYER_NAMES.get(i, str(i)), start_text_of(i))
                        for o, i in first.moves)
@@ -3690,16 +3671,14 @@ if page == "Home":
     _team_short_name = {int(t["id"]): t.get("short_name", "") for t in bootstrap.get("teams", [])}
 
     # Transfer decision: the same card as Transfers' (transfer_card)
-    transfer_move, transfer_compare, _moves_html = "No strong move", "", ""
+    transfer_move, transfer_compare, _moves_html = "", "", ""
     try:
-        home_opts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
-        transfer_call, transfer_reasons = transfer_decision(
-            home_opts, free_transfers, chip_info, current_gw, my_team, chip_plan, week_plan, PLAYER_NAMES)
-        transfer_move, transfer_compare, _moves_html = transfer_card(home_opts, transfer_call, transfer_reasons)
-    except Exception:
+        transfer_call, transfer_reasons = transfer_decision(free_transfers, chip_plan, week_plan, PLAYER_NAMES)
+        transfer_move, transfer_compare, _moves_html = transfer_card(transfer_call, transfer_reasons)
+    except Exception:     # said on the card, not shown as a call (audit A14-01: it read "HOLD · No strong move")
         logging.getLogger(__name__).exception("Home transfer card failed")
-        transfer_call = "HOLD"
-        transfer_reasons = []
+        transfer_call, transfer_reasons = ui_html.NO_CALL, []
+        transfer_move = ui_html.TRANSFER_CALL_FAILED
 
 
     # Captain decision: the XI pick's captain (tm.pick_xi), as on My Squad. One line of why, his lead over the next
@@ -4878,9 +4857,8 @@ elif page == "Transfer Planner":
             st.button("Clear focus", key="clear_transfer_focus", icon=":material/close:", on_click=_clear_focus)
 
     # ── The call, once, as on Home ──────────────────────────────────────────────────────────────────────
-    tp_call, tp_reasons = transfer_decision(topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
-                                            week_plan, PLAYER_NAMES)
-    _move_line, _margin_line, _moves_html = transfer_card(topts, tp_call, tp_reasons)
+    tp_call, tp_reasons = transfer_decision(free_transfers, chip_plan, week_plan, PLAYER_NAMES)
+    _move_line, _margin_line, _moves_html = transfer_card(tp_call, tp_reasons)
     with st.container(key="fl_tp_call"):
         st.markdown(ui_html.call_card_html(
             "Transfer", tp_call, transfer_view.call_card_lines(_move_line, _margin_line, tp_reasons, PLAN_TOTALS_HELP),
@@ -6134,9 +6112,7 @@ elif page == "AI Analyst":
                       else _pool.loc[[p for p in w.squad if p in _pool.index]].reset_index()) for w in _plan.weeks]
                     if _plan is not None else [(NEXT_GW, my_team)])
         try:
-            _topts = cached_transfer_options(my_team, others, float(bank_balance), int(free_transfers))
-            _trec, _treasons = transfer_decision(_topts, free_transfers, chip_info, current_gw, my_team, chip_plan,
-                                                 week_plan, PLAYER_NAMES)
+            _trec, _treasons = transfer_decision(free_transfers, chip_plan, week_plan, PLAYER_NAMES)
             _first = planner.best_plan(week_plan).first if week_plan else None
             # Home's captain: in a Free Hit or Wildcard week the squad that plays picks him (playing_xi)
             _cap_xi, _cap_squad = playing_xi(week_plan)

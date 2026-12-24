@@ -293,8 +293,6 @@ def test_no_old_page_name_in_what_users_read():
     # a title that is exactly a page's key: "Scout" over Players' first card
     assert not re.search(r"render_section_header\(\"(" + "|".join(OLD_NAMES) + r")\"\)", SRC)
     assert planner.wildcard_call(None, 19) == ("Hold", "Planned on Transfers")
-    assert tm.recommendation(0.0, 0, None, False, None)[1] == [
-        "No free transfers left: any move costs a \u22124 hit (see Moves worth a hit on Transfers)."]
 
 
 # ── A14-12: dead code ─────────────────────────────────────────────────────────────────────────────

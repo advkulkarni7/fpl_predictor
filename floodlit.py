@@ -91,6 +91,7 @@ PLAYER_PICK_PX = 72         # the player page's picker, its label and box (measu
 ROW_GAP_PX = 8              # between a phone table's row cards (.fl-row's margin)
 STAT_MIN_PX = 132           # a Money card figure's width: '£103.3M' at 22 px (about 110 px) plus room
 RISE_MS = 600               # cards rise in over 600 ms (none under reduce-motion)
+FPL_SLOW_S = 6              # Home's placeholder says FPL is slow when the team's data is still loading after this long
 
 
 def theme_tokens() -> dict:
@@ -318,6 +319,10 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 .fl-skel {{ height: 22px; border-radius: 999px; margin-top: 10px; background: linear-gradient(90deg, var(--fl-border) 25%, var(--fl-dashed) 50%, var(--fl-border) 75%);
   background-size: 200% 100%; animation: fl-shimmer 1.4s linear infinite; }}
 .fl-skel-short {{ width: 60%; }}
+/* "FPL is slow to answer" in Home's placeholder: its room kept from the start, shown FPL_SLOW_S on (ui_html.plan_wait_html) */
+.fl-slow {{ visibility: hidden; animation: fl-appear 0s linear {FPL_SLOW_S}s forwards; }}
+.fl-slow.fl-slow-done {{ animation: none !important; }}      /* FPL has answered: the room stays, the words don't show */
+@keyframes fl-appear {{ to {{ visibility: visible; }} }}
 @keyframes fl-shimmer {{ from {{ background-position: 200% 0; }} to {{ background-position: -200% 0; }} }}
 /* tables: Streamlit's grid on laptops; the same rows as stacked cards on phones (show_table) */
 .fl-rows {{ display: none; }}
@@ -627,6 +632,7 @@ button[data-testid="stBaseButton-segmented_control"] {{ background: var(--fl-car
 @keyframes fl-rise {{ from {{ opacity: 0; transform: translateY(14px); }} to {{ opacity: 1; transform: none; }} }}
 @media (prefers-reduced-motion: reduce) {{
   *, *::before, *::after {{ animation: none !important; transition: none !important; scroll-behavior: auto !important; }}
+  .fl-slow {{ animation: fl-appear 0s linear {FPL_SLOW_S}s forwards !important; }}   /* not motion: a line appearing */
 }}
 </style>"""
 

@@ -920,11 +920,21 @@ def notice_html(text: str) -> str:
     return f"<div class='fl-notice'>{safe_text(nowrap_units(text))}</div>"
 
 
-def plan_wait_html(horizon: int) -> str:
+FPL_SLOW_TEXT = "FPL is slow to answer: still trying."
+NO_CALL = "NO CALL"      # a call card when its call couldn't be worked out (said plainly, never shown as a call)
+TRANSFER_CALL_FAILED = "The transfer call couldn't be worked out right now. Try again in a minute."
+NO_PLAN_TEXT = ("The week-by-week plan couldn't be made right now, so there's no transfer call. Try again in a minute.")
+
+
+def plan_wait_html(horizon: int, loading: bool | None = None) -> str:
     """The placeholder while the week-by-week plan is made (5-10 s the first time): the three call cards,
-    empty, and one line saying what's happening."""
+    empty, and one line saying what's happening. loading True: the team's data is still coming from FPL, and the line
+    says FPL_SLOW_TEXT if it still is FPL_SLOW_S seconds on (floodlit's .fl-slow, audit A8-03); False: the data is in
+    (Home draws it again), the words' room kept, never shown, so nothing below moves; None: neither."""
     card = ("<div class='fpl-card fl-card fl-wait'><div class='kpi-label'>{t}</div><div class='fl-skel'></div>"
             "<div class='fl-skel fl-skel-short'></div></div>")
+    slow = "" if loading is None else \
+        f" <span class='{'fl-slow' if loading else 'fl-slow fl-slow-done'}'>{FPL_SLOW_TEXT}</span>"
     return ("<div class='fl-wait-wrap' role='status'><div class='fl-small'>Working out your plan for the next "
-            f"{int(horizon)} GWs (a few seconds the first time)\u2026</div>"
+            f"{int(horizon)} GWs (a few seconds the first time)\u2026{slow}</div>"
             + "".join(card.format(t=t) for t in ("Transfer", "Captain", "Chips")) + "</div>")
