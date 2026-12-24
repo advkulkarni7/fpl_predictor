@@ -29,9 +29,15 @@ H = 6                                   # weeks per as_of: the planner's horizon
 RANGES = {"2025-26": (4, 38), "2026-27": (4, 15)}
 
 
-def run(season: str) -> pd.DataFrame:
+def run(season: str, f3: str | None = None) -> pd.DataFrame:
+    """f3: a model of analysis/exp_finish3_model.py (its settings and rescale; week 1 from its walk-forward)."""
     d = bt.data_for(season)
-    D = sr.season_data(season, v2_path=OUT / f"cand_movers_v2_{season}.csv")
+    v2_path = OUT / f"cand_movers_v2_{season}.csv"
+    if f3:
+        import exp_finish3_model as e3
+        e3.apply(f3, rescale=True)
+        v2_path = e3.path(f3, season)
+    D = sr.season_data(season, v2_path=v2_path)
     week1 = D["pred"].set_index(["player_id", "round"])["pred_app"]
     first, last = RANGES[season]
     last_gw = int(d.fixtures["event"].max())
@@ -63,10 +69,14 @@ def run(season: str) -> pd.DataFrame:
             rows.append(x)
         print(f"  [{season}] as of GW{k}: {time.time() - t:.0f}s", flush=True)
     R = pd.concat(rows, ignore_index=True)
-    R.to_csv(OUT / f"planner_horizon_{season}.csv", index=False)
+    R.to_csv(OUT / (f"planner_horizon_f3{f3.replace('+', '_')}_{season}.csv" if f3 else f"planner_horizon_{season}.csv"),
+             index=False)
     return R
 
 
 if __name__ == "__main__":
-    for s in (sys.argv[1:] or RANGES):
-        run(s)
+    args = sys.argv[1:]
+    f3 = args[args.index("--f3") + 1] if "--f3" in args else None     # python exp_planner_horizon.py 2026-27 --f3 base
+    seasons = [a for a in args if a in RANGES] or list(RANGES)
+    for s in seasons:
+        run(s, f3)

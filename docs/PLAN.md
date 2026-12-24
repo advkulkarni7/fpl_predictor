@@ -1068,8 +1068,40 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     at W_LAST (`SAVE_PSEUDO_XG`, `SAVE_LAST_SEASON`; last season's xG faced is new, `ls_expo_c`): keepers +0.0064
     (−0.0028, +0.0152), +0.0106 (−0.0031, +0.0249); all +0.0016, +0.0026. Passes both. (6 xG alone: keepers
     +0.0014, +0.0013.)
-  - Next: A8-04, A2-06 (not model accuracy: checked in the code), the planner items with the paired season replay,
-    then the kept changes together.
+  - **Kept changes together** (A5-01 + A5-02 + A5-03): all +0.0027 (−0.0032, +0.0084) 2025/26, +0.0042 (−0.0033,
+    +0.0130) 2026/27; keepers +0.0054, +0.0150; midfielders +0.0016, +0.0026 (intervals above 0). Better in both. As
+    for earlier kept changes, v2's points rescale is refitted on the changed model's 2025/26 walk-forward
+    (`exp_finish3_model.apply(name, rescale=True)`; production's TO_ACTUAL is exactly the refit on today's model):
+    keepers (−0.38, 1.161) → (−0.224, 1.079), defenders (0.125, 0.928) → (0.108, 0.929), midfielders (0.112, 0.917)
+    → (0.079, 0.927), forwards (0.137, 0.943) → (0.11, 0.947), kink kept.
+  - **A8-04** (not a model change: no accuracy test applies; the projections are unchanged): confirmed, the team-free
+    view took short names from the bootstrap that had failed. The data job now writes FPL's short names into the
+    projections file (`precompute.add_short_names`: `player_short`, `team_short`; not `web_name`, which
+    `transfer_maths._name` would prefer over the app's names that tell two players of one name apart); the view
+    reads them, and a file from before falls back to the bootstrap as today.
+  - **A2-06** (a planner figure, not a call): confirmed, a plan solved only to the fast 0.5% gap can be ~1.7 pts
+    short and Transfers' plan cards quote its gap to the chosen plan. Now a plan within `QUOTE_CLOSE` (2 pts) of the
+    chosen one whose bound is more than GAP_ABS above its score is solved again precisely (`roll_or_use`); settled
+    calls can't change (its bound is below the winner). On the 6 teams' recorded plans none qualifies (runner-ups'
+    slack 0.02-0.2), so no figure moves there.
+  - **Triple Captain rule check** (FPL 2026/27: two, one per half; ×3; when the captain plays 0 minutes the vice gets
+    it): the app follows it where a rule applies: the chips' halves and expiry, ×3 in a TC week, the vice's "if the
+    captain misses" at 3× (PLAN B6), the replay's scoring and Season's record (FPL's own multipliers). The chip's
+    value in chip_planner (its week) and the planner counts the captain's projection only, not the vice's share when
+    the captain misses (about the captain's chance of missing × the vice's points: ~0.3 pts for a regular); valuing
+    that needs each player's chance to play, which neither the planner's data nor the replay's carries. No rule
+    mismatch, so no change; the refinement goes on the Later list.
+  - Planner items (`analysis/exp_finish3_replay.py`, settings `planner.FH_BENCH`, `planner.PLACE_ALL_CHIPS`): the
+    paired season replay of the app's decision logic, 10 starts, 3 runs at a time, below-normal priority. First
+    batch with the app's 20 s limit per solve: base GW8 and GW12 (2025/26) and the Free Hit bench GW12 stopped
+    1-4 solves at the limit while other jobs shared the CPU, and every chip's first start (2025/26 GW8) 174 times
+    (61.00/GW against base's 60.77): its search makes each solve slower, past the limit, alone or not. So, as the
+    20 Dec decision checks did, the replay lifts the limit (`LIFTED_LIMIT_S`: every solve to its gap; a warning still
+    counts as a hit) and the runs with hits were deleted and re-run; the 4 runs with none stand (no solve stopped,
+    so the same result). Every chip's planning took ~135 s a GW in that run (base ~17 s): a speed cost for the app
+    to weigh even if it scores. Running.
+  - Next: the replay results; the model replay (`exp_planner_horizon.py --f3 NAME` for today's and the changed
+    model); the data job on the frozen inputs (`D:\FPL\finish-work\tools\pre_run.py`) for the calls before/after.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 

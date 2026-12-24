@@ -36,10 +36,19 @@ def path(name: str, season: str) -> Path:
     return OUT / f"cand_f3{name.replace('+', '_')}_v2_{season}.csv"
 
 
-def run(name: str) -> None:
+def apply(name: str, rescale: bool = False) -> None:
+    """NAME's settings in fpl_model_v2; rescale: with v2's points rescale refitted on NAME's 2025/26 walk-forward, as
+    the ranking test does and production's TO_ACTUAL is (its v2 values are the refit on today's model)."""
     for part in name.split("+"):
         for k, v in SETTINGS[part].items():
             setattr(mv, k, v)
+    if rescale and name != "base":
+        for ps, a in eh.affine_keep_kink(path(name, "2025-26")).items():
+            mv.TO_ACTUAL[ps]["v2"] = a
+
+
+def run(name: str) -> None:
+    apply(name)
     for s in eh.SEASONS:
         t = time.time()
         P, _ = bt.run_v2(s, name, odds_weight=0.75)

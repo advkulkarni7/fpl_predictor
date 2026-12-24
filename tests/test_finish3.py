@@ -11,6 +11,80 @@ import precompute
 from conftest import ROOT
 
 
+# ── A5-01, A5-02: a club-match's start chances add up to a team ─────────────────────────────────────────────────
+
+def _club_rows(pos, p_start, team=1, fixture=10):
+    p_start = np.array(p_start, dtype=float)
+    return pd.DataFrame({"player_id": range(len(p_start)), "pos": pos, "team": team, "fixture": fixture,
+                         "p_start": p_start, "p_app": np.minimum(p_start + 0.1, 1.0), "p_60": p_start * 0.9})
+
+
+def test_a_clubs_outfield_start_chances_add_to_ten_and_keepers_to_one():
+    """Audit A5-01 (Fulham GW17 7.6 outfield starters, Nott'm Forest 11.6) and A5-02 (Brentford GW17: Kelleher
+    suspended 0, Valdimarsson 0.58, Balcombe 0.01, so 0.59 of a keeper; GW18 on 1.10)."""
+    import fpl_model_v2 as mv
+    assert (mv.CLUB_OUTFIELD_STARTERS, mv.CLUB_KEEPERS) == (10.0, 1.0)
+    fulham = _club_rows(["DEF"] * 6 + ["MID"] * 6 + ["FWD"] * 4, [0.9, 0.85, 0.8, 0.7, 0.3, 0.1, 0.9, 0.8, 0.7, 0.4,
+                                                                  0.2, 0.05, 0.7, 0.2, 0.0, 0.0])
+    gk17 = _club_rows(["GKP"] * 3, [0.0, 0.58, 0.01], team=2, fixture=11)
+    gk18 = _club_rows(["GKP"] * 3, [0.52, 0.58, 0.01], team=2, fixture=12)
+    out = mv.scale_club_starts(pd.concat([fulham, gk17, gk18], ignore_index=True), mv.CLUB_OUTFIELD_STARTERS,
+                               mv.CLUB_KEEPERS)
+    sums = out.groupby("fixture")["p_start"].sum()
+    assert abs(sums[10] - 10.0) < 1e-6 and abs(sums[11] - 1.0) < 1e-6 and abs(sums[12] - 1.0) < 1e-6
+    assert out["p_start"].max() <= 1.0 and (out["p_app"] >= out["p_start"]).all() and (out["p_60"] <= out["p_app"]).all()
+    f = out.loc[:15, "p_start"].values / fulham["p_start"].replace(0, np.nan).values
+    assert np.nanmax(f) > 1.2                                   # Fulham's starters scaled up, ...
+    assert out.loc[[14, 15], "p_start"].tolist() == [0.0, 0.0]  # ... a player out stays out (FPL's flag comes first)
+    assert out.loc[16, "p_start"] == 0.0 and out.loc[17, "p_start"] > 0.95     # Valdimarsson takes Kelleher's place
+    assert abs(out.loc[1, "p_60"] / out.loc[1, "p_start"] - 0.9) < 1e-9       # his 60 minutes move with his start
+
+
+def test_the_club_scaling_comes_after_fplss_flags_in_the_live_projections():
+    import inspect
+
+    import fpl_model_v2 as mv
+    src = inspect.getsource(mv.ModelV2.predict_gw)
+    assert src.index("rows[c] *= ch") < src.index("scale_club_starts(")
+
+
+# ── A5-03: a keeper's save rate from a tiny sample ──────────────────────────────────────────────────────────────
+
+def _keeper_data(ls_saves: float):
+    """Three keepers: two with 10 games, one (id 3) with one 57-minute game and 5 saves; last season id 3 made
+    ls_saves saves against 10 xG faced."""
+    import types
+    rows = []
+    for pid, games, saves in ((1, 10, 3), (2, 10, 2), (3, 1, 5)):
+        for g in range(games):
+            rows.append({"player_id": pid, "fixture": 100 * pid + g, "team": pid, "round": g + 1, "pos": "GKP",
+                         "kickoff": pd.Timestamp("2026-09-01", tz="UTC") + pd.Timedelta(days=7 * g),
+                         "minutes": 57 if pid == 3 else 90, "saves": saves, "expected_goals": 0.0,
+                         "expected_assists": 0.0, "defensive_contribution": 0, "bonus": 0, "yellow_cards": 0,
+                         "red_cards": 0})
+    pm = pd.DataFrame(rows)
+    tm = pd.DataFrame({"fixture": pm["fixture"], "team": pm["team"], "xg": 1.2, "xg_opp": 1.5})
+    ls = pd.DataFrame({c: 0.0 for c in ("ls_xg", "ls_xa", "ls_expo", "ls_expo_a", "ls_min", "ls_starts", "ls_apps",
+                                         "ls_app60", "ls_dc_app60", "ls_dc_hits", "ls_bonus", "ls_saves", "ls_expo_c",
+                                         "ls_yc", "ls_rc", "ls_matches")}, index=pd.Index([3], name="player_id"))
+    ls.loc[3, ["ls_saves", "ls_expo_c"]] = ls_saves, 10.0
+    return types.SimpleNamespace(pm=pm, tm=tm, ls_player=ls,
+                                 players=pd.DataFrame({"pos": "GKP"}, index=pd.Index([1, 2, 3], name="player_id")))
+
+
+def test_a_keepers_save_rate_from_one_game_is_shrunk_with_last_season():
+    """Audit A5-03: Valdimarsson (one 57-minute game, 5 saves) was at 3.13 saves per xG faced against a median of
+    1.96. Now 6 xG of the keepers' average and last season's saves at W_LAST (PLAN's proposal)."""
+    import fpl_model_v2 as mv
+    assert (mv.SAVE_PSEUDO_XG, mv.SAVE_LAST_SEASON) == (6.0, True)
+    before = pd.Timestamp("2027-01-01", tz="UTC")
+    low, high = (mv.player_rates(_keeper_data(s), before, 20).loc[3, "save_ratio"] for s in (10.0, 40.0))
+    avg = mv.player_rates(_keeper_data(10.0), before, 20).loc[[1, 2], "save_ratio"].mean()
+    assert low < high                                       # last season's saves count
+    one_game = 5 / (1.5 * 57 / 90)                          # his raw rate: 5.3 saves per xG faced
+    assert abs(low - avg) < 0.5 * abs(one_game - avg)        # pulled most of the way to the keepers' average
+
+
 # ── A2-06: a plan the cards quote close to the chosen one is solved precisely ─────────────────────────────────────
 
 def _plan(total: float, precise: bool, slack: float, moves=()):

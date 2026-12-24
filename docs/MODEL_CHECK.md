@@ -1282,3 +1282,31 @@ The AI news step (item 5) gets odds from The Odds API when football-data lacks t
 | 2026/27 | 8 | 55.02 | 57.19 | 58.27 | +3.25 (+1.66 to +4.74), 7/8 | +1.08 (+0.12 to +2.28), 5/8 |
 
 **Verdict: kept.** Odds from the match result alone rank as well as the tested blend (no position significantly worse, the small dips inside the noise), are level with it in the replay (+0.22 pts/GW, −0.51 to +1.00) and beat no odds (+1.51, +0.01 to +2.90), which is what the app had while football-data lacked the next GW. Two weeks ahead the odds help a little too. Cells: `analysis/out/exp_odds_path.csv`, `exp_odds_path_replay.csv`, `exp_odds_path_replay_cells.csv` (the per-player predictions are left out of git: about 16 MB).
+
+# Finish phase 3: club start chances, keepers, saves (`analysis/exp_finish3_model.py`, 2026-12-24)
+
+Each change alone against today's model (the v2 walk-forward on both seasons with only that change, the production
+mix, the two-season ranking test: within-position rank correlation per GW × position cell, paired, bootstrap 95%
+intervals); kept only if at least as accurate in both seasons. Change minus today's:
+
+| Change | 2025/26, all | 2026/27, all | Keepers 2025/26 | Keepers 2026/27 | Verdict |
+|---|---|---|---|---|---|
+| A5-01: a club-match's outfield start chances scaled to 10 | +0.0013 (+0.0002, +0.0024) | +0.0005 (−0.0008, +0.0017) | 0 | 0 | kept |
+| A5-02: its keepers' to 1 | +0.0005 (−0.0047, +0.0059) | +0.0020 (−0.0032, +0.0081) | +0.0021 | +0.0080 | kept |
+| A5-03: save rate, 6 xG of the keepers' average and last season at W_LAST | +0.0016 (−0.0007, +0.0040) | +0.0026 (−0.0008, +0.0066) | +0.0064 | +0.0106 | kept |
+| (6 xG alone, for reference) | +0.0003 | +0.0003 | +0.0014 | +0.0013 | |
+| **The three together** | **+0.0027 (−0.0032, +0.0084)** | **+0.0042 (−0.0033, +0.0130)** | +0.0054 | +0.0150 | kept |
+
+- **How the scaling works** (`fpl_model_v2.scale_club_starts`): after the minutes models (and, live, after FPL's
+  flags, so a player ruled out is replaced), each club-match's outfield start chances are scaled to sum to 10 and its
+  keepers' to 1; scaling up fills to 1 at most and passes the rest on. Each player's chance to play and to play 60
+  minutes move by his start chance's factor, since they, not the start chance, decide his points. Midfielders gain
+  most (+0.0016, +0.0026, intervals above 0); defenders 2026/27 −0.0009 (−0.0049, +0.0028), within the noise.
+- **On the frozen data of 23 Dec** (the data job run twice on the same inputs, `D:\FPL\finish-work\tools\pre_run.py`):
+  Fulham's GW17 outfield starters 7.6 → 10.0 (every club 10.0, was 7.6–10.4), Nott'm Forest GW20 10.2 → 10.0;
+  Brentford's keepers 0.59 (GW17, Kelleher suspended) and 1.12 (GW18) → 1.0 and 1.0; Valdimarsson's expected saves
+  at Arsenal (GW20) 6.34 → 5.29.
+- **Suspensions** come from FPL's flags live; the walk-forward data has no flags, so the test measures the scaling
+  only. Live, the scaling runs after the flags, so a suspended player's share goes to his club-mates.
+- v2's points rescale is refitted on the changed model's 2025/26 walk-forward, as the ranking test does and as
+  production's was for today's model.
