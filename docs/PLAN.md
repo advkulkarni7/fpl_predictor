@@ -1003,8 +1003,33 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
   - [x] **A14-13's crash (C-27)**: a module that fails to import now shows "The app couldn't start. Please reload the
     page in a minute." right after `set_page_config` (every module that imports the back end is in the one retry
     loop); before, the page crashed first.
-  - [ ] Next: fast suite; calls and every displayed figure before/after (6 teams, `finish-base2` vs `finish-2`); layout
-    checks on the pages touched; full suite; release after phase 1's live check.
+  - Fast suite (`-m "not smoke" -n 4`): 921 passed, 1 skipped. Committed `808feba`.
+  - **Before and after on the same data** (frozen data of 23 Dec 16:34 and FPL's recorded answers; all 11 pages for
+    5558831, 54837, 863740, 6624040, 2735635, 8125051; `finish-base2` vs `finish-2`, `D:\FPL\finish-work\out\h2_*`):
+    every plan_team and plan_chips result identical (calls: roll, use, use, wildcard, wildcard, wildcard), every table
+    identical, no page error. Text changed only where two calculations disagreed or the minus sign differed:
+    - Season's "Squad Differentials" (under 15% owned there, under 10% for the captain card): 5558831 1 → 0, 54837
+      2 → 2, 863740 0 → 0, 6624040 5 → 4, 2735635 3 → 2, 8125051 1 → 0; its line "Owned <15%…" → "Owned by under
+      10%…".
+    - Players' Differentials chart (a chart: not in the page text; 5558831's list): the "Differential Score" (points ×
+      an ownership bonus: Saka 27.9) → 6-GW projected points (Saka 25.2); Rice, Trafford and Barry (11.3-11.5% owned)
+      leave, Diego Gómez, Jacquet and Dewsbury-Hall come in; its caption says the 10% rule.
+    - Minus signs: "swing -0.94" → "−0.94" (Fixtures), "−£0.7M" (Chips' bench upgrades), Season's "Total change
+      −£2.3M", "Value growth a GW −£0.14M" (6624040): the same numbers, the app's one minus.
+    - The backup model's points column "6-GW pts" → "5-GW pts" (its sum covers 5 weeks; checked on a backup copy of
+      the same data, Players for 54837).
+  - **Layout checks** (capture.py `--only layout`, 8 sizes, the AI tab showing, others 54837, 863740, 6624040,
+    11452068): 2 problems, both 11452068 (starts in GW17): layout shift on Chips at 360 (0.175) and Season at 1366
+    (0.126); neither came back in 3 targeted rounds on the branch or on main (0 shift each). A second full run: 2
+    problems, again 11452068: Fixtures at 360 (0.642) and Season at 1366 (0.142). **Not from phase 2**: 6 cold loads
+    of each page on each (`D:\FPL\finish-work\tools\lc_diag.py`, which records what moved): main shifts on 4 of 18
+    (Fixtures 360: 0.175, 0.285, 0.643; Chips 360: 0.259), the branch on 3 of 18 (Season 1366: 0.126; Fixtures 360:
+    0.643, 0.175). Each time the same thing moves: a not-started team's "Top projected players next GW" view is drawn
+    before the top bar (113 px → 0) and, on a phone, the tab bar (168 → 731) settle. Phase 1's clean second run was
+    luck. Put on the Later list (a not-started team's view held until the bars are drawn, as the not-started notice
+    was on 21 Dec: layout check `analyst_shift`).
+  - **Full suite** (`-n 4`, smoke tests included): 1060 passed, 1 skipped (exit 0).
+  - [ ] Next: release after phase 1's live check (waiting on Advait's reboot of the live app).
   - **A14-13 proposal** (no refactor in this run): split `fpl_dashboard.py` (≈6,000 lines) one page at a time, as each
     page is next touched for another reason: (1) move a page's module-level block into `pages/<name>.py` with one
     `render(ctx)` function, where `ctx` is a small dataclass of what the page reads today from globals (team, data,
