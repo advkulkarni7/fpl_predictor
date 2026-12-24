@@ -964,7 +964,12 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     each, plus a fresh server with the plan made during the load); a second full run: **0 problems**.
   - **Full suite** (`-n 4`): 1045 passed, 1 skipped, 1 failed: `test_chip_figures`' Home check read the HTML with each
     tag as a space, so the phone-only span left two spaces inside "+1.8 over 6 GWs (the GW17 …)"; it now collapses
-    spaces (the text is unchanged). Run again after that fix: see the release line below.
+    spaces (the text is unchanged). Run again after that fix: 1046 passed, 1 skipped (exit 0).
+  - [x] **Release**: origin/main (`7e0e148`, a data refresh) merged in, data/ main's only; pull request #20: Tests (7
+    checks, syntax 3.10-3.13 and fast tests 3.11-3.13, on the Node 24 actions) passed; main fast-forwarded
+    `7e0e148..de7a20a`, no force; #20 shows merged. Advait asked to reboot the live app; the live check follows it.
+- [ ] **Phase 2** (branch `finish-2`, from origin/main `de7a20a`; baseline worktree `D:\FPL\finish-base2`), built while
+  phase 1's reboot is pending: not released before phase 1's live check.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 
