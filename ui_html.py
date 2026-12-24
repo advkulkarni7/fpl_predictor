@@ -317,10 +317,29 @@ def chip_weeks_html(rows: list[dict], chips: tuple[str, ...] = ("Free Hit", "Ben
                          f"<tr><th style='{cell} text-align:left;'></th>{head}</tr>{body}</table>")
 
 
-def _signed_1(v: float) -> str:
-    """'+6.8' / '\u22121.2', never '-0.0'."""
-    v = round(float(v), 1)
-    return "+0.0" if v == 0 else (f"+{v:.1f}" if v > 0 else f"\u2212{abs(v):.1f}")
+def _sign(r: float) -> str:
+    return "+" if r > 0 else "\u2212" if r < 0 else ""
+
+
+def signed(x, dp: int = 1) -> str:
+    """The app's one signed number (audit A14-06: five formatters, some with '-', some with '−'): '+1.2', '−0.4' with a
+    real minus, '+0.0' (or '0' for a whole number), never '−0.0'; something that isn't a number reads as 0."""
+    try:
+        r = round(float(x), dp)
+    except (TypeError, ValueError):
+        r = 0.0
+    if r == 0:
+        return "0" if dp == 0 else f"+{0:.{dp}f}"
+    return f"{_sign(r)}{abs(r):.{dp}f}"
+
+
+def money_delta(x, dp: int = 1) -> str:
+    """A money change: '+£1.9M', '−£0.4M', '£0.0M'."""
+    try:
+        r = round(float(x), dp)
+    except (TypeError, ValueError):
+        r = 0.0
+    return f"{_sign(r)}\u00a3{abs(r):.{dp}f}M"
 
 
 AUTOSUB_RULE_TEXT = ("expected from autosubs: when a starter doesn't play, FPL brings on your first bench "
@@ -345,8 +364,8 @@ def free_option_text(hits: dict, free_transfers: int) -> str:
     nxt, five = hits.get("free_next_move"), hits.get("free_horizon_move")
     if int(free_transfers) <= 0 or not (nxt or five):
         return "doing nothing"
-    g_next = f"{_signed_1(hits.get('free_next', 0))} pts next GW"
-    g_five = f"{_signed_1(hits.get('free_horizon', 0))} over {HORIZON_GWS} GWs"
+    g_next = f"{signed(hits.get('free_next', 0))} pts next GW"
+    g_five = f"{signed(hits.get('free_horizon', 0))} over {HORIZON_GWS} GWs"
     if nxt == five:
         return f"your best free move, {nxt}: {g_next}, {g_five}"
     return f"your best free moves: {nxt}, {g_next}; {five}, {g_five}"
@@ -360,7 +379,7 @@ def free_hit_record_html(rows: list[dict], baseline: float) -> str:
     pts = lambda v: "\u2014" if v is None else (f"{float(v):.0f}" if float(v).is_integer() else f"{float(v):.1f}")
     def line(label: str, you, sugg, own, gain, muted: bool = False) -> str:
         tone = "var(--muted)" if muted else "var(--text)"
-        vals = [pts(you), pts(sugg), pts(own), "\u2014" if gain is None else _signed_1(gain)]
+        vals = [pts(you), pts(sugg), pts(own), "\u2014" if gain is None else signed(gain)]
         return (f"<tr><td style='{cell} text-align:left; color:var(--muted);'>{safe_text(label)}</td>"
                 + "".join(f"<td style='{cell} color:{tone};'>{v}</td>" for v in vals) + "</tr>")
     body = []
@@ -524,7 +543,7 @@ def stat_cards_html(cards: list[dict]) -> str:
 def plan_gap_text(gap: float) -> str:
     """A plan's gap to the chosen one as its card says it ('level with the chosen plan', '−0.1 pts vs ...'); the
     AI Analyst quotes the same words."""
-    return "level with the chosen plan" if round(float(gap), 1) == 0 else f"{_signed_1(gap)}\u00a0pts vs the chosen plan"
+    return "level with the chosen plan" if round(float(gap), 1) == 0 else f"{signed(gap)}\u00a0pts vs the chosen plan"
 
 
 def plan_card_html(title: str, first_line: str, total: float, gap: float, chosen: bool, note: str = "") -> str:
@@ -875,12 +894,12 @@ def why_number_html(why: dict | None, short: dict, gw: int, missing: str) -> str
         if f["exp_saves"] >= 0.05:
             bits.append(f"{f['exp_saves']:.1f} saves expected")
         lines.append(f"<div class='fl-line'>{safe_text(nowrap_units(DOT.join(bits)))}</div>")
-    cells = "".join(f"<div class='fl-stat'><div class='fl-small'>{safe_text(k)}</div><div class='fl-big'>{_signed_1(v)}</div></div>"
+    cells = "".join(f"<div class='fl-stat'><div class='fl-small'>{safe_text(k)}</div><div class='fl-big'>{signed(v)}</div></div>"
                     for k, v in why["parts"])
     shown = f"{float(why['shown']):.1f}"
     note = safe_text(MODEL_VS_SHOWN.format(shown=shown))
     to_shown = DOT.join([f"Parts add to {float(why['total']):.1f}",
-                         f"blended with recent form and calibration {_signed_1(why['gap'])}", f"shown {shown}"])
+                         f"blended with recent form and calibration {signed(why['gap'])}", f"shown {shown}"])
     return (f"<div class='fpl-card fl-card'>{head}{''.join(lines)}<div class='fl-stats'>{cells}</div>"
             f"<div class='fl-small' style='margin-top:8px;'>{safe_text(to_shown)} "
             f"<span title='{note}' style='cursor:help;'>&#9432;</span></div></div>")

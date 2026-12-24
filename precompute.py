@@ -36,8 +36,7 @@ import tracking
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 PRIOR_CACHE_DIR = Path(__file__).resolve().parent / ".cache"   # last season's data for v2 priors (gitignored)
-PREDICTIONS_CSV = DATA_DIR / "fpl_predictions.csv"
-FIXTURE_SCORES_CSV = DATA_DIR / "player_fixture_scores.csv"
+FIXTURE_SCORES_CSV = DATA_DIR / "player_fixture_scores.csv"   # the projections, stored once (audit A14-06)
 PIPELINE_META_JSON = DATA_DIR / "pipeline_meta.json"
 TOP1K_META_KEY = "top1k"    # pipeline_meta.json's note from the top-1,000 step, kept when this rewrites the file
 PHOTOS_META_KEY = "photos"                  # its note on the photo check (photos.refresh)
@@ -347,11 +346,9 @@ def append_price_changes(bootstrap: dict, path: Path | None = None, now: datetim
 def save_outputs(pipeline: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    pred_df: pd.DataFrame = pipeline["pred_df"]
     enriched_df: pd.DataFrame = pipeline["enriched_df"]
     models: dict = pipeline["models"]
 
-    pred_df.to_csv(PREDICTIONS_CSV, index=False)
     enriched_df.to_csv(FIXTURE_SCORES_CSV, index=False)
     # Each team's defence (what attackers face) and attack (what GK/DEF face), home and away, 1-5:
     # the Fixture Planner rates any GW with phase 2's fixture_difficulty.
@@ -398,7 +395,6 @@ def save_outputs(pipeline: dict) -> None:
         "current_gw": pipeline["current_gw"],
         "model_v2": pipeline.get("model_v2", {}),
         "tracking": pipeline.get("tracking", {}),
-        "row_count_predictions": int(len(pred_df)),
         "row_count_fixture_scores": int(len(enriched_df)),
         "row_count_history": int(len(pipeline["history_df"])),
         projection_inputs.INPUTS_META_KEY: pipeline.get("inputs") or {"error": "not recorded"},
@@ -475,6 +471,7 @@ def _stopped_by_fpl_update(exc: BaseException) -> bool:
         try:
             fetch_bootstrap()
         except Exception as probe:
+            print(f"FPL checked after the failed fetches: {type(probe).__name__}: {probe}")
             return fpl_is_updating(probe)
     return False
 

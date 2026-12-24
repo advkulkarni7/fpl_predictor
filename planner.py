@@ -39,6 +39,7 @@ import pandas as pd
 
 import chip_planner
 import transfer_maths as tm
+import ui_html
 
 log = logging.getLogger(__name__)
 
@@ -75,8 +76,7 @@ FT_CHIPS = ("Free Hit", "Wildcard")   # expiring chips the search may let expire
                           # within the plan has its own solves (roll_or_use)
 EXPIRE_MARGIN = GAP_ABS   # let one expire only when that beats playing it by more than the solver's margin, so the
                           # call doesn't flip between runs on noise (a constant: tests set GAP_ABS to ~0)
-SQUAD_QUOTA = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
-XI_LIMITS = {"Goalkeeper": (1, 1), "Defender": (3, 5), "Midfielder": (2, 5), "Forward": (1, 3)}
+SQUAD_QUOTA, XI_LIMITS = tm.SQUAD_QUOTA, tm.XI_LIMITS     # FPL's rules (transfer_maths)
 
 
 @dataclass
@@ -1001,12 +1001,6 @@ def chip_plan_after(chip_plan: dict | None, result: dict | None, squad: pd.DataF
     return {**chip_plan, **extra, "plan": rows, "this_gw": this_gw}
 
 
-def _signed1(x: float) -> str:
-    """'+0.6' / '-1.0', never '-0.0'."""
-    r = round(float(x), 1)
-    return f"{(0.0 if r == 0 else r):+.1f}"
-
-
 def plan_gain_text(g: dict) -> str:
     """An expiring Free Hit's or Wildcard's gain over the whole plan against the best plan without it
     (chip_plan_after's "plan_gain"), in words: '+0.6 over 6 GWs (the GW17 move waits a week)'. On Chips, Home (its
@@ -1016,7 +1010,7 @@ def plan_gain_text(g: dict) -> str:
 
 def plan_gain_parts(g: dict) -> tuple[str, str]:
     """plan_gain_text in two: the figure ('+0.6 over 6 GWs') and why (' (the GW17 move waits a week)', or '')."""
-    return f"{_signed1(g['pts'])} over {g['gws']} GWs", (f" ({g['why']})" if g.get("why") else "")
+    return f"{ui_html.signed(g['pts'])} over {g['gws']} GWs", (f" ({g['why']})" if g.get("why") else "")
 
 
 def let_expire_text(let: dict) -> str:

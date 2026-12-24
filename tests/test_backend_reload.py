@@ -47,7 +47,8 @@ def test_force_reload_recovers_a_missing_name(tmp_path, monkeypatch):
 
 
 def test_backend_list_order_puts_fpl_season_then_phase1_first():  # kept: see the dependency-order test below
-    assert backend_reload.BACKEND_MODULES[:2] == ["fpl_season", "fpl_phase1_model"]   # phase1 imports fpl_season
+    mods = backend_reload.BACKEND_MODULES      # phase1 imports fpl_season (and transfer_maths' FPL rules: finish-2)
+    assert mods[0] == "fpl_season" and mods.index("fpl_season") < mods.index("fpl_phase1_model")
 
 
 def test_changed_content_with_an_old_file_time_is_reloaded(tmp_path, monkeypatch):

@@ -131,7 +131,7 @@ def test_a_small_expiring_free_hit_gain_is_let_expire():
     assert planner.chip_calls(r, after, planner.team_chips(_info(chips))) == [
         {"chip": "Free Hit", "call": "Let it expire",
          "reason": f"+0.3 in GW{NEXT} doesn't cover the free transfer it costs: "
-                   f"-1.0 over {WEEKS} GWs (the GW{NEXT} move waits a week)"}]
+                   f"\u22121.0 over {WEEKS} GWs (the GW{NEXT} move waits a week)"}]     # a real minus (ui_html.signed)
 
 
 def test_a_small_expiring_bench_boost_gain_is_still_played_when_the_free_hit_is_let_expire():

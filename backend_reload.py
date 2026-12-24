@@ -24,8 +24,8 @@ log = logging.getLogger(__name__)
 # Every local module the dashboard imports, directly or through another, in dependency order: later
 # ones import from earlier ones (fpl_model_v2 and tracking are precompute-only; config.py is git-ignored,
 # never deployed; this module can't reload itself). tests/test_backend_reload.py checks the list.
-BACKEND_MODULES = ["fpl_season", "fpl_phase1_model", "fpl_phase2_fixtures", "fpl_phase3_constraints",
-                   "transfer_maths", "chip_planner", "planner", "news", "top1k", "ai_client", "ui_html",
+BACKEND_MODULES = ["fpl_season", "transfer_maths", "ui_html", "fpl_phase1_model", "fpl_phase2_fixtures",
+                   "fpl_phase3_constraints", "chip_planner", "planner", "news", "top1k", "ai_client",
                    "fpl_phase7_analyst",
                    "app_nav", "floodlit", "shirts", "team_view", "transfer_view", "photos",
                    "captain_view", "player_view", "season_record", "player_search"]

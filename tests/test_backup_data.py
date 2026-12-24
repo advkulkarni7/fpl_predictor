@@ -29,22 +29,20 @@ def test_no_fill_without_next_gw_fixture_columns():
     assert "proj_gw17" not in precompute.fill_backup_weeks(df, 16).columns
 
 
-def backup_files(tmp_path):
-    """A copy of data/ as a failed-v2 run writes it: old model values, no v2 columns, weeks filled."""
+def backup_files(tmp_path, src=ROOT / "data"):
+    """A copy of src (data/) as a failed-v2 run writes it: old model values, no v2 columns, weeks filled."""
     d = tmp_path / "data"
-    shutil.copytree(ROOT / "data", d)
+    shutil.copytree(src, d)
     meta = json.loads((d / "pipeline_meta.json").read_text())
-    for f in ["fpl_predictions.csv", "player_fixture_scores.csv"]:
-        df = pd.read_csv(d / f)
-        if "xpts_old" in df.columns:
-            df["expected_pts"] = df["xpts_old"]
-        df["captain_ev"] = (2 * df["expected_pts"]).round(2)   # the backup has no low/high range
-        df = df.drop(columns=[c for c in df.columns if c.startswith(("proj_gw", "start_gw")) or c in
-                              ("proj_total", "xpts_v2", "ppg90", "xpts_source", "xpts_old", "pts_low", "pts_high",
-                               "pts_low_old", "pts_high_old")])
-        if f == "player_fixture_scores.csv":
-            df = precompute.fill_backup_weeks(df, int(meta["current_gw"]) + 1)
-        df.to_csv(d / f, index=False)
+    df = pd.read_csv(d / "player_fixture_scores.csv")
+    if "xpts_old" in df.columns:
+        df["expected_pts"] = df["xpts_old"]
+    df["captain_ev"] = (2 * df["expected_pts"]).round(2)   # the backup has no low/high range
+    df = df.drop(columns=[c for c in df.columns if c.startswith(("proj_gw", "start_gw")) or c in
+                          ("proj_total", "xpts_v2", "ppg90", "xpts_source", "xpts_old", "pts_low", "pts_high",
+                           "pts_low_old", "pts_high_old")])
+    df = precompute.fill_backup_weeks(df, int(meta["current_gw"]) + 1)
+    df.to_csv(d / "player_fixture_scores.csv", index=False)
     meta.update(status="degraded", model_v2={"status": "failed: simulated"}, warnings=["Model v2 unavailable"])
     (d / "pipeline_meta.json").write_text(json.dumps(meta))
     return d

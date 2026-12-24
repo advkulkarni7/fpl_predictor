@@ -48,7 +48,7 @@ def test_each_chip_figure_says_whether_it_is_one_week_or_the_plans_weeks():
     assert "(GW19, from the plan's squad that week): Raya (ARS), Van Hecke, Belloumi, Kostoulas (BHA)" in with_clubs
     # batch 3: a chip the plan doesn't play is still yours until it expires (the AI read "let it expire" as gone)
     assert ("Wildcard: still yours until it expires after GW19. The plan doesn't play it, because its best week, "
-            "GW18, scores -1.2 over 6 GWs (GW17\u201322) against not playing it.") in txt
+            "GW18, scores \u22121.2 over 6 GWs (GW17\u201322) against not playing it.") in txt
 
 
 def test_the_whole_context_labels_its_spans_and_todays_xi_as_one_week(monkeypatch):

@@ -31,6 +31,7 @@ from scipy.optimize import minimize
 from scipy.stats import poisson
 
 from fpl_season import counted_fixture_ids
+import transfer_maths as tm
 from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parent
@@ -388,7 +389,8 @@ def attach_all_comps(data: Data, cache_dir: Path) -> Data:
         ids = {v: k for k, v in data.team_names.items()}
         f["team"] = f["team"].map(ids)
         data.other_fx = f.dropna(subset=["team"]).astype({"team": int})
-    except Exception:
+    except Exception as exc:                        # the model runs without them; the run's log says so
+        print(f"Other competitions' fixtures unavailable: {type(exc).__name__}: {exc}")
         data.other_fx = None
     return data
 
@@ -996,7 +998,7 @@ ODDS_WEIGHT = 0.75
 # (analysis/exp_horizon_scale.py, docs/MODEL_CHECK.md "Wrap-up"). Week 1 is GW+1 itself.
 HORIZON_SCALE = {2: 0.972, 3: 0.967, 4: 0.931, 5: 0.938, 6: 0.936, 7: 0.912, 8: 0.903}
 N_WEEKS = 8
-DETAIL_WEEKS = 6       # the fixture details cover the plan's 6 GWs (planner.HORIZON)
+DETAIL_WEEKS = tm.HORIZON_GWS   # the fixture details cover the plan's 6 GWs (= planner.HORIZON: a test keeps them equal)
 
 # Each source is put on the actual-points scale before mixing, per position:
 # points = a + b * prediction for players with minutes in their last 3 GWs (zero stays zero),

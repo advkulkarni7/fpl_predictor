@@ -78,7 +78,7 @@ def test_a_small_expiring_wildcard_gain_is_let_expire_by_the_same_rule_as_the_fr
     assert planner.wildcard_week(planner.best_plan(r)) is None and "Wildcard" in r["let_expire"]
     assert r["chip_gain"]["Wildcard"]["pts"] < -planner.EXPIRE_MARGIN
     call, why = planner.wildcard_call(r, LAST)
-    assert call == "Let it expire" and why.startswith(f"its best week, GW{r['let_expire']['Wildcard']}, scores -")
+    assert call == "Let it expire" and why.startswith(f"its best week, GW{r['let_expire']['Wildcard']}, scores \u2212")
     assert why.endswith("against not playing it")
 
 

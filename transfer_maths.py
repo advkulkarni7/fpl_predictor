@@ -31,15 +31,21 @@ import pandas as pd
 
 HORIZON_GWS = 6   # every multi-week figure covers the week-by-week plan's 6 GWs (planner.HORIZON; a test keeps
                   # them equal: one horizon everywhere, step D of the Floodlit work, 20 Dec 2026)
-FIXTURE_WINDOW_GWS = 5   # the data job's fixture run (avg difficulty, blanks, doubles): config.FIXTURE_LOOKAHEAD there
+FIXTURE_WINDOW_GWS = 5   # the data job's fixture run (avg difficulty, blanks, doubles): fpl_phase2_fixtures.FIXTURE_LOOKAHEAD
 
-HIT = 4
+# FPL's rules, defined here once and imported everywhere (audit A14-06: 3-5 copies of each)
+HIT = 4                     # points for each transfer beyond the free ones
 MAX_PER_CLUB = 3
-MAX_FREE_TRANSFERS = 5
+MAX_FREE_TRANSFERS = 5      # free transfers bank up to this
 POS = ("Goalkeeper", "Defender", "Midfielder", "Forward")
 POS_SHORT = {"Goalkeeper": "GK", "Defender": "DEF", "Midfielder": "MID", "Forward": "FWD"}   # FPL's short names
+SQUAD_QUOTA = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}   # the squad of 15, by position
+SQUAD_SIZE = sum(SQUAD_QUOTA.values())
+XI_LIMITS = {"Goalkeeper": (1, 1), "Defender": (3, 5), "Midfielder": (2, 5), "Forward": (1, 3)}   # a legal XI
 # (GK, DEF, MID, FWD) for every legal FPL formation
-FORMATIONS = [(1, d, m, 10 - d - m) for d in range(3, 6) for m in range(2, 6) if 1 <= 10 - d - m <= 3]
+FORMATIONS = [(1, d, m, 10 - d - m) for d in range(XI_LIMITS["Defender"][0], XI_LIMITS["Defender"][1] + 1)
+              for m in range(XI_LIMITS["Midfielder"][0], XI_LIMITS["Midfielder"][1] + 1)
+              if XI_LIMITS["Forward"][0] <= 10 - d - m <= XI_LIMITS["Forward"][1]]
 
 
 def hit_cost(n_moves: int, free_transfers: int) -> int:
@@ -55,7 +61,7 @@ def dgw_next(row) -> bool:
         if n is not None and not pd.isna(n):
             return float(n) >= 2
         return bool(row.get("is_double", False) or False)
-    except Exception:
+    except (AttributeError, TypeError, ValueError):     # no row or no number: not a double
         return False
 
 
@@ -276,8 +282,8 @@ def vice_captain(xi: pd.DataFrame, captain_id, col: str = "expected_pts") -> pd.
 
 
 LOW_START = 0.75   # captain / vice flagged below this chance of starting: FPL's yellow flag is 75%
-XI_MIN = {"Defender": 3, "Midfielder": 2, "Forward": 1}   # FPL's legal formation, outfield
-XI_MAX = {"Defender": 5, "Midfielder": 5, "Forward": 3}
+XI_MIN = {p: lo for p, (lo, _) in XI_LIMITS.items() if p != "Goalkeeper"}   # FPL's legal formation, outfield
+XI_MAX = {p: hi for p, (_, hi) in XI_LIMITS.items() if p != "Goalkeeper"}
 AUTOSUB_MIN_WEIGHT = 1e-6   # outcomes rarer than this are skipped: ~1.5x faster, the same result to
                             # 0.001 pts on team 5558831 (at most 4,608 outcomes, so < 0.2 pts in theory)
 

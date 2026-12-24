@@ -76,7 +76,7 @@ def _run(tmp_path, monkeypatch, variant=None):
     monkeypatch.setattr(photos, "check_urls", lambda urls: {k: True for k in urls})   # FPL's image server: not here
     data = tmp_path / "data"
     data.mkdir()
-    for name, f in [("PREDICTIONS_CSV", "fpl_predictions.csv"), ("FIXTURE_SCORES_CSV", "player_fixture_scores.csv"),
+    for name, f in [("FIXTURE_SCORES_CSV", "player_fixture_scores.csv"),
                     ("PIPELINE_META_JSON", "pipeline_meta.json"), ("MODEL_METRICS_CSV", "model_metrics.csv"),
                     ("MODEL_METRICS_JSON", "model_metrics.json"), ("TEAM_DIFFICULTY_JSON", "team_difficulty.json"),
                     ("PRICE_CHANGES_CSV", "price_changes.csv"), ("ODDS_JSON", "odds.json"),

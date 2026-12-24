@@ -969,7 +969,50 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     checks, syntax 3.10-3.13 and fast tests 3.11-3.13, on the Node 24 actions) passed; main fast-forwarded
     `7e0e148..de7a20a`, no force; #20 shows merged. Advait asked to reboot the live app; the live check follows it.
 - [ ] **Phase 2** (branch `finish-2`, from origin/main `de7a20a`; baseline worktree `D:\FPL\finish-base2`), built while
-  phase 1's reboot is pending: not released before phase 1's live check.
+  phase 1's reboot is pending: not released before phase 1's live check. Tests: `tests/test_finish2.py` (15, each
+  failing on `de7a20a`), `tests/test_no_silent_except.py` (widened). Done (code, not yet released):
+  - [x] **A8-03**: a team's own FPL calls wait 8 s with one retry (`TEAM_TIMEOUT_SECONDS`, `_team_json`): "FPL isn't
+    answering" within ~17.5 s, not ~50 s; Home's placeholder adds "FPL is slow to answer…" after 6 s (CSS only) and
+    drops it once the data is in.
+  - [x] **A14-01**: Home's transfer card, if it fails: "NO CALL" and "The transfer call couldn't be worked out right
+    now", not "HOLD · No strong move".
+  - [x] **A14-02**: without the week-by-week plan there is no call and one line says why (`tm.recommendation`, the
+    older next-GW rule, removed, with its old page names).
+  - [x] **A14-04**: data age from pipeline_meta.json's own time only; unreadable: "Data age unknown" and a log line.
+  - [x] **A14-05 (rest)**: one free-transfer count (`p1.free_transfers_left`) for the notice and the money card.
+  - [x] **A14-06**: one constant or helper each: FPL's squad rules, formations, 3 a club, the 5-FT cap and the 4-pt
+    hit in `transfer_maths` (imported by planner, chip_planner, fpl_phase1_model, fpl_phase3_constraints,
+    season_record); the captain score's range bonus (`tm.captain_ev` in the data job); one "differential" (under
+    `tm.DIFFERENTIAL_OWNERSHIP` 10% owned, Players' list ranked on projected points, the made-up "Differential Score"
+    gone); one signed-number formatter (`ui_html.signed`, `ui_html.money_delta`: a real minus "−", never "−0.0");
+    the projections stored once (the data job stops writing `data/fpl_predictions.csv` and its commit step removes it
+    once; the app's fallback to it removed; `analysis/exp_price_watch.py` reads that file's history, then
+    player_fixture_scores.csv's: the 468 snapshots so far identical). **Dropped**: "XI totals double the top projected
+    player while the captain card ranks on the captain score": confirmed, but the chip planner and the week-by-week
+    planner count the same top-projected captain, so changing it moves chip figures and could move chip calls: a
+    planner decision, left on the Later list.
+  - [x] **A14-07**: the windows tied (`fpl_model_v2.DETAIL_WEEKS = tm.HORIZON_GWS`,
+    `fpl_phase2_fixtures.FIXTURE_LOOKAHEAD = tm.FIXTURE_WINDOW_GWS`); the points column says the weeks it sums
+    (`len(tm.point_columns(...))`): "5-GW pts" on the backup model (main said "6-GW pts" for a 5-week sum).
+  - [x] **A14-08 (rest)**: the silent-except test now flags any broad `except` whose block neither logs, prints, warns,
+    shows nor raises: 13 such on main (`return 0.0`, `squad_violations = []`, `return False` in `dgw_next`, …), each
+    narrowed to its errors or logged; the UI-audit harness (`tools/ui_audit`) is left out: it records failures in its
+    results.
+  - [x] **A14-11**: settings in the code everywhere; `config.py` (git-ignored) for keys only (`config.example.py` trimmed
+    to the AI key); FIXTURE_EASY/MODERATE_THRESHOLD (unused) deleted.
+  - [x] **A14-13's crash (C-27)**: a module that fails to import now shows "The app couldn't start. Please reload the
+    page in a minute." right after `set_page_config` (every module that imports the back end is in the one retry
+    loop); before, the page crashed first.
+  - [ ] Next: fast suite; calls and every displayed figure before/after (6 teams, `finish-base2` vs `finish-2`); layout
+    checks on the pages touched; full suite; release after phase 1's live check.
+  - **A14-13 proposal** (no refactor in this run): split `fpl_dashboard.py` (≈6,000 lines) one page at a time, as each
+    page is next touched for another reason: (1) move a page's module-level block into `pages/<name>.py` with one
+    `render(ctx)` function, where `ctx` is a small dataclass of what the page reads today from globals (team, data,
+    plans, free transfers); (2) the CSS function into `floodlit.py`'s strings (it already holds the tokens), replacing
+    the 55 hard-coded colours with its tokens; (3) the shared helpers (`show_table`, `transfer_decision`, the card
+    builders) into the back-end or view modules they belong to. Each move is checked as phase 1 was: every page's
+    text and calls identical before and after for the 6 teams, and the offline page tests. Order: Season (most
+    self-contained, ~460 lines), Players, Fixtures, then Home last (it shares the most state).
 
 ## Season-start updates (each summer, before the GW1 deadline)
 

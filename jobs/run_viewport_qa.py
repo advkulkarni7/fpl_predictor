@@ -6,7 +6,7 @@ from pathlib import Path
 
 import requests
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.edge.options import Options
 from selenium.webdriver.support import expected_conditions as EC
@@ -63,7 +63,7 @@ def click_nav_page(driver: webdriver.Edge, page_name: str) -> None:
     for c in candidates:
         try:
             txt = c.text.strip()
-        except Exception:
+        except WebDriverException:                  # the label went stale while reading
             txt = ""
         if page_name.lower() in txt.lower():
             target = c
@@ -182,7 +182,7 @@ def run() -> None:
             server.terminate()
             try:
                 server.wait(timeout=10)
-            except Exception:
+            except subprocess.TimeoutExpired:
                 server.kill()
 
 

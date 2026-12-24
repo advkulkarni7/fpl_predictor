@@ -14,7 +14,7 @@ PAGES = [
     "Scout", "Season Tracker", "AI Analyst",
 ]
 
-FATAL_ERRORS = ("Backend import failed", "Failed to load data", "Runtime data schema issue")
+FATAL_ERRORS = ("The app couldn't start", "Failed to load data", "Runtime data schema issue")
 
 
 @pytest.mark.smoke

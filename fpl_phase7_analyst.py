@@ -342,7 +342,7 @@ def build_free_hit_context(free_hit: dict | None) -> str:
     if summ:
         lines.append(f"This week (GW{gw} only): Free Hit XI {float(summ['total']):.1f} pts vs "
                      f"{float(summ['own_total']):.1f} for your XI "
-                     f"({ui_html._signed_1(summ['gain'])})")
+                     f"({ui_html.signed(summ['gain'])})")
     lines.append("Starting XI: " + "; ".join(one(r) for r in rows if r.get("slot") == "XI"))
     lines.append("Bench, in autosub order: " + "; ".join(one(r) for r in rows if r.get("slot") != "XI"))
     return "\n".join(lines)
@@ -501,13 +501,13 @@ def build_chips_context(plan: dict | None, weeks: int, clubs: dict | None = None
     named = lambda detail: ", ".join(f"{n} ({clubs[n]})" if (clubs or {}).get(n) else n   # noqa: E731
                                      for n in str(detail).split(", ")) if detail else "unknown"
     whose = "the plan's squad that week" if plan.get("basis") == "plan" else "today's squad"
-    one = lambda r: f"{ui_html._signed_1(r.get('gain', 0.0))} pts this week (GW{r['gw']} only)"   # noqa: E731
+    one = lambda r: f"{ui_html.signed(r.get('gain', 0.0))} pts this week (GW{r['gw']} only)"   # noqa: E731
     parts = []
     for r in plan["plan"]:
         c, over = r["chip"], planner.plan_gain_text(r["plan_gain"]) if r.get("plan_gain") else ""
         if r.get("gw") and c == "Wildcard":
             parts.append(f"Wildcard GW{r['gw']}: " + (f"{over} against not playing it" if over else
-                         f"{ui_html._signed_1(r.get('gain', 0.0))} pts over {weeks} GWs against the plan without it"))
+                         f"{ui_html.signed(r.get('gain', 0.0))} pts over {weeks} GWs against the plan without it"))
         elif r.get("gw") and c == "Bench Boost":
             parts.append(f"Bench Boost GW{r['gw']}: {one(r)}; the bench in the Bench Boost week (GW{r['gw']}, from "
                          f"{whose}): {named(r.get('detail'))}")

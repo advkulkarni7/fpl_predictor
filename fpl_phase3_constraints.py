@@ -14,13 +14,12 @@ import logging
 import pandas as pd
 import numpy as np
 
-try:
-    from config import SQUAD_SIZE, MAX_PER_CLUB, POSITION_LIMITS, DIFFERENTIAL_THRESH
-except ImportError:
-    SQUAD_SIZE          = 15
-    MAX_PER_CLUB        = 3
-    POSITION_LIMITS     = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}
-    DIFFERENTIAL_THRESH = 15
+import transfer_maths as tm
+
+# FPL's rules and the app's one "differential", from transfer_maths (audit A14-06, A14-11: copies, and a local config.py
+# that changed them on the local copy alone)
+SQUAD_SIZE, MAX_PER_CLUB, POSITION_LIMITS = tm.SQUAD_SIZE, tm.MAX_PER_CLUB, tm.SQUAD_QUOTA
+DIFFERENTIAL_THRESH = tm.DIFFERENTIAL_OWNERSHIP
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +54,8 @@ def validate_squad(squad_df: pd.DataFrame) -> list:
 def get_differential_picks(other_enriched: pd.DataFrame,
                              bootstrap: dict,
                              top_n: int = 5) -> pd.DataFrame:
-    """Low-ownership (<DIFFERENTIAL_THRESH%) high-value transfer targets."""
+    """Low-ownership (under DIFFERENTIAL_THRESH%) likely starters with the most projected points over the horizon
+    (pts_horizon; the backup model's combined_score). No blended "differential score" (audit A14-06)."""
     players_raw   = bootstrap["elements"]
     ownership_map = {
         p["id"]: float(p.get("selected_by_percent", 0) or 0)
@@ -70,17 +70,13 @@ def get_differential_picks(other_enriched: pd.DataFrame,
     if differentials.empty:
         return pd.DataFrame()
     base = "pts_horizon" if "pts_horizon" in differentials.columns else "combined_score"
-    differentials["differential_score"] = (
-        differentials[base] *
-        (1 + (DIFFERENTIAL_THRESH - differentials["ownership_pct"]) / 100)
-    ).round(2)
-    cols = [c for c in [
-        "player_name","team_name","position","price",
-        "expected_pts","pts_horizon","value_horizon","fixture_run_label",
-        "ownership_pct","differential_score",
-    ] if c in differentials.columns]
+    cols = list(dict.fromkeys(c for c in [
+        "player_name", "team_name", "position", "price",
+        "expected_pts", "pts_horizon", "value_horizon", "fixture_run_label",
+        "ownership_pct", base,
+    ] if c in differentials.columns))
     return (
-        differentials.sort_values("differential_score", ascending=False)
+        differentials.sort_values(base, ascending=False)
         .head(top_n)[cols].reset_index(drop=True)
     )
 

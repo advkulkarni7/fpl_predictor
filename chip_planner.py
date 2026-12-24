@@ -34,13 +34,7 @@ import transfer_maths as tm
 
 PLANNABLE_CHIPS = ("Free Hit", "Bench Boost", "Triple Captain")
 
-_POS_LIMITS = {  # position -> (min, max) in a starting XI
-    "Goalkeeper": (1, 1),
-    "Defender": (3, 5),
-    "Midfielder": (2, 5),
-    "Forward": (1, 3),
-}
-_SQUAD_QUOTA = {"Goalkeeper": 2, "Defender": 5, "Midfielder": 5, "Forward": 3}   # FPL's 15
+_POS_LIMITS, _SQUAD_QUOTA = tm.XI_LIMITS, tm.SQUAD_QUOTA     # FPL's rules (transfer_maths): a XI, the 15
 _MIN_PRICE = 4.0          # cheapest player price, for budget feasibility
 FH_BENCH_RESERVE = 17.0   # money the Free Hit XI leaves for the bench (GK + 3); the bench then gets all
                           # the money left. Picking all 15 in one solve instead scored -0.34 pts/GW (95%

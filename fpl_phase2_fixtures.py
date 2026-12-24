@@ -23,7 +23,7 @@ Changes over v4 (8 new improvements):
      getting easier. Useful for transfer timing decisions.
 
   6. Captain EV — captain_ev = 2*expected_pts + variance_bonus where
-     variance_bonus = (pts_high - pts_low) * 0.15. High-ceiling players
+     variance_bonus = (pts_high - pts_low) * transfer_maths.CAP_EV_RANGE. High-ceiling players
      are better captains at same xPts. Captains ranked by captain_ev.
 
   🟢 ROBUSTNESS:
@@ -52,26 +52,18 @@ import logging
 import pandas as pd
 import numpy as np
 
-try:
-    from config import (
-        FIXTURE_LOOKAHEAD,
-        FIXTURE_EASY_THRESHOLD, FIXTURE_MODERATE_THRESHOLD,
-        CUSTOM_DIFFICULTY_BLEND, CUSTOM_DIFF_WINDOW,
-        CUSTOM_DIFF_GOALS_WEIGHT, CUSTOM_DIFF_XGC_WEIGHT, CUSTOM_DIFF_CS_WEIGHT,
-        COMBINED_NEXT_GW_WEIGHT, COMBINED_FIXTURE_WEIGHT, COMBINED_DGW_BONUS_WEIGHT,
-    )
-except ImportError:
-    FIXTURE_LOOKAHEAD          = 5
-    FIXTURE_EASY_THRESHOLD     = 2.8
-    FIXTURE_MODERATE_THRESHOLD = 3.5
-    CUSTOM_DIFFICULTY_BLEND    = 0.6
-    CUSTOM_DIFF_WINDOW         = 10
-    CUSTOM_DIFF_GOALS_WEIGHT   = 0.55
-    CUSTOM_DIFF_XGC_WEIGHT     = 0.20
-    CUSTOM_DIFF_CS_WEIGHT      = 0.25
-    COMBINED_NEXT_GW_WEIGHT    = 0.5
-    COMBINED_FIXTURE_WEIGHT    = 0.3
-    COMBINED_DGW_BONUS_WEIGHT  = 0.2
+import transfer_maths as tm
+
+# Settings live in the code, the same everywhere: config.py (git-ignored, local only) holds keys only (audit A14-11)
+FIXTURE_LOOKAHEAD          = tm.FIXTURE_WINDOW_GWS   # the fixture run's GWs, defined once (audit A14-07)
+CUSTOM_DIFFICULTY_BLEND    = 0.6
+CUSTOM_DIFF_WINDOW         = 10
+CUSTOM_DIFF_GOALS_WEIGHT   = 0.55
+CUSTOM_DIFF_XGC_WEIGHT     = 0.20
+CUSTOM_DIFF_CS_WEIGHT      = 0.25
+COMBINED_NEXT_GW_WEIGHT    = 0.5
+COMBINED_FIXTURE_WEIGHT    = 0.3
+COMBINED_DGW_BONUS_WEIGHT  = 0.2
 
 _WILDCARD_SPLIT_GW = 20
 
@@ -718,7 +710,7 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
     """
     Attach fixture run data to every player row: gwN difficulty / opponent / venue (by position),
     average difficulty, blanks and doubles, momentum and trend, the run label, combined_score and
-    captain_ev = 2*expected_pts + 0.15*(pts_high-pts_low).
+    captain_ev (transfer_maths.captain_ev).
     """
     gws    = list(range(current_gw + 1, current_gw + 1 + gw_lookahead))
     next_gw = current_gw + 1
@@ -844,19 +836,12 @@ def build_player_fixture_scores(pred_df: pd.DataFrame,
         enriched["combined_score"] / enriched["price"].replace(0, np.nan)
     ).round(3)
 
-    # Item 6: Captain EV = 2*xPts + variance_bonus
+    # Item 6: the captain score, the app's one formula (transfer_maths.captain_ev: 2 x xPts + CAP_EV_RANGE x the
+    # high-low gap; audit A14-06: this copied it with a bare number)
+    xpts_col = enriched.get("expected_pts", enriched["predicted_pts"])
     has_intervals = "pts_low" in enriched.columns and "pts_high" in enriched.columns
-    if has_intervals:
-        xpts_col = enriched.get("expected_pts", enriched["predicted_pts"])
-        variance_bonus = (
-            enriched["pts_high"].astype(float) - enriched["pts_low"].astype(float)
-        ) * 0.15
-        enriched["captain_ev"] = (
-            2.0 * xpts_col.astype(float) + variance_bonus
-        ).round(2)
-    else:
-        xpts_col = enriched.get("expected_pts", enriched["predicted_pts"])
-        enriched["captain_ev"] = (2.0 * xpts_col.astype(float)).round(2)
+    enriched["captain_ev"] = (tm.captain_ev(xpts_col, enriched["pts_low"], enriched["pts_high"]) if has_intervals
+                              else tm.captain_ev(xpts_col))
 
     return enriched
 

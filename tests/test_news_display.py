@@ -229,7 +229,7 @@ def test_home_shows_squad_news_with_source_time_and_the_flag_line(tmp_path, monk
     from conftest import ROOT
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc)
-    ids = pd.read_csv(ROOT / "data" / "fpl_predictions.csv")["player_id"].astype(int).tolist()
+    ids = pd.read_csv(ROOT / "data" / "player_fixture_scores.csv")["player_id"].astype(int).tolist()
     items = [{**fact(pid, f"Player{pid}: hamstring injury, out"), "published": news.iso(now - timedelta(hours=1)),
               "id": f"x{pid}", "source": "Sky Sports"} for pid in ids]
     at, text = _app(tmp_path, monkeypatch, items)
@@ -248,7 +248,7 @@ def test_the_news_view_lists_facts_with_links(tmp_path, monkeypatch, fresh_strea
     from conftest import ROOT
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc)
-    ids = pd.read_csv(ROOT / "data" / "fpl_predictions.csv")["player_id"].astype(int).tolist()
+    ids = pd.read_csv(ROOT / "data" / "player_fixture_scores.csv")["player_id"].astype(int).tolist()
     items = [{**fact(pid, f"Player{pid}: back in training", status="back in training", kind="return"),
               "published": news.iso(now - timedelta(hours=3)), "id": f"y{pid}"} for pid in ids]
     at, text = _app(tmp_path, monkeypatch, items, "News")

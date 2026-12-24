@@ -56,12 +56,11 @@ def test_scout_safety_says_when_it_leaves_players_out(tmp_path, monkeypatch, fre
     from conftest import ROOT, TEAM_ID
     d = tmp_path / "data"
     shutil.copytree(ROOT / "data", d)
-    for name in ("player_fixture_scores.csv", "fpl_predictions.csv"):
-        df = pd.read_csv(d / name)
-        cols = [c for c in df.columns if c.startswith("start_gw")]
-        top = df.sort_values("expected_pts", ascending=False).head(3).index
-        df.loc[top, cols] = None
-        df.to_csv(d / name, index=False)
+    df = pd.read_csv(d / "player_fixture_scores.csv")
+    cols = [c for c in df.columns if c.startswith("start_gw")]
+    top = df.sort_values("expected_pts", ascending=False).head(3).index
+    df.loc[top, cols] = None
+    df.to_csv(d / "player_fixture_scores.csv", index=False)
     monkeypatch.setenv("FPL_DATA_DIR", str(d))
     at = AppTest.from_file(str(ROOT / "fpl_dashboard.py"), default_timeout=600)
     at.session_state["cfg_team_id"] = TEAM_ID

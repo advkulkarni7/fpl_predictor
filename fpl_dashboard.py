@@ -75,16 +75,21 @@ import floodlit    # noqa: E402
 import shirts      # noqa: E402
 import photos      # noqa: E402  FPL's photos and logos, where they load (data/photos.json)
 import team_view   # noqa: E402
-import captain_view   # noqa: E402  Why this captain, from the data job's fixture details
 import player_view    # noqa: E402  the player page's season, weeks and Why this number
-import transfer_view   # noqa: E402
-import news        # noqa: E402  the news facts (display only: no figure or call uses them)
 import top1k       # noqa: E402  what the top 1,000 own, start and captain (display only: no figure or call uses it)
-import season_record   # noqa: E402  the Season page's records (display only)
 import player_search   # noqa: E402  the Players page's name search (case, accents and typos forgiven)
 
+# Every module that imports the back end, in one try: a failed import is said on the page (after set_page_config),
+# never a crash before it (audit A14-13).
+APP_FAILED_TEXT = "The app couldn't start. Please reload the page in a minute."
 for _import_attempt in range(2):
     try:
+        import captain_view   # Why this captain, from the data job's fixture details
+        import transfer_view
+        import news        # the news facts (display only: no figure or call uses them)
+        import season_record   # the Season page's records (display only)
+        import chip_planner
+        import planner
         from fpl_phase1_model import (
             fetch_bootstrap, fetch_fixtures, fetch_current_gw,
             fetch_my_team, fetch_transfer_info, fetch_entry_history, TeamNotStarted, fetch_entry,
@@ -124,8 +129,6 @@ try:
     from chip_planner import plan_chips
 except ImportError:
     plan_chips = None
-import chip_planner
-import planner
 
 try:
     from fpl_phase7_analyst import (
@@ -151,6 +154,10 @@ st.set_page_config(
     # content inside it, so the box never moves (the wide layout moved it on every laptop's first load: A1)
     initial_sidebar_state="collapsed",   # no sidebar: the tab bars (app_nav) replace it
 )
+if not BACKEND_AVAILABLE:     # before anything uses the back end (audit A14-13: it crashed before this line)
+    logging.getLogger(__name__).error("Backend import failed: %s", IMPORT_ERROR)
+    st.error(APP_FAILED_TEXT)
+    st.stop()
 
 
 # The app's base styles: injected with the others in one block (below), before anything shows
@@ -1331,7 +1338,7 @@ def global_styles_css(tokens: dict) -> str:
     )
 
 
-FT_MIN, FT_MAX = 0, 5     # FPL's free transfers: none up to 5 banked
+FT_MIN, FT_MAX = 0, tm.MAX_FREE_TRANSFERS     # FPL's free transfers: none up to 5 banked
 
 
 def _check_free_transfers() -> None:
@@ -1659,7 +1666,6 @@ PRECOMPUTE_MAX_AGE_HOURS = DATA_FRESH_MAX_HOURS
 # once (team_refresh_n is in each key). A finished GW's picks and points are kept a day: they never change.
 OWN_DATA_TTL_SECONDS = 300
 PRECOMPUTE_DIR = Path(os.environ.get("FPL_DATA_DIR") or Path(__file__).with_name("data"))   # tests point it elsewhere
-PRECOMPUTE_PREDICTIONS_PATH = PRECOMPUTE_DIR / "fpl_predictions.csv"
 PRECOMPUTE_FIXTURE_SCORES_PATH = PRECOMPUTE_DIR / "player_fixture_scores.csv"
 PRECOMPUTE_META_PATH = PRECOMPUTE_DIR / "pipeline_meta.json"
 PRECOMPUTE_TEAM_DIFFICULTY_PATH = PRECOMPUTE_DIR / "team_difficulty.json"
@@ -1772,7 +1778,7 @@ def _build_runtime_from_precomputed_files(
     chip_info: dict,
     snapshot_meta: dict | None,
 ) -> dict | None:
-    data_path = PRECOMPUTE_FIXTURE_SCORES_PATH if PRECOMPUTE_FIXTURE_SCORES_PATH.exists() else PRECOMPUTE_PREDICTIONS_PATH
+    data_path = PRECOMPUTE_FIXTURE_SCORES_PATH
     if not data_path.exists():
         return None
 
@@ -1965,7 +1971,7 @@ def load_all_data(team_id: int, refresh: int = 0):
     try:
         is_fresh, file_snapshot_meta = _precompute_is_fresh(
             meta_path=PRECOMPUTE_META_PATH,
-            data_path=(PRECOMPUTE_FIXTURE_SCORES_PATH if PRECOMPUTE_FIXTURE_SCORES_PATH.exists() else PRECOMPUTE_PREDICTIONS_PATH),
+            data_path=PRECOMPUTE_FIXTURE_SCORES_PATH,
         )
         if file_snapshot_meta is not None:
             precomputed_runtime = _build_runtime_from_precomputed_files(
@@ -2022,7 +2028,8 @@ def _xpts(row) -> float:
             logging.getLogger(__name__).debug("expected_pts not a number: %r", v)
     try:
         return float(row.get("predicted_pts", 0.0))
-    except Exception:
+    except (AttributeError, TypeError, ValueError):
+        logging.getLogger(__name__).debug("No projection to read in %r", row)
         return 0.0
 
 
@@ -2032,24 +2039,6 @@ dgw_next = tm.dgw_next   # a double NEXT GW (not later in the 5-GW window)
 # The price-change model says -0.1 for almost every player (QA B3), so its numbers stay hidden
 # until Phase 3's Price watch replaces it.
 SHOW_PRICE_PREDICTIONS = False
-
-
-def _signed(x, dp: int = 1) -> str:
-    """'+1.2' / '-0.4' / '+0.0' (never '-0.0')."""
-    try:
-        r = round(float(x), dp)
-    except (TypeError, ValueError):
-        r = 0.0
-    return f"{(0.0 if r == 0 else r):+.{dp}f}"
-
-
-def _money_delta(x, dp: int = 1) -> str:
-    """'+£1.9M' / '-£0.4M' / '£0.0M'."""
-    try:
-        r = round(float(x), dp)
-    except (TypeError, ValueError):
-        r = 0.0
-    return f"{'+' if r > 0 else '-' if r < 0 else ''}\u00a3{abs(r):.{dp}f}M"
 
 
 def _pct(x, dp: int = 1) -> str:
@@ -2096,7 +2085,8 @@ def start_badge_html(row, gw=None) -> str:
 def _price_tag(change: float) -> str:
     try:
         c = float(change or 0.0)
-    except Exception:
+    except (TypeError, ValueError):
+        logging.getLogger(__name__).debug("Price change not a number: %r", change)
         c = 0.0
     if c > 0.05:
         return " ↑"
@@ -2390,7 +2380,7 @@ def chip_lead_figure(row: dict, plan: dict, then: bool = False) -> tuple[str, st
     ('+13.8 pts with the plan's squad', ''; 'then' for a later week)."""
     if row.get("plan_gain"):
         return planner.plan_gain_parts(row["plan_gain"])
-    return f"{_signed(float(row.get('gain', 0.0)), 1)} pts {'then ' if then else ''}{planner.chip_basis_text(plan)}", ""
+    return f"{ui_html.signed(float(row.get('gain', 0.0)), 1)} pts {'then ' if then else ''}{planner.chip_basis_text(plan)}", ""
 
 
 def chip_plan_summary(plan: dict | None, lead: str | None = None) -> str:
@@ -2979,13 +2969,6 @@ if "cfg_free_transfers" not in st.session_state:
 
 HEADER_SLOT.markdown(team_header(team_id_input), unsafe_allow_html=True)
 
-
-
-if not BACKEND_AVAILABLE:
-    logging.getLogger(__name__).error(f"Backend import failed: {IMPORT_ERROR}")
-    st.error("Backend import failed: the app couldn't start. Please reload the page in a minute.")
-    _stop()
-
 if "run" not in st.session_state:
     st.session_state["run"] = False
 
@@ -3291,7 +3274,9 @@ others = _with_short_names(others)
 enriched_df = tm.add_value_columns(enriched_df)
 my_team = tm.add_value_columns(my_team)
 others = tm.add_value_columns(others)
-HORIZON_PTS = f"{tm.HORIZON_GWS}-GW pts"   # the label of a player's points over the plan's weeks (tm.HORIZON_GWS)
+# the label of a player's points over the plan's weeks: the weeks pts_horizon sums (tm.HORIZON_GWS; the backup model has
+# 5: audit A14-07, its "6-GW pts" summed 5)
+HORIZON_PTS = f"{len(tm.point_columns(enriched_df))}-GW pts"
 # Players' tables: points and points per £M to one decimal, as on the rest of the app (audit A4-04, A10-02)
 ONE_DECIMAL_POINTS = {c: st.column_config.NumberColumn(format="%.1f") for c in ("xPts", HORIZON_PTS, "pts/£M")}
 # the data job's fixture run (avg difficulty, Run, blanks, doubles) covers its own window, FIXTURE_LOOKAHEAD weeks
@@ -3570,11 +3555,11 @@ def cached_singles(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank: floa
     return tm.single_moves(my_team_df, others_df, bank, extra_budget=extra)
 
 
-squad_violations = []
 try:
     squad_violations = validate_squad(my_team)
-except Exception:
-    squad_violations = []
+except Exception:                                   # said, not hidden (audit A14-08)
+    logging.getLogger(__name__).exception("Squad check failed")
+    squad_violations = ["the squad check couldn't run"]
 
 # Player news map
 players_raw = bootstrap["elements"]
@@ -3820,7 +3805,7 @@ if page == "Home":
             _chip_action = _wc_call.replace("Play GW", "WC GW")
             # an expiring Wildcard's reason is its plan figure (planner.wildcard_call); else its points over keeping it
             _chip_sub    = (_wc_why if ((week_plan or {}).get("chip_gain") or {}).get("Wildcard") else
-                            f"{_signed(planner.wildcard_gain(week_plan), 1)} pts over keeping it · {_wc_why}")
+                            f"{ui_html.signed(planner.wildcard_gain(week_plan), 1)} pts over keeping it · {_wc_why}")
             _chip_color  = "#FFD45C"
         _chip_label = f"Wildcard (expires after GW{_wc_exp})"
 
@@ -4149,7 +4134,8 @@ if page == "Home":
                                 home = pr.get(f"gw{gw}_home", 0)
                                 try:
                                     diff_f = float(diff)
-                                except Exception:
+                                except (TypeError, ValueError):
+                                    logging.getLogger(__name__).debug("Difficulty not a number: %r", diff)
                                     diff_f = 3.0
                                 # the app's 1-5 difficulty as the Fixtures grid shows it (ui_html.fdr_chip_html)
                                 if opp.upper() in {"BLANK", "B", ""}:
@@ -4197,8 +4183,8 @@ if page == "Home":
                                         f"{_safe_text(rep['player_name'])}</span>"
                                         f"</div>"
                                         f"<div style='text-align:right; flex-shrink:0;'>"
-                                        f"<span style='font-size:13px; color:{gain_color}; font-weight:700;'>{_signed(gain, 1)}pts</span>"
-                                        f"<span style='font-size:13px; color:var(--muted); margin-left:0.3rem;'>{_money_delta(cost_diff)}</span>"
+                                        f"<span style='font-size:13px; color:{gain_color}; font-weight:700;'>{ui_html.signed(gain, 1)}pts</span>"
+                                        f"<span style='font-size:13px; color:var(--muted); margin-left:0.3rem;'>{ui_html.money_delta(cost_diff)}</span>"
                                         f"</div>"
                                         f"</div>"
                                     )
@@ -4708,7 +4694,7 @@ elif page == "Fixture Planner":
                 (f"Fixtures getting easiest over GW{gw_start}\u2013{gw_end}: {swing_row['Team']}"
                  if swing_row["Swing"] < 0 else f"No team's fixtures get easier over GW{gw_start}\u2013{gw_end}; "
                  f"least harder: {swing_row['Team']}")
-                + (f" (swing {_signed(swing_row['Swing'], 2)}: the last 2 GWs' average difficulty minus "
+                + (f" (swing {ui_html.signed(swing_row['Swing'], 2)}: the last 2 GWs' average difficulty minus "
                    "the first 2; below 0 = easier later)"),
                 f"Sort mode: {sort_mode}",
             ],
@@ -4844,8 +4830,8 @@ elif page == "Transfer Planner":
                     with st.container(horizontal=True, key=f"fl_tp_rep_{_k}"):
                         st.markdown(ui_html.identity_html(
                             picture_of(_rep.in_id), str(_rep.in_name), str(_rep.in_team),
-                            f"\u00a3{float(_rep.in_price):.1f}M ({_money_delta(float(_rep.cost))}) \u00b7 "
-                            f"{_signed(float(_rep.gain_next), 1)} pts next GW \u00b7 {_signed(float(_rep.gain_horizon), 1)} "
+                            f"\u00a3{float(_rep.in_price):.1f}M ({ui_html.money_delta(float(_rep.cost))}) \u00b7 "
+                            f"{ui_html.signed(float(_rep.gain_next), 1)} pts next GW \u00b7 {ui_html.signed(float(_rep.gain_horizon), 1)} "
                             f"over {tm.HORIZON_GWS} GWs \u00b7 {start_text_of(_rep.in_id)} \u00b7 "
                             + ", ".join(team_view.fixture_text(_fx[g]) for g in _fx),
                             LOGO_BY_CLUB.get(str(_rep.in_team), "")), unsafe_allow_html=True)
@@ -5009,7 +4995,7 @@ elif page == "Use Chips":
                           "Hit replaces them); next GW, your squad as it stands" if _plan is not None else "today's squad")
                 st.markdown(
                     f"GW{_fh_gw}: Free Hit XI **{_fh_sum['total']:.1f} pts** vs **{_fh_sum['own_total']:.1f}** for your XI "
-                    f"(**{_signed(_fh_sum['gain'], 1)}**) "
+                    f"(**{ui_html.signed(_fh_sum['gain'], 1)}**) "
                     f"<span title='{_safe_text(FREE_HIT_TOTAL_HELP.format(whose=_whose))}' style='cursor:help;'>&#9432;</span>",
                     unsafe_allow_html=True)
                 st.markdown(f"Costs **£{_fh_sum['cost']:.1f}M** of £{_fh_sum['budget']:.1f}M · "
@@ -5100,7 +5086,7 @@ elif page == "Use Chips":
                 if _ups:
                     st.markdown(ui_html.nowrap_units(f"Bench upgrades for GW{_bb_gw}, on top of the plan's transfers: " + " · ".join(
                         f"{PLAYER_NAMES.get(u['out_id'])} \u2192 {PLAYER_NAMES.get(u['in_id'])} "
-                        f"({_signed(u['gain'], 1)} pts, {_money_delta(u['cost'])})" for u in _ups)))   # (layout check A5)
+                        f"({ui_html.signed(u['gain'], 1)} pts, {ui_html.money_delta(u['cost'])})" for u in _ups)))   # (layout check A5)
             caption(f"Bench points each GW, {_basis}: what a Bench Boost adds that week.")
 
 elif page == "Scout":
@@ -5396,23 +5382,24 @@ elif page == "Scout":
         # Differentials - low ownership, high predicted pts
         diffs = cached_differential_picks(others, bootstrap, top_n=15)
         if not diffs.empty:
+            _dx = "pts_horizon" if "pts_horizon" in diffs.columns else "combined_score"
             fig = px.bar(
                 diffs,
-                x="differential_score", y="player_name",
+                x=_dx, y="player_name",
                 orientation="h",
                 color="position",
                 hover_data=["team_name", "price",
                             "ownership_pct", "fixture_run_label"],
                 color_discrete_map=POSITION_COLOR_MAP,
-                labels={"differential_score": "Differential Score",
-                        "player_name": ""},
+                labels={_dx: f"Projected points, next {len(tm.point_columns(enriched_df))} GWs", "player_name": ""},
             )
             fig.update_layout(**PLOTLY_THEME, height=450,
                       margin=dict(l=10, r=10, t=30, b=30))
             fig.update_yaxes(categoryorder="total ascending")
             st.plotly_chart(fig, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
-            caption(f"Differential score = projected points over the next {tm.HORIZON_GWS} GWs x a low-ownership bonus. "
-                       f"Only players owned by <15% and likely to start are shown.")
+            caption(f"Projected points over the next {len(tm.point_columns(enriched_df))} GWs, for players owned by under "
+                    f"{tm.DIFFERENTIAL_OWNERSHIP:.0f}% and likely to start (the app's one differential: the captain "
+                    "card's too).")
 
     with tab_compare:
         st.markdown("Select two players to compare head-to-head:")
@@ -5612,7 +5599,7 @@ elif page == "Season Tracker":
             _tt = season_record.transfer_totals(_tr_record)
             render_stat_cards([
                 {"label": "Transfers", "value": str(_tt["transfers"]),
-                 "delta": f"net {season_record.signed(_tt['net'])} pts over their windows",
+                 "delta": f"net {ui_html.signed(_tt['net'], 0)} pts over their windows",
                  "tone": "positive" if _tt["net"] > 0 else "warning" if _tt["net"] < 0 else "neutral",
                  "help": season_record.TRANSFER_RECORD_HELP},
                 {"label": "Hits", "value": f"\u2212{_tt['hit_pts']} pts" if _tt["hits"] else "No hits",
@@ -5763,9 +5750,9 @@ elif page == "Season Tracker":
              "delta": f"incl. \u00a3{float(value_data.get('current_bank', 0.0)):.1f}M bank", "tone": "neutral"},
             {"label": "Starting value", "value": f"\u00a3{baseline_value_num:.1f}M", "delta": f"GW{baseline_gw_num}",
              "tone": "neutral"},
-            {"label": "Total change", "value": _money_delta(total_change_num), "delta": f"since GW{baseline_gw_num}",
+            {"label": "Total change", "value": ui_html.money_delta(total_change_num), "delta": f"since GW{baseline_gw_num}",
              "tone": "positive" if total_change_num >= 0 else "warning"},
-            {"label": "Value growth a GW",     "value": f"{_money_delta(value_eff, 2)}",                    "delta": "Trend per gameweek",      "tone": "positive" if value_eff >= 0 else "danger"},
+            {"label": "Value growth a GW",     "value": f"{ui_html.money_delta(value_eff, 2)}",                    "delta": "Trend per gameweek",      "tone": "positive" if value_eff >= 0 else "danger"},
             {"label": "Money available",     "value": f"\u00a3{money_available:.1f}M",
              "delta": f"squad sells for \u00a3{squad_selling_value:.1f}M + bank \u00a3{float(bank_balance):.1f}M",
              "tone": "neutral",
@@ -5875,10 +5862,10 @@ elif page == "Season Tracker":
                 st.plotly_chart(_fig_mov, width="stretch", theme=None, config={"displayModeBar": "hover", "responsive": True, "scrollZoom": True})
                 render_stat_cards([
                     {"label": "Strongest Rise",
-                     "value": f"{_top_risers.iloc[0]['player_name']} {_money_delta(float(_top_risers.iloc[0]['predicted_price_change']), 2)}" if not _top_risers.empty else "None",
+                     "value": f"{_top_risers.iloc[0]['player_name']} {ui_html.money_delta(float(_top_risers.iloc[0]['predicted_price_change']), 2)}" if not _top_risers.empty else "None",
                      "delta": "Highest upside in market price trend", "tone": "positive"},
                     {"label": "Strongest Fall",
-                     "value": f"{_top_fallers.iloc[0]['player_name']} {_money_delta(float(_top_fallers.iloc[0]['predicted_price_change']), 2)}" if not _top_fallers.empty else "None",
+                     "value": f"{_top_fallers.iloc[0]['player_name']} {ui_html.money_delta(float(_top_fallers.iloc[0]['predicted_price_change']), 2)}" if not _top_fallers.empty else "None",
                      "delta": "Highest downside in market price trend", "tone": "danger" if not _top_fallers.empty else "neutral"},
                 ])
             else:
@@ -5897,12 +5884,13 @@ elif page == "Season Tracker":
             _squad_own_avg = float(_squad_slice["ownership_pct"].mean()) if not _squad_slice.empty else 0.0
             _squad_xpts_avg = float(_squad_slice["xpts_val"].mean()) if not _squad_slice.empty else 0.0
             _diff_count    = int(
-                ((_squad_slice["ownership_pct"] < 15.0) & (_squad_slice["xpts_val"] >= _squad_slice["xpts_val"].median())).sum()
+                ((_squad_slice["ownership_pct"] < tm.DIFFERENTIAL_OWNERSHIP)
+                 & (_squad_slice["xpts_val"] >= _squad_slice["xpts_val"].median())).sum()
             ) if not _squad_slice.empty else 0
 
             render_stat_cards([
                 {"label": "Avg Ownership (Squad)",  "value": f"{_pct(_squad_own_avg)}",  "delta": f"Pool avg {_pct(_pool_own_avg)}",        "tone": "positive" if _squad_own_avg < _pool_own_avg else "neutral"},
-                {"label": "Squad Differentials",    "value": str(_diff_count),           "delta": "Owned <15% with above-median xPts",   "tone": "positive" if _diff_count >= 3 else "warning"},
+                {"label": "Squad Differentials",    "value": str(_diff_count),           "delta": f"Owned by under {tm.DIFFERENTIAL_OWNERSHIP:.0f}% with above-median xPts",   "tone": "positive" if _diff_count >= 3 else "warning"},
                 {"label": "Squad Avg xPts",         "value": f"{_squad_xpts_avg:.2f}",   "delta": "Ownership-adjusted squad profile",    "tone": "neutral"},
             ])
 

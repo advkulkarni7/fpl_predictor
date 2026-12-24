@@ -133,11 +133,11 @@ def test_data_from_before_the_last_deadline(tmp_path, monkeypatch, fresh_streaml
     meta = json.loads((d / "pipeline_meta.json").read_text())
     meta["current_gw"] = int(meta["current_gw"]) - 1
     (d / "pipeline_meta.json").write_text(json.dumps(meta))
-    for f in ["fpl_predictions.csv", "player_fixture_scores.csv"]:
-        df = pd.read_csv(d / f)
-        ren = {c: re.sub(r"\d+$", lambda m: str(int(m.group()) - 1), c)
-               for c in df.columns if re.fullmatch(r"(proj|start)_gw\d+", c)}
-        df.rename(columns=ren).to_csv(d / f, index=False)
+    f = d / "player_fixture_scores.csv"
+    df = pd.read_csv(f)
+    ren = {c: re.sub(r"\d+$", lambda m: str(int(m.group()) - 1), c)
+           for c in df.columns if re.fullmatch(r"(proj|start)_gw\d+", c)}
+    df.rename(columns=ren).to_csv(f, index=False)
     monkeypatch.setenv("FPL_DATA_DIR", str(d))
     at = _app()
     journey(at)
@@ -156,24 +156,24 @@ def test_backup_model_data(tmp_path, monkeypatch, fresh_streamlit_cache):
 def test_a_blank_and_a_double_next_gw(tmp_path, monkeypatch, fresh_streamlit_cache):
     d = _data(tmp_path)
     nxt = int(json.loads((d / "pipeline_meta.json").read_text())["current_gw"]) + 1
-    for f in ["fpl_predictions.csv", "player_fixture_scores.csv"]:
-        df = pd.read_csv(d / f)
-        blank, double = df["team_name"] == "Man City", df["team_name"] == "Arsenal"
-        for c in ("expected_pts", f"proj_gw{nxt}", f"start_gw{nxt}", "pts_low", "pts_high", "captain_ev"):
-            if c in df.columns:
-                df.loc[blank, c] = 0.0
-                if not c.startswith("start_gw"):
-                    df.loc[double, c] = pd.to_numeric(df.loc[double, c], errors="coerce") * 2
-        for c, b, dbl in (("is_blank_next_gw", True, False), ("is_blank", True, False), ("is_double", False, True)):
-            if c in df.columns:
-                df.loc[blank, c], df.loc[double, c] = b, dbl
-        if "n_fixtures" in df.columns:
-            df.loc[blank, "n_fixtures"], df.loc[double, "n_fixtures"] = 0, 2
-        if f"gw{nxt}_opponent" in df.columns:
-            df[f"gw{nxt}_opponent"] = df[f"gw{nxt}_opponent"].astype(object)
-            df.loc[blank, f"gw{nxt}_opponent"] = ""
-            df.loc[double, f"gw{nxt}_opponent"] = df.loc[double, f"gw{nxt}_opponent"].astype(str) + " & Brentford"
-        df.to_csv(d / f, index=False)
+    f = d / "player_fixture_scores.csv"
+    df = pd.read_csv(f)
+    blank, double = df["team_name"] == "Man City", df["team_name"] == "Arsenal"
+    for c in ("expected_pts", f"proj_gw{nxt}", f"start_gw{nxt}", "pts_low", "pts_high", "captain_ev"):
+        if c in df.columns:
+            df.loc[blank, c] = 0.0
+            if not c.startswith("start_gw"):
+                df.loc[double, c] = pd.to_numeric(df.loc[double, c], errors="coerce") * 2
+    for c, b, dbl in (("is_blank_next_gw", True, False), ("is_blank", True, False), ("is_double", False, True)):
+        if c in df.columns:
+            df.loc[blank, c], df.loc[double, c] = b, dbl
+    if "n_fixtures" in df.columns:
+        df.loc[blank, "n_fixtures"], df.loc[double, "n_fixtures"] = 0, 2
+    if f"gw{nxt}_opponent" in df.columns:
+        df[f"gw{nxt}_opponent"] = df[f"gw{nxt}_opponent"].astype(object)
+        df.loc[blank, f"gw{nxt}_opponent"] = ""
+        df.loc[double, f"gw{nxt}_opponent"] = df.loc[double, f"gw{nxt}_opponent"].astype(str) + " & Brentford"
+    df.to_csv(f, index=False)
     monkeypatch.setenv("FPL_DATA_DIR", str(d))
     at = _app()
     journey(at)

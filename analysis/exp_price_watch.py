@@ -4,7 +4,8 @@ FPL's bootstrap has no predicted-change field (only cost_change_event / cost_cha
 are past changes), so the predictor uses the net transfers since the last daily snapshot relative to
 ownership: the flow FPL's (unpublished) algorithm reacts to.
 
-History: every commit of data/fpl_predictions.csv (precompute runs, several a day) gives a snapshot
+History: every commit of the projections (precompute runs, several a day: data/fpl_predictions.csv, then
+data/player_fixture_scores.csv once the first was dropped in Dec 2026) gives a snapshot
 of price, selected_pct and the GW's transfers in / out. Prices change once a day at ~01:30 UK time.
 For each change night: the last snapshot before it and the first one after it (both within a day).
 
@@ -36,23 +37,38 @@ TARGET_PRECISION = 0.70         # the brief: show Price watch only at about 70% 
 TRAIN_SHARE = 0.6
 
 
+OLD_CSV, NEW_CSV = "data/fpl_predictions.csv", "data/player_fixture_scores.csv"   # the second only, after the first went
+
+
+def _commits(path: str) -> list[tuple[str, pd.Timestamp]]:
+    """(sha, time in UTC) of each commit that changed path, newest first."""
+    log = subprocess.run(["git", "log", "--format=%H %aI", "--", path], cwd=ROOT,
+                         capture_output=True, text=True, check=True).stdout.split()
+    return [(sha, pd.Timestamp(when).tz_convert("UTC")) for sha, when in zip(log[::2], log[1::2])]
+
+
+def _show(sha: str, path: str) -> str:
+    return subprocess.run(["git", "show", f"{sha}:{path}"], cwd=ROOT,
+                          capture_output=True, text=True, encoding="utf-8").stdout
+
+
 def snapshots() -> pd.DataFrame:
-    """Every committed fpl_predictions.csv: COLS + time (UTC), cached."""
+    """Every committed snapshot: fpl_predictions.csv while it was written, then player_fixture_scores.csv (the same
+    columns and more). COLS + time (UTC), cached."""
     if CACHE.exists():
         return pd.read_csv(CACHE, parse_dates=["time"])
-    log = subprocess.run(["git", "log", "--format=%H %aI", "--", "data/fpl_predictions.csv"], cwd=ROOT,
-                         capture_output=True, text=True, check=True).stdout.split()
+    old = _commits(OLD_CSV)
+    last = old[0][1] if old else pd.Timestamp.min.tz_localize("UTC")
     rows = []
-    for sha, when in zip(log[::2], log[1::2]):
-        csv = subprocess.run(["git", "show", f"{sha}:data/fpl_predictions.csv"], cwd=ROOT,
-                             capture_output=True, text=True, encoding="utf-8").stdout
+    for sha, when in old + [(s, w) for s, w in _commits(NEW_CSV) if w > last]:
+        csv = _show(sha, OLD_CSV) or _show(sha, NEW_CSV)   # the commit that removed the old copy has only the new
         try:
             df = pd.read_csv(StringIO(csv))
         except (pd.errors.ParserError, pd.errors.EmptyDataError):
             continue
         if not set(COLS).issubset(df.columns):
             continue
-        rows.append(df[COLS].assign(time=pd.Timestamp(when).tz_convert("UTC")))
+        rows.append(df[COLS].assign(time=when))
     S = pd.concat(rows, ignore_index=True)
     CACHE.parent.mkdir(exist_ok=True)
     S.to_csv(CACHE, index=False)

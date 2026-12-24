@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 from collections.abc import Iterable
 
 from fpl_season import counted_fixture_ids, finished_fixture_ids
+import transfer_maths as tm
 # sklearn and xgboost are only for training (precompute); the app never trains, so they are imported
 # where they're used (~1.5 s off every app start).
 _XGB = None
@@ -39,7 +40,8 @@ def _xgboost():
         try:
             import xgboost
             _XGB = xgboost
-        except Exception:
+        except Exception as exc:                    # missing, or its native library won't load
+            log.info("xgboost unavailable, using the fallback model: %s", exc)
             _XGB = False
     return _XGB or None
 
@@ -47,18 +49,13 @@ def _xgboost():
 # 0. CONFIG + LOGGING
 # ─────────────────────────────────────────
 
-try:
-    from config import (
-        CACHE_FILE, CACHE_MAX_AGE_DAYS,
-        ROLLING_TRAIN_WINDOW, RANDOM_STATE,
-        MIN_CHANCE_OF_PLAYING,
-    )
-except ImportError:
-    CACHE_FILE             = "player_history_cache.csv"
-    CACHE_MAX_AGE_DAYS     = 7
-    ROLLING_TRAIN_WINDOW   = 10
-    RANDOM_STATE           = 42
-    MIN_CHANCE_OF_PLAYING  = 75
+# Settings live in the code, the same everywhere: config.py (git-ignored, local only) holds keys only (audit A14-11:
+# a local config.py changed constants on the local copy alone)
+CACHE_FILE             = "player_history_cache.csv"
+CACHE_MAX_AGE_DAYS     = 7
+ROLLING_TRAIN_WINDOW   = 10
+RANDOM_STATE           = 42
+MIN_CHANCE_OF_PLAYING  = 75
 
 log = logging.getLogger(__name__)
 
@@ -105,7 +102,7 @@ def _is_retryable_request_error(exc: Exception) -> bool:
     if response is not None:
         try:
             status = int(response.status_code)
-        except Exception:
+        except (TypeError, ValueError):
             status = 0
         return status == 429 or status >= 500
     return isinstance(exc, requests.exceptions.RequestException)
@@ -288,7 +285,7 @@ def fetch_entry(team_id: int) -> dict:
     return _team_json(f"entry/{team_id}/")
 
 
-MAX_FREE_TRANSFERS = 5
+MAX_FREE_TRANSFERS, HIT = tm.MAX_FREE_TRANSFERS, tm.HIT     # FPL's rules (transfer_maths)
 
 
 def estimate_free_transfers(history_json: dict) -> int:
@@ -463,7 +460,7 @@ def apply_pending_transfers(squad_ids: list, bank: float, free_transfers: int, t
         pending.append((out_id, in_id))
     return {"squad_ids": squad, "bank": round(float(bank) + money / 10, 1),
             "free_transfers": free_transfers_left(free_transfers, transfers, next_gw),
-            "hit": 4 * max(0, len(rows) - int(free_transfers)), "pending": pending}
+            "hit": HIT * max(0, len(rows) - int(free_transfers)), "pending": pending}
 
 
 def made_for(transfers: list, gw: int) -> list:

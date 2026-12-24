@@ -13,8 +13,10 @@ the points the app already fetches (event/{gw}/live/). Pure functions: the page 
 from __future__ import annotations
 
 import fpl_season
+import transfer_maths as tm
+import ui_html
 
-HIT_PTS = 4          # FPL's cost of each transfer beyond the free ones
+HIT_PTS = tm.HIT     # FPL's cost of each transfer beyond the free ones
 CAPTAIN_MULT = 2     # the armband doubles a player's points
 TRIPLE_MULT = 3      # Triple Captain trebles them
 XI_SLOTS = 11        # pick positions 1-11 are the XI, 12-15 the bench
@@ -96,12 +98,6 @@ def _order(t: dict) -> tuple[int, str]:
 
 def _chip_gws(chips_played: list, name: str) -> set[int]:
     return {int(c.get("event") or 0) for c in chips_played or [] if c.get("name") == name}
-
-
-def signed(v: int) -> str:
-    """'+3', '−2' or '0' (never '+0' or '-0')."""
-    v = int(v)
-    return "0" if v == 0 else f"+{v}" if v > 0 else f"\u2212{abs(v)}"
 
 
 def rank_move_text(change: int | None) -> str:
@@ -231,9 +227,9 @@ def transfer_rows(record: list[dict], names: dict) -> list[dict]:
             gw, window = f"GW{e['gw']} Wildcard", f"each player's own stay ({len(ms)} transfers)"
         else:
             gw, window = f"GW{e['gw']}", window_text(ms[0]["gws"], ms[0]["still_in"])
-        hit = f"\u2212{e['hit']}, {e['verdict']}: {signed(e['net'] - e['hit'])} after it" if e["hit"] else ""
+        hit = f"\u2212{e['hit']}, {e['verdict']}: {ui_html.signed(e['net'] - e['hit'], 0)} after it" if e["hit"] else ""
         rows.append({"GW": gw, "Out": _names([m["out"] for m in ms], names), "In": _names([m["in"] for m in ms], names),
-                     "Window": window, "Out pts": e["out_pts"], "In pts": e["in_pts"], "Net": signed(e["net"]),
+                     "Window": window, "Out pts": e["out_pts"], "In pts": e["in_pts"], "Net": ui_html.signed(e["net"], 0),
                      "Hit": hit})
     return rows
 
