@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T00:23:52.281343+00:00",
+  "generated_at": "2026-12-24T06:23:43.557269+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,11 +20,11 @@
     "odds_source": "the-odds-api",
     "fixtures_with_odds": 21,
     "odds_api": {
-      "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
-      "credits_left": 491,
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 490,
       "credits_last": 1,
-      "last_call": "2026-12-23T21:07:30.266561+00:00"
+      "last_call": "2026-12-24T06:23:38.077712+00:00"
     },
     "odds_checks": {
       "used": 21,
@@ -159,39 +159,32 @@
     "snapshot": "gw17.csv",
     "flagged_positions": []
   },
-  "row_count_predictions": 686,
   "row_count_fixture_scores": 686,
   "row_count_history": 10636,
   "inputs_fingerprint": {
     "prices": "8f1117b5d97ccefd",
     "status": "bf0af3f7309ee5e7",
     "played": "5c514f03c26a52d9",
-    "played_count": 160
-  },
-  "files": {
-    "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
-    "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
-    "model_metrics_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.csv",
-    "model_metrics_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.json",
-    "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
+    "played_count": 160,
+    "player_count": 686
   },
   "fixture_details": {
     "rows": 2478,
     "players": 431,
-    "bytes": 382709,
+    "bytes": 382751,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-24T00:23:52.305431+00:00"
+    "at": "2026-12-24T06:23:43.578827+00:00"
   },
   "photos": {
-    "photos_checked": 0,
-    "full_check": false,
-    "last_full_check": "2026-12-23T00:24:02.603616+00:00",
+    "photos_checked": 686,
+    "full_check": true,
+    "last_full_check": "2026-12-24T06:23:43.586652+00:00",
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-24T00:23:52.314820+00:00"
+    "at": "2026-12-24T06:23:47.323484+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -203,13 +196,16 @@
     "missing": 0,
     "seconds": 202.7
   },
+  "news_run": {
+    "status": "ok"
+  },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "at": "2026-12-23T17:23:14+00:00",
@@ -228,12 +224,9 @@
     "tokens_24h": 4926
   },
   "projections_check": {
-    "at": "2026-12-24T05:53:28.663291+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 5.5 h old, no deadline within 3 h",
+    "at": "2026-12-24T06:23:13.717452+00:00",
+    "redo": true,
+    "reason": "data is 6.0 h old",
     "check": "no change since the last projections"
-  },
-  "news_run": {
-    "status": "ok"
   }
 }
