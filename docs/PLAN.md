@@ -1167,6 +1167,12 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
     else running): **54837: 9.18 s**, a true first visit on the data of 25 Dec 01:17 UTC (on the frozen data its plan
     needed A2-06's two extra re-solves). 6624040 measured 3.81 s, but warm: the live check had made its plan on the
     same data; its true first visit is not re-timed (Advait: skip it). Phase 1's live measure for it was 18.1 s.
+- [x] **The GitHub page** (25 Dec, Advait): the repo had no description, website or README, so its pinned card was
+  empty. Description and website (https://fplanalytics.streamlit.app) set through GitHub's API. The line next to each
+  file on GitHub is the last commit's message and can't be set; rewording them meant 465 commits rewritten, every
+  commit ID since 17 Dec changed again (docs/ quotes 259 IDs) and a force-push, so Advait chose a README instead:
+  `README.md` (what the app shows, how it works, how well it works, each file and folder in plain words, how to run
+  it), and the two March UI documents moved from the top level into `docs/`. Commit messages from now on: short subject lines GitHub shows whole.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 
