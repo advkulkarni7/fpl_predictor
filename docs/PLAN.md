@@ -1152,6 +1152,21 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
   (won't be fixed), the A14-13 proposal, and what the phases dropped: the Free Hit bench term, every chip's
   placement, the XI totals' captain, the Triple Captain's vice fallback, plus the not-started team's layout shift
   they found); the first tracking score (GW16) ticked.
+- [x] **After the run** (25 Dec, Advait's go-ahead):
+  - **Branches**: `finish-1`, `finish-2` and `finish-3` deleted on GitHub and `finish-1` to `finish-4` locally, each
+    first checked to be in origin/main. GitHub has `main` and `staging`; locally `main`, `staging` and `next-step3`
+    (kept, never pushed).
+  - **Worktrees**: `D:\FPL\finish-1` to `finish-4` and `finish-base` to `finish-base3` removed (`git worktree remove`,
+    no force). None held untracked files outside git's ignore list, so nothing went to `D:\FPL\archive`; their
+    ignored experiment caches and replay runs went with them (the results are in MODEL_CHECK.md). `finish-3`'s
+    `analysis/cache` junction to the main checkout's cache was deleted first, so its target (827 entries) is intact.
+    `D:\FPL\finish-work` (the run's tools, the frozen FPL snapshot and outputs, 287 MB) is kept.
+  - **Local main** (`D:\FPL\fpl_predictor`): fast-forwarded `c874a64..c724528`, no force; `config.py` unchanged, and no
+    ignored file there is one origin/main tracks.
+  - **Home's first visit on the live app, after phase 3** (A2-06's extra re-solves hadn't been timed; once, nothing
+    else running): **54837: 9.18 s**, a true first visit on the data of 25 Dec 01:17 UTC (on the frozen data its plan
+    needed A2-06's two extra re-solves). 6624040 measured 3.81 s, but warm: the live check had made its plan on the
+    same data; its true first visit is not re-timed (Advait: skip it). Phase 1's live measure for it was 18.1 s.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 
