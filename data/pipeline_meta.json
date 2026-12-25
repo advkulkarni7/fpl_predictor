@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T00:23:43.030452+00:00",
+  "generated_at": "2026-12-25T01:17:44.963965+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -169,13 +169,13 @@
     "player_count": 686
   },
   "fixture_details": {
-    "rows": 2479,
-    "players": 431,
-    "bytes": 382995,
+    "rows": 2490,
+    "players": 441,
+    "bytes": 384459,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-25T00:23:43.054001+00:00"
+    "at": "2026-12-25T01:17:44.988939+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -184,7 +184,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-25T00:23:43.063621+00:00"
+    "at": "2026-12-25T01:17:44.998574+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -224,9 +224,9 @@
     "tokens_24h": 4445
   },
   "projections_check": {
-    "at": "2026-12-25T00:23:12.884823+00:00",
+    "at": "2026-12-25T01:16:59.900360+00:00",
     "redo": true,
-    "reason": "since the last projections: player prices changed",
-    "check": "player prices changed since the last projections"
+    "reason": "manual run",
+    "check": "no change since the last projections"
   }
 }
