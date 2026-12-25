@@ -97,15 +97,15 @@ def test_rates_match_a_hand_worked_example(season):
     """Fixtures 1 and 2 only, each weighted W_RECENT (both are in the last RECENT_GWS weeks), so the weight
     cancels in each ratio but not in the pseudo-exposure.
     Keepers: G1 faced Club2's xG 0.4 + 1.2 = 1.6 and made 2 + 5 = 7 saves; G2 faced 0.8 + 0.8 = 1.6, 4 saves.
-      prior = (14 + 8) / (3.2 + 3.2) = 3.4375 saves per xG faced
-      G1 = (14 + 3 x 3.4375) / (3.2 + 3) = 24.3125 / 6.2;  G2 = (8 + 10.3125) / 6.2 = 18.3125 / 6.2
+      prior = (14 + 8) / (3.2 + 3.2) = 3.4375 saves per xG faced; k = SAVE_PSEUDO_XG = 6 (last season: none of them)
+      G1 = (14 + 6 x 3.4375) / (3.2 + 6) = 34.625 / 9.2;  G2 = (8 + 20.625) / 9.2 = 28.625 / 9.2
     Forwards: F1 0.6 + 0.4 = 1.0 xG of Club1's 0.8 + 0.8 = 1.6; F2 0.3 + 0.9 = 1.2 of Club2's 0.4 + 1.2 = 1.6.
       prior = (2.0 + 2.4) / (3.2 + 3.2) = 0.6875;  k = SHARE_PSEUDO_EXPOSURE = 2
       F1 = (2.0 + 2 x 0.6875) / (3.2 + 2) = 3.375 / 5.2;  F2 = (2.4 + 1.375) / 5.2 = 3.775 / 5.2"""
-    assert v2.W_RECENT == 2.0 and v2.SHARE_PSEUDO_EXPOSURE == 2.0
+    assert v2.W_RECENT == 2.0 and v2.SHARE_PSEUDO_EXPOSURE == 2.0 and v2.SAVE_PSEUDO_XG == 6.0
     rates = v2.player_rates(season, season.deadlines[4], 4)
-    assert rates.loc[1, "save_ratio"] == pytest.approx(24.3125 / 6.2)
-    assert rates.loc[4, "save_ratio"] == pytest.approx(18.3125 / 6.2)
+    assert rates.loc[1, "save_ratio"] == pytest.approx(34.625 / 9.2)
+    assert rates.loc[4, "save_ratio"] == pytest.approx(28.625 / 9.2)
     assert rates.loc[2, "share_xg"] == pytest.approx(3.375 / 5.2)
     assert rates.loc[5, "share_xg"] == pytest.approx(3.775 / 5.2)
 

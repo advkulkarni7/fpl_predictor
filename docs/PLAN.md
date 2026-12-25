@@ -1127,7 +1127,10 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
   - **Calls before and after** (6 teams, all 11 pages, `out\h3_base` vs `out\h3_new`, no page error): no call changes
     kind; the moves, Wildcard squads and margins move, and 8125051's Triple Captain and Bench Boost swap weeks (GW18 /
     GW19). The list with numbers is in MODEL_CHECK.md ("Calls before and after"). "Why this number" still adds up.
-  - Next: layout checks, full suite, release.
+  - **Layout checks** (capture.py `--only layout`, 8 sizes, the AI tab showing, the changed model's data): 1 problem,
+    11452068's More at 360 (shift 0.643: the not-started team's view drawn before the bars, seen on main in phase 2
+    with the same 0.643; 5 cold loads 0.000-0.012). On the Later list.
+  - Next: full suite, release.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 

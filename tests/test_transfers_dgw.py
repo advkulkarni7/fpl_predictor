@@ -53,7 +53,7 @@ def test_new_arrival_without_history_gets_position_prior_share():
                          "pos": ["MID", "MID"]}),
         tm=pd.DataFrame({"fixture": [1, 2], "team": [1, 1], "xg": [1.5, 1.5], "xg_opp": [1.0, 1.0]}),
         ls_player=pd.DataFrame(columns=["ls_xg", "ls_expo", "ls_xa", "ls_expo_a", "ls_dc_app60", "ls_dc_hits",
-                                        "ls_apps", "ls_bonus", "ls_min", "ls_yc", "ls_rc"]),
+                                        "ls_apps", "ls_bonus", "ls_min", "ls_yc", "ls_rc", "ls_saves", "ls_expo_c"]),
         players=pd.DataFrame({"pos": ["MID", "MID"]}, index=[1, 99]))
     rates = v2.player_rates(data, pd.Timestamp("2026-09-20", tz="UTC"), 3)
     assert 99 not in rates.index                          # no history: no row of his own
