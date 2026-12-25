@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T06:55:05.270088+00:00",
+  "generated_at": "2026-12-25T12:53:49.644640+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -175,16 +175,16 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-25T06:55:05.302827+00:00"
+    "at": "2026-12-25T12:53:49.669097+00:00"
   },
   "photos": {
-    "photos_checked": 686,
-    "full_check": true,
+    "photos_checked": 0,
+    "full_check": false,
     "last_full_check": "2026-12-25T06:55:05.313373+00:00",
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-25T06:55:11.900727+00:00"
+    "at": "2026-12-25T12:53:49.678587+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -200,33 +200,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 669,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-25T10:23:13+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 1,
-    "no_fact": 0,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 4328,
+    "requests": 1,
     "requests_24h": 6,
-    "at": "2026-12-25T10:23:13+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 669,
+    "tokens_24h": 4328
   },
   "projections_check": {
-    "at": "2026-12-25T10:23:12.943858+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 3.5 h old, no deadline within 3 h",
+    "at": "2026-12-25T12:53:13.595247+00:00",
+    "redo": true,
+    "reason": "data is 6.0 h old",
     "check": "no change since the last projections"
   }
 }
