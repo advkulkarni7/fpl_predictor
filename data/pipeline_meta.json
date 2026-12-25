@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T00:23:52.281343+00:00",
+  "generated_at": "2026-12-25T00:23:43.030452+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,17 +17,17 @@
       23,
       24
     ],
-    "odds_source": "the-odds-api",
-    "fixtures_with_odds": 21,
+    "odds_source": "football-data",
+    "fixtures_with_odds": 10,
     "odds_api": {
       "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
-      "credits_left": 491,
+      "why": "football-data has the next GW's odds",
+      "credits_left": 489,
       "credits_last": 1,
-      "last_call": "2026-12-23T21:07:30.266561+00:00"
+      "last_call": "2026-12-24T12:23:46.702099+00:00"
     },
     "odds_checks": {
-      "used": 21,
+      "used": 10,
       "failed": []
     },
     "news_returns": [
@@ -159,39 +159,32 @@
     "snapshot": "gw17.csv",
     "flagged_positions": []
   },
-  "row_count_predictions": 686,
   "row_count_fixture_scores": 686,
   "row_count_history": 10636,
   "inputs_fingerprint": {
-    "prices": "8f1117b5d97ccefd",
-    "status": "bf0af3f7309ee5e7",
+    "prices": "cf64d3b2bc2ec447",
+    "status": "9d71ab6d2bc74e64",
     "played": "5c514f03c26a52d9",
-    "played_count": 160
-  },
-  "files": {
-    "fpl_predictions_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/fpl_predictions.csv",
-    "player_fixture_scores_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/player_fixture_scores.csv",
-    "model_metrics_csv": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.csv",
-    "model_metrics_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/model_metrics.json",
-    "pipeline_meta_json": "/home/runner/work/fpl_predictor/fpl_predictor/data/pipeline_meta.json"
+    "played_count": 160,
+    "player_count": 686
   },
   "fixture_details": {
-    "rows": 2478,
+    "rows": 2479,
     "players": 431,
-    "bytes": 382709,
+    "bytes": 382995,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-24T00:23:52.305431+00:00"
+    "at": "2026-12-25T00:23:43.054001+00:00"
   },
   "photos": {
     "photos_checked": 0,
     "full_check": false,
-    "last_full_check": "2026-12-23T00:24:02.603616+00:00",
+    "last_full_check": "2026-12-24T06:23:43.586652+00:00",
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-24T00:23:52.314820+00:00"
+    "at": "2026-12-25T00:23:43.063621+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -203,6 +196,9 @@
     "missing": 0,
     "seconds": 202.7
   },
+  "news_run": {
+    "status": "ok"
+  },
   "news_sources": {
     "bbc": "ok",
     "espn": "ok",
@@ -212,28 +208,25 @@
     "sky": "ok"
   },
   "news_facts": {
-    "at": "2026-12-23T17:23:14+00:00",
+    "at": "2026-12-24T22:23:15+00:00",
     "budget_requests_24h": 50,
     "budget_tokens_24h": 100000,
-    "facts": 1,
+    "facts": 0,
     "irrelevant": 0,
     "model": "openai/gpt-oss-20b",
-    "no_fact": 0,
+    "no_fact": 1,
     "pending": 0,
     "requests": 1,
-    "requests_24h": 7,
+    "requests_24h": 6,
     "sent": 1,
     "status": "ok",
-    "tokens": 759,
-    "tokens_24h": 4926
+    "tokens": 663,
+    "tokens_24h": 4445
   },
   "projections_check": {
-    "at": "2026-12-24T02:23:22.082311+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 2.0 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
-  },
-  "news_run": {
-    "status": "ok"
+    "at": "2026-12-25T00:23:12.884823+00:00",
+    "redo": true,
+    "reason": "since the last projections: player prices changed",
+    "check": "player prices changed since the last projections"
   }
 }
