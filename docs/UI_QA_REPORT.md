@@ -2,7 +2,7 @@
 
 Date: 2026-03-06  
 Scope: `fpl_dashboard.py`  
-Method: automated browser QA (Selenium + headless Edge) against `UI_REDESIGN_SPEC.md`
+Method: automated browser QA (Selenium + headless Edge) against `docs/UI_REDESIGN_SPEC.md`
 
 ## Current Status
 

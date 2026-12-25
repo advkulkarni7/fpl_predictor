@@ -93,7 +93,7 @@ Commits `626965f`, `024eb27` and `d91ca8b`, pushed 2026-12-17 with your OK:
 
 - 1.1: removed the DB-first loading and the page-level snapshot lookup from `fpl_dashboard.py` (`_build_runtime_from_snapshot_bundle`, `_attach_snapshot_fixture_wide_cols`, the stale-snapshot check and the "DB Snapshot" source label). Deleted `db/`, `jobs/build_snapshot.py` and `jobs/__init__.py` (it only existed for `python -m jobs.build_snapshot`). Removed the team-cache hooks from `fpl_phase1_model.py` (they were no-op stubs) and `psycopg[binary]` from `requirements.txt`.
 - 1.2: the app always serves the `data/` files. Older than 30 h, it shows a visible warning ("Projections are N h old ... Click Refresh Data") and every badge turns Stale. Every badge (top bar, snapshot banner, Home deadline strip, sidebar) now uses the data's own timestamp. Before, the sidebar used the page-load time, so it always said Fresh. The sidebar caption reads "Data as of <time> UTC · Fresh/Stale".
-- 1.4: removed my leftover `.claude/launch.json`. My test scripts live in the session scratchpad, outside the repo. Kept `jobs/run_viewport_qa.py`, which is a QA tool, not a scratch script (`requirements-dev.txt` and `UI_QA_REPORT.md` refer to it).
+- 1.4: removed my leftover `.claude/launch.json`. My test scripts live in the session scratchpad, outside the repo. Kept `jobs/run_viewport_qa.py`, which is a QA tool, not a scratch script (`requirements-dev.txt` and `docs/UI_QA_REPORT.md` refer to it).
 
 Decisions:
 - If the `data/` files are missing or unreadable (not just old), the app still falls back to the live pipeline, so it never shows an empty page. Otherwise only Refresh runs the live pipeline.
