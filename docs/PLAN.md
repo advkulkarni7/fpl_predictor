@@ -1130,7 +1130,11 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
   - **Layout checks** (capture.py `--only layout`, 8 sizes, the AI tab showing, the changed model's data): 1 problem,
     11452068's More at 360 (shift 0.643: the not-started team's view drawn before the bars, seen on main in phase 2
     with the same 0.643; 5 cold loads 0.000-0.012). On the Later list.
-  - Next: full suite, release.
+  - **Full suite** (`-n 4`): first run 3 failures, all the save-rate change's (a hand-worked example at 3 xG; two
+    synthetic last-season frames without `ls_saves` / `ls_expo_c`, which the real loader always has): the example
+    reworked at 6 xG, the frames given the columns. Again: **1070 passed**; the fast suite in GitHub's one-process
+    order 931 passed.
+  - Next: release (origin/main merged in, pull request, Tests, main fast-forwarded), Advait's reboot, live check.
 
 ## Season-start updates (each summer, before the GW1 deadline)
 
