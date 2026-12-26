@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T16:23:44.548900+00:00",
+  "generated_at": "2026-12-26T16:54:05.744226+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -45,6 +45,11 @@
         "player": "Goretzka",
         "news": "Unspecified injury - Expected back 16 Jan",
         "return_gw": 21
+      },
+      {
+        "player": "Truffert",
+        "news": "Suspended until 2 Jan",
+        "return_gw": 19
       },
       {
         "player": "Ahanor",
@@ -113,19 +118,19 @@
   "row_count_history": 10704,
   "inputs_fingerprint": {
     "prices": "5d3ec4d78158f295",
-    "status": "2732c6694898a553",
+    "status": "f945df2a0a600027",
     "played": "2733fc84ca88dc18",
     "played_count": 161,
     "player_count": 686
   },
   "fixture_details": {
-    "rows": 2510,
+    "rows": 2509,
     "players": 439,
-    "bytes": 387496,
+    "bytes": 387345,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-26T16:23:44.565912+00:00"
+    "at": "2026-12-26T16:54:05.767329+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -134,7 +139,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-26T16:23:44.574144+00:00"
+    "at": "2026-12-26T16:54:05.776107+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -150,31 +155,31 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 749,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-26T16:23:44+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 1,
-    "no_fact": 0,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 1952,
+    "requests": 1,
     "requests_24h": 2,
-    "at": "2026-12-26T16:23:44+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 749,
+    "tokens_24h": 1952
   },
   "projections_check": {
-    "at": "2026-12-26T16:23:12.927054+00:00",
+    "at": "2026-12-26T16:53:24.488111+00:00",
     "redo": true,
     "reason": "since the last projections: player status or chance of playing changed",
     "check": "player status or chance of playing changed since the last projections"
