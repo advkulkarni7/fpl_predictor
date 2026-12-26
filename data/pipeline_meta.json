@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T08:23:55.649125+00:00",
+  "generated_at": "2026-12-26T09:23:41.107375+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -175,16 +175,16 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-26T08:23:55.684852+00:00"
+    "at": "2026-12-26T09:23:41.127815+00:00"
   },
   "photos": {
-    "photos_checked": 686,
-    "full_check": true,
+    "photos_checked": 0,
+    "full_check": false,
     "last_full_check": "2026-12-26T08:23:55.696491+00:00",
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-26T08:23:59.151419+00:00"
+    "at": "2026-12-26T09:23:41.136436+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -224,9 +224,9 @@
     "tokens_24h": 4328
   },
   "projections_check": {
-    "at": "2026-12-26T08:23:14.852027+00:00",
+    "at": "2026-12-26T09:23:12.666380+00:00",
     "redo": true,
-    "reason": "deadline in 2.6 h, data 2.0 h old",
+    "reason": "deadline in 1.6 h, data 1.0 h old",
     "check": "no change since the last projections"
   }
 }
