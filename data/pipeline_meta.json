@@ -187,14 +187,11 @@
     "at": "2026-12-26T10:18:42.521576+00:00"
   },
   "top1k": {
-    "status": "ok",
-    "gw": 16,
-    "at": "2026-12-21T23:53:27Z",
-    "managers": 1000,
-    "players": 168,
-    "requests": 1020,
-    "missing": 0,
-    "seconds": 202.7
+    "status": "failed",
+    "gw": 17,
+    "at": "2026-12-26T11:23:15Z",
+    "error": "HTTP 503 for https://fantasy.premierleague.com/api/entry/109576/event/17/picks/ after 5 tries",
+    "kept_gw": 16
   },
   "news_run": {
     "status": "ok"
@@ -224,9 +221,9 @@
     "tokens_24h": 4328
   },
   "projections_check": {
-    "at": "2026-12-26T10:17:59.560496+00:00",
-    "redo": true,
-    "reason": "deadline in 0.7 h, data 0.9 h old",
+    "at": "2026-12-26T11:23:14.283895+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 1.1 h old, no deadline within 3 h",
     "check": "no change since the last projections"
   }
 }
