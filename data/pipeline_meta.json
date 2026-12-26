@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T11:54:00.750561+00:00",
+  "generated_at": "2026-12-26T12:23:57.617876+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,8 +20,8 @@
     "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 11,
     "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
+      "called": false,
+      "why": "last call under 6 h ago: its prices are used again",
       "credits_left": 488,
       "credits_last": 1,
       "last_call": "2026-12-26T11:53:51.011662+00:00"
@@ -113,19 +113,19 @@
   "row_count_history": 10636,
   "inputs_fingerprint": {
     "prices": "5d3ec4d78158f295",
-    "status": "9d71ab6d2bc74e64",
+    "status": "a9db37b1d5a344fa",
     "played": "5c514f03c26a52d9",
     "played_count": 160,
     "player_count": 686
   },
   "fixture_details": {
-    "rows": 2499,
-    "players": 442,
-    "bytes": 385932,
+    "rows": 2498,
+    "players": 441,
+    "bytes": 385768,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-26T11:54:00.788261+00:00"
+    "at": "2026-12-26T12:23:57.652409+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -134,7 +134,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-26T11:54:00.802754+00:00"
+    "at": "2026-12-26T12:23:57.665534+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -150,12 +150,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "at": "2026-12-25T10:23:13+00:00",
@@ -174,9 +174,9 @@
     "tokens_24h": 4328
   },
   "projections_check": {
-    "at": "2026-12-26T11:53:16.767975+00:00",
+    "at": "2026-12-26T12:23:15.899358+00:00",
     "redo": true,
-    "reason": "the GW17 deadline passed after the data was made (GW16)",
-    "check": "no change since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
