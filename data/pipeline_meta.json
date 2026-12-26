@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T22:24:06.558113+00:00",
+  "generated_at": "2026-12-26T22:53:39.145328+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -62,6 +62,11 @@
         "return_gw": 19
       },
       {
+        "player": "Grealish",
+        "news": "Ineligible to face parent club - Expected back 1 Jan",
+        "return_gw": 20
+      },
+      {
         "player": "Bobb",
         "news": "Groin injury - Expected back 16 Jan",
         "return_gw": 21
@@ -122,39 +127,39 @@
         "return_gw": 19
       }
     ],
-    "players_with_v2": 686
+    "players_with_v2": 689
   },
   "tracking": {
     "scored_gws": [],
     "snapshot": "gw18.csv",
     "flagged_positions": []
   },
-  "row_count_fixture_scores": 686,
-  "row_count_history": 11116,
+  "row_count_fixture_scores": 689,
+  "row_count_history": 11119,
   "inputs_fingerprint": {
-    "prices": "5d3ec4d78158f295",
-    "status": "edb7670043b44ec4",
+    "prices": "b43720573ce67b65",
+    "status": "4a2a2ffb34c1a06e",
     "played": "81789258e740bbd6",
     "played_count": 167,
-    "player_count": 686
+    "player_count": 689
   },
   "fixture_details": {
-    "rows": 2523,
-    "players": 446,
-    "bytes": 389537,
+    "rows": 2537,
+    "players": 448,
+    "bytes": 391359,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-26T22:24:06.590028+00:00"
+    "at": "2026-12-26T22:53:39.161880+00:00"
   },
   "photos": {
-    "photos_checked": 0,
+    "photos_checked": 3,
     "full_check": false,
     "last_full_check": "2026-12-26T08:23:55.696491+00:00",
-    "photos_loaded": 635,
-    "photos_missing": 51,
+    "photos_loaded": 636,
+    "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-26T22:24:06.601833+00:00"
+    "at": "2026-12-26T22:53:39.303039+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -170,33 +175,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 691,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-26T22:24:06+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 0,
-    "no_fact": 0,
     "irrelevant": 1,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 4820,
+    "requests": 1,
     "requests_24h": 6,
-    "at": "2026-12-26T22:24:06+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 691,
+    "tokens_24h": 4820
   },
   "projections_check": {
-    "at": "2026-12-26T22:23:15.362351+00:00",
+    "at": "2026-12-26T22:53:11.916713+00:00",
     "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed; 1 more fixture counted as played",
-    "check": "player status or chance of playing changed; 1 more fixture counted as played since the last projections"
+    "reason": "since the last projections: 3 new players in FPL; player prices changed; player status or chance of playing changed",
+    "check": "3 new players in FPL; player prices changed; player status or chance of playing changed since the last projections"
   }
 }
