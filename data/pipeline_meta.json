@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T15:23:44.017522+00:00",
+  "generated_at": "2026-12-26T16:23:44.548900+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -95,6 +95,11 @@
         "player": "Talbi",
         "news": "Hamstring injury - Expected back 16 Jan",
         "return_gw": 21
+      },
+      {
+        "player": "N.Angulo",
+        "news": "Suspended until 2 Jan",
+        "return_gw": 19
       }
     ],
     "players_with_v2": 686
@@ -108,19 +113,19 @@
   "row_count_history": 10704,
   "inputs_fingerprint": {
     "prices": "5d3ec4d78158f295",
-    "status": "5a1fb6827203ce77",
+    "status": "2732c6694898a553",
     "played": "2733fc84ca88dc18",
     "played_count": 161,
     "player_count": 686
   },
   "fixture_details": {
-    "rows": 2511,
+    "rows": 2510,
     "players": 439,
-    "bytes": 387663,
+    "bytes": 387496,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-26T15:23:44.039579+00:00"
+    "at": "2026-12-26T16:23:44.565912+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -129,7 +134,7 @@
     "photos_loaded": 635,
     "photos_missing": 51,
     "logos_loaded": 20,
-    "at": "2026-12-26T15:23:44.048562+00:00"
+    "at": "2026-12-26T16:23:44.574144+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -153,23 +158,23 @@
     "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-26T14:23:51+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 4,
-    "irrelevant": 0,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 0,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 1,
-    "sent": 4,
     "status": "ok",
-    "tokens": 1203,
-    "tokens_24h": 1203
+    "model": "openai/gpt-oss-20b",
+    "sent": 1,
+    "tokens": 749,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 1,
+    "no_fact": 0,
+    "irrelevant": 0,
+    "pending": 0,
+    "tokens_24h": 1952,
+    "requests_24h": 2,
+    "at": "2026-12-26T16:23:44+00:00"
   },
   "projections_check": {
-    "at": "2026-12-26T15:23:12.924851+00:00",
+    "at": "2026-12-26T16:23:12.927054+00:00",
     "redo": true,
     "reason": "since the last projections: player status or chance of playing changed",
     "check": "player status or chance of playing changed since the last projections"
