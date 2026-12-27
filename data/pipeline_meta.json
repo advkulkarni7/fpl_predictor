@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T06:23:46.998648+00:00",
+  "generated_at": "2026-12-27T08:53:43.893970+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,8 +20,8 @@
     "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 11,
     "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
+      "called": false,
+      "why": "last call under 6 h ago: its prices are used again",
       "credits_left": 486,
       "credits_last": 1,
       "last_call": "2026-12-27T06:23:40.288837+00:00"
@@ -138,7 +138,7 @@
   "row_count_history": 11119,
   "inputs_fingerprint": {
     "prices": "e4abcd6629a501e1",
-    "status": "4a2a2ffb34c1a06e",
+    "status": "57b2e4cb180c3838",
     "played": "81789258e740bbd6",
     "played_count": 167,
     "player_count": 689
@@ -146,20 +146,20 @@
   "fixture_details": {
     "rows": 2537,
     "players": 448,
-    "bytes": 391148,
+    "bytes": 391144,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-27T06:23:47.028862+00:00"
+    "at": "2026-12-27T08:53:43.911491+00:00"
   },
   "photos": {
-    "photos_checked": 0,
-    "full_check": false,
-    "last_full_check": "2026-12-26T08:23:55.696491+00:00",
+    "photos_checked": 689,
+    "full_check": true,
+    "last_full_check": "2026-12-27T08:53:43.919100+00:00",
     "photos_loaded": 636,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-27T06:23:47.039842+00:00"
+    "at": "2026-12-27T08:53:49.816709+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -175,12 +175,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "at": "2026-12-26T23:23:13+00:00",
@@ -199,9 +199,9 @@
     "tokens_24h": 5491
   },
   "projections_check": {
-    "at": "2026-12-27T06:23:13.144074+00:00",
+    "at": "2026-12-27T08:53:13.180561+00:00",
     "redo": true,
-    "reason": "data is 6.0 h old",
-    "check": "no change since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
