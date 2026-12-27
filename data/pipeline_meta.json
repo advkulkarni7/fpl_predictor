@@ -204,9 +204,9 @@
     "at": "2026-12-27T18:53:47+00:00"
   },
   "projections_check": {
-    "at": "2026-12-27T18:53:13.339518+00:00",
-    "redo": true,
-    "reason": "since the last projections: 1 more fixture counted as played",
-    "check": "1 more fixture counted as played since the last projections"
+    "at": "2026-12-27T20:23:15.449561+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 1.5 h old, no deadline within 3 h",
+    "check": "no change since the last projections"
   }
 }
