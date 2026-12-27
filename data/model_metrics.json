@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T18:53:47.116536+00:00",
+  "generated_at": "2026-12-27T20:46:35.526004+00:00",
   "positions": {
     "Goalkeeper": {
       "rmse": 1.5925393835973778,
@@ -28,7 +28,7 @@
       "r2": 0.2902117371559143,
       "cv_rmse": 2.1716676942726796,
       "cv_r2": 0.27431092659632367,
-      "naive_baseline_rmse": 2.3885836190788265,
+      "naive_baseline_rmse": 2.388583619078827,
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
