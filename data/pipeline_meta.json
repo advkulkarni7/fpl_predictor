@@ -180,33 +180,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-27T18:53:47+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 2,
-    "irrelevant": 0,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 0,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 8,
-    "sent": 2,
     "status": "ok",
-    "tokens": 866,
-    "tokens_24h": 6138
+    "model": "openai/gpt-oss-20b",
+    "sent": 1,
+    "tokens": 660,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 0,
+    "no_fact": 0,
+    "irrelevant": 1,
+    "pending": 0,
+    "tokens_24h": 3928,
+    "requests_24h": 5,
+    "at": "2026-12-27T23:23:15+00:00"
   },
   "projections_check": {
-    "at": "2026-12-27T21:53:19.570758+00:00",
-    "redo": true,
-    "reason": "since the last projections: 2 new players in FPL; player prices changed; player status or chance of playing changed",
-    "check": "2 new players in FPL; player prices changed; player status or chance of playing changed since the last projections"
+    "at": "2026-12-27T23:23:15.173242+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 1.5 h old, no deadline within 3 h",
+    "check": "no change since the last projections"
   }
 }
