@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-27T15:53:58.650355+00:00",
+ "generated_at": "2026-12-27T16:23:51.376283+00:00",
  "teams": {
   "1": {
-   "home": 2.52,
+   "home": 2.54,
    "away": 3.16,
    "home_att": 5.0,
    "away_att": 3.03
@@ -14,7 +14,7 @@
    "away_att": 5.0
   },
   "3": {
-   "home": 3.64,
+   "home": 3.65,
    "away": 2.21,
    "home_att": 2.43,
    "away_att": 2.0
@@ -26,31 +26,31 @@
    "away_att": 2.11
   },
   "5": {
-   "home": 4.43,
+   "home": 4.44,
    "away": 5.0,
    "home_att": 4.79,
    "away_att": 3.7
   },
   "6": {
    "home": 3.1,
-   "away": 1.24,
+   "away": 2.25,
    "home_att": 2.66,
-   "away_att": 3.69
+   "away_att": 4.16
   },
   "7": {
    "home": 1.21,
    "away": 1.97,
-   "home_att": 2.31,
+   "home_att": 2.62,
    "away_att": 2.44
   },
   "8": {
-   "home": 2.07,
+   "home": 2.1,
    "away": 1.8,
    "home_att": 3.7,
    "away_att": 3.21
   },
   "9": {
-   "home": 2.42,
+   "home": 2.43,
    "away": 1.82,
    "home_att": 2.05,
    "away_att": 2.43
@@ -62,7 +62,7 @@
    "away_att": 1.89
   },
   "11": {
-   "home": 3.44,
+   "home": 3.46,
    "away": 2.88,
    "home_att": 3.28,
    "away_att": 2.69
@@ -80,37 +80,37 @@
    "away_att": 1.0
   },
   "14": {
-   "home": 4.01,
+   "home": 4.03,
    "away": 2.6,
    "home_att": 3.3,
    "away_att": 2.8
   },
   "15": {
-   "home": 3.09,
+   "home": 3.1,
    "away": 2.88,
    "home_att": 4.27,
    "away_att": 3.6
   },
   "16": {
-   "home": 1.78,
+   "home": 1.79,
    "away": 1.59,
    "home_att": 3.89,
    "away_att": 3.32
   },
   "17": {
-   "home": 2.4,
+   "home": 2.42,
    "away": 4.08,
    "home_att": 2.54,
    "away_att": 4.33
   },
   "18": {
-   "home": 3.59,
+   "home": 3.61,
    "away": 2.18,
    "home_att": 3.42,
    "away_att": 2.97
   },
   "19": {
-   "home": 4.62,
+   "home": 4.63,
    "away": 2.71,
    "home_att": 3.04,
    "away_att": 2.19

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T15:53:58.652440+00:00",
+  "generated_at": "2026-12-27T16:23:51.378508+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -27,7 +27,7 @@
       "last_call": "2026-12-27T13:23:46.624130+00:00"
     },
     "odds_checks": {
-      "used": 23,
+      "used": 22,
       "failed": []
     },
     "news_returns": [
@@ -48,6 +48,11 @@
       },
       {
         "player": "Truffert",
+        "news": "Suspended until 2 Jan",
+        "return_gw": 19
+      },
+      {
+        "player": "Yirenkyi",
         "news": "Suspended until 2 Jan",
         "return_gw": 19
       },
@@ -135,22 +140,22 @@
     "flagged_positions": []
   },
   "row_count_fixture_scores": 689,
-  "row_count_history": 11119,
+  "row_count_history": 11192,
   "inputs_fingerprint": {
     "prices": "e4abcd6629a501e1",
-    "status": "55023b8be6292bfa",
-    "played": "81789258e740bbd6",
-    "played_count": 167,
+    "status": "94544b22d1f39ce3",
+    "played": "1f3258500cf32bf8",
+    "played_count": 168,
     "player_count": 689
   },
   "fixture_details": {
-    "rows": 2537,
-    "players": 448,
-    "bytes": 391311,
+    "rows": 2540,
+    "players": 451,
+    "bytes": 391897,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-27T15:53:58.689304+00:00"
+    "at": "2026-12-27T16:23:51.400723+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -159,7 +164,7 @@
     "photos_loaded": 636,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-27T15:53:58.703609+00:00"
+    "at": "2026-12-27T16:23:51.409671+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -175,12 +180,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
     "at": "2026-12-27T10:23:15+00:00",
@@ -199,9 +204,9 @@
     "tokens_24h": 6148
   },
   "projections_check": {
-    "at": "2026-12-27T15:53:15.153079+00:00",
+    "at": "2026-12-27T16:23:13.232335+00:00",
     "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed",
-    "check": "player status or chance of playing changed since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed; 1 more fixture counted as played",
+    "check": "player status or chance of playing changed; 1 more fixture counted as played since the last projections"
   }
 }
