@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T22:53:39.145328+00:00",
+  "generated_at": "2026-12-27T00:23:56.906670+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -137,7 +137,7 @@
   "row_count_fixture_scores": 689,
   "row_count_history": 11119,
   "inputs_fingerprint": {
-    "prices": "b43720573ce67b65",
+    "prices": "e4abcd6629a501e1",
     "status": "4a2a2ffb34c1a06e",
     "played": "81789258e740bbd6",
     "played_count": 167,
@@ -150,16 +150,16 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-26T22:53:39.161880+00:00"
+    "at": "2026-12-27T00:23:56.938298+00:00"
   },
   "photos": {
-    "photos_checked": 3,
+    "photos_checked": 0,
     "full_check": false,
     "last_full_check": "2026-12-26T08:23:55.696491+00:00",
     "photos_loaded": 636,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-26T22:53:39.303039+00:00"
+    "at": "2026-12-27T00:23:56.951285+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -175,33 +175,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 671,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-26T23:23:13+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 0,
-    "no_fact": 0,
     "irrelevant": 1,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 5491,
+    "requests": 1,
     "requests_24h": 7,
-    "at": "2026-12-26T23:23:13+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 671,
+    "tokens_24h": 5491
   },
   "projections_check": {
-    "at": "2026-12-26T23:23:13.279789+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 0.5 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2026-12-27T00:23:14.622398+00:00",
+    "redo": true,
+    "reason": "since the last projections: player prices changed",
+    "check": "player prices changed since the last projections"
   }
 }
