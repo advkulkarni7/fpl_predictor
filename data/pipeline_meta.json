@@ -204,9 +204,9 @@
     "tokens_24h": 4671
   },
   "projections_check": {
-    "at": "2026-12-28T06:23:23.354791+00:00",
-    "redo": true,
-    "reason": "data is 6.0 h old",
+    "at": "2026-12-28T09:23:16.794683+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 3.0 h old, no deadline within 3 h",
     "check": "no change since the last projections"
   }
 }
