@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-27T21:54:05.747653+00:00",
+  "generated_at": "2026-12-28T00:23:39.411265+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -142,7 +142,7 @@
   "row_count_fixture_scores": 691,
   "row_count_history": 11327,
   "inputs_fingerprint": {
-    "prices": "c81b1381fbfd6a4f",
+    "prices": "2761736ab3519881",
     "status": "e94b5865ddc5798e",
     "played": "22d2bd0edafe94bb",
     "played_count": 170,
@@ -155,16 +155,16 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-27T21:54:05.776020+00:00"
+    "at": "2026-12-28T00:23:39.427594+00:00"
   },
   "photos": {
-    "photos_checked": 2,
+    "photos_checked": 0,
     "full_check": false,
     "last_full_check": "2026-12-27T08:53:43.919100+00:00",
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-27T21:54:05.933170+00:00"
+    "at": "2026-12-28T00:23:39.435580+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -191,22 +191,22 @@
     "status": "ok",
     "model": "openai/gpt-oss-20b",
     "sent": 1,
-    "tokens": 660,
+    "tokens": 743,
     "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
-    "facts": 0,
+    "facts": 1,
     "no_fact": 0,
-    "irrelevant": 1,
+    "irrelevant": 0,
     "pending": 0,
-    "tokens_24h": 3928,
-    "requests_24h": 5,
-    "at": "2026-12-27T23:23:15+00:00"
+    "tokens_24h": 4671,
+    "requests_24h": 6,
+    "at": "2026-12-28T00:23:39+00:00"
   },
   "projections_check": {
-    "at": "2026-12-27T23:23:15.173242+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 1.5 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2026-12-28T00:23:12.653998+00:00",
+    "redo": true,
+    "reason": "since the last projections: player prices changed",
+    "check": "player prices changed since the last projections"
   }
 }
