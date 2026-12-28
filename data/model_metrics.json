@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-28T11:24:44.823840+00:00",
+  "generated_at": "2026-12-28T14:24:07.572679+00:00",
   "positions": {
     "Goalkeeper": {
       "rmse": 1.613761110038542,
       "r2": 0.46135860681533813,
       "cv_rmse": 1.5106291771220632,
       "cv_r2": 0.4520511229832967,
-      "naive_baseline_rmse": 1.7930950542059172,
+      "naive_baseline_rmse": 1.7930950542059174,
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
@@ -17,7 +17,7 @@
       "r2": 0.26165586709976196,
       "cv_rmse": 2.0786335242005043,
       "cv_r2": 0.26036520799001056,
-      "naive_baseline_rmse": 2.275364575319147,
+      "naive_baseline_rmse": 2.2753645753191476,
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
