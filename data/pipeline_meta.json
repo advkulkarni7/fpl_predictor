@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T00:23:39.411265+00:00",
+  "generated_at": "2026-12-28T06:23:56.833673+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,11 +20,11 @@
     "odds_source": "the-odds-api",
     "fixtures_with_odds": 20,
     "odds_api": {
-      "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
-      "credits_left": 484,
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 483,
       "credits_last": 1,
-      "last_call": "2026-12-27T20:46:28.214856+00:00"
+      "last_call": "2026-12-28T06:23:50.511027+00:00"
     },
     "odds_checks": {
       "used": 20,
@@ -151,11 +151,11 @@
   "fixture_details": {
     "rows": 2541,
     "players": 446,
-    "bytes": 391690,
+    "bytes": 391723,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-28T00:23:39.427594+00:00"
+    "at": "2026-12-28T06:23:56.858112+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -164,7 +164,7 @@
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-28T00:23:39.435580+00:00"
+    "at": "2026-12-28T06:23:56.869272+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -180,33 +180,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 743,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-28T00:23:39+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 1,
-    "no_fact": 0,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 4671,
+    "requests": 1,
     "requests_24h": 6,
-    "at": "2026-12-28T00:23:39+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 743,
+    "tokens_24h": 4671
   },
   "projections_check": {
-    "at": "2026-12-28T00:23:12.653998+00:00",
+    "at": "2026-12-28T06:23:23.354791+00:00",
     "redo": true,
-    "reason": "since the last projections: player prices changed",
-    "check": "player prices changed since the last projections"
+    "reason": "data is 6.0 h old",
+    "check": "no change since the last projections"
   }
 }
