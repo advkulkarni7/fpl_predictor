@@ -1,5 +1,5 @@
 {
- "fetched_at": "2026-12-28T14:24:01.023859+00:00",
+ "fetched_at": "2026-12-28T16:23:51.131170+00:00",
  "next_gw": 18,
  "odds_api": {
   "last_call": "2026-12-28T14:24:01.023859+00:00",
@@ -268,8 +268,8 @@
     "bookmakers": 20
    }
   ],
-  "called": true,
-  "why": "football-data has no odds for the next GW"
+  "called": false,
+  "why": "last call under 6 h ago: its prices are used again"
  },
  "fixtures": [
   {
