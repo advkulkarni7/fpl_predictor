@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T23:23:56.469812+00:00",
+  "generated_at": "2026-12-29T23:54:10.132022+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -93,7 +93,7 @@
   "row_count_history": 11541,
   "inputs_fingerprint": {
     "prices": "fda6b95bdb3417a7",
-    "status": "a3fa29f82e3282b8",
+    "status": "fad14cf4926090d3",
     "played": "f9bfb991fc70f2fc",
     "played_count": 173,
     "player_count": 692
@@ -101,20 +101,20 @@
   "fixture_details": {
     "rows": 2541,
     "players": 442,
-    "bytes": 391617,
+    "bytes": 391620,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T23:23:56.507256+00:00"
+    "at": "2026-12-29T23:54:10.155703+00:00"
   },
   "photos": {
-    "photos_checked": 1,
+    "photos_checked": 0,
     "full_check": false,
     "last_full_check": "2026-12-29T12:24:01.650381+00:00",
     "photos_loaded": 638,
     "photos_missing": 54,
     "logos_loaded": 20,
-    "at": "2026-12-29T23:23:56.686238+00:00"
+    "at": "2026-12-29T23:54:10.167540+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -130,12 +130,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "at": "2026-12-29T22:23:54+00:00",
@@ -154,9 +154,9 @@
     "tokens_24h": 5350
   },
   "projections_check": {
-    "at": "2026-12-29T23:23:15.846992+00:00",
+    "at": "2026-12-29T23:53:27.820973+00:00",
     "redo": true,
-    "reason": "since the last projections: 1 new player in FPL; player prices changed; player status or chance of playing changed",
-    "check": "1 new player in FPL; player prices changed; player status or chance of playing changed since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
