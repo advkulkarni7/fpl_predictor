@@ -1,24 +1,46 @@
 {
-  "generated_at": "2026-12-29T21:24:14.841264+00:00",
+  "generated_at": "2026-12-29T21:53:51.591400+00:00",
   "positions": {
+    "Goalkeeper": {
+      "rmse": 1.1207538581286498,
+      "r2": 0.49015480279922485,
+      "cv_rmse": 1.5593006460389836,
+      "cv_r2": 0.44031862417856854,
+      "naive_baseline_rmse": 1.4619353275575444,
+      "beats_baseline": true,
+      "cv_degraded": false,
+      "train_size": null,
+      "test_size": null
+    },
     "Defender": {
-      "rmse": 1.3012246873868958,
-      "r2": 0.22714823484420776,
-      "cv_rmse": 2.0731455467236066,
-      "cv_r2": 0.27315892775853473,
-      "naive_baseline_rmse": 2.4267032964268394,
+      "rmse": 2.6591491137094305,
+      "r2": 0.19092416763305664,
+      "cv_rmse": 2.078633989072459,
+      "cv_r2": 0.27796339988708496,
+      "naive_baseline_rmse": 2.97266457809783,
       "beats_baseline": true,
       "cv_degraded": false,
       "train_size": null,
       "test_size": null
     },
     "Midfielder": {
-      "rmse": 1.192822324588922,
-      "r2": 0.2850014567375183,
-      "cv_rmse": 2.1529838870506985,
-      "cv_r2": 0.28420599301656085,
-      "naive_baseline_rmse": 2.092756466870818,
+      "rmse": 2.137358909545922,
+      "r2": 0.1781213879585266,
+      "cv_rmse": 2.189007781725668,
+      "cv_r2": 0.2709550658861796,
+      "naive_baseline_rmse": 2.5979234686969415,
       "beats_baseline": true,
+      "cv_degraded": false,
+      "train_size": null,
+      "test_size": null
+    },
+    "Forward": {
+      "rmse": 1.8958038146127796,
+      "r2": 0.40098804235458374,
+      "cv_rmse": 2.4047574611913674,
+      "cv_r2": 0.23983112970987955,
+      "naive_baseline_rmse": 1.4677605348469895,
+      "beats_baseline": false,
       "cv_degraded": false,
       "train_size": null,
       "test_size": null

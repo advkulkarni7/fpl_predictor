@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T21:24:14.841369+00:00",
+  "generated_at": "2026-12-29T21:53:51.591641+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -27,7 +27,7 @@
       "last_call": "2026-12-29T18:53:57.085421+00:00"
     },
     "odds_checks": {
-      "used": 19,
+      "used": 18,
       "failed": []
     },
     "news_returns": [
@@ -90,22 +90,22 @@
     "flagged_positions": []
   },
   "row_count_fixture_scores": 691,
-  "row_count_history": 11406,
+  "row_count_history": 11481,
   "inputs_fingerprint": {
     "prices": "49c3e8181c1b9c24",
-    "status": "9007dfd930097554",
-    "played": "aad74d9ada72e6ac",
-    "played_count": 171,
+    "status": "991cfdc2c657698d",
+    "played": "fe10f8520cb013c2",
+    "played_count": 172,
     "player_count": 691
   },
   "fixture_details": {
-    "rows": 2545,
-    "players": 447,
-    "bytes": 391862,
+    "rows": 2537,
+    "players": 441,
+    "bytes": 390551,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T21:24:14.866770+00:00"
+    "at": "2026-12-29T21:53:51.614867+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -114,7 +114,7 @@
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-29T21:24:14.880808+00:00"
+    "at": "2026-12-29T21:53:51.624710+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -130,12 +130,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
     "at": "2026-12-29T20:23:29+00:00",
@@ -154,9 +154,9 @@
     "tokens_24h": 5367
   },
   "projections_check": {
-    "at": "2026-12-29T21:23:27.509495+00:00",
+    "at": "2026-12-29T21:53:13.849654+00:00",
     "redo": true,
-    "reason": "since the last projections: 1 more fixture counted as played",
-    "check": "1 more fixture counted as played since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed; 1 more fixture counted as played",
+    "check": "player status or chance of playing changed; 1 more fixture counted as played since the last projections"
   }
 }
