@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T14:53:48.108376+00:00",
+  "generated_at": "2026-12-29T15:53:53.991522+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -160,7 +160,7 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T14:53:48.134400+00:00"
+    "at": "2026-12-29T15:53:54.025528+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -169,7 +169,7 @@
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-29T14:53:48.146345+00:00"
+    "at": "2026-12-29T15:53:54.039980+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -209,9 +209,9 @@
     "tokens_24h": 5319
   },
   "projections_check": {
-    "at": "2026-12-29T15:23:16.417528+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 0.5 h old, no deadline within 3 h",
+    "at": "2026-12-29T15:53:14.969891+00:00",
+    "redo": true,
+    "reason": "deadline in 2.1 h, data 1.0 h old",
     "check": "no change since the last projections"
   }
 }
