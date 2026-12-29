@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T22:53:58.974190+00:00",
+  "generated_at": "2026-12-29T23:23:56.469812+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -82,39 +82,39 @@
         "return_gw": 21
       }
     ],
-    "players_with_v2": 691
+    "players_with_v2": 692
   },
   "tracking": {
     "scored_gws": [],
     "snapshot": "gw19.csv",
     "flagged_positions": []
   },
-  "row_count_fixture_scores": 691,
-  "row_count_history": 11540,
+  "row_count_fixture_scores": 692,
+  "row_count_history": 11541,
   "inputs_fingerprint": {
-    "prices": "49c3e8181c1b9c24",
-    "status": "d6f4b8dbdc61ae5b",
+    "prices": "fda6b95bdb3417a7",
+    "status": "a3fa29f82e3282b8",
     "played": "f9bfb991fc70f2fc",
     "played_count": 173,
-    "player_count": 691
+    "player_count": 692
   },
   "fixture_details": {
-    "rows": 2534,
-    "players": 441,
-    "bytes": 390533,
+    "rows": 2541,
+    "players": 442,
+    "bytes": 391617,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T22:53:59.009311+00:00"
+    "at": "2026-12-29T23:23:56.507256+00:00"
   },
   "photos": {
-    "photos_checked": 0,
+    "photos_checked": 1,
     "full_check": false,
     "last_full_check": "2026-12-29T12:24:01.650381+00:00",
     "photos_loaded": 638,
-    "photos_missing": 53,
+    "photos_missing": 54,
     "logos_loaded": 20,
-    "at": "2026-12-29T22:53:59.024742+00:00"
+    "at": "2026-12-29T23:23:56.686238+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -154,9 +154,9 @@
     "tokens_24h": 5350
   },
   "projections_check": {
-    "at": "2026-12-29T22:53:16.676760+00:00",
+    "at": "2026-12-29T23:23:15.846992+00:00",
     "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed",
-    "check": "player status or chance of playing changed since the last projections"
+    "reason": "since the last projections: 1 new player in FPL; player prices changed; player status or chance of playing changed",
+    "check": "1 new player in FPL; player prices changed; player status or chance of playing changed since the last projections"
   }
 }
