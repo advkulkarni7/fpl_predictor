@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T14:23:46.465056+00:00",
+  "generated_at": "2026-12-29T14:53:48.108376+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -34,11 +34,6 @@
       {
         "player": "Saka",
         "news": "Thigh injury - Expected back 2 Jan",
-        "return_gw": 19
-      },
-      {
-        "player": "Lindel\u00f6f",
-        "news": "Hamstring injury - Expected back 2 Jan",
         "return_gw": 19
       },
       {
@@ -153,7 +148,7 @@
   "row_count_history": 11327,
   "inputs_fingerprint": {
     "prices": "49c3e8181c1b9c24",
-    "status": "84cb9a2fa322ab5c",
+    "status": "80c1d06ff544c8e5",
     "played": "22d2bd0edafe94bb",
     "played_count": 170,
     "player_count": 691
@@ -161,11 +156,11 @@
   "fixture_details": {
     "rows": 2545,
     "players": 447,
-    "bytes": 392151,
+    "bytes": 392199,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T14:23:46.483323+00:00"
+    "at": "2026-12-29T14:53:48.134400+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -174,7 +169,7 @@
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-29T14:23:46.492626+00:00"
+    "at": "2026-12-29T14:53:48.146345+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -190,12 +185,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
     "at": "2026-12-29T12:53:58+00:00",
@@ -214,7 +209,7 @@
     "tokens_24h": 5319
   },
   "projections_check": {
-    "at": "2026-12-29T14:23:14.210229+00:00",
+    "at": "2026-12-29T14:53:14.554024+00:00",
     "redo": true,
     "reason": "since the last projections: player status or chance of playing changed",
     "check": "player status or chance of playing changed since the last projections"
