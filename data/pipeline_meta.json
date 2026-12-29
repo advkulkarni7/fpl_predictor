@@ -1,70 +1,45 @@
 {
-  "generated_at": "2026-12-29T17:23:54.937876+00:00",
+  "generated_at": "2026-12-29T18:54:07.586483+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
-  "current_gw": 17,
+  "current_gw": 18,
   "model_v2": {
     "status": "ok",
     "prior_season": "2025-26",
     "weeks": [
-      18,
       19,
       20,
       21,
       22,
       23,
       24,
-      25
+      25,
+      26
     ],
-    "odds_source": "football-data",
+    "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 10,
     "odds_api": {
-      "called": false,
-      "why": "football-data has the next GW's odds",
-      "credits_left": 481,
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 480,
       "credits_last": 1,
-      "last_call": "2026-12-29T00:23:49.543475+00:00"
+      "last_call": "2026-12-29T18:53:57.085421+00:00"
     },
     "odds_checks": {
-      "used": 10,
+      "used": 20,
       "failed": []
     },
     "news_returns": [
-      {
-        "player": "Saka",
-        "news": "Thigh injury - Expected back 2 Jan",
-        "return_gw": 19
-      },
-      {
-        "player": "Gomes",
-        "news": "Suspended until 2 Jan",
-        "return_gw": 19
-      },
       {
         "player": "Goretzka",
         "news": "Unspecified injury - Expected back 16 Jan",
         "return_gw": 21
       },
       {
-        "player": "Truffert",
-        "news": "Suspended until 2 Jan",
-        "return_gw": 19
-      },
-      {
-        "player": "Yirenkyi",
-        "news": "Suspended until 2 Jan",
-        "return_gw": 19
-      },
-      {
         "player": "Ahanor",
         "news": "Hamstring injury - Expected back 6 Jan",
         "return_gw": 20
-      },
-      {
-        "player": "Timber",
-        "news": "Ankle injury - Expected back 2 Jan",
-        "return_gw": 19
       },
       {
         "player": "Grealish",
@@ -80,26 +55,6 @@
         "player": "King",
         "news": "Ankle injury - Expected back 16 Jan",
         "return_gw": 21
-      },
-      {
-        "player": "Coyle",
-        "news": "Concussion - Expected back 2 Jan",
-        "return_gw": 19
-      },
-      {
-        "player": "Gourna-Douath",
-        "news": "Suspended until 2 Jan",
-        "return_gw": 19
-      },
-      {
-        "player": "Norton-Cuffy",
-        "news": "Suspended until 2 Jan",
-        "return_gw": 19
-      },
-      {
-        "player": "Kerkez",
-        "news": "Suspended until 2 Jan",
-        "return_gw": 19
       },
       {
         "player": "Endo",
@@ -122,31 +77,16 @@
         "return_gw": 20
       },
       {
-        "player": "Dubravka",
-        "news": "Knee injury - Expected back 3 Jan",
-        "return_gw": 19
-      },
-      {
-        "player": "Mundle",
-        "news": "Knee injury - Expected back 2 Jan",
-        "return_gw": 19
-      },
-      {
         "player": "Talbi",
         "news": "Hamstring injury - Expected back 16 Jan",
         "return_gw": 21
-      },
-      {
-        "player": "N.Angulo",
-        "news": "Suspended until 2 Jan",
-        "return_gw": 19
       }
     ],
     "players_with_v2": 691
   },
   "tracking": {
     "scored_gws": [],
-    "snapshot": "gw18.csv",
+    "snapshot": "gw19.csv",
     "flagged_positions": []
   },
   "row_count_fixture_scores": 691,
@@ -159,13 +99,13 @@
     "player_count": 691
   },
   "fixture_details": {
-    "rows": 2545,
-    "players": 447,
-    "bytes": 392228,
+    "rows": 2559,
+    "players": 448,
+    "bytes": 394518,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T17:23:54.962260+00:00"
+    "at": "2026-12-29T18:54:07.619469+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -174,7 +114,7 @@
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-29T17:23:54.974163+00:00"
+    "at": "2026-12-29T18:54:07.634618+00:00"
   },
   "top1k": {
     "status": "failed",
@@ -187,33 +127,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 710,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-29T18:23:16+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 0,
-    "no_fact": 1,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 1,
     "pending": 0,
-    "tokens_24h": 3639,
+    "requests": 1,
     "requests_24h": 5,
-    "at": "2026-12-29T18:23:16+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 710,
+    "tokens_24h": 3639
   },
   "projections_check": {
-    "at": "2026-12-29T18:23:16.145736+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 1.0 h old, no deadline within 3 h",
+    "at": "2026-12-29T18:53:16.484330+00:00",
+    "redo": true,
+    "reason": "the GW18 deadline passed after the data was made (GW17)",
     "check": "no change since the last projections"
   }
 }
