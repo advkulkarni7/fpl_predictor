@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T21:53:51.591641+00:00",
+  "generated_at": "2026-12-29T22:23:54.247080+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -27,7 +27,7 @@
       "last_call": "2026-12-29T18:53:57.085421+00:00"
     },
     "odds_checks": {
-      "used": 18,
+      "used": 17,
       "failed": []
     },
     "news_returns": [
@@ -77,6 +77,11 @@
         "return_gw": 20
       },
       {
+        "player": "Marmoush",
+        "news": "Ineligible to face parent club - Expected back 6 Jan",
+        "return_gw": 21
+      },
+      {
         "player": "Talbi",
         "news": "Hamstring injury - Expected back 16 Jan",
         "return_gw": 21
@@ -90,22 +95,22 @@
     "flagged_positions": []
   },
   "row_count_fixture_scores": 691,
-  "row_count_history": 11481,
+  "row_count_history": 11540,
   "inputs_fingerprint": {
     "prices": "49c3e8181c1b9c24",
-    "status": "991cfdc2c657698d",
-    "played": "fe10f8520cb013c2",
-    "played_count": 172,
+    "status": "84816231b957c3a5",
+    "played": "f9bfb991fc70f2fc",
+    "played_count": 173,
     "player_count": 691
   },
   "fixture_details": {
-    "rows": 2537,
+    "rows": 2533,
     "players": 441,
-    "bytes": 390551,
+    "bytes": 390393,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T21:53:51.614867+00:00"
+    "at": "2026-12-29T22:23:54.266223+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -114,7 +119,7 @@
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-29T21:53:51.624710+00:00"
+    "at": "2026-12-29T22:23:54.275908+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -130,31 +135,31 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-29T20:23:29+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 1,
-    "irrelevant": 0,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 0,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 7,
-    "sent": 1,
     "status": "ok",
-    "tokens": 722,
-    "tokens_24h": 5367
+    "model": "openai/gpt-oss-20b",
+    "sent": 2,
+    "tokens": 741,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 2,
+    "no_fact": 0,
+    "irrelevant": 0,
+    "pending": 0,
+    "tokens_24h": 5350,
+    "requests_24h": 7,
+    "at": "2026-12-29T22:23:54+00:00"
   },
   "projections_check": {
-    "at": "2026-12-29T21:53:13.849654+00:00",
+    "at": "2026-12-29T22:23:14.633429+00:00",
     "redo": true,
     "reason": "since the last projections: player status or chance of playing changed; 1 more fixture counted as played",
     "check": "player status or chance of playing changed; 1 more fixture counted as played since the last projections"
