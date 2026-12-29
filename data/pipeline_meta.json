@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T18:54:07.586483+00:00",
+  "generated_at": "2026-12-29T19:23:58.066881+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,8 +20,8 @@
     "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 10,
     "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
+      "called": false,
+      "why": "last call under 6 h ago: its prices are used again",
       "credits_left": 480,
       "credits_last": 1,
       "last_call": "2026-12-29T18:53:57.085421+00:00"
@@ -93,7 +93,7 @@
   "row_count_history": 11327,
   "inputs_fingerprint": {
     "prices": "49c3e8181c1b9c24",
-    "status": "e228dab94aab357c",
+    "status": "9007dfd930097554",
     "played": "22d2bd0edafe94bb",
     "played_count": 170,
     "player_count": 691
@@ -101,11 +101,11 @@
   "fixture_details": {
     "rows": 2559,
     "players": 448,
-    "bytes": 394518,
+    "bytes": 394516,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T18:54:07.619469+00:00"
+    "at": "2026-12-29T19:23:58.092854+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -114,7 +114,7 @@
     "photos_loaded": 638,
     "photos_missing": 53,
     "logos_loaded": 20,
-    "at": "2026-12-29T18:54:07.634618+00:00"
+    "at": "2026-12-29T19:23:58.105004+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -130,33 +130,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-29T18:23:16+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 0,
-    "irrelevant": 0,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 1,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 5,
-    "sent": 1,
     "status": "ok",
-    "tokens": 710,
-    "tokens_24h": 3639
+    "model": "openai/gpt-oss-20b",
+    "sent": 3,
+    "tokens": 1006,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 2,
+    "no_fact": 1,
+    "irrelevant": 0,
+    "pending": 0,
+    "tokens_24h": 4645,
+    "requests_24h": 6,
+    "at": "2026-12-29T19:23:58+00:00"
   },
   "projections_check": {
-    "at": "2026-12-29T18:53:16.484330+00:00",
+    "at": "2026-12-29T19:23:18.585444+00:00",
     "redo": true,
-    "reason": "the GW18 deadline passed after the data was made (GW17)",
-    "check": "no change since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
