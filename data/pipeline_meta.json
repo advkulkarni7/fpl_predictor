@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T16:53:48.372786+00:00",
+  "generated_at": "2026-12-30T18:53:49.613872+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,11 +20,11 @@
     "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 10,
     "odds_api": {
-      "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
-      "credits_left": 478,
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 477,
       "credits_last": 1,
-      "last_call": "2026-12-30T12:23:45.680966+00:00"
+      "last_call": "2026-12-30T18:53:42.847474+00:00"
     },
     "odds_checks": {
       "used": 17,
@@ -62,11 +62,6 @@
         "return_gw": 23
       },
       {
-        "player": "Wood",
-        "news": "Hamstring injury - Expected back 5 Jan",
-        "return_gw": 20
-      },
-      {
         "player": "Tosin",
         "news": "Calf injury - Expected back 6 Jan",
         "return_gw": 20
@@ -93,28 +88,28 @@
   "row_count_history": 11541,
   "inputs_fingerprint": {
     "prices": "b9f9e894f51c5145",
-    "status": "a3fa29f82e3282b8",
+    "status": "64729ad7e73632c4",
     "played": "f9bfb991fc70f2fc",
     "played_count": 173,
     "player_count": 692
   },
   "fixture_details": {
     "rows": 2541,
-    "players": 442,
-    "bytes": 391653,
+    "players": 441,
+    "bytes": 391749,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-30T16:53:48.399365+00:00"
+    "at": "2026-12-30T18:53:49.639508+00:00"
   },
   "photos": {
-    "photos_checked": 692,
-    "full_check": true,
+    "photos_checked": 0,
+    "full_check": false,
     "last_full_check": "2026-12-30T16:53:48.412050+00:00",
     "photos_loaded": 638,
     "photos_missing": 54,
     "logos_loaded": 20,
-    "at": "2026-12-30T16:53:51.065846+00:00"
+    "at": "2026-12-30T18:53:49.651869+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -130,33 +125,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 2,
-    "tokens": 1086,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-30T18:23:15+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 2,
-    "no_fact": 0,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 7072,
+    "requests": 1,
     "requests_24h": 9,
-    "at": "2026-12-30T18:23:15+00:00"
+    "sent": 2,
+    "status": "ok",
+    "tokens": 1086,
+    "tokens_24h": 7072
   },
   "projections_check": {
-    "at": "2026-12-30T18:23:15.593705+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 1.5 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2026-12-30T18:53:15.665090+00:00",
+    "redo": true,
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
