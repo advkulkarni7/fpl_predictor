@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T06:23:48.262908+00:00",
+  "generated_at": "2026-12-30T12:23:52.509170+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -22,9 +22,9 @@
     "odds_api": {
       "called": true,
       "why": "football-data has no odds for the next GW",
-      "credits_left": 479,
+      "credits_left": 478,
       "credits_last": 1,
-      "last_call": "2026-12-30T06:23:41.792999+00:00"
+      "last_call": "2026-12-30T12:23:45.680966+00:00"
     },
     "odds_checks": {
       "used": 17,
@@ -101,11 +101,11 @@
   "fixture_details": {
     "rows": 2541,
     "players": 442,
-    "bytes": 391544,
+    "bytes": 391656,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-30T06:23:48.287172+00:00"
+    "at": "2026-12-30T12:23:52.534860+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -114,7 +114,7 @@
     "photos_loaded": 638,
     "photos_missing": 54,
     "logos_loaded": 20,
-    "at": "2026-12-30T06:23:48.299845+00:00"
+    "at": "2026-12-30T12:23:52.547076+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -138,25 +138,25 @@
     "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 703,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-30T10:53:13+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 1,
-    "no_fact": 0,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 5927,
+    "requests": 1,
     "requests_24h": 8,
-    "at": "2026-12-30T10:53:13+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 703,
+    "tokens_24h": 5927
   },
   "projections_check": {
-    "at": "2026-12-30T10:53:13.306066+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 4.5 h old, no deadline within 3 h",
+    "at": "2026-12-30T12:23:14.702668+00:00",
+    "redo": true,
+    "reason": "data is 6.0 h old",
     "check": "no change since the last projections"
   }
 }
