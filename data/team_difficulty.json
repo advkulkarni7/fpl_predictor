@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-30T22:13:58.394288+00:00",
+ "generated_at": "2026-12-30T22:24:05.638597+00:00",
  "teams": {
   "1": {
    "home": 2.49,
@@ -10,65 +10,65 @@
   "2": {
    "home": 4.18,
    "away": 5.0,
-   "home_att": 3.78,
+   "home_att": 3.88,
    "away_att": 5.0
   },
   "3": {
    "home": 3.56,
    "away": 3.93,
-   "home_att": 2.25,
+   "home_att": 2.47,
    "away_att": 2.83
   },
   "4": {
    "home": 1.96,
    "away": 4.56,
-   "home_att": 3.29,
+   "home_att": 3.41,
    "away_att": 3.15
   },
   "5": {
    "home": 4.37,
    "away": 4.5,
-   "home_att": 4.72,
+   "home_att": 4.73,
    "away_att": 3.19
   },
   "6": {
    "home": 3.04,
-   "away": 2.36,
-   "home_att": 2.56,
-   "away_att": 4.11
+   "away": 4.1,
+   "home_att": 2.76,
+   "away_att": 4.51
   },
   "7": {
    "home": 1.0,
    "away": 2.13,
-   "home_att": 2.61,
+   "home_att": 2.8,
    "away_att": 2.35
   },
   "8": {
    "home": 2.14,
    "away": 1.97,
-   "home_att": 1.86,
+   "home_att": 2.13,
    "away_att": 3.18
   },
   "9": {
    "home": 3.83,
    "away": 1.95,
-   "home_att": 1.22,
+   "home_att": 1.54,
    "away_att": 2.35
   },
   "10": {
    "home": 1.15,
    "away": 1.7,
-   "home_att": 1.67,
+   "home_att": 1.95,
    "away_att": 1.7
   },
   "11": {
    "home": 1.76,
    "away": 3.16,
-   "home_att": 1.97,
+   "home_att": 2.23,
    "away_att": 2.65
   },
   "12": {
-   "home": 3.66,
+   "home": 2.27,
    "away": 1.0,
    "home_att": 1.0,
    "away_att": 1.0
@@ -76,49 +76,49 @@
   "13": {
    "home": 5.0,
    "away": 4.5,
-   "home_att": 4.93,
+   "home_att": 4.91,
    "away_att": 2.85
   },
   "14": {
    "home": 4.0,
    "away": 2.75,
-   "home_att": 3.21,
+   "home_att": 3.35,
    "away_att": 2.79
   },
   "15": {
    "home": 3.06,
    "away": 4.44,
-   "home_att": 4.2,
+   "home_att": 4.25,
    "away_att": 2.06
   },
   "16": {
    "home": 4.65,
    "away": 1.62,
-   "home_att": 3.71,
+   "home_att": 3.82,
    "away_att": 3.29
   },
   "17": {
    "home": 2.14,
    "away": 4.56,
-   "home_att": 3.07,
+   "home_att": 3.22,
    "away_att": 4.25
   },
   "18": {
    "home": 3.58,
    "away": 2.47,
-   "home_att": 3.42,
+   "home_att": 3.54,
    "away_att": 2.57
   },
   "19": {
    "home": 3.97,
    "away": 2.96,
-   "home_att": 3.09,
+   "home_att": 3.23,
    "away_att": 2.04
   },
   "20": {
    "home": 2.48,
    "away": 3.83,
-   "home_att": 3.29,
+   "home_att": 3.43,
    "away_att": 1.63
   }
  }
