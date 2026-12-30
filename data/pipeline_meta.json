@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T21:54:42.187720+00:00",
+  "generated_at": "2026-12-30T22:13:58.396101+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -118,7 +118,7 @@
   "row_count_history": 11870,
   "inputs_fingerprint": {
     "prices": "b9f9e894f51c5145",
-    "status": "cfaa25a2011e77cb",
+    "status": "17788dbcf3c61e47",
     "played": "c5a3d976e615fbc6",
     "played_count": 178,
     "player_count": 692
@@ -126,11 +126,11 @@
   "fixture_details": {
     "rows": 2523,
     "players": 441,
-    "bytes": 388191,
+    "bytes": 388176,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-30T21:54:42.223944+00:00"
+    "at": "2026-12-30T22:13:58.428801+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -139,7 +139,7 @@
     "photos_loaded": 638,
     "photos_missing": 54,
     "logos_loaded": 20,
-    "at": "2026-12-30T21:54:42.240077+00:00"
+    "at": "2026-12-30T22:13:58.444411+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -179,9 +179,9 @@
     "tokens_24h": 7508
   },
   "projections_check": {
-    "at": "2026-12-30T21:53:17.397277+00:00",
+    "at": "2026-12-30T22:13:18.087486+00:00",
     "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed; 5 more fixtures counted as played",
-    "check": "player status or chance of playing changed; 5 more fixtures counted as played since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed; 1 more fixture counted as played",
+    "check": "player status or chance of playing changed; 1 more fixture counted as played since the last projections"
   }
 }
