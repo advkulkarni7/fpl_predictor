@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T19:23:54.605004+00:00",
+  "generated_at": "2026-12-30T19:54:01.544755+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -88,19 +88,19 @@
   "row_count_history": 11541,
   "inputs_fingerprint": {
     "prices": "b9f9e894f51c5145",
-    "status": "4f31b8b3a9cda412",
+    "status": "03ad7574756808d2",
     "played": "f9bfb991fc70f2fc",
     "played_count": 173,
     "player_count": 692
   },
   "fixture_details": {
-    "rows": 2541,
+    "rows": 2540,
     "players": 441,
-    "bytes": 391750,
+    "bytes": 391567,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-30T19:23:54.636608+00:00"
+    "at": "2026-12-30T19:54:01.577789+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -109,7 +109,7 @@
     "photos_loaded": 638,
     "photos_missing": 54,
     "logos_loaded": 20,
-    "at": "2026-12-30T19:23:54.651494+00:00"
+    "at": "2026-12-30T19:54:01.593552+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -125,31 +125,31 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 4,
-    "tokens": 1146,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-30T19:23:54+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 1,
-    "no_fact": 3,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 3,
     "pending": 0,
-    "tokens_24h": 7508,
+    "requests": 1,
     "requests_24h": 9,
-    "at": "2026-12-30T19:23:54+00:00"
+    "sent": 4,
+    "status": "ok",
+    "tokens": 1146,
+    "tokens_24h": 7508
   },
   "projections_check": {
-    "at": "2026-12-30T19:23:15.591553+00:00",
+    "at": "2026-12-30T19:53:16.224549+00:00",
     "redo": true,
     "reason": "since the last projections: player status or chance of playing changed",
     "check": "player status or chance of playing changed since the last projections"
