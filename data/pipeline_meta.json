@@ -141,22 +141,22 @@
     "status": "ok",
     "model": "openai/gpt-oss-20b",
     "sent": 1,
-    "tokens": 699,
+    "tokens": 698,
     "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
     "facts": 0,
-    "no_fact": 1,
-    "irrelevant": 0,
+    "no_fact": 0,
+    "irrelevant": 1,
     "pending": 0,
-    "tokens_24h": 5342,
-    "requests_24h": 7,
-    "at": "2026-12-30T07:53:16+00:00"
+    "tokens_24h": 6040,
+    "requests_24h": 8,
+    "at": "2026-12-30T08:53:25+00:00"
   },
   "projections_check": {
-    "at": "2026-12-30T07:53:16.064919+00:00",
+    "at": "2026-12-30T08:53:24.863762+00:00",
     "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 1.5 h old, no deadline within 3 h",
+    "reason": "nothing the projections use changed since they were made; data is 2.5 h old, no deadline within 3 h",
     "check": "no change since the last projections"
   }
 }
