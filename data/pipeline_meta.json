@@ -154,9 +154,9 @@
     "at": "2026-12-30T13:23:14+00:00"
   },
   "projections_check": {
-    "at": "2026-12-30T13:23:13.699778+00:00",
+    "at": "2026-12-30T14:53:15.033123+00:00",
     "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 1.0 h old, no deadline within 3 h",
+    "reason": "nothing the projections use changed since they were made; data is 2.5 h old, no deadline within 3 h",
     "check": "no change since the last projections"
   }
 }
