@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T23:54:10.132022+00:00",
+  "generated_at": "2026-12-30T00:23:46.344078+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -92,7 +92,7 @@
   "row_count_fixture_scores": 692,
   "row_count_history": 11541,
   "inputs_fingerprint": {
-    "prices": "fda6b95bdb3417a7",
+    "prices": "b9f9e894f51c5145",
     "status": "fad14cf4926090d3",
     "played": "f9bfb991fc70f2fc",
     "played_count": 173,
@@ -105,7 +105,7 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-29T23:54:10.155703+00:00"
+    "at": "2026-12-30T00:23:46.368250+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -114,7 +114,7 @@
     "photos_loaded": 638,
     "photos_missing": 54,
     "logos_loaded": 20,
-    "at": "2026-12-29T23:54:10.167540+00:00"
+    "at": "2026-12-30T00:23:46.380734+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -130,12 +130,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
     "at": "2026-12-29T22:23:54+00:00",
@@ -154,9 +154,9 @@
     "tokens_24h": 5350
   },
   "projections_check": {
-    "at": "2026-12-29T23:53:27.820973+00:00",
+    "at": "2026-12-30T00:23:14.015862+00:00",
     "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed",
-    "check": "player status or chance of playing changed since the last projections"
+    "reason": "since the last projections: player prices changed",
+    "check": "player prices changed since the last projections"
   }
 }
