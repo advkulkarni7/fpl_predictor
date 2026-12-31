@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T17:23:52.367383+00:00",
+  "generated_at": "2026-12-31T23:23:59.621710+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,17 +17,17 @@
       25,
       26
     ],
-    "odds_source": "the-odds-api",
-    "fixtures_with_odds": 20,
+    "odds_source": "football-data",
+    "fixtures_with_odds": 10,
     "odds_api": {
       "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
+      "why": "football-data has the next GW's odds",
       "credits_left": 475,
       "credits_last": 1,
       "last_call": "2026-12-31T15:53:39.496575+00:00"
     },
     "odds_checks": {
-      "used": 20,
+      "used": 10,
       "failed": []
     },
     "news_returns": [
@@ -162,20 +162,20 @@
   "fixture_details": {
     "rows": 2551,
     "players": 447,
-    "bytes": 391984,
+    "bytes": 392300,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-31T17:23:52.405259+00:00"
+    "at": "2026-12-31T23:23:59.645544+00:00"
   },
   "photos": {
-    "photos_checked": 695,
-    "full_check": true,
+    "photos_checked": 0,
+    "full_check": false,
     "last_full_check": "2026-12-31T17:23:52.421414+00:00",
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2026-12-31T17:23:56.542834+00:00"
+    "at": "2026-12-31T23:23:59.658252+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -191,33 +191,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 1,
-    "tokens": 743,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2026-12-31T17:53:17+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 1,
-    "no_fact": 0,
     "irrelevant": 0,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 6751,
+    "requests": 1,
     "requests_24h": 8,
-    "at": "2026-12-31T17:53:17+00:00"
+    "sent": 1,
+    "status": "ok",
+    "tokens": 743,
+    "tokens_24h": 6751
   },
   "projections_check": {
-    "at": "2026-12-31T17:53:17.083885+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 0.5 h old, no deadline within 3 h",
+    "at": "2026-12-31T23:23:18.648149+00:00",
+    "redo": true,
+    "reason": "data is 6.0 h old",
     "check": "no change since the last projections"
   }
 }
