@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T22:24:05.640591+00:00",
+  "generated_at": "2026-12-31T00:23:47.452401+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -17,7 +17,7 @@
       25,
       26
     ],
-    "odds_source": "football-data + the-odds-api",
+    "odds_source": "the-odds-api",
     "fixtures_with_odds": 10,
     "odds_api": {
       "called": false,
@@ -27,7 +27,7 @@
       "last_call": "2026-12-30T18:53:42.847474+00:00"
     },
     "odds_checks": {
-      "used": 11,
+      "used": 10,
       "failed": []
     },
     "news_returns": [
@@ -72,6 +72,11 @@
         "return_gw": 21
       },
       {
+        "player": "Mendy",
+        "news": "Hamstring injury - Expected back 31 Jan",
+        "return_gw": 23
+      },
+      {
         "player": "Endo",
         "news": "Muscular injury - Expected back 30 Jan",
         "return_gw": 23
@@ -107,39 +112,39 @@
         "return_gw": 21
       }
     ],
-    "players_with_v2": 692
+    "players_with_v2": 695
   },
   "tracking": {
     "scored_gws": [],
     "snapshot": "gw19.csv",
     "flagged_positions": []
   },
-  "row_count_fixture_scores": 692,
-  "row_count_history": 11943,
+  "row_count_fixture_scores": 695,
+  "row_count_history": 12022,
   "inputs_fingerprint": {
-    "prices": "b9f9e894f51c5145",
-    "status": "17788dbcf3c61e47",
-    "played": "a2fb7789bcf35728",
-    "played_count": 179,
-    "player_count": 692
+    "prices": "68c120ec75624f8f",
+    "status": "b04231b54fc03406",
+    "played": "2e423b9b46a4af56",
+    "played_count": 180,
+    "player_count": 695
   },
   "fixture_details": {
-    "rows": 2533,
-    "players": 442,
-    "bytes": 389213,
+    "rows": 2544,
+    "players": 445,
+    "bytes": 390810,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-30T22:24:05.671065+00:00"
+    "at": "2026-12-31T00:23:47.469738+00:00"
   },
   "photos": {
-    "photos_checked": 0,
+    "photos_checked": 3,
     "full_check": false,
     "last_full_check": "2026-12-30T16:53:48.412050+00:00",
     "photos_loaded": 638,
-    "photos_missing": 54,
+    "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2026-12-30T22:24:05.684740+00:00"
+    "at": "2026-12-31T00:23:47.615672+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -163,25 +168,25 @@
     "reddit": "skipped (no keys)"
   },
   "news_facts": {
-    "at": "2026-12-30T19:23:54+00:00",
-    "budget_requests_24h": 50,
-    "budget_tokens_24h": 100000,
-    "facts": 1,
-    "irrelevant": 0,
-    "model": "openai/gpt-oss-20b",
-    "no_fact": 3,
-    "pending": 0,
-    "requests": 1,
-    "requests_24h": 9,
-    "sent": 4,
     "status": "ok",
-    "tokens": 1146,
-    "tokens_24h": 7508
+    "model": "openai/gpt-oss-20b",
+    "sent": 2,
+    "tokens": 898,
+    "requests": 1,
+    "budget_tokens_24h": 100000,
+    "budget_requests_24h": 50,
+    "facts": 1,
+    "no_fact": 0,
+    "irrelevant": 1,
+    "pending": 0,
+    "tokens_24h": 5937,
+    "requests_24h": 7,
+    "at": "2026-12-31T00:23:47+00:00"
   },
   "projections_check": {
-    "at": "2026-12-30T22:23:17.480211+00:00",
+    "at": "2026-12-31T00:23:13.856446+00:00",
     "redo": true,
-    "reason": "since the last projections: 1 more fixture counted as played",
-    "check": "1 more fixture counted as played since the last projections"
+    "reason": "since the last projections: 3 new players in FPL; player prices changed; player status or chance of playing changed; 1 more fixture counted as played",
+    "check": "3 new players in FPL; player prices changed; player status or chance of playing changed; 1 more fixture counted as played since the last projections"
   }
 }
