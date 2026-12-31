@@ -213,9 +213,9 @@
     "tokens_24h": 5937
   },
   "projections_check": {
-    "at": "2026-12-31T04:23:13.467927+00:00",
-    "redo": true,
-    "reason": "since the last projections: return dates, fixture times, clubs and penalty takers weren't checked before",
-    "check": "return dates, fixture times, clubs and penalty takers weren't checked before since the last projections"
+    "at": "2026-12-31T08:53:16.056280+00:00",
+    "redo": false,
+    "reason": "nothing the projections use changed since they were made; data is 4.5 h old, no deadline within 3 h",
+    "check": "no change since the last projections"
   }
 }
