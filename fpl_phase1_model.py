@@ -545,6 +545,32 @@ class HistoryFetchError(RuntimeError):
     """Too many per-player history fetches failed: stop rather than publish data with gaps."""
 
 
+# FPL's element-summary sends these numbers as text ("0.45"); the cache file holds them as numbers.
+FPL_TEXT_NUMBERS = ("influence", "creativity", "threat", "ict_index", "expected_goals", "expected_assists",
+                    "expected_goal_involvements", "expected_goals_conceded")
+
+
+def _numbers_from_text(df: pd.DataFrame, player_id) -> pd.DataFrame:
+    """A player's fetched rows with FPL's text numbers as numbers, as the cached rows hold them, so a club's
+    fetched and cached rows compare (30 Dec: a new player's text next to his club's cached numbers stopped
+    every data run). FPL_TEXT_NUMBERS, and any other text column whose values are mostly numbers (a field FPL
+    may add); real text (kickoff_time) stays text. A value that isn't a number is left missing (never 0) and
+    logged; it never stops the run."""
+    for col in df.columns:
+        if df[col].dtype != object:
+            continue
+        nums = pd.to_numeric(df[col], errors="coerce")
+        given = df[col].notna()
+        if col not in FPL_TEXT_NUMBERS and nums[given].notna().sum() * 2 <= given.sum():
+            continue
+        bad = given & nums.isna()
+        if bad.any():
+            log.warning(f"FPL history of player {player_id}: {int(bad.sum())} value(s) in {col} aren't numbers, "
+                        f"left missing: {', '.join(sorted({repr(v) for v in df.loc[bad, col]})[:3])}")
+        df[col] = nums.astype(float)
+    return df
+
+
 def _fetch_fresh_history(bootstrap: dict,
                           max_players: int = None, only_ids: set | None = None,
                           backfill: bool = True, failed: list | None = None) -> pd.DataFrame:
@@ -594,7 +620,7 @@ def _fetch_fresh_history(bootstrap: dict,
         if not history:
             continue
 
-        df_h = pd.DataFrame(history)
+        df_h = _numbers_from_text(pd.DataFrame(history), pid)
         df_h = df_h.sort_values("round").reset_index(drop=True)
 
         # ── Rolling form features (equal weight) ──────────────────
