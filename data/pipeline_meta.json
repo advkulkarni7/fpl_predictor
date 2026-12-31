@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T04:23:42.108301+00:00",
+  "generated_at": "2026-12-31T09:54:57.270936+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,8 +20,8 @@
     "odds_source": "the-odds-api",
     "fixtures_with_odds": 19,
     "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
+      "called": false,
+      "why": "last call under 6 h ago: its prices are used again",
       "credits_left": 476,
       "credits_last": 1,
       "last_call": "2026-12-31T04:23:36.513392+00:00"
@@ -148,7 +148,7 @@
   "row_count_history": 12022,
   "inputs_fingerprint": {
     "prices": "68c120ec75624f8f",
-    "status": "b04231b54fc03406",
+    "status": "9b10a8c58c1886b0",
     "returns": "81af51a8a932799e",
     "clubs": "429cb2b49b129f7c",
     "penalties": "1212add3cffd3da3",
@@ -160,11 +160,11 @@
   "fixture_details": {
     "rows": 2553,
     "players": 446,
-    "bytes": 392280,
+    "bytes": 392575,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-31T04:23:42.125240+00:00"
+    "at": "2026-12-31T09:54:57.296159+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -173,7 +173,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2026-12-31T04:23:42.134787+00:00"
+    "at": "2026-12-31T09:54:57.307647+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -189,12 +189,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "at": "2026-12-31T00:23:47+00:00",
@@ -213,9 +213,9 @@
     "tokens_24h": 5937
   },
   "projections_check": {
-    "at": "2026-12-31T08:53:16.056280+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 4.5 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2026-12-31T09:53:22.976762+00:00",
+    "redo": true,
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
