@@ -1174,6 +1174,32 @@ stops. Working folders outside the repo: `D:\FPL\finish-work\` (tools: `fplsnap.
   `README.md` (what the app shows, how it works, how well it works, each file and folder in plain words, how to run
   it), and the two March UI documents moved from the top level into `docs/`. Commit messages from now on: short subject lines GitHub shows whole.
 
+### Data runs: fetched FPL history holds numbers, as the cached rows do (branch `fix-history-types`, from main `edff795`, 30-31 Dec 2026) — merged (`31babd7`), live
+
+Data runs #1142, #1143 and #1144 (30 Dec, 22:53 to 23:53 UTC) failed in "Run precompute pipeline". FPL had added
+Ezenwata (CHE), Kindon and Scott (SUN); Ezenwata had played in GW18, and his fetched rows held FPL's text numbers
+("0.45") next to Chelsea's cached rows (numbers, read back from the cache file), so `build_custom_difficulty` stopped:
+`TypeError: '>=' not supported between instances of 'float' and 'str'`. A failed run doesn't save the history cache,
+so every run fetched him again and failed again. Not the history rewrite: the code hadn't changed since 23 Dec.
+- [x] **Fix**: `fpl_phase1_model._numbers_from_text` converts every number FPL sends as text when history is fetched
+  (`FPL_TEXT_NUMBERS`, and any other text column whose values are mostly numbers); real text stays text. A value that
+  isn't a number is left missing (never 0) and logged; it never stops the run.
+- [x] **Also fixed**: the offline page tests judge the top 1,000 at the moment their data was saved (23 Dec 16:34 UTC).
+  By the real clock the saved GW16 file had been old since GW17's deadline on 26 Dec, so
+  `test_home_has_the_three_calls_before_the_pitch_and_a_phone_gets_them_short` failed on main too (no push ran Tests
+  between 23 and 30 Dec).
+- [x] **Checks**: `tests/test_history_types.py` (3 tests; the first fails on main with that TypeError, the third shows
+  main also stopped on a blank value). Projections before and after: FPL's answers recorded once without the 3 new
+  players, Chelsea's GW18 match left to refetch, then replayed through main's code twice and the branch once: every
+  `data/` file the same apart from run times, and the history cache holds the same values once read back. Fast suite:
+  932 passed, 1 skipped, 1 failed (the top 1,000 test, failing on main too); after its fix, the 31 tests that use the
+  offline app or the top 1,000 pass.
+- [x] **Release**: main hadn't moved (`edff795`), nothing to merge in; pull request #23, Tests run #82 passed; main
+  fast-forwarded `edff795..31babd7`, no force; #23 shows merged.
+- [x] **Data run**: #1145 (31 Dec 00:23 UTC) passed, fetched 79 players (Chelsea's and Sunderland's) and pushed
+  `a430b76` on top of `31babd7`: 695 players projected (692 before); next GW Ezenwata 3.15, Kindon 0.28, Scott 0.21;
+  status ready, no value left missing. Only `precompute.py` runs the changed code, so the app needs no reboot.
+
 ## Season-start updates (each summer, before the GW1 deadline)
 
 Values that are right for one season only; check each against FPL's 2027/28 game before GW1.
