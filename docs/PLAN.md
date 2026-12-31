@@ -1200,6 +1200,85 @@ so every run fetched him again and failed again. Not the history rewrite: the co
   `a430b76` on top of `31babd7`: 695 players projected (692 before); next GW Ezenwata 3.15, Kindon 0.28, Scott 0.21;
   status ready, no value left missing. Only `precompute.py` runs the changed code, so the app needs no reboot.
 
+### Fixing the audit of 30 Dec: F01 to F27 in three phases (from 31 Dec 2026)
+
+Advait's brief (31 Dec): fix the 27 findings of `docs/AUDIT_2026-12-30.md` in three phases, in order, each with its own
+branch from origin/main and its own release (origin/main merged in, pull request, GitHub's Tests, main fast-forwarded
+without force), then a reboot of the live app, a forced data run and a live check. Each cause is confirmed in the code
+first. A model change is dropped only if its 95% interval sits clearly below zero in a season (MODEL_CHECK.md, "How
+later changes are judged"). A failed live check: revert that merge and stop. The audit's scripts, frozen data and FPL
+answers are in `D:\FPL\audit-2026-12-30\`, this job's own in its `fix\` folder.
+
+- **Phase 1**, `audit-fix-1`, the data job and the wrong calls: F04, F19, F07, F05, F14, F21, F01, F03.
+- **Phase 2**, `audit-fix-2`, the model and the planner: F25, F06, F11, F12, F13, F24, the refit, F02, F20.
+- **Phase 3**, `audit-fix-3`, the pages and the AI Analyst: F08, F09, F10, F15, F16, F17, F18, F22, F23, F26, F27.
+
+**Phase 1** (31 Dec). All eight causes are as the report says.
+
+- [x] **F04, F19 (bad values from FPL)**: every history row is checked once, straight after it's fetched
+  (`fpl_phase1_model._checked_rows`): home or away and the opponent from the fixture list, never the row's `was_home`; a
+  row without minutes or a known fixture left out, with a warning in the run. A missing xG or xA leaves that match out of
+  the player's rate, and his club's total is then what the other side was expected to concede
+  (`fpl_model_v2._team_xg`). A history that can't be used is a failed fetch: his saved rows stay. Those players are
+  fetched again by the next run that redoes the projections (`META_AGAIN`). More than 10 failures still stop a run, and
+  now so does a regular (5 starts or more) with no saved rows at all: he'd be projected as if he had never played
+  (Haaland 43.8 → 8.8 points over eight weeks).
+- [x] **F07 (a move between two clubs)**: every past match counts for the club it was played for (`fpl_season.match_clubs`).
+  Also checked: the clubs' form, the opponents' strength, the main model's tables and features, the tracking; nothing
+  else groups past matches by today's club.
+- [x] **F05 (due back next gameweek)** and **F14 (loan players)**: MODEL_CHECK.md, "Return dates from FPL news".
+- [x] **F21 (the change check)**: return dates, each fixture's gameweek and kick-off, clubs and the penalty order are in the
+  fingerprint. The first run after the release counts as changed once, because the old fingerprint lacks them.
+- [x] **F01 (the Wildcard at a loss)**: `planner.pick_placement` holds a Wildcard or Free Hit the search picked against the
+  best plan without it, also when other chips fill the weeks left; the chip that takes its week is named on Home, Chips,
+  Transfers and for the AI Analyst.
+- [x] **F03 (hits on the backup model)**: `planner.plan_team(main_model=False)` allows no chip and no hit in any week; the
+  card's note is `planner.BACKUP_NOTE`. The pages count the weeks the data has (`PLAN_GWS`: 5 on that model), so "over 6
+  GWs" no longer stands beside "over 5 GWs".
+- [x] **Tests**: `tests/test_audit_fix1.py`, 25 tests, all failing on the code before. Two older tests stated the old rules and
+  were changed: a player due back next GW now keeps his date, and a loan date with no known club is the day he's back.
+- [x] **The audit's data-job cases again**, 31 runs on copies: nothing changed, new players (three ways), a move between two
+  clubs, empty minutes, empty home or away, missing xG (empty, blank, text), empty points, goals or starts, an answer
+  without a history, an empty list, two failed fetches, a postponed match, a blank and a double, a player who left, no
+  odds, one match's odds missing, nonsense odds, the main model failing (3 and 30 hours after the last good data), FPL
+  down at the start and midway, FPL updating, a web page instead of data. Each ends with sensible projections, or stops
+  with its reason and leaves the last ones.
+- [x] **On the frozen data only F05's and F14's players and their club-mates change**: 118 players, all from GW20 on, and 0
+  of 80 difficulty ratings. Every club still adds to 10 outfield starters and 1 keeper every week. Change in points over
+  GW19-26 (no figure: under 0.05):
+  - ARS (21): Saka +32.6, Gabriel −2.2, Ødegaard −2.1, Bruno G. −1.9, Havertz −1.9, Rice −1.9, Hincapie −1.8, J.Timber −1.7,
+    Tzolis −1.7, Saliba −1.6, Madueke −1.6, Gyökeres −1.1, Eze −1.0, Konsa −0.8, Calafiori −0.8, White −0.7, Dowman −0.7,
+    Merino −0.6, Zubimendi −0.5, Lewis-Skelly −0.2, Mosquera −0.1.
+  - CRY (23): Timber +9.1, Yeremy −0.6, Kamada −0.5, Osorio −0.5, Wharton −0.5, Richards −0.5, Disasi −0.5, Canvot −0.5,
+    Khalaili −0.4, McNeil −0.4, Strand Larsen −0.4, Mitchell −0.4, Nketiah −0.3, Ahanor −0.2, Guessand −0.2, Gozo −0.2,
+    Mateta −0.2, Lerma −0.2, Hughes −0.2, Mingueza −0.1, Chilwell −0.1, Benamar, Tomiyasu.
+  - HUL (25): Coyle +4.8, Belloumi −0.5, Egan −0.5, Gelhardt −0.5, Cho −0.4, Ajayi −0.4, Giles −0.3, McNair −0.3, Thomas −0.3,
+    Crooks −0.3, Slater −0.3, Herrington −0.3, Hughes −0.3, Hjertø-Dahl −0.2, Ansah −0.2, Mouzakitis −0.2, Gourna-Douath −0.2,
+    Mendy −0.1, Norton-Cuffy −0.1, McBurnie −0.1, Robinson −0.1, Stroud, Targett, McCarthy, Morita.
+  - SUN (22): Mundle +4.4, Mukiele −0.2, O'Nien −0.1, Hume −0.1, Danso −0.1, Ahoka −0.1, Tutierov −0.1, Sadiki −0.1, Isidor −0.1,
+    Reinildo −0.1, E.Le Fée −0.1, Jocelin.T −0.1, Ballard −0.1, Talbi, Diarra, Scott, N.Angulo, J.Angulo, Fofana, Rigg,
+    Kindon, Meunier.
+  - TOT (27): Marmoush +1.9, Pedro Porro −0.2, Van Hecke −0.2, Robertson −0.2, Van de Ven −0.2, Dubravka +0.1, Fernandes, Gray,
+    Maddison, Tel, Bentancur, Williams-Barnett, Solanke, Bergvall, Kudus, Senesi, Tonali, Udogie and Kinsky −0.1 each,
+    Kulusevski, Gallagher, Sávio, Byfield, Rowswell, Tosin, Olusesi, Mudryk.
+- [x] **Calls before and after, the audit's 12 teams** (old code and new code, each on its own data-job run of the same frozen
+  answers, plus both planners on the plans recorded for GW17, GW18 and GW19):
+
+  | Team | Change | Cause |
+  |---|---|---|
+  | 11311421 | on the 31 Dec data, Wildcard (−1.35) → Bench Boost in GW19 (+11.1); on the re-run data both codes call the Bench Boost | F01 |
+  | 8125051 | Wildcard (−0.34) → Bench Boost in GW19 (+10.7) | F01 |
+  | 5558831 | GW19 Calafiori → Silva becomes Tavernier → Szoboszlai (a close call); Calafiori → Silva waits until GW21 | F05: Saka's return takes points off Gabriel and Calafiori |
+  | 8842939 | GW19 Rogers → Szoboszlai becomes Ødegaard → Szoboszlai; later weeks follow | F05: Ødegaard |
+  | 6624040 | the Wildcard stays, 9 changes instead of 10 (Lacroix kept to GW20, Mbeumo out instead of Semenyo); Saka is still sold (23.1 points over 6 GWs against 27 to 29 for the men who come in) | F05 |
+  | 3831772 | the Wildcard stays, 11 changes instead of 10 (Ødegaard out now, not in GW20) | F05: Ødegaard |
+  | 863740 | GW19 the same; GW21 and GW22 swap (Ødegaard out first) | F05: Ødegaard |
+  | 54837, 591952, 551402, 2735635, 11292636 | none | |
+
+  For 11292636 the Wildcard's reason now reads "GW19 goes to the Bench Boost, worth 4.5 pts more over 6 GWs, free
+  transfers left included". Home, Transfers, Chips and Fixtures opened without an error for all 12, and Home, Transfers,
+  Chips, Players and Season for 3 of them on the backup model.
+
 ## Season-start updates (each summer, before the GW1 deadline)
 
 Values that are right for one season only; check each against FPL's 2027/28 game before GW1.
@@ -1257,6 +1336,11 @@ Advait"), the 4-weeks-ahead tracking, the re-tests after GW25 and the monthly re
 - [ ] **Layout shift on Cloud** (still open: hosting only, so it waits on the hosting decision; from the season step, 21 Dec; audit A12-02: still there on the live app on 22 Dec, Chips 0.45-0.50 at 1366; hosting only): on Streamlit Cloud every page shifts on a first load at 1366 (staging: Season 0.13-0.76, Chips 0.58, Settings 0.20-0.22, Players 0.11-0.21, Transfers 0.03-0.37; local servers under 0.1). The page is painted once before the app's CSS applies (the top bar at Streamlit's default place, the phone cards showing), then moves. Main has the same code; not measured there. The layout check has only measured local servers: add a Cloud run of `check_layout_shift`. Trigger: the next layout pass.
 - [ ] **A not-started team's pages shift on some first loads** (found by finish phases 2 and 3's layout checks; on main too): for a team that hasn't played a GW yet (11452068), its "Top projected players next GW" view is sometimes drawn before the top bar (113 px → 0) and, on a phone, the tab bar settle: shifts of 0.13-0.64 on Chips, Fixtures, Season and More on about 1 cold load in 6, on main as often as on the branches (`D:\FPL\finish-work\tools\lc_diag.py` records what moves). Hold that view until the bars are drawn, as the not-started notice was on 21 Dec (layout check `analyst_shift`). Trigger: the next layout pass.
 - [ ] **Phone price format** (still open by decision: won't be fixed, decided 23 Dec; from the season step, 21 Dec; audit A10-01): the phone Players cards show the price as "£ 15.9" and "£ 8" (the "£" column has no format, so `ui_html.cell_text` prints the bare number); the app's style elsewhere is "£8.0M". Trigger: none, unless Advait reopens it.
+
+From fixing the audit of 30 Dec (`docs/AUDIT_2026-12-30.md`; the log is "Fixing the audit of 30 Dec" above):
+
+- [ ] **A return date that has passed while FPL still flags him** (checked with F05, 31 Dec): the player gets almost nothing until he plays: with Saka's news set to "Expected back 28 Dec" on 31 Dec, 0-2% to start and 1.1 to 1.6 points over GW19-26 (33.7 with his real date), whether FPL gives him 0%, 50% or 75%. Nobody was in that state that day. Likely fix: treat him as due back for the next GW (FPL's own chance then, 75% and 100% after it, his role from before he was out). Trigger: the next player in that state, or Advait's go-ahead.
+- [ ] **The season's last weeks** (seen with F01, 31 Dec): with one GW left the texts say "over 1 GWs", and a free transfer left after GW38 still counts 1 point in the rule that lets a chip expire (up to 1 point of a GW38 Wildcard or Free Hit). Trigger: before GW34, when the plan's weeks start to run out.
 
 Skipped in batch 4 (23 Dec; `docs/AUDIT_2026-12-22.md`, "Batch 4 decisions"):
 
