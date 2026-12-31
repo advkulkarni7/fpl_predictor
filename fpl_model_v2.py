@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import io
 import json
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,7 +29,7 @@ import pandas as pd
 from scipy.optimize import minimize
 from scipy.stats import poisson
 
-from fpl_season import counted_fixture_ids
+from fpl_season import counted_fixture_ids, match_clubs, news_date
 import transfer_maths as tm
 from sklearn.linear_model import LogisticRegression
 
@@ -249,10 +248,22 @@ def _load_last_season(players, ls_dir):
         ls_saves=("saves", "sum"), ls_expo_c=("exposure_c", "sum"), ls_yc=("yellow_cards", "sum"), ls_rc=("red_cards", "sum"),
         ls_matches=("fixture", "nunique"),
     ).reset_index()
+    agg["ls_clubs"] = agg["name"].map(m.sort_values("kickoff").groupby("name")["team"].agg(lambda s: tuple(dict.fromkeys(s))))
     # Match last season to this season's players by full name.
     full = players[["name"]].reset_index()
     ls_player = full.merge(agg, on="name", how="inner").drop(columns="name").set_index("player_id")
     return ls_tm, ls_player
+
+
+def _team_xg(pm: pd.DataFrame) -> pd.Series:
+    """Each team-match's expected goals, by (fixture, team): its players' added up. Where FPL left a player's empty, what
+    the other side was expected to concede (its full-match players' figure: the same total, within 0.05 in 94% of
+    2026/27's first 360 team-matches), so an empty value never counts as 0; missing when that isn't given either."""
+    xg = pm.groupby(["fixture", "team"])["expected_goals"].sum()
+    full_match = pm[pm["minutes"] >= 90]
+    for f, t in pm.loc[pm["expected_goals"].isna(), ["fixture", "team"]].drop_duplicates().itertuples(index=False):
+        xg[(f, t)] = full_match.loc[(full_match["fixture"] == f) & (full_match["team"] != t), "expected_goals_conceded"].max()
+    return xg
 
 
 def _add_sot(tm: pd.DataFrame, pm: pd.DataFrame) -> pd.DataFrame:
@@ -326,6 +337,7 @@ def fit_team_model(data: Data, before: pd.Timestamp, prior) -> dict:
     age = (before - tm["kickoff"]).dt.total_seconds() / 86400
     w = np.power(0.5, age / HALF_LIFE_DAYS).values
     y = XG_WEIGHT * tm["xg"].values + (1 - XG_WEIGHT) * tm["goals"].values
+    y = np.where(np.isnan(y), tm["goals"].values, y)      # goals alone for a match without expected goals
     return _fit_poisson_ratings(tm.team.values, tm.opp.values, tm.home.values.astype(float), y, w,
                                 teams, prior_a, prior_d, PRIOR_STRENGTH, def_shrink=DEF_SHRINK)
 
@@ -591,15 +603,22 @@ def fit_minutes_models(feat: pd.DataFrame, before_round: int, features=None, kin
 # ── 3. Shares and per-player rates ────────────────────────────────────────────
 
 def player_rates(data: Data, before: pd.Timestamp, before_round: int) -> pd.DataFrame:
-    """Shrunk per-player shares (xG, xA) and rates (DC hit, bonus, saves, cards) as of a deadline."""
+    """Shrunk per-player shares (xG, xA) and rates (DC hit, bonus, saves, cards) as of a deadline. A match counts in a
+    share or the save rate only when FPL gave both the player's figure and the total it's measured against: a missing
+    one leaves that match out, never as 0 (audit F19)."""
     pm = data.pm[data.pm["kickoff"] < before].copy()
     tm = data.tm.set_index(["fixture", "team"])
     pm["team_xg"] = pm.set_index(["fixture", "team"]).index.map(tm["xg"]).values
     pm["team_xgc"] = pm.set_index(["fixture", "team"]).index.map(tm["xg_opp"]).values
     team_xa = pm.groupby(["fixture", "team"])["expected_assists"].sum()
+    gaps = pm.loc[pm["expected_assists"].isna(), ["fixture", "team"]].drop_duplicates()
+    team_xa = team_xa.astype(float).drop(pd.MultiIndex.from_frame(gaps))      # his team's total isn't known either
     pm["team_xa"] = pm.set_index(["fixture", "team"]).index.map(team_xa).values
     f = pm["minutes"] / 90.0
     pm["expo"], pm["expo_a"], pm["expo_c"] = pm["team_xg"] * f, pm["team_xa"] * f, pm["team_xgc"] * f
+    for figure, total in (("expected_goals", "expo"), ("expected_assists", "expo_a"), ("saves", "expo_c")):
+        known = pm[figure].notna() & pm[total].notna()
+        pm[figure], pm[total] = pm[figure].where(known), pm[total].where(known)
     pm["w"] = np.where(pm["round"] > before_round - 1 - RECENT_GWS, W_RECENT, W_SEASON)
     pm["dc_hit"] = [(dc >= DC_THRESHOLD.get(p, 99)) and mins >= 60
                     for dc, p, mins in zip(pm["defensive_contribution"], pm["pos"], pm["minutes"])]
@@ -820,7 +839,8 @@ def team_recent_defence(tm: pd.DataFrame, n: int = RECENT_GAMES) -> pd.DataFrame
     if tm is None or tm.empty:
         return pd.DataFrame(columns=["gc", "xgc", "games"])
     last = tm.sort_values("kickoff").groupby("team").tail(n)
-    return last.groupby("team").agg(gc=("conceded", "sum"), xgc=("xg_opp", "sum"), games=("conceded", "size"))
+    return last.groupby("team").agg(gc=("conceded", "sum"), xgc=("xg_opp", lambda s: s.sum(skipna=False)),
+                                    games=("conceded", "size"))
 
 
 def last_scores(pm: pd.DataFrame, n: int = LAST_SCORES) -> pd.Series:
@@ -952,9 +972,9 @@ class ModelV2:
             ahead = max(0, k - as_of)
             ch = (rows["chance"].fillna(100) / 100.0 + 0.25 * ahead).clip(upper=1.0)
             ch = ch.where(rows.get("status", "a") != "u", 0.0)
-            if self.live_overrides:   # FPL news gives a return date: use its ramp instead
-                ov = rows["player_id"].map(lambda pid: return_ramp(self.live_overrides[pid], k)
-                                           if pid in self.live_overrides else np.nan)
+            if self.live_overrides:   # FPL's news gives the day he's back: his own steps instead
+                ov = pd.Series([return_chance(self.live_overrides.get(p), k, as_of, f)
+                                for p, f in zip(rows["player_id"], rows["fixture"])], index=rows.index, dtype=float)
                 ch = ov.where(ov.notna(), ch)
             rows["chance_used"] = ch.values
             for c in ["p_start", "p_app", "p_60"]:
@@ -1109,20 +1129,19 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
     pm["pos"] = pm["player_id"].map(players["pos"])
     pm = pm.dropna(subset=["pos", "fixture"])
     for c in ["expected_goals", "expected_assists", "expected_goals_conceded"]:
-        pm[c] = pd.to_numeric(pm[c], errors="coerce").fillna(0.0)
+        v = pd.to_numeric(pm[c], errors="coerce").astype(float)
+        pm[c] = v.mask(v.isna() & (pm["minutes"] == 0), 0.0)     # a missing one stays missing, unless he didn't play
     for c in ["starts", "defensive_contribution", "saves", "bonus", "yellow_cards", "red_cards"]:
         pm[c] = pd.to_numeric(pm[c], errors="coerce").fillna(0) if c in pm.columns else 0
     pm["kickoff"] = pd.to_datetime(pm["kickoff_time"], utc=True)
-    fx_by_id = fx.set_index("id")
-    pm["team"] = np.where(pm["was_home"].astype(bool), pm["fixture"].map(fx_by_id["team_h"]),
-                          pm["fixture"].map(fx_by_id["team_a"]))
+    pm["team"] = match_clubs(pm, fx)
     pm = pm.dropna(subset=["team"]).copy()
     pm["team"] = pm["team"].astype(int)
     # the same fixtures on both sides (_played): a match FPL marks finished_provisional is in the player rows
     # before it is "finished", and a match still in play is in neither
     played = _played(fx, pm)
     pm = pm[pm["fixture"].astype(int).isin(played)].copy()
-    xg = pm.groupby(["fixture", "team"])["expected_goals"].sum()
+    xg = _team_xg(pm)
     tm = []
     for _, f in fx[fx["id"].isin(played)].iterrows():
         for home in (True, False):
@@ -1130,7 +1149,7 @@ def load_live_data(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Da
             tm.append({"fixture": f.id, "event": f.event, "kickoff": f.kickoff, "team": t, "opp": o, "home": home,
                        "goals": f.team_h_score if home else f.team_a_score,
                        "conceded": f.team_a_score if home else f.team_h_score,
-                       "xg": float(xg.get((f.id, t), 0.0))})
+                       "xg": float(xg.get((f.id, t), np.nan))})
     tm = pd.DataFrame(tm, columns=["fixture", "event", "kickoff", "team", "opp", "home", "goals", "conceded", "xg"])
     tm["xg_opp"] = tm.set_index(["fixture", "opp"]).index.map(tm.set_index(["fixture", "team"])["xg"]).values
     tm = _add_sot(tm, pm)
@@ -1394,16 +1413,13 @@ def ppg90_live(history_df: pd.DataFrame, bootstrap: dict) -> pd.Series:
     return (base * chance.reindex(base.index).fillna(100) / 100).rename("ppg90")
 
 
-NEWS_RETURN_RE = re.compile(r"(?:Expected back|until)\s+(\d{1,2})\s+([A-Z][a-z]{2})")
-
-
 def parse_return_date(news: str, now: pd.Timestamp):
     """'Thigh injury - Expected back 27 Dec' / 'Suspended until 27 Dec' -> UTC date (or None)."""
-    m = NEWS_RETURN_RE.search(news or "")
-    if not m:
+    day = news_date(news)
+    if day is None:
         return None
     try:
-        d = pd.Timestamp(f"{m.group(1)} {m.group(2)} {now.year}", tz="UTC")
+        d = pd.Timestamp(f"{day} {now.year}", tz="UTC")
     except ValueError:
         return None
     if d < now - pd.Timedelta(days=60):      # e.g. 'Expected back 3 Jan' read in December
@@ -1423,26 +1439,60 @@ def return_gw_for_team(team_id: int, back: pd.Timestamp, fixtures_df: pd.DataFra
     return next((ev["id"] for ev in events if pd.Timestamp(ev["deadline_time"]) >= back - pd.Timedelta(days=1)), None)
 
 
-def news_returns(bootstrap: dict, next_gw: int, now=None, fixtures_df: pd.DataFrame | None = None) -> dict:
-    """Flagged players whose FPL news gives a return date after the next deadline.
-    {player_id: {"return_gw", "suspended", "news", "name"}}"""
+def past_clubs(data: Data) -> dict[int, list[int]]:
+    """The clubs each player was at before today's, latest first: this season's matches, then last season's. A loan
+    player's parent club is one of them. {player_id: [team ids]}"""
+    ids = {name: t for t, name in data.team_names.items()}
+    this = data.pm.sort_values("kickoff").groupby("player_id")["team"].agg(lambda s: tuple(dict.fromkeys(s)))
+    last = data.ls_player["ls_clubs"]
+    out = {}
+    for e in data.boot["elements"]:
+        clubs = [ids.get(n) for n in last.get(e["id"], ())] + list(this.get(e["id"], ()))
+        out[e["id"]] = [c for c in dict.fromkeys(reversed(clubs)) if c is not None and c != e["team"]]
+    return out
+
+
+def parent_matches(team: int, clubs: list[int], date: pd.Timestamp, fixtures_df: pd.DataFrame) -> list[int]:
+    """The fixtures a loan player can't play: his team's against his parent club. FPL's news doesn't name that club,
+    and its date is sometimes the day of that match, sometimes of the next one: so the parent is the club he was at
+    before (clubs, latest first) that his team meets in one of those two. [] when none is."""
+    f = fixtures_df[(fixtures_df["team_h"] == team) | (fixtures_df["team_a"] == team)].dropna(subset=["event"])
+    f = f.assign(_ko=pd.to_datetime(f["kickoff_time"], utc=True, errors="coerce")).sort_values("_ko")
+    opp = f["team_a"].where(f["team_h"] == team, f["team_h"])
+    on_or_after = int((f["_ko"] < date.normalize()).sum())
+    near = set(opp.iloc[max(0, on_or_after - 1): on_or_after + 1])
+    parent = next((c for c in clubs if c in near), None)
+    return [] if parent is None else f.loc[opp == parent, "id"].astype(int).tolist()
+
+
+def news_returns(bootstrap: dict, next_gw: int, now=None, fixtures_df: pd.DataFrame | None = None,
+                 clubs: dict[int, list[int]] | None = None) -> dict:
+    """Flagged players whose FPL news gives the day they're back, the next GW's included (its deadline passing changes
+    nothing about the date: audit F05). {player_id: {"return_gw", "suspended", "news", "name"}}. A loan player barred
+    from facing his parent club misses only that match: "misses" has its fixtures when his past clubs (past_clubs)
+    give the club away; else the date is the day he's back, as after a ban (audit F14)."""
     now = pd.Timestamp(now or pd.Timestamp.now(tz="UTC"))
     events = sorted(bootstrap["events"], key=lambda e: e["id"])
     out = {}
     for e in bootstrap["elements"]:
         if e.get("status") not in ("i", "s", "d", "n"):
             continue
-        d = parse_return_date(e.get("news", ""), now)
+        news = e.get("news") or ""
+        d = parse_return_date(news, now)
         if d is None:
             continue
-        if "ineligible" in (e.get("news") or "").lower():
-            # 'Ineligible to face parent club - Expected back 21 Dec': the date is the game he misses
-            d = d + pd.Timedelta(days=1)
-        gw = return_gw_for_team(e.get("team"), d, fixtures_df, events)
-        if gw is None or gw <= next_gw:
+        loan = "ineligible" in news.lower()
+        misses = (parent_matches(e.get("team"), clubs.get(e["id"], []), d, fixtures_df)
+                  if loan and clubs and fixtures_df is not None else [])
+        if misses:       # back the first GW his team plays another match
+            others = fixtures_df[~fixtures_df["id"].isin(misses)]
+            gw = max(int(next_gw), return_gw_for_team(e.get("team"), now, others, events) or 0)
+        else:
+            gw = return_gw_for_team(e.get("team"), d, fixtures_df, events)
+        if gw is None or gw < next_gw:
             continue
-        out[e["id"]] = {"return_gw": int(gw), "suspended": e.get("status") == "s", "news": e.get("news", ""),
-                        "name": e.get("web_name", str(e["id"]))}
+        out[e["id"]] = {"return_gw": int(gw), "suspended": e.get("status") == "s" or loan, "news": news,
+                        "name": e.get("web_name", str(e["id"])), **({"misses": misses} if misses else {})}
     return out
 
 
@@ -1455,6 +1505,16 @@ def return_ramp(info: dict, k: int) -> float:
     if info.get("suspended"):
         return 1.0
     return {0: 0.5, 1: 0.75}.get(k - r, 1.0)
+
+
+def return_chance(info: dict | None, k: int, next_gw: int, fixture: int) -> float:
+    """A player's chance of playing a fixture of GW k from FPL's news (news_returns), or NaN where FPL's own chance
+    stands: no date, or due back in time for the next GW (FPL's chance is about that GW; the steps go on after it)."""
+    if info is None:
+        return np.nan
+    if "misses" in info:
+        return 0.0 if fixture in info["misses"] else 1.0
+    return np.nan if k == next_gw == info["return_gw"] else return_ramp(info, k)
 
 
 def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.DataFrame, next_gw: int,
@@ -1471,7 +1531,7 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
     data.odds = odds
     m = ModelV2(data)
     # Live-only: FPL news return dates ("Expected back 27 Dec") replace the generic recovery ramp.
-    m.live_overrides = news_returns(bootstrap, next_gw, fixtures_df=fixtures_df)
+    m.live_overrides = news_returns(bootstrap, next_gw, fixtures_df=fixtures_df, clubs=past_clubs(data))
     last_gw = max(e["id"] for e in bootstrap["events"])
     weeks = [g for g in range(next_gw, next_gw + n_weeks) if g <= last_gw]
     mm = fit_minutes_models(m.feat, next_gw)
@@ -1486,7 +1546,7 @@ def project_live(bootstrap: dict, fixtures_df: pd.DataFrame, history_df: pd.Data
         if odds is not None:
             with_odds += int(odds.reindex(lam["id"])["lam_h_mkt"].notna().sum())
         per = r.groupby("player_id").agg(x=("xpts", "sum"), lo=("lo", "sum"), hi=("hi", "sum"),
-                                         ch=("chance_used", "first"), st=("p_start", "max"))
+                                         ch=("chance_used", "max"), st=("p_start", "max"))
         out[f"v2_gw{gw}"] = per["x"].reindex(out.index).fillna(0.0)   # blank GW -> 0
         out[f"ch_gw{gw}"] = per["ch"].reindex(out.index)
         out[f"start_gw{gw}"] = per["st"].reindex(out.index)            # chance of starting (max over a double)
@@ -1536,6 +1596,10 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
         else pd.Series(default, index=df.index, dtype=float)
     active = (col("roll3_mins", 0.0) > 0).values
     chance = (col("chance_of_playing", 100.0) / 100).clip(0, 1).values
+    # The chance v2 used next GW: FPL's, except a loan player's FPL still flags for the match he couldn't play
+    # (return_chance). FPL's 0% zeroes his older-model and per-90 parts, so his number is then v2's alone.
+    used_next = pid.map(proj[f"ch_gw{next_gw}"]).values if f"ch_gw{next_gw}" in proj else np.full(len(df), np.nan)
+    freed = np.nan_to_num(used_next) > chance + 1e-9
     # Per-90 is a per-match rate: times the player's fixtures next GW (0 in a blank, 2 in a double).
     n_fix = (pd.to_numeric(df["n_fixtures"], errors="coerce").fillna(1.0) if "n_fixtures" in df.columns
              else pd.Series(1.0, index=df.index))
@@ -1546,11 +1610,12 @@ def apply_next_gw_mix(pred_df: pd.DataFrame, proj: pd.DataFrame, ppg90: pd.Serie
         mask = (pos_short == pos).values
         for src, w in mix.items():
             final[mask] += w * to_actual(parts[src].values[mask], pos, src, active[mask], chance[mask])
-        v2_only[mask] = to_actual(parts["v2"].values[mask], pos, "v2", active[mask], chance[mask])
+        v2_only[mask] = to_actual(parts["v2"].values[mask], pos, "v2", active[mask],
+                                  np.where(freed, used_next, chance)[mask])
     # No match history yet (pre-season, a January signing): the old model and per-90 know nothing
     # about him, so his number is v2's alone (its position priors).
     no_hist = ~df["has_history"].astype(bool) if "has_history" in df.columns else pd.Series(False, index=df.index)
-    final[no_hist] = v2_only[no_hist]
+    final[no_hist | freed] = v2_only[no_hist | freed]
     df.loc[have, "expected_pts"] = final[have].round(2)
     df.loc[have, "pts_low"] = pid[have].map(proj["v2_lo"]).round(2)
     df.loc[have, "pts_high"] = np.maximum(pid[have].map(proj["v2_hi"]), df.loc[have, "expected_pts"]).round(2)

@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 
 from collections.abc import Iterable
 
-from fpl_season import counted_fixture_ids, finished_fixture_ids
+from fpl_season import counted_fixture_ids, finished_fixture_ids, match_clubs
 import transfer_maths as tm
 # sklearn and xgboost are only for training (precompute); the app never trains, so they are imported
 # where they're used (~1.5 s off every app start).
@@ -223,7 +223,7 @@ def fetch_bootstrap() -> dict:
 
 def fetch_player_history(player_id: int, retries: int = 1) -> list | None:
     """Per-gameweek history for a single player ([] if he has no matches). Retries once on an
-    error; None if the request still fails, so a failed fetch isn't mistaken for no matches."""
+    error or an answer without a history; None if that fails too, so a failed fetch isn't mistaken for no matches."""
     for attempt in range(retries + 1):
         try:
             payload = _request_json(
@@ -232,7 +232,9 @@ def fetch_player_history(player_id: int, retries: int = 1) -> list | None:
                 timeout=API_TIMEOUT_SECONDS,
                 retries=0,
             )
-            return payload.get("history", [])
+            if not isinstance(payload["history"], list):
+                raise ValueError("FPL's answer has no list of matches")
+            return payload["history"]
         except Exception as e:
             if attempt < retries:
                 log.warning(f"Retrying player {player_id} history after error: {e}")
@@ -539,10 +541,12 @@ def ewm_avg(series: pd.Series, span: int) -> pd.Series:
 
 MAX_FAILED_FETCHES = 10        # a run stops if more player fetches fail than this ...
 MAX_FAILED_SHARE = 0.03        # ... or than this share of the players asked for
+REGULAR_STARTS = 5             # ... or if a player with this many starts this season has no matches left at all
 
 
 class HistoryFetchError(RuntimeError):
-    """Too many per-player history fetches failed: stop rather than publish data with gaps."""
+    """Too many per-player history fetches failed, or a regular's with nothing saved: stop rather than publish data with
+    gaps."""
 
 
 # FPL's element-summary sends these numbers as text ("0.45"); the cache file holds them as numbers.
@@ -571,15 +575,127 @@ def _numbers_from_text(df: pd.DataFrame, player_id) -> pd.DataFrame:
     return df
 
 
+def _checked_rows(df: pd.DataFrame, player: dict, fixtures_df: pd.DataFrame,
+                  counted: set[int]) -> tuple[pd.DataFrame, list[str]]:
+    """A player's rows straight from FPL, each checked once. Home or away and the opponent come from the match's two
+    sides in the fixture list, never from the row's was_home: his is the side he wasn't up against (his club today when
+    the row names no opponent). A row without minutes, or whose match or side isn't known, is left out; so is a match
+    still in play (not in counted), which needs no word. Returns (the rows, what was left out: ['GW18 (no minutes)'])."""
+    num = lambda c: (pd.to_numeric(df[c], errors="coerce") if c in df.columns     # noqa: E731
+                     else pd.Series(np.nan, index=df.index))
+    fx = fixtures_df.set_index("id")
+    fixture, opponent, today = num("fixture"), num("opponent_team"), player["team"]
+    home, away = fixture.map(fx["team_h"]), fixture.map(fx["team_a"])
+    club = (home.where(opponent == away).fillna(away.where(opponent == home))
+            .fillna(home.where(home == today)).fillna(away.where(away == today)))
+    why = pd.Series("", index=df.index)
+    why[club.isna()] = "his side isn't known"
+    why[home.isna()] = "not in FPL's fixtures"
+    why[num("minutes").isna()] = "no minutes"
+    why[home.notna() & ~fixture.isin(counted)] = "in play"
+    out = df[why == ""].copy()
+    at_home = (club == home)[why == ""]
+    out["was_home"] = at_home
+    out["opponent_team"] = away[why == ""].where(at_home, home).astype(int)
+    left_out = [f"GW{int(r)} ({w})" if pd.notna(r) else f"a match ({w})"
+                for r, w in zip(num("round"), why) if w not in ("", "in play")]
+    if out.empty and left_out:
+        raise ValueError(f"none of his matches can be used: {', '.join(left_out[:3])}")
+    return out, left_out
+
+
+def _player_rows(player: dict, history: list, team_map: dict, pos_map: dict, fixtures_df: pd.DataFrame | None,
+                 counted: set[int]) -> tuple[pd.DataFrame, list[str]]:
+    """One player's fetched matches with the features the older model trains on (every row checked first:
+    _checked_rows, when there's a fixture list), and what was left out."""
+    df_h, left_out = _numbers_from_text(pd.DataFrame(history), player["id"]), []
+    if fixtures_df is not None:
+        df_h, left_out = _checked_rows(df_h, player, fixtures_df, counted)
+    df_h = df_h.sort_values("round").reset_index(drop=True)
+
+    # ── Rolling form features (equal weight) ──────────────────
+    df_h["roll3_pts"]        = rolling_avg(df_h["total_points"],             3)
+    df_h["roll5_pts"]        = rolling_avg(df_h["total_points"],             5)
+    df_h["roll3_mins"]       = rolling_avg(df_h["minutes"],                  3)
+    df_h["roll3_goals"]      = rolling_avg(df_h["goals_scored"],             3)
+    df_h["roll3_assists"]    = rolling_avg(df_h["assists"],                  3)
+    df_h["roll3_clean"]      = rolling_avg(df_h["clean_sheets"],             3)
+    df_h["roll3_bonus"]      = rolling_avg(df_h["bonus"],                    3)
+    df_h["roll3_threat"]     = rolling_avg(df_h["threat"].astype(float),     3)
+    df_h["roll3_creativity"] = rolling_avg(df_h["creativity"].astype(float), 3)
+    df_h["roll3_influence"]  = rolling_avg(df_h["influence"].astype(float),  3)
+
+    df_h["roll3_saves"] = rolling_avg(
+        df_h["saves"].astype(float) if "saves" in df_h.columns
+        else pd.Series(0.0, index=df_h.index), 3
+    )
+    df_h["roll3_yellows"] = rolling_avg(
+        df_h["yellow_cards"].astype(float) if "yellow_cards" in df_h.columns
+        else pd.Series(0.0, index=df_h.index), 3
+    )
+
+    # ── EWMA form features (recency-weighted) ─────────────────
+    # More predictive of short-term form — last week matters most.
+    df_h["ewm3_pts"]        = ewm_avg(df_h["total_points"],             3)
+    df_h["ewm5_pts"]        = ewm_avg(df_h["total_points"],             5)
+    df_h["ewm3_mins"]       = ewm_avg(df_h["minutes"],                  3)
+    df_h["ewm3_goals"]      = ewm_avg(df_h["goals_scored"],             3)
+    df_h["ewm3_assists"]    = ewm_avg(df_h["assists"],                  3)
+    df_h["ewm3_threat"]     = ewm_avg(df_h["threat"].astype(float),     3)
+    df_h["ewm3_creativity"] = ewm_avg(df_h["creativity"].astype(float), 3)
+
+    # ── Derived features ──────────────────────────────────────
+    df_h["games_played"] = (
+        (df_h["minutes"] > 0).astype(int)
+        .shift(1).rolling(5, min_periods=1).sum()
+    )
+    df_h["home_ratio"] = (
+        df_h["was_home"].shift(1).rolling(5, min_periods=1).mean()
+    )
+    if "value" in df_h.columns:
+        df_h["price_change"] = df_h["value"].diff().fillna(0)
+    else:
+        df_h["price_change"] = 0.0
+
+    mins_rolled = df_h["minutes"].shift(1).rolling(3, min_periods=1).mean()
+    pts_rolled  = df_h["total_points"].shift(1).rolling(3, min_periods=1).mean()
+    df_h["pts_per_90"] = np.where(
+        mins_rolled > 0,
+        (pts_rolled / mins_rolled) * 90,
+        0.0
+    )
+
+    df_h["opp_strength"]     = 1.0  # placeholder, backfilled by the callers
+    df_h["opponent_encoded"] = df_h["opponent_team"].apply(encode_opponent)
+    df_h["gw_number"]        = df_h["round"]
+
+    # ── Static features ───────────────────────────────────────
+    df_h["player_id"]     = player["id"]
+    df_h["player_name"]   = f"{player['first_name']} {player['second_name']}"
+    df_h["position"]      = pos_map.get(player["element_type"], "Unknown")
+    # the club he played each match for, not today's: what a club did stays with that club when a player moves
+    df_h["team_name"]     = (team_map.get(player["team"], "Unknown") if fixtures_df is None
+                             else match_clubs(df_h, fixtures_df).map(team_map))
+    df_h["price"]         = player["now_cost"] / 10
+    df_h["player_status"] = player.get("status", "a")
+    df_h["is_home"]       = df_h["was_home"].astype(int)
+    df_h["target"]        = df_h["total_points"].astype(float)      # a value that isn't a number stops here, his alone
+    # ownership % (current snapshot)
+    df_h["selected_pct"]  = float(str(player.get("selected_by_percent", "0") or "0").replace(",", ""))
+    return df_h, left_out
+
+
 def _fetch_fresh_history(bootstrap: dict,
                           max_players: int = None, only_ids: set | None = None,
-                          backfill: bool = True, failed: list | None = None) -> pd.DataFrame:
+                          backfill: bool = True, failed: list | None = None,
+                          fixtures_df: pd.DataFrame | None = None, left_out: dict | None = None) -> pd.DataFrame:
     """
-    Fetches GW-by-GW history for ALL players.
+    Fetches GW-by-GW history for ALL players, every row checked against fixtures_df (_checked_rows).
 
-    Players whose fetch fails are left out and their ids appended to `failed` (the callers keep
-    their cached rows); more than MAX_FAILED_FETCHES / MAX_FAILED_SHARE failures raise
-    HistoryFetchError.
+    Players whose fetch fails, or whose history can't be processed, are left out and their ids appended
+    to `failed` (the callers keep their cached rows); more than MAX_FAILED_FETCHES / MAX_FAILED_SHARE
+    failures raise HistoryFetchError. A player with single matches left out goes into `left_out`:
+    {player id: what and why}.
 
     v5 additions vs v4:
     - EWMA features (ewm3_*, ewm5_*) alongside rolling features
@@ -591,6 +707,8 @@ def _fetch_fresh_history(bootstrap: dict,
 
     team_map = teams_df.set_index("id")["name"].to_dict()
     pos_map  = pos_df.set_index("id")["singular_name"].to_dict()
+    fixtures_df = fixtures_df if _has_fixtures(fixtures_df) else None
+    counted = counted_fixture_ids(fixtures_df)
 
     all_players = players_raw[:max_players] if max_players else players_raw
     if only_ids is not None:
@@ -604,93 +722,24 @@ def _fetch_fresh_history(bootstrap: dict,
         if i % 50 == 0:
             log.info(f"  {i}/{len(all_players)}")
 
-        pid          = player["id"]
-        pos_name     = pos_map.get(player["element_type"], "Unknown")
-        team_name    = team_map.get(player["team"], "Unknown")
-        price        = player["now_cost"] / 10
-        status       = player.get("status", "a")
-        selected_pct = float(
-            str(player.get("selected_by_percent", "0") or "0").replace(",", "")
-        )
-
+        pid = player["id"]
         history = fetch_player_history(pid, retries=1)
-        if history is None:
+        # no answer, or no matches for a player whose minutes say he has played: a failed fetch
+        if history is None or not history and int(player.get("minutes") or 0) > 0:
             failed_ids.append(pid)
             continue
         if not history:
             continue
-
-        df_h = _numbers_from_text(pd.DataFrame(history), pid)
-        df_h = df_h.sort_values("round").reset_index(drop=True)
-
-        # ── Rolling form features (equal weight) ──────────────────
-        df_h["roll3_pts"]        = rolling_avg(df_h["total_points"],             3)
-        df_h["roll5_pts"]        = rolling_avg(df_h["total_points"],             5)
-        df_h["roll3_mins"]       = rolling_avg(df_h["minutes"],                  3)
-        df_h["roll3_goals"]      = rolling_avg(df_h["goals_scored"],             3)
-        df_h["roll3_assists"]    = rolling_avg(df_h["assists"],                  3)
-        df_h["roll3_clean"]      = rolling_avg(df_h["clean_sheets"],             3)
-        df_h["roll3_bonus"]      = rolling_avg(df_h["bonus"],                    3)
-        df_h["roll3_threat"]     = rolling_avg(df_h["threat"].astype(float),     3)
-        df_h["roll3_creativity"] = rolling_avg(df_h["creativity"].astype(float), 3)
-        df_h["roll3_influence"]  = rolling_avg(df_h["influence"].astype(float),  3)
-
-        df_h["roll3_saves"] = rolling_avg(
-            df_h["saves"].astype(float) if "saves" in df_h.columns
-            else pd.Series(0.0, index=df_h.index), 3
-        )
-        df_h["roll3_yellows"] = rolling_avg(
-            df_h["yellow_cards"].astype(float) if "yellow_cards" in df_h.columns
-            else pd.Series(0.0, index=df_h.index), 3
-        )
-
-        # ── EWMA form features (recency-weighted) ─────────────────
-        # More predictive of short-term form — last week matters most.
-        df_h["ewm3_pts"]        = ewm_avg(df_h["total_points"],             3)
-        df_h["ewm5_pts"]        = ewm_avg(df_h["total_points"],             5)
-        df_h["ewm3_mins"]       = ewm_avg(df_h["minutes"],                  3)
-        df_h["ewm3_goals"]      = ewm_avg(df_h["goals_scored"],             3)
-        df_h["ewm3_assists"]    = ewm_avg(df_h["assists"],                  3)
-        df_h["ewm3_threat"]     = ewm_avg(df_h["threat"].astype(float),     3)
-        df_h["ewm3_creativity"] = ewm_avg(df_h["creativity"].astype(float), 3)
-
-        # ── Derived features ──────────────────────────────────────
-        df_h["games_played"] = (
-            (df_h["minutes"] > 0).astype(int)
-            .shift(1).rolling(5, min_periods=1).sum()
-        )
-        df_h["home_ratio"] = (
-            df_h["was_home"].shift(1).rolling(5, min_periods=1).mean()
-        )
-        if "value" in df_h.columns:
-            df_h["price_change"] = df_h["value"].diff().fillna(0)
-        else:
-            df_h["price_change"] = 0.0
-
-        mins_rolled = df_h["minutes"].shift(1).rolling(3, min_periods=1).mean()
-        pts_rolled  = df_h["total_points"].shift(1).rolling(3, min_periods=1).mean()
-        df_h["pts_per_90"] = np.where(
-            mins_rolled > 0,
-            (pts_rolled / mins_rolled) * 90,
-            0.0
-        )
-
-        df_h["opp_strength"]     = 1.0  # placeholder, backfilled below
-        df_h["opponent_encoded"] = df_h["opponent_team"].apply(encode_opponent)
-        df_h["gw_number"]        = df_h["round"]
-
-        # ── Static features ───────────────────────────────────────
-        df_h["player_id"]     = pid
-        df_h["player_name"]   = f"{player['first_name']} {player['second_name']}"
-        df_h["position"]      = pos_name
-        df_h["team_name"]     = team_name
-        df_h["price"]         = price
-        df_h["player_status"] = status
-        df_h["is_home"]       = df_h["was_home"].astype(int)
-        df_h["target"]        = df_h["total_points"]
-        df_h["selected_pct"]  = selected_pct  # ownership % (current snapshot)
-
-        all_rows.append(df_h)
+        try:
+            df_h, gaps = _player_rows(player, history, team_map, pos_map, fixtures_df, counted)
+        except Exception as exc:     # one player's bad answer never stops the run: as a failed fetch
+            log.warning(f"FPL's history of player {pid} can't be used ({type(exc).__name__}: {exc})")
+            failed_ids.append(pid)
+            continue
+        if gaps and left_out is not None:
+            left_out[pid] = gaps
+        if not df_h.empty:
+            all_rows.append(df_h)
         time.sleep(0.05)
 
     log.info(f"Done. {len(all_rows)} players processed, {len(failed_ids)} fetches failed.")
@@ -724,6 +773,10 @@ def _meta_path() -> str:
 # were last fetched. A club is fetched when its fixture first counts and once more when FPL finishes it.
 META_FETCHED = "fetched_fixtures"
 PROVISIONAL, FINISHED = "provisional", "finished"
+# The meta's record of the players whose last fetch failed or left a match out: the next run that redoes the
+# projections fetches them again (their fixture is already marked as fetched, so nothing else would before the full
+# fetch).
+META_AGAIN = "fetch_again"
 
 
 def _read_meta() -> dict:
@@ -807,16 +860,18 @@ def _note_fetched(fixtures_df: pd.DataFrame | None, fetched: dict[int, str], ids
         _write_meta(**{META_FETCHED: {str(f): s for f, s in sorted(rec.items())}})
 
 
-def _refresh_static(df: pd.DataFrame, bootstrap: dict) -> pd.DataFrame:
-    """Today's name, position, club, price, status and ownership on cached rows (from bootstrap)."""
+def _refresh_static(df: pd.DataFrame, bootstrap: dict, fixtures_df: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Today's name, position, price, status and ownership on cached rows (from bootstrap), and the club each match was
+    played for (match_clubs; today's club without a fixture list)."""
     teams = {t["id"]: t["name"] for t in bootstrap["teams"]}
     pos = {t["id"]: t["singular_name"] for t in bootstrap["element_types"]}
     el = {p["id"]: p for p in bootstrap["elements"]}
     out = df[df["player_id"].isin(el)].copy()
     pid = out["player_id"]
+    clubs = match_clubs(out, fixtures_df) if _has_fixtures(fixtures_df) else pid.map(lambda i: el[i]["team"])
     out["player_name"] = pid.map(lambda i: f"{el[i]['first_name']} {el[i]['second_name']}")
     out["position"] = pid.map(lambda i: pos.get(el[i]["element_type"], "Unknown"))
-    out["team_name"] = pid.map(lambda i: teams.get(el[i]["team"], "Unknown"))
+    out["team_name"] = clubs.map(teams).fillna("Unknown")
     out["price"] = pid.map(lambda i: el[i]["now_cost"] / 10)
     out["player_status"] = pid.map(lambda i: el[i].get("status", "a"))
     out["selected_pct"] = pid.map(lambda i: float(str(el[i].get("selected_by_percent", "0") or "0").replace(",", "")))
@@ -831,21 +886,34 @@ def _counted_rows(df: pd.DataFrame, fixtures_df: pd.DataFrame | None) -> pd.Data
     return df[pd.to_numeric(df["fixture"], errors="coerce").isin(counted_fixture_ids(fixtures_df))]
 
 
+def _with_saved_rows(fresh: pd.DataFrame, cached_df: pd.DataFrame, bootstrap: dict, fixtures_df: pd.DataFrame | None,
+                     refetched: set, failed: Iterable[int], left_out: Iterable[int]) -> pd.DataFrame:
+    """The fetched rows and the saved ones that stay: everyone not fetched, a player whose fetch failed (so he doesn't
+    drop out of the data), and a match just left out that an earlier fetch had whole."""
+    replaced = set(refetched) - set(failed) - set(left_out)
+    saved = _refresh_static(cached_df[~cached_df["player_id"].isin(replaced)], bootstrap, fixtures_df)
+    full = pd.concat([saved, fresh], ignore_index=True)
+    return full.drop_duplicates(["player_id", "fixture"], keep="last") if left_out else full
+
+
 def update_history_incremental(cached_df: pd.DataFrame, bootstrap: dict, fixtures_df: pd.DataFrame | None,
-                               fetched: dict[int, str] | None = None) -> tuple[pd.DataFrame, int]:
+                               fetched: dict[int, str] | None = None, again: Iterable[int] = (),
+                               failed: list | None = None, left_out: dict | None = None) -> tuple[pd.DataFrame, int]:
     """Refetch the players of the clubs with a fixture due (_fixtures_due; fetched: _fetched_fixtures, by
-    default from the cache alone) and players new to the cache; keep everyone else's cached rows with today's
-    static fields. Returns (history, players fetched)."""
+    default from the cache alone), players new to the cache and those in `again` (META_AGAIN); keep everyone
+    else's cached rows with today's static fields. failed, left_out: filled as _fetch_fresh_history fills
+    them. Returns (history, players fetched)."""
     if fetched is None:
         fetched = _fetched_fixtures(None, cached_df, fixtures_df)
+    failed, left_out = [] if failed is None else failed, {} if left_out is None else left_out
     teams = _clubs_of(fixtures_df, _fixtures_due(fixtures_df, fetched))
-    cached_ids = set(cached_df["player_id"].unique())
-    refetch = {p["id"] for p in bootstrap["elements"] if p["team"] in teams or p["id"] not in cached_ids}
-    failed: list = []
-    fresh = _fetch_fresh_history(bootstrap, only_ids=refetch, backfill=False, failed=failed) if refetch else pd.DataFrame()
-    # A player whose fetch failed keeps his cached rows instead of dropping out of the data.
-    keep = _refresh_static(cached_df[~cached_df["player_id"].isin(refetch - set(failed))], bootstrap)
-    full = _counted_rows(pd.concat([keep, fresh], ignore_index=True), fixtures_df)
+    cached_ids, again = set(cached_df["player_id"].unique()), set(again)
+    refetch = {p["id"] for p in bootstrap["elements"]
+               if p["team"] in teams or p["id"] not in cached_ids or p["id"] in again}
+    fresh = (_fetch_fresh_history(bootstrap, only_ids=refetch, backfill=False, failed=failed, fixtures_df=fixtures_df,
+                                  left_out=left_out) if refetch else pd.DataFrame())
+    full = _counted_rows(_with_saved_rows(fresh, cached_df, bootstrap, fixtures_df, refetch, failed, left_out),
+                         fixtures_df)
     opp = build_opponent_strength_map(full)
     full["opp_strength"] = full["opponent_team"].map(opp).fillna(1.0)
     return full.sort_values(["player_id", "round"]).reset_index(drop=True), len(refetch)
@@ -884,24 +952,63 @@ def _latest_history_kickoff(df: pd.DataFrame):
 
 
 
+HISTORY_NAMES_SHOWN = 5   # a warning about players' histories names this many, then "and N more"
+
+
+def _history_warnings(bootstrap: dict, failed: list, left_out: dict) -> list[str]:
+    """What a history fetch couldn't use, in plain words for the run's warnings: one line for the matches left out, one
+    for the players whose history couldn't be fetched or used."""
+    names = {p["id"]: p.get("web_name") or p["second_name"] for p in bootstrap["elements"]}
+
+    def some(items: list[str]) -> str:
+        more = len(items) - HISTORY_NAMES_SHOWN
+        return ", ".join(items[:HISTORY_NAMES_SHOWN]) + (f" and {more} more" if more > 0 else "")
+    out = []
+    gaps = [f"{names[p]} {g}" for p, gs in left_out.items() for g in gs]
+    if gaps:
+        out.append(f"FPL's data has gaps, so {len(gaps)} match{'es are' if len(gaps) != 1 else ' is'} left out: "
+                   f"{some(gaps)}. Fetched again next time.")
+    if failed:
+        out.append(f"FPL gave no usable match history for {len(failed)} player{'s' if len(failed) != 1 else ''}: "
+                   f"{some([names[p] for p in failed])}. The matches saved before are used, and they're fetched again "
+                   "next time.")
+    return out
+
+
+def _check_regulars(bootstrap: dict, df: pd.DataFrame, failed: list) -> None:
+    """Stops the run, so the last projections stay, when a regular's fetch failed and none of his matches were saved
+    before: he'd be projected as if he had never played."""
+    gone = set(failed) - set(df["player_id"] if len(df) else ())
+    lost = [p.get("web_name") or p["second_name"] for p in bootstrap["elements"]
+            if p["id"] in gone and int(p.get("starts") or 0) >= REGULAR_STARTS]
+    if lost:
+        raise HistoryFetchError(f"no matches from FPL, and none saved, for {', '.join(lost)}")
+
+
 def build_player_history_df(bootstrap: dict,
                               max_players: int = None,
                               refresh: bool = False,
-                              fixtures_df: pd.DataFrame | None = None) -> pd.DataFrame:
+                              fixtures_df: pd.DataFrame | None = None,
+                              warnings: list | None = None) -> pd.DataFrame:
     """
-    Returns player history DataFrame with all engineered features.
+    Returns player history DataFrame with all engineered features. warnings: what FPL's answers lacked is
+    appended to it, in plain words (_history_warnings).
 
     Cache logic:
       1. --refresh, no cache, missing v5 columns, a cache from an earlier season, or a last full
          fetch older than FULL_REFRESH_DAYS: fetch everyone
       2. Otherwise refetch only the clubs with a newly counted fixture (finished_provisional or
          finished: fpl_season.counted_fixture_ids), once more when FPL marks a fixture fetched while
-         provisional finished (the meta's record, META_FETCHED), and new players, see
-         update_history_incremental; the rest keeps its cached rows with today's static fields. Either
-         way only the rows of counted fixtures are kept (never a match still in play).
+         provisional finished (the meta's record, META_FETCHED), new players, and players whose last
+         fetch failed or left a match out (META_AGAIN), see update_history_incremental; the rest keeps
+         its cached rows with today's static fields. Either way only the rows of counted fixtures are
+         kept (never a match still in play).
     """
     check_cache_staleness(CACHE_FILE, CACHE_MAX_AGE_DAYS)
     current_gw = fetch_current_gw(bootstrap)
+    failed: list = []
+    left_out: dict = {}
+    warnings = [] if warnings is None else warnings
 
     if not refresh and os.path.exists(CACHE_FILE):
         cached_df = pd.read_csv(CACHE_FILE)
@@ -914,11 +1021,15 @@ def build_player_history_df(bootstrap: dict,
         elif last_full is None or pd.Timestamp.now(tz="UTC") - last_full > pd.Timedelta(days=FULL_REFRESH_DAYS):
             log.info(f"♻️  Last full fetch {last_full} is over {FULL_REFRESH_DAYS} days old — refreshing everyone...")
         else:
-            fetched = _fetched_fixtures(_read_meta().get(META_FETCHED), cached_df, fixtures_df)
-            df, n = update_history_incremental(cached_df, bootstrap, fixtures_df, fetched)
+            meta = _read_meta()
+            fetched = _fetched_fixtures(meta.get(META_FETCHED), cached_df, fixtures_df)
+            df, n = update_history_incremental(cached_df, bootstrap, fixtures_df, fetched,
+                                               meta.get(META_AGAIN) or (), failed, left_out)
             if n:
                 df.to_csv(CACHE_FILE, index=False)
                 _note_fetched(fixtures_df, fetched, _fixtures_due(fixtures_df, fetched))
+                _write_meta(**{META_AGAIN: sorted({*failed, *left_out})})
+            warnings += _history_warnings(bootstrap, failed, left_out)
             log.info(f"💾 Incremental update (GW{current_gw}): fetched {n} players, {len(df)} rows")
             return df
     else:
@@ -927,21 +1038,24 @@ def build_player_history_df(bootstrap: dict,
             else "📡 No cache found — fetching from API..."
         )
 
-    failed: list = []
-    df = _fetch_fresh_history(bootstrap, max_players, failed=failed)
-    if failed and os.path.exists(CACHE_FILE):
-        # keep the cached rows of players whose fetch failed (same season only)
+    df = _fetch_fresh_history(bootstrap, max_players, failed=failed, fixtures_df=fixtures_df, left_out=left_out)
+    if (failed or left_out) and os.path.exists(CACHE_FILE):
+        # keep the cached rows that weren't fetched whole (same season only)
         try:
             cached_df = pd.read_csv(CACHE_FILE)
             if _cache_from_this_season(cached_df, bootstrap):
-                old = _refresh_static(cached_df[cached_df["player_id"].isin(failed)], bootstrap)
-                df = pd.concat([df, old], ignore_index=True).sort_values(["player_id", "round"]).reset_index(drop=True)
-                log.info(f"Kept cached rows for {old['player_id'].nunique()} players whose fetch failed")
+                everyone = {p["id"] for p in bootstrap["elements"]}
+                df = _with_saved_rows(df, cached_df, bootstrap, fixtures_df, everyone, failed, left_out)
+                df = df.sort_values(["player_id", "round"]).reset_index(drop=True)
+                log.info(f"Kept cached rows for {len({*failed, *left_out})} players not fetched whole")
         except Exception as exc:
             log.warning(f"Could not keep cached rows for failed fetches: {exc}")
+    _check_regulars(bootstrap, df, failed)
+    warnings += _history_warnings(bootstrap, failed, left_out)
     df = _counted_rows(df, fixtures_df)
     df.to_csv(CACHE_FILE, index=False)
     _mark_full_fetch()
+    _write_meta(**{META_AGAIN: sorted({*failed, *left_out})})
     if _has_fixtures(fixtures_df):
         _note_fetched(fixtures_df, {}, counted_fixture_ids(fixtures_df))   # everyone fetched: a fresh record
     log.info(f"💾 Cached → {CACHE_FILE}")

@@ -159,7 +159,7 @@ def run_pipeline() -> dict:
         inputs = {"error": f"{type(exc).__name__}: {exc}"}
         pipeline_warnings.append(f"No fingerprint of the projections' inputs: {exc}")
 
-    history_df = build_player_history_df(bootstrap, refresh=False, fixtures_df=fixtures_df)
+    history_df = build_player_history_df(bootstrap, refresh=False, fixtures_df=fixtures_df, warnings=pipeline_warnings)
     print(f"History rows: {len(history_df)}")
 
     models = train_models(history_df)

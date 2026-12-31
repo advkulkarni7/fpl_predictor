@@ -131,7 +131,8 @@ def test_news_returns_maps_date_to_gameweek():
     r = v2.news_returns(boot, next_gw=16, now=NOW)
     assert r[1]["return_gw"] == 17 and not r[1]["suspended"]   # deadline 26 Dec >= 27 Dec - 1 day
     assert r[2]["return_gw"] == 17 and r[2]["suspended"]
-    assert 3 not in r and 4 not in r                           # back by the next deadline / not flagged
+    assert r[3]["return_gw"] == 16                             # back for the next GW: he keeps his date (audit F05)
+    assert 4 not in r                                          # not flagged
 
 
 def test_news_return_gw_uses_own_team_match_date():
@@ -151,10 +152,12 @@ def test_news_return_gw_uses_own_team_match_date():
     r = v2.news_returns(boot, next_gw=16, now=NOW, fixtures_df=fx)
     assert r[1]["return_gw"] == 18
     assert r[2]["return_gw"] == 17
-    # loan player barred from facing his parent club: FPL's date is that game's date
+    # a loan player barred from facing his parent club, when nothing says which club that is: the date is the day he's
+    # back, at full chance as after a ban (audit F14; the club known: tests/test_audit_fix1.py)
     boot["elements"] = [{"id": 3, "team": 2, "status": "n", "web_name": "C",
                          "news": "Ineligible to face parent club - Expected back 27 Dec"}]
-    assert v2.news_returns(boot, next_gw=16, now=NOW, fixtures_df=fx)[3]["return_gw"] == 18
+    r = v2.news_returns(boot, next_gw=16, now=NOW, fixtures_df=fx)
+    assert r[3]["return_gw"] == 17 and r[3]["suspended"]
 
 
 def test_return_ramp():

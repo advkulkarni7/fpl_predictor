@@ -1,6 +1,6 @@
-"""Which FPL season a bootstrap belongs to, the one before it, and which of its fixtures count as played
-(standard library only, so the precompute workflow's "Is a run due?" step can use it before installing
-anything).
+"""Which FPL season a bootstrap belongs to, the one before it, which of its fixtures count as played, and the day
+FPL's news gives for a player's return (standard library only, so the precompute workflow's "Is a run due?" step
+can use it before installing anything).
 
 A season is named by its first GW's deadline year: 2026/27's GW1 deadline is in August 2026, so its
 prior season is "2025-26". fpl_model_v2 (prior-season data for v2) and the workflow's cache key for
@@ -8,12 +8,15 @@ those files both use prior_season().
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:   # for the annotation only: this module stays standard library when it runs
     import pandas as pd
+
+NEWS_DATE_RE = re.compile(r"(?:Expected back|until)\s+(\d{1,2})\s+([A-Z][a-z]{2})")
 
 
 def _yes(v) -> bool:
@@ -45,6 +48,22 @@ def finished_fixture_ids(fixtures: pd.DataFrame | Iterable[dict] | None) -> set[
     job fetches a club's history once more when one of its counted fixtures gets there."""
     rows = fixtures.to_dict("records") if hasattr(fixtures, "to_dict") else fixtures
     return {int(f["id"]) for f in rows or [] if _yes(f.get("finished"))}
+
+
+def match_clubs(history: pd.DataFrame, fixtures: pd.DataFrame) -> pd.Series:
+    """The club (FPL's team id) each history row was played for, from the match's two sides and whether he was at
+    home: a player who moved between two clubs keeps his old matches with his old club. Missing for a match that
+    fixtures doesn't have."""
+    fx = fixtures.set_index("id")
+    home = history["was_home"].astype(bool)
+    return history["fixture"].map(fx["team_h"]).where(home, history["fixture"].map(fx["team_a"]))
+
+
+def news_date(news: str | None) -> str | None:
+    """The day FPL's news gives for a player's return, as '2 Jan' ('Thigh injury - Expected back 2 Jan', 'Suspended
+    until 2 Jan'); None when it gives none."""
+    m = NEWS_DATE_RE.search(news or "")
+    return f"{int(m[1])} {m[2]}" if m else None
 
 
 def prior_season(first_deadline: str) -> str:

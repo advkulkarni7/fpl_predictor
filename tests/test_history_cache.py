@@ -45,7 +45,8 @@ def test_incremental_update_fetches_only_clubs_that_played(monkeypatch):
     assert n == 3
     assert full[full.player_id == 1]["round"].tolist() == [1, 2, 3]
     assert full[full.player_id == 4]["round"].tolist() == [1, 2]       # club C didn't play: cached rows
-    assert set(full[full.player_id == 3]["team_name"]) == {"C"}         # today's club on cached rows
+    # the club each cached match was played for (fixtures 1 and 2: A v C, against C), not today's (audit F07)
+    assert set(full[full.player_id == 3]["team_name"]) == {"A"}
 
 
 def test_cache_from_an_earlier_season_is_not_reused():
@@ -120,7 +121,7 @@ def test_everyone_refetched_when_the_last_full_fetch_is_a_week_old(monkeypatch, 
     monkeypatch.setattr(p1, "fetch_current_gw", lambda b: 2)
     fx = pd.DataFrame({"id": [1, 2], "event": [1, 2], "finished": [True, True],
                        "kickoff_time": ["2026-09-01T15:00:00Z", "2026-09-02T15:00:00Z"],
-                       "team_h": [1, 1], "team_a": [3, 2]})
+                       "team_h": [1, 1], "team_a": [3, 3]})      # against C, as every row of history() is
     b = boot()
     p1.build_player_history_df(b, fixtures_df=fx)      # no cache: full fetch, meta written
     assert sorted(calls) == [1, 2, 3, 4]

@@ -6,7 +6,8 @@ never created (1-2 a day, none failed). So the workflow is scheduled hourly and 
   run if  there is no readable data/pipeline_meta.json
       or  a deadline has passed since the projections were made (FPL's current GW is past theirs)
       or  something they're made from changed since (projection_inputs: player prices, player status or
-          chance of playing, fixtures newly counted as played), or they recorded no fingerprint of it yet
+          chance of playing, fixtures newly counted as played, a return date in FPL's news, a fixture's GW or
+          kick-off, a player's club, a club's penalty takers), or they recorded no fingerprint of it yet
       or  the next deadline is within PRE_DEADLINE_HOURS and they are older than MIN_GAP_HOURS
       or  they are older than MAX_AGE_HOURS (the backstop)
   a manual run (FORCE=true) always runs.

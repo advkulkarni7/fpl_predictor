@@ -647,8 +647,11 @@ After the minutes change, v2 alone ranks midfielders better than the old model (
 
 ## Return dates from FPL news (live only, cannot be backtested)
 
-**What it does.** Flagged players whose FPL news says "Expected back DD Mon" or "Suspended until DD Mon", with a date after the next deadline, get a return GW: the first GW whose deadline is on or after the date minus a day.
+**What it does.** Flagged players whose FPL news says "Expected back DD Mon" or "Suspended until DD Mon" get a return GW: the first GW in which their own club plays on or after that day.
 - **Chance of playing:** 0 before the return GW. Suspensions: 100% from the return GW. Injuries: 50% in the return GW, 75% the week after, then 100%.
+- **Due back for the next GW** (changed on 31 Dec 2026, audit F05): he keeps his date. FPL's own chance of playing stands for that GW as it is, and the steps go on from the week after. Before, his date was dropped the moment the deadline before it passed, and his role with it: Saka ("Expected back 2 Jan") read 1.1 points over GW19-26 instead of 33.7.
+- **"Ineligible to face parent club"** (changed on 31 Dec 2026, audit F14): a loan player misses only his club's matches against his parent club and is at 100% for the rest. FPL's news doesn't name that club, and its date is sometimes the day of that match (Garnacho, "21 Dec", against Chelsea that day) and sometimes of the next one (Grealish and Marmoush). So the parent is the club he was at before, this season or last, that his club meets in one of those two matches. When none fits, the date is the day he's back, at 100% as after a ban. Before, a day was added to every such date, so Marmoush also missed his next match.
+- **A date that has passed while FPL still flags him** isn't used: FPL's chance stands for the next GW, and after it he has the low start chance of someone who has missed weeks. Checked on 31 Dec with Saka's news set to "Expected back 28 Dec": 0-2% to start and 1.1 to 1.6 points over GW19-26, whether FPL gives him 0%, 50% or 75%. No player was in that state that day (on the Later list in docs/PLAN.md).
 - **Role on return:** minutes features come from the matches before the absence. The trailing zero-minute run is dropped, because the new streak feature would otherwise wipe out a regular's role.
 - **Scale:** the same per-week chance goes into the actual-points rescale for weeks 2–8.
 - **Recorded:** the list of adjusted players goes into `pipeline_meta.json` as `model_v2.news_returns`.
