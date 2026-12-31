@@ -121,10 +121,11 @@ def _points(row: pd.Series, col: str) -> float:
     return 0.0 if v is None or pd.isna(v) else float(v)
 
 
-# Under Transfers' "Single moves" (audit A4-03): its figures are tm.single_moves' best-XI gains, not the players' own
-# projections that Why this transfer lists
-SINGLE_MOVES_NOTE = (f"Next GW and {tm.HORIZON_GWS} GWs are what the move adds to your best XI, so a week he'd sit on "
-                     "your bench adds nothing (Why this transfer lists each player's own projected points).")
+def single_moves_note(weeks: int = tm.HORIZON_GWS) -> str:
+    """Under Transfers' "Single moves" (audit A4-03): its figures are tm.single_moves' best-XI gains, not the players'
+    own projections that Why this transfer lists."""
+    return (f"Next GW and {weeks} GWs are what the move adds to your best XI, so a week he'd sit on "
+            "your bench adds nothing (Why this transfer lists each player's own projected points).")
 
 
 PLAN_TOTALS_STARTS = ("Use now", "Roll", "Wildcard now")   # planner.transfer_call's totals line starts with a plan's name

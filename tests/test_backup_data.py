@@ -67,8 +67,8 @@ def test_every_page_works_on_backup_model_files(tmp_path, monkeypatch, fresh_str
         if page == "Home":
             assert "CHECK AFTER UPDATE" in text
         if page == "Transfer Planner":
-            # gains over the plan's 6 GWs cover 6 weeks, so they differ from the next-GW gain (the best single move,
-            # in "Other moves the maths scored")
-            singles = next(d.value for d in at.dataframe if {"Next GW", "6 GWs"} <= set(d.value.columns))
+            # gains over the plan's weeks cover the backup model's 5, so they differ from the next-GW gain (the best
+            # single move, in "Other moves the maths scored")
+            singles = next(d.value for d in at.dataframe if {"Next GW", "5 GWs"} <= set(d.value.columns))
             top = singles.iloc[0]
-            assert top["Next GW"] != top["6 GWs"], dict(top)
+            assert top["Next GW"] != top["5 GWs"], dict(top)

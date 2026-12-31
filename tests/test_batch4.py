@@ -71,11 +71,11 @@ def test_homes_card_test_compares_the_whole_card():
 # ── A4-03: Single moves say their figures are the gain to your best XI ────────────────────────────
 
 def test_single_moves_say_they_count_the_gain_to_your_best_xi():
-    note = tv.SINGLE_MOVES_NOTE
+    note = tv.single_moves_note()
     assert "best XI" in note and "bench adds nothing" in note and "Why this transfer" in note
-    assert f"{tm.HORIZON_GWS} GWs" in note
+    assert f"{tm.HORIZON_GWS} GWs" in note and "5 GWs" in tv.single_moves_note(5)
     title = SRC.index("<div class='fl-card-title'>Single moves</div>")
-    assert "transfer_view.SINGLE_MOVES_NOTE" in SRC[title:title + 300]
+    assert "transfer_view.single_moves_note(PLAN_GWS)" in SRC[title:title + 300]
 
 
 # ── A4-04: one rounding, at display ───────────────────────────────────────────────────────────────

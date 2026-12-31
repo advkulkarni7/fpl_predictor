@@ -2349,13 +2349,13 @@ def plan_key(*parts) -> str:
 
 
 def make_week_plan(my_team_df: pd.DataFrame, others_df: pd.DataFrame, bank_balance: float,
-                   free_transfers: int, chip_info_json: str, next_gw: int, use_chips: bool,
+                   free_transfers: int, chip_info_json: str, next_gw: int, main_model: bool,
                    chip_plan: dict | None) -> dict | None:
     """planner.plan_team, None if it fails."""
     import pulp
     try:
         return planner.plan_team(my_team_df, others_df, float(bank_balance), int(free_transfers),
-                                 json.loads(chip_info_json or "{}"), chip_plan, int(next_gw), use_chips)
+                                 json.loads(chip_info_json or "{}"), chip_plan, int(next_gw), main_model)
     except (ValueError, KeyError, TypeError, IndexError, pulp.PulpError) as e:
         logging.getLogger(__name__).warning(f"Week-by-week plan failed: {e}")
         return None
@@ -3278,15 +3278,16 @@ others = _with_short_names(others)
 enriched_df = tm.add_value_columns(enriched_df)
 my_team = tm.add_value_columns(my_team)
 others = tm.add_value_columns(others)
-# the label of a player's points over the plan's weeks: the weeks pts_horizon sums (tm.HORIZON_GWS; the backup model has
-# 5: audit A14-07, its "6-GW pts" summed 5)
-HORIZON_PTS = f"{len(tm.point_columns(enriched_df))}-GW pts"
+# the weeks every multi-week figure covers: the plan's (tm.HORIZON_GWS), or as many as the data has (the backup model has
+# 5: audit A14-07 and F03, its "6-GW pts" summed 5 and "over 6 GWs" stood beside "over 5 GWs")
+PLAN_GWS = len(tm.point_columns(enriched_df))
+HORIZON_PTS = f"{PLAN_GWS}-GW pts"
 # Players' tables: points and points per £M to one decimal, as on the rest of the app (audit A4-04, A10-02)
 ONE_DECIMAL_POINTS = {c: st.column_config.NumberColumn(format="%.1f") for c in ("xPts", HORIZON_PTS, "pts/£M")}
 # the data job's fixture run (avg difficulty, Run, blanks, doubles) covers its own window, FIXTURE_LOOKAHEAD weeks
 FIXTURE_WINDOW_NOTE = (f"Avg difficulty, Run, blanks and doubles cover the next {FIXTURE_LOOKAHEAD} GWs (the data's "
-                       f"fixture window); points and value cover the plan's {tm.HORIZON_GWS}.")
-VALUE_HELP = (f"Value = projected points over the next {tm.HORIZON_GWS} GWs per £m. Value lists leave out players "
+                       f"fixture window); points and value cover the plan's {PLAN_GWS}.")
+VALUE_HELP = (f"Value = projected points over the next {PLAN_GWS} GWs per £m. Value lists leave out players "
               f"under a {tm.VALUE_MIN_START:.0%} average chance of starting and players you own.")
 if isinstance(xi_result, dict):
     xi_result = {k: (_with_short_names(v) if isinstance(v, pd.DataFrame)
@@ -3341,7 +3342,7 @@ chip_plan = cached_chip_plan(
 )
 # On the backup model (v2 failed) the plan is shown on My Squad but not acted on: its noisier
 # numbers inflate chip gains (Free Hit most), and a chip can't be undone. No PLAY call, no 3x captain,
-# transfer advice without chip weeks, until the next update brings v2 back.
+# transfer advice without chip weeks or hits (planner.plan_team), until the next update brings v2 back.
 if chip_plan and ON_BACKUP_MODEL:
     chip_plan = {**chip_plan, "this_gw": None, "backup": True}
 
@@ -3361,7 +3362,7 @@ HEADER_SLOT.markdown(team_header(team_id_input, header_projection()), unsafe_all
 # The week-by-week plan (transfers, rolls, hits, chips) takes 5-10 s the first time: Home, the Transfer
 # Planner and Use Chips make it, once per team and data version, and all three show the same stored plan
 # (the AI Analyst reads it when it has been made). A placeholder shows while it works; no quicker answer
-# comes first. Chips play only in chip_planner's weeks; none on the backup model.
+# comes first. Chips play only in chip_planner's weeks; no chip and no hit on the backup model.
 PLAN_PAGES = ("Home", "Transfer Planner", "Use Chips")
 
 
@@ -3714,7 +3715,7 @@ if page == "Home":
     if chip_plan and chip_plan.get("backup"):
         _chip_label  = f"Chips (expire after GW{chip_plan['expires_gw']})"
         _chip_action = "CHECK AFTER UPDATE"
-        _chip_sub    = "Today's projections are from the backup model; the chip plan returns with the next update"
+        _chip_sub    = ui_html.BACKUP_CHIPS_TEXT
         _chip_color  = "#FFB98A"
     elif chip_plan and chip_plan.get("plan"):
         # Plan FH / BB / TC across the GWs left before they expire (one per GW).
@@ -4746,7 +4747,7 @@ elif page == "Fixture Planner":
     st.divider()
 
     render_section_header("Top Transfer Targets by Fixture Run")
-    caption((f"Most projected points over the next {tm.HORIZON_GWS} GWs, players likely to start. "
+    caption((f"Most projected points over the next {PLAN_GWS} GWs, players likely to start. "
                                     + VALUE_HELP + " " + FIXTURE_WINDOW_NOTE))
 
     pos_tab = st.tabs([tm.POS_SHORT[p] for p in tm.POS])     # FPL's short names: one line on a phone
@@ -4818,9 +4819,9 @@ elif page == "Transfer Planner":
                     + ui_html.identity_html(picture_of(_fp_id, 44), str(_focus), str(_fr.get("team_name", "")),
                                             f"Sells for \u00a3{_fp_sell:.1f}M \u00b7 up to \u00a3{_fp_sell + float(bank_balance):.1f}M "
                                             f"with your bank \u00b7 {float(_fr.get('pts_horizon', 0) or 0):.1f} pts over "
-                                            f"{tm.HORIZON_GWS} GWs", LOGO_BY_CLUB.get(str(_fr.get("team_name", "")), ""))
+                                            f"{PLAN_GWS} GWs", LOGO_BY_CLUB.get(str(_fr.get("team_name", "")), ""))
                     + f"<div class='fl-card-title'>The best replacements: your best XI's points, next GW and over "
-                      f"{tm.HORIZON_GWS} GWs</div>", unsafe_allow_html=True)
+                      f"{PLAN_GWS} GWs</div>", unsafe_allow_html=True)
                 _reps = tm.replacements_for(_singles, _fp_id, n=FOCUS_REPLACEMENTS)
                 if _reps.empty:
                     caption("No replacement fits your bank and the 3-a-club rule.")
@@ -4836,7 +4837,7 @@ elif page == "Transfer Planner":
                             picture_of(_rep.in_id), str(_rep.in_name), str(_rep.in_team),
                             f"\u00a3{float(_rep.in_price):.1f}M ({ui_html.money_delta(float(_rep.cost))}) \u00b7 "
                             f"{ui_html.signed(float(_rep.gain_next), 1)} pts next GW \u00b7 {ui_html.signed(float(_rep.gain_horizon), 1)} "
-                            f"over {tm.HORIZON_GWS} GWs \u00b7 {start_text_of(_rep.in_id)} \u00b7 "
+                            f"over {PLAN_GWS} GWs \u00b7 {start_text_of(_rep.in_id)} \u00b7 "
                             + ", ".join(team_view.fixture_text(_fx[g]) for g in _fx),
                             LOGO_BY_CLUB.get(str(_rep.in_team), "")), unsafe_allow_html=True)
                         st.button("Selected" if _sel else "Select", key=f"focus_sel_{_k}_{_rep.in_name}",
@@ -4863,13 +4864,13 @@ elif page == "Transfer Planner":
     _cards = transfer_view.plan_cards(week_plan, PLAYER_NAMES)
     _view_key, _view_plan = transfer_view.shown_plan(week_plan, st.session_state.get("tp_plan_view"))
     if _cards:
-        st.markdown(f"<div class='fl-card-title'>The plans over the next {planner.HORIZON} GWs</div>",
+        st.markdown(f"<div class='fl-card-title'>The plans over the next {PLAN_GWS} GWs</div>",
                     unsafe_allow_html=True)
         with st.container(horizontal=True, key="fl_tp_plans"):
             for _c in _cards:
                 with st.container(key=f"fl_tp_plan_{_c.key}"):
-                    st.markdown(ui_html.plan_card_html(_c.title, _c.first_line, _c.total, _c.gap, _c.chosen, _c.note),
-                                unsafe_allow_html=True)
+                    st.markdown(ui_html.plan_card_html(_c.title, _c.first_line, _c.total, _c.gap, _c.chosen, _c.note,
+                                                       PLAN_GWS), unsafe_allow_html=True)
                     if len(_cards) > 1 and _c.key != _view_key:
                         st.button("See its weeks", key=f"tp_view_{_c.key}", on_click=_show_weeks, args=(_c.key,))
     else:
@@ -4883,9 +4884,9 @@ elif page == "Transfer Planner":
         _calls = transfer_view.close_calls(cached_singles(my_team, others, float(bank_balance), _freed), _moves, _left)
         if _calls:
             st.markdown("<div class='fpl-card fl-card'><div class='fl-card-title'>Close calls</div><ul class='fl-list'>"
-                        + "".join(f"<li>{_safe_text(ui_html.close_call_text(PLAYER_NAMES.get(c['in'], str(c['in'])), PLAYER_NAMES.get(c['alt'], str(c['alt'])), c['pts_gap'], c['price_gap']))}</li>"
+                        + "".join(f"<li>{_safe_text(ui_html.close_call_text(PLAYER_NAMES.get(c['in'], str(c['in'])), PLAYER_NAMES.get(c['alt'], str(c['alt'])), c['pts_gap'], c['price_gap'], PLAN_GWS))}</li>"
                                   for c in _calls)
-                        + f"</ul><div class='fl-small'>Within {planner.NEAR_TIE_PTS:g} pts over {planner.HORIZON} GWs: "
+                        + f"</ul><div class='fl-small'>Within {planner.NEAR_TIE_PTS:g} pts over {PLAN_GWS} GWs: "
                           "closer than the projections can tell apart. The plan keeps its pick.</div></div>",
                         unsafe_allow_html=True)
         _gw_cols = planner.week_columns(pd.concat([my_team, others]), NEXT_GW)
@@ -4916,12 +4917,12 @@ elif page == "Transfer Planner":
             caption("No single move fits your bank and the 3-a-club rule.")
         else:
             st.markdown("<div class='fl-card-title'>Single moves</div><div class='fl-line'>"
-                        f"{_safe_text(ui_html.nowrap_units(transfer_view.SINGLE_MOVES_NOTE))}</div>",
+                        f"{_safe_text(ui_html.nowrap_units(transfer_view.single_moves_note(PLAN_GWS)))}</div>",
                         unsafe_allow_html=True)
             show_table(_ok.sort_values(["gain_horizon", "gain_next"], ascending=False, kind="stable").head(OTHER_MOVES)
                        .assign(Move=lambda d: d["out_name"] + " \u2192 " + d["in_name"])[
                            ["Move", "cost", "gain_next", "gain_horizon"]].rename(columns={
-                               "cost": "Cost \u00a3M", "gain_next": "Next GW", "gain_horizon": f"{tm.HORIZON_GWS} GWs"}),
+                               "cost": "Cost \u00a3M", "gain_next": "Next GW", "gain_horizon": f"{PLAN_GWS} GWs"}),
                        hide_index=True, width="stretch",
                        column_config={"Move": st.column_config.TextColumn(width="large")})
         _pairs = topts.get("pairs")
@@ -4930,16 +4931,16 @@ elif page == "Transfer Planner":
             show_table(_pairs.head(OTHER_PAIRS).assign(hit=lambda d: -d["hit"])[
                            ["moves", "cost", "gain_next", "hit", "net_next", "net_horizon"]].rename(columns={
                                "moves": "Moves", "cost": "Cost \u00a3M", "gain_next": "Next GW", "hit": "Hit",
-                               "net_next": "Next GW after hit", "net_horizon": f"{tm.HORIZON_GWS} GWs after hit"}),
+                               "net_next": "Next GW after hit", "net_horizon": f"{PLAN_GWS} GWs after hit"}),
                        hide_index=True, width="stretch",
                        column_config={"Moves": st.column_config.TextColumn(width="large")})
-        if int(free_transfers) < 2:
+        if int(free_transfers) < 2 and not ON_BACKUP_MODEL:     # no hit on the backup model's rougher figures (audit F03)
             _hits = topts.get("hits") or {}
             _ho = _hits.get("options")
             _ho = _ho if isinstance(_ho, pd.DataFrame) else pd.DataFrame()
-            _free_desc = ui_html.free_option_text(_hits, int(free_transfers))
+            _free_desc = ui_html.free_option_text(_hits, int(free_transfers), PLAN_GWS)
             if _ho.empty:
-                caption(f"No move worth a hit: none beats {_free_desc}, next GW or over {tm.HORIZON_GWS} GWs, "
+                caption(f"No move worth a hit: none beats {_free_desc}, next GW or over {PLAN_GWS} GWs, "
                            "after the hit.")
             else:
                 st.markdown(f"<div class='fl-card-title'>Moves worth a hit</div><div class='fl-line'>They beat "
@@ -4948,7 +4949,7 @@ elif page == "Transfer Planner":
                 show_table(_ho.assign(hit=lambda d: -d["hit"])[
                                ["moves", "hit", "net_next", "net_horizon", "cost"]].rename(columns={
                                    "moves": "Moves", "hit": "Hit", "net_next": "Next GW after hit",
-                                   "net_horizon": f"{tm.HORIZON_GWS} GWs after hit", "cost": "Cost \u00a3M"}),
+                                   "net_horizon": f"{PLAN_GWS} GWs after hit", "cost": "Cost \u00a3M"}),
                            hide_index=True, width="stretch",
                            column_config={"Moves": st.column_config.TextColumn(width="large")})
 
@@ -5252,7 +5253,7 @@ elif page == "Scout":
                     "value_index": ":.1f",
                 },
                 labels={"price": "Price (£M)", "xpts_val": "xPts", "pts_horizon": HORIZON_PTS,
-                        "value_index": f"pts/£M ({tm.HORIZON_GWS} GWs)"},
+                        "value_index": f"pts/£M ({PLAN_GWS} GWs)"},
                 color_discrete_map=POSITION_COLOR_MAP,
             )
 
@@ -5342,7 +5343,7 @@ elif page == "Scout":
                         else start_text(row.get("start_next"))
                     )
                     rank_tag = f"#{i}"
-                    subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('pts_horizon', 0.0)):.1f} pts in {tm.HORIZON_GWS} GWs{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
+                    subtitle = f"{row['position']} | £{float(row['price']):.1f}M | {float(row.get('pts_horizon', 0.0)):.1f} pts in {PLAN_GWS} GWs{_price_tag(float(row.get('predicted_price_change', 0) or 0))}"
                     st.markdown(html_one_line(
                         f"""
                         <div class='fpl-card'>
@@ -5438,7 +5439,7 @@ elif page == "Scout":
                 )
 
             # Side by side, each figure in its own units; ✓ marks the better one (tm.compare_players)
-            _cmp_rows, _cmp_facts = tm.compare_players(p1, p2)
+            _cmp_rows, _cmp_facts = tm.compare_players(p1, p2, PLAN_GWS)
             _mark = lambda r, side: r[side] + (" \u2713" if r["better"] == side else "")
             show_table(pd.DataFrame([{"": r["label"], p1_name: _mark(r, "a"), p2_name: _mark(r, "b")}
                                        for r in _cmp_rows]), hide_index=True, width="stretch")
@@ -5467,7 +5468,7 @@ elif page == "Scout":
             if _cmp_facts:
                 render_decision_banner(title="Comparison", primary_action=_cmp_facts[0], reasons=_cmp_facts[1:])
             else:
-                caption(f"{p1_name} and {p2_name} are level on points and points per £m over {tm.HORIZON_GWS} GWs.")
+                caption(f"{p1_name} and {p2_name} are level on points and points per £m over {PLAN_GWS} GWs.")
 
     with tab_table:
         disp_cols = ["team_id","player_name","team_name","position","price"]
@@ -5492,7 +5493,7 @@ elif page == "Scout":
             column_config={
                 **PICTURE_CONFIG,
                 **ONE_DECIMAL_POINTS,
-                "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw=f"each of the next {tm.HORIZON_GWS} GWs")),
+                "Starts": st.column_config.NumberColumn(format="percent", help=START_HELP.format(gw=f"each of the next {PLAN_GWS} GWs")),
                 **({_top1k_col: st.column_config.NumberColumn(     # a number, so the column sorts by it
                     format="%.1f%%", help=f"The share of the top 1,000 managers who own him in GW{int(TOP1K['gw'])}")}
                    if _top1k_col else {}),
@@ -5699,7 +5700,7 @@ elif page == "Season Tracker":
                 caption(
                     f"Projections made 4 GWs ahead ({_track_p4['gw'].nunique()} GW checked), order match: "
                     + ", ".join(f"{p} {v:.2f} (usually {a:.2f})" for p, v, a in zip(_pos_order, _p4, _p4_avg) if v == v)
-                    + f". These feed the {tm.HORIZON_GWS}-GW transfer gains."
+                    + f". These feed the {PLAN_GWS}-GW transfer gains."
                 )
 
         # ── Free Hit record: each Free Hit you played, looked back on ─────────
@@ -6112,7 +6113,7 @@ elif page == "AI Analyst":
             _cap, _vc = _cap_xi.get("captain"), _cap_xi.get("vice_captain")
             _calls = {"transfer": _trec,
                       "move": planner.first_week_line(week_plan, PLAYER_NAMES) if week_plan else "",
-                      "why": _treasons[0] if _treasons else "",
+                      "why": _treasons[0] if _treasons else "", "note": planner.BACKUP_NOTE if ON_BACKUP_MODEL else "",
                       "move_ids": [x for move in (_first.moves if _first else []) for x in move],
                       # Home's captain line (captain_gap): the armband's expected gain, not the captain score
                       "captain": (f"{_cap['player_name']} ({_xpts(_cap):.2f} xPts in GW{NEXT_GW})"

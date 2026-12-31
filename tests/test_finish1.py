@@ -58,8 +58,8 @@ def _full_search(pls, let_go, quick_path, solve):
     quick = [(pl, p) for pl in pls if (p := solve(pl, "quick")) is not None]
     for _, p in quick:
         p.precise = p.precise or p.bound - p.objective <= planner.GAP_ABS
-    groups = [[x for x in quick if (x[0] in let_go) == grp] for grp in (False, True)] \
-        + [[x for x in quick if (c in x[0]) == has] for c in FT for has in (True, False)]
+    keys = [planner.placement_groups(pl, let_go) for pl, _ in quick]
+    groups = [[x for x, k in zip(quick, keys) if g in k] for g in dict.fromkeys(g for k in keys for g in k)]
     again = []
     for rows in groups:
         top = max((p.objective for _, p in rows), default=float("inf"))
@@ -80,7 +80,7 @@ def _run(inst, monkeypatch, full: bool):
     if full:
         monkeypatch.setattr(planner.PlacementSearch, "run",
                             lambda self: _full_search(self.pls, [self.pls[i] for i in range(len(self.pls))
-                                                                 if ("let_go", True) in self.keys[i]],
+                                                                 if planner.PLAYED not in self.keys[i]],
                                                       self.quick, self.solve))
     out = planner.best_chip_placement(None, None, 0.0, 1, {c: 19 for c in CHIPS}, 17, {}, inst["placements"], None,
                                       inst["let_go"])

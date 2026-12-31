@@ -498,12 +498,13 @@ def captain_gain(xi: pd.DataFrame, col: str = "expected_pts", mult: int = 2) -> 
     return str(xi.loc[top2.index[1], "player_name"]), round((int(mult) - 1) * lead, 1), lead, unit
 
 
-# Scout's two-player compare: (label, column, format, which is better). Each figure in its own units.
+# Scout's two-player compare: (label, column, format, which is better). Each figure in its own units; {weeks}: the
+# weeks the multi-week figures cover.
 COMPARE_ROWS = [
     ("Projected points next GW", "expected_pts", "{:.2f}", "higher"),
-    (f"Points over {HORIZON_GWS} GWs", "pts_horizon", "{:.1f}", "higher"),
+    ("Points over {weeks} GWs", "pts_horizon", "{:.1f}", "higher"),
     ("Price", "price", "£{:.1f}M", "lower"),
-    (f"Points per £m, {HORIZON_GWS} GWs", "value_horizon", "{:.2f}", "higher"),
+    ("Points per £m, {weeks} GWs", "value_horizon", "{:.2f}", "higher"),
     # the data job's fixture run covers its own window (FIXTURE_WINDOW_GWS), not the horizon
     (f"Avg fixture difficulty, next {FIXTURE_WINDOW_GWS} GWs", "avg_difficulty", "{:.2f}", "lower"),
     (f"Blank GWs, next {FIXTURE_WINDOW_GWS}", "blank_gws", "{:.0f}", "lower"),
@@ -511,19 +512,19 @@ COMPARE_ROWS = [
 ]
 
 
-def compare_players(a: pd.Series, b: pd.Series) -> tuple[list[dict], list[str]]:
+def compare_players(a: pd.Series, b: pd.Series, weeks: int = HORIZON_GWS) -> tuple[list[dict], list[str]]:
     """(rows [{"label", "a", "b", "better": "a"/"b"/None}], facts): two players side by side, each
-    figure in its own units, and plain facts on points and points per £m over the horizon (no blend, no %)."""
+    figure in its own units, and plain facts on points and points per £m over the horizon (weeks; no blend, no %)."""
     rows = []
     for label, col, fmt, better in COMPARE_ROWS:
         va, vb = pd.to_numeric(a.get(col), errors="coerce"), pd.to_numeric(b.get(col), errors="coerce")
         if pd.isna(va) or pd.isna(vb):
             continue
         win = None if va == vb else ("a" if (va > vb) == (better == "higher") else "b")
-        rows.append({"label": label, "a": fmt.format(va), "b": fmt.format(vb), "better": win})
+        rows.append({"label": label.format(weeks=weeks), "a": fmt.format(va), "b": fmt.format(vb), "better": win})
     facts = []
-    for col, what, dp in (("pts_horizon", f"points over {HORIZON_GWS} GWs", 1),
-                          ("value_horizon", f"points per £m over {HORIZON_GWS} GWs", 2)):
+    for col, what, dp in (("pts_horizon", f"points over {weeks} GWs", 1),
+                          ("value_horizon", f"points per £m over {weeks} GWs", 2)):
         va, vb = float(a.get(col, 0) or 0), float(b.get(col, 0) or 0)
         if round(va - vb, dp) != 0:
             lead, gap = (a, va - vb) if va > vb else (b, vb - va)

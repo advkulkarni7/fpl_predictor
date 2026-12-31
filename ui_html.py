@@ -358,14 +358,14 @@ def autosub_help_text(auto: float, total: float | None = None) -> str:
     return f"{xi_pts:.1f} from your best XI plus {rest:.1f} {AUTOSUB_RULE_TEXT}"
 
 
-def free_option_text(hits: dict, free_transfers: int) -> str:
+def free_option_text(hits: dict, free_transfers: int, weeks: int = HORIZON_GWS) -> str:
     """What a hit has to beat, each figure beside the move it belongs to (tm.hit_options): the best free
-    move, or the two best when the best next GW and the best over the horizon are different moves."""
+    move, or the two best when the best next GW and the best over the horizon (weeks) are different moves."""
     nxt, five = hits.get("free_next_move"), hits.get("free_horizon_move")
     if int(free_transfers) <= 0 or not (nxt or five):
         return "doing nothing"
     g_next = f"{signed(hits.get('free_next', 0))} pts next GW"
-    g_five = f"{signed(hits.get('free_horizon', 0))} over {HORIZON_GWS} GWs"
+    g_five = f"{signed(hits.get('free_horizon', 0))} over {weeks} GWs"
     if nxt == five:
         return f"your best free move, {nxt}: {g_next}, {g_five}"
     return f"your best free moves: {nxt}, {g_next}; {five}, {g_five}"
@@ -546,8 +546,9 @@ def plan_gap_text(gap: float) -> str:
     return "level with the chosen plan" if round(float(gap), 1) == 0 else f"{signed(gap)}\u00a0pts vs the chosen plan"
 
 
-def plan_card_html(title: str, first_line: str, total: float, gap: float, chosen: bool, note: str = "") -> str:
-    """One plan the planner solved: its name, its total over the horizon (hits taken off), what it does next GW, and
+def plan_card_html(title: str, first_line: str, total: float, gap: float, chosen: bool, note: str = "",
+                   weeks: int = HORIZON_GWS) -> str:
+    """One plan the planner solved: its name, its total over its weeks (hits taken off), what it does next GW, and
     'Chosen' or its gap to the chosen plan (an ⓘ says why a plan with more points wasn't chosen)."""
     vs = plan_gap_text(gap)
     tag = ("<span class='fl-pill fl-chosen'>Chosen</span>" if chosen else
@@ -556,7 +557,7 @@ def plan_card_html(title: str, first_line: str, total: float, gap: float, chosen
     return (f"<div class='fpl-card fl-card fl-plan{' fl-plan-chosen' if chosen else ''}'><div class='fl-plan-head'>"
             f"<span class='fl-card-title'>{safe_text(title)}</span>{tag}</div>"
             f"<div class='fl-big'>{float(total):.1f}\u00a0pts</div>"
-            f"<div class='fl-small'>over {HORIZON_GWS}\u00a0GWs, hits taken off</div>"
+            f"<div class='fl-small'>over {weeks}\u00a0GWs, hits taken off</div>"
             f"<div class='fl-line'>{safe_text(first_line)}</div></div>")
 
 
@@ -582,13 +583,13 @@ SAME_POINTS = 0.05     # a gap that rounds to 0.0 reads "the same projected poin
 SAME_PRICE = 0.05      # a price gap under £0.05M reads "the same price" (FPL prices step by £0.1M)
 
 
-def close_call_text(chosen: str, alt: str, pts_gap: float, price_gap: float) -> str:
+def close_call_text(chosen: str, alt: str, pts_gap: float, price_gap: float, weeks: int = HORIZON_GWS) -> str:
     """'Jackson or Calvert-Lewin: the same projected points over 6 GWs; Calvert-Lewin is £0.7M cheaper.' The gaps
-    are the alternative's less the chosen player's (points over the horizon, price in £m)."""
+    are the alternative's less the chosen player's (points over the plan's weeks, price in £m)."""
     if abs(pts_gap) < SAME_POINTS:
-        pts = f"the same projected points over {HORIZON_GWS} GWs"
+        pts = f"the same projected points over {weeks} GWs"
     else:
-        pts = f"{alt} {abs(pts_gap):.1f}\u00a0pts {'ahead' if pts_gap > 0 else 'behind'} over {HORIZON_GWS}\u00a0GWs"
+        pts = f"{alt} {abs(pts_gap):.1f}\u00a0pts {'ahead' if pts_gap > 0 else 'behind'} over {weeks}\u00a0GWs"
     if abs(price_gap) < SAME_PRICE:
         price = "the same price"
     else:
@@ -943,6 +944,7 @@ FPL_SLOW_TEXT = "FPL is slow to answer: still trying."
 NO_CALL = "NO CALL"      # a call card when its call couldn't be worked out (said plainly, never shown as a call)
 TRANSFER_CALL_FAILED = "The transfer call couldn't be worked out right now. Try again in a minute."
 NO_PLAN_TEXT = ("The week-by-week plan couldn't be made right now, so there's no transfer call. Try again in a minute.")
+BACKUP_CHIPS_TEXT = "Today's projections are from the backup model; the chip plan returns with the next update"
 
 
 def plan_wait_html(horizon: int, loading: bool | None = None) -> str:

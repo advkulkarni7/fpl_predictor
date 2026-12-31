@@ -150,6 +150,15 @@ def test_a_small_expiring_bench_boost_gain_is_still_played_when_the_free_hit_is_
     assert calls["Free Hit"] == "Let it expire" and calls["Bench Boost"].startswith("Play GW")
 
 
+def best_of(played: list[tuple], let_go: list[tuple] = ()):
+    """pick_placement's best_of over (placement, objective, plan value) rows, as best_chip_placement gives it."""
+    def of(chips):
+        rows = played if chips is None else [r for r in [*played, *let_go] if not chips & r[0].keys()]
+        top = max(rows, key=lambda r: r[1], default=None)
+        return top and (top[0], top[2])
+    return of
+
+
 def test_totals_within_the_solvers_margin_still_play_the_chip():
     """Letting the Free Hit expire must beat playing it by more than 0.2 on points plus free transfers (the
     solver's margin), so the call doesn't flip between runs on noise. Each group is ranked by the solver's
@@ -158,10 +167,9 @@ def test_totals_within_the_solvers_margin_still_play_the_chip():
     assert planner.EXPIRE_MARGIN == pytest.approx(0.2)
     for alt, picked in ((100.15, ({"Free Hit": NEXT + 1}, {})), (100.2, ({"Free Hit": NEXT + 1}, {})),
                         (100.25, ({}, {"Free Hit": NEXT + 1}))):
-        placed, gone, gain = planner.pick_placement(played, [({}, 111.0, alt)])
-        assert (placed, gone) == picked and gain == pytest.approx(100.0 - alt)
+        assert planner.pick_placement(best_of(played, [({}, 111.0, alt)])) == picked
     # the objective doesn't decide: a let-go plan ahead on it but within 0.2 on plan value still plays the chip
-    assert planner.pick_placement(played, [({}, 120.0, 100.1)])[:2] == ({"Free Hit": NEXT + 1}, {})
+    assert planner.pick_placement(best_of(played, [({}, 120.0, 100.1)])) == ({"Free Hit": NEXT + 1}, {})
 
 
 def test_a_chip_that_doesnt_expire_within_the_plan_is_held_as_before(monkeypatch):
