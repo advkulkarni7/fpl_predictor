@@ -30,10 +30,17 @@ def offline_app(monkeypatch, offline_data, fresh_streamlit_cache) -> list:
     """The app on fixed data and FPL's recorded answers, never the network (GitHub's Tests open pages with it: audit
     A14-08): FPL_DATA_DIR is offline_data, every FPL call (fpl_phase1_model._http_get) is answered from
     tests/fixtures/offline/fpl (recorded 23 Dec 2026 16:38 UTC for OFFLINE_TEAMS; each GW's live points kept for the
-    players those teams picked or transferred), and any other request fails. Gives the URLs it had no answer for."""
+    players those teams picked or transferred), and any other request fails. Gives the URLs it had no answer for.
+    The top 1,000 is judged at the moment the data was saved (top1k.fresh hides a file once the next deadline has
+    passed: by today's clock the saved GW16 file was old from GW17's deadline on 26 Dec)."""
+    from datetime import datetime, timezone
     import requests
     import fpl_phase1_model as p1
+    import top1k
     monkeypatch.setenv("FPL_DATA_DIR", str(offline_data))
+    saved_at = datetime(2026, 12, 23, 16, 34, tzinfo=timezone.utc)
+    real_fresh = top1k.fresh
+    monkeypatch.setattr(top1k, "fresh", lambda data, bootstrap, now: real_fresh(data, bootstrap, saved_at))
     missed: list = []
 
     def answer(url: str, timeout: float) -> requests.Response:
