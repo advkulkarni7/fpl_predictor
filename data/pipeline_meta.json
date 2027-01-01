@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T21:53:57.158158+00:00",
+  "generated_at": "2027-01-01T22:23:59.002692+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -27,7 +27,7 @@
       "last_call": "2027-01-01T19:23:45.576837+00:00"
     },
     "odds_checks": {
-      "used": 20,
+      "used": 19,
       "failed": []
     },
     "news_returns": [
@@ -73,6 +73,11 @@
       },
       {
         "player": "Mykolenko",
+        "news": "Suspended until 16 Jan",
+        "return_gw": 21
+      },
+      {
+        "player": "Armstrong",
         "news": "Suspended until 16 Jan",
         "return_gw": 21
       },
@@ -137,26 +142,26 @@
     ]
   },
   "row_count_fixture_scores": 695,
-  "row_count_history": 12022,
+  "row_count_history": 12080,
   "inputs_fingerprint": {
     "prices": "c2e70ce2792de782",
-    "status": "ba32ee4c50750e2f",
-    "returns": "d33dcc743df1d1fb",
+    "status": "94d349e733f84916",
+    "returns": "c27ebc7f618d31c0",
     "clubs": "429cb2b49b129f7c",
     "penalties": "1212add3cffd3da3",
     "fixtures": "72e58a6e56520ed7",
-    "played": "2e423b9b46a4af56",
-    "played_count": 180,
+    "played": "58abf3225253d284",
+    "played_count": 181,
     "player_count": 695
   },
   "fixture_details": {
-    "rows": 2551,
-    "players": 445,
-    "bytes": 392243,
+    "rows": 2547,
+    "players": 448,
+    "bytes": 391873,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2027-01-01T21:53:57.192671+00:00"
+    "at": "2027-01-01T22:23:59.036841+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -165,7 +170,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2027-01-01T21:53:57.212303+00:00"
+    "at": "2027-01-01T22:23:59.054384+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -181,12 +186,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
     "at": "2027-01-01T18:53:12+00:00",
@@ -205,9 +210,9 @@
     "tokens_24h": 4320
   },
   "projections_check": {
-    "at": "2027-01-01T21:53:11.261105+00:00",
+    "at": "2027-01-01T22:23:10.055906+00:00",
     "redo": true,
-    "reason": "since the last projections: player status or chance of playing changed; a return date in FPL's news changed",
-    "check": "player status or chance of playing changed; a return date in FPL's news changed since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed; 1 more fixture counted as played; a return date in FPL's news changed",
+    "check": "player status or chance of playing changed; 1 more fixture counted as played; a return date in FPL's news changed since the last projections"
   }
 }
