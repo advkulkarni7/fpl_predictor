@@ -163,11 +163,14 @@
     "at": "2027-01-01T19:23:55.877493+00:00"
   },
   "top1k": {
-    "status": "failed",
+    "status": "ok",
     "gw": 19,
-    "at": "2027-01-01T18:53:16Z",
-    "error": "HTTP 503 for https://fantasy.premierleague.com/api/entry/7580288/event/19/picks/ after 5 tries",
-    "kept_gw": 18
+    "at": "2027-01-01T19:23:58Z",
+    "managers": 1000,
+    "players": 183,
+    "requests": 1020,
+    "missing": 0,
+    "seconds": 335.9
   },
   "news_run": {
     "status": "ok"
