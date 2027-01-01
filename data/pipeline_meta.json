@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T12:24:49.839322+00:00",
+  "generated_at": "2027-01-01T14:23:52.775475+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -127,11 +127,6 @@
         "return_gw": 19
       },
       {
-        "player": "Mundle",
-        "news": "Knee injury - Expected back 2 Jan",
-        "return_gw": 19
-      },
-      {
         "player": "Talbi",
         "news": "Hamstring injury - Expected back 16 Jan",
         "return_gw": 21
@@ -150,8 +145,8 @@
   "row_count_history": 12022,
   "inputs_fingerprint": {
     "prices": "c2e70ce2792de782",
-    "status": "c2ba7c2f0e267651",
-    "returns": "baab2c54c4135ec6",
+    "status": "9ba9cebcc4c237e8",
+    "returns": "2893635a504367db",
     "clubs": "429cb2b49b129f7c",
     "penalties": "1212add3cffd3da3",
     "fixtures": "72e58a6e56520ed7",
@@ -160,13 +155,13 @@
     "player_count": 695
   },
   "fixture_details": {
-    "rows": 2551,
-    "players": 447,
-    "bytes": 392300,
+    "rows": 2550,
+    "players": 446,
+    "bytes": 392203,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2027-01-01T12:24:49.864713+00:00"
+    "at": "2027-01-01T14:23:52.802392+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -175,7 +170,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2027-01-01T12:24:49.877541+00:00"
+    "at": "2027-01-01T14:23:52.817328+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -202,7 +197,7 @@
     "status": "ok",
     "model": "openai/gpt-oss-20b",
     "sent": 1,
-    "tokens": 798,
+    "tokens": 749,
     "requests": 1,
     "budget_tokens_24h": 100000,
     "budget_requests_24h": 50,
@@ -210,14 +205,14 @@
     "no_fact": 0,
     "irrelevant": 0,
     "pending": 0,
-    "tokens_24h": 4419,
+    "tokens_24h": 4475,
     "requests_24h": 6,
-    "at": "2027-01-01T13:23:20+00:00"
+    "at": "2027-01-01T14:23:53+00:00"
   },
   "projections_check": {
-    "at": "2027-01-01T13:23:20.075234+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 1.0 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2027-01-01T14:23:11.287319+00:00",
+    "redo": true,
+    "reason": "since the last projections: player status or chance of playing changed; a return date in FPL's news changed",
+    "check": "player status or chance of playing changed; a return date in FPL's news changed since the last projections"
   }
 }
