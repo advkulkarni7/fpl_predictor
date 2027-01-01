@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T15:53:49.478171+00:00",
+  "generated_at": "2027-01-01T16:53:49.589658+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -145,7 +145,7 @@
   "row_count_history": 12022,
   "inputs_fingerprint": {
     "prices": "c2e70ce2792de782",
-    "status": "9ba9cebcc4c237e8",
+    "status": "8444c2cc7d53605a",
     "returns": "2893635a504367db",
     "clubs": "429cb2b49b129f7c",
     "penalties": "1212add3cffd3da3",
@@ -157,11 +157,11 @@
   "fixture_details": {
     "rows": 2550,
     "players": 446,
-    "bytes": 392203,
+    "bytes": 392189,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2027-01-01T15:53:49.501794+00:00"
+    "at": "2027-01-01T16:53:49.624218+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -170,7 +170,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2027-01-01T15:53:49.513747+00:00"
+    "at": "2027-01-01T16:53:49.641134+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -186,12 +186,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "at": "2027-01-01T14:23:53+00:00",
@@ -210,9 +210,9 @@
     "tokens_24h": 4475
   },
   "projections_check": {
-    "at": "2027-01-01T15:53:18.429367+00:00",
+    "at": "2027-01-01T16:53:10.312839+00:00",
     "redo": true,
-    "reason": "deadline in 2.6 h, data 1.5 h old",
-    "check": "no change since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed",
+    "check": "player status or chance of playing changed since the last projections"
   }
 }
