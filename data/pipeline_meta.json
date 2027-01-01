@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T19:23:55.826508+00:00",
+  "generated_at": "2027-01-01T21:53:57.158158+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,8 +20,8 @@
     "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 10,
     "odds_api": {
-      "called": true,
-      "why": "football-data has no odds for the next GW",
+      "called": false,
+      "why": "last call under 6 h ago: its prices are used again",
       "credits_left": 499,
       "credits_last": 1,
       "last_call": "2027-01-01T19:23:45.576837+00:00"
@@ -70,6 +70,11 @@
         "player": "Chilwell",
         "news": "Calf injury - Expected back 24 Jan",
         "return_gw": 22
+      },
+      {
+        "player": "Mykolenko",
+        "news": "Suspended until 16 Jan",
+        "return_gw": 21
       },
       {
         "player": "Bobb",
@@ -135,8 +140,8 @@
   "row_count_history": 12022,
   "inputs_fingerprint": {
     "prices": "c2e70ce2792de782",
-    "status": "8444c2cc7d53605a",
-    "returns": "2893635a504367db",
+    "status": "ba32ee4c50750e2f",
+    "returns": "d33dcc743df1d1fb",
     "clubs": "429cb2b49b129f7c",
     "penalties": "1212add3cffd3da3",
     "fixtures": "72e58a6e56520ed7",
@@ -145,13 +150,13 @@
     "player_count": 695
   },
   "fixture_details": {
-    "rows": 2552,
+    "rows": 2551,
     "players": 445,
-    "bytes": 392413,
+    "bytes": 392243,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2027-01-01T19:23:55.858571+00:00"
+    "at": "2027-01-01T21:53:57.192671+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -160,7 +165,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2027-01-01T19:23:55.877493+00:00"
+    "at": "2027-01-01T21:53:57.212303+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -176,12 +181,12 @@
     "status": "ok"
   },
   "news_sources": {
-    "bbc": "ok",
-    "espn": "ok",
     "fpl": "ok",
+    "bbc": "ok",
+    "sky": "ok",
     "guardian": "ok",
-    "reddit": "skipped (no keys)",
-    "sky": "ok"
+    "espn": "ok",
+    "reddit": "skipped (no keys)"
   },
   "news_facts": {
     "at": "2027-01-01T18:53:12+00:00",
@@ -200,9 +205,9 @@
     "tokens_24h": 4320
   },
   "projections_check": {
-    "at": "2027-01-01T19:23:10.671899+00:00",
+    "at": "2027-01-01T21:53:11.261105+00:00",
     "redo": true,
-    "reason": "the GW19 deadline passed after the data was made (GW18)",
-    "check": "no change since the last projections"
+    "reason": "since the last projections: player status or chance of playing changed; a return date in FPL's news changed",
+    "check": "player status or chance of playing changed; a return date in FPL's news changed since the last projections"
   }
 }
