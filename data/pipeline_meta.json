@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T23:23:59.621710+00:00",
+  "generated_at": "2027-01-01T00:23:41.287886+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -149,7 +149,7 @@
   "row_count_fixture_scores": 695,
   "row_count_history": 12022,
   "inputs_fingerprint": {
-    "prices": "68c120ec75624f8f",
+    "prices": "c2e70ce2792de782",
     "status": "c2ba7c2f0e267651",
     "returns": "baab2c54c4135ec6",
     "clubs": "429cb2b49b129f7c",
@@ -166,7 +166,7 @@
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2026-12-31T23:23:59.645544+00:00"
+    "at": "2027-01-01T00:23:41.311682+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -175,7 +175,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2026-12-31T23:23:59.658252+00:00"
+    "at": "2027-01-01T00:23:41.323838+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -215,9 +215,9 @@
     "tokens_24h": 6751
   },
   "projections_check": {
-    "at": "2026-12-31T23:23:18.648149+00:00",
+    "at": "2027-01-01T00:23:09.838031+00:00",
     "redo": true,
-    "reason": "data is 6.0 h old",
-    "check": "no change since the last projections"
+    "reason": "since the last projections: player prices changed",
+    "check": "player prices changed since the last projections"
   }
 }
