@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-02T00:23:49.995530+00:00",
+  "generated_at": "2027-01-02T06:23:48.726672+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -20,11 +20,11 @@
     "odds_source": "football-data + the-odds-api",
     "fixtures_with_odds": 10,
     "odds_api": {
-      "called": false,
-      "why": "last call under 6 h ago: its prices are used again",
-      "credits_left": 499,
+      "called": true,
+      "why": "football-data has no odds for the next GW",
+      "credits_left": 498,
       "credits_last": 1,
-      "last_call": "2027-01-01T19:23:45.576837+00:00"
+      "last_call": "2027-01-02T06:23:41.449837+00:00"
     },
     "odds_checks": {
       "used": 19,
@@ -162,11 +162,11 @@
   "fixture_details": {
     "rows": 2548,
     "players": 448,
-    "bytes": 392029,
+    "bytes": 392021,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2027-01-02T00:23:50.021043+00:00"
+    "at": "2027-01-02T06:23:48.752509+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -175,7 +175,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2027-01-02T00:23:50.037026+00:00"
+    "at": "2027-01-02T06:23:48.767931+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -215,9 +215,9 @@
     "tokens_24h": 5464
   },
   "projections_check": {
-    "at": "2027-01-02T00:23:12.224197+00:00",
+    "at": "2027-01-02T06:23:10.562469+00:00",
     "redo": true,
-    "reason": "since the last projections: player prices changed; player status or chance of playing changed; a return date in FPL's news changed",
-    "check": "player prices changed; player status or chance of playing changed; a return date in FPL's news changed since the last projections"
+    "reason": "data is 6.0 h old",
+    "check": "no change since the last projections"
   }
 }
