@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T22:23:59.002692+00:00",
+  "generated_at": "2027-01-02T00:23:49.995530+00:00",
   "pipeline_version": "precompute-v1",
   "status": "ready",
   "warnings": [],
@@ -49,6 +49,11 @@
       {
         "player": "Christie",
         "news": "Suspended until 5 Jan",
+        "return_gw": 20
+      },
+      {
+        "player": "Tzimas",
+        "news": "Lack of match fitness - Expected back 5 Jan",
         "return_gw": 20
       },
       {
@@ -144,9 +149,9 @@
   "row_count_fixture_scores": 695,
   "row_count_history": 12080,
   "inputs_fingerprint": {
-    "prices": "c2e70ce2792de782",
-    "status": "94d349e733f84916",
-    "returns": "c27ebc7f618d31c0",
+    "prices": "0917bc5f023da278",
+    "status": "2f0401a1ecae5b7f",
+    "returns": "ac5c8aa21c82b8c9",
     "clubs": "429cb2b49b129f7c",
     "penalties": "1212add3cffd3da3",
     "fixtures": "72e58a6e56520ed7",
@@ -155,13 +160,13 @@
     "player_count": 695
   },
   "fixture_details": {
-    "rows": 2547,
+    "rows": 2548,
     "players": 448,
-    "bytes": 391873,
+    "bytes": 392029,
     "cap_bytes": 600000,
     "capped": false,
     "players_left_out": 0,
-    "at": "2027-01-01T22:23:59.036841+00:00"
+    "at": "2027-01-02T00:23:50.021043+00:00"
   },
   "photos": {
     "photos_checked": 0,
@@ -170,7 +175,7 @@
     "photos_loaded": 638,
     "photos_missing": 57,
     "logos_loaded": 20,
-    "at": "2027-01-01T22:23:59.054384+00:00"
+    "at": "2027-01-02T00:23:50.037026+00:00"
   },
   "top1k": {
     "status": "ok",
@@ -186,33 +191,33 @@
     "status": "ok"
   },
   "news_sources": {
-    "fpl": "ok",
     "bbc": "ok",
-    "sky": "ok",
-    "guardian": "ok",
     "espn": "ok",
-    "reddit": "skipped (no keys)"
+    "fpl": "ok",
+    "guardian": "ok",
+    "reddit": "skipped (no keys)",
+    "sky": "ok"
   },
   "news_facts": {
-    "status": "ok",
-    "model": "openai/gpt-oss-20b",
-    "sent": 4,
-    "tokens": 1144,
-    "requests": 1,
-    "budget_tokens_24h": 100000,
+    "at": "2027-01-01T22:53:27+00:00",
     "budget_requests_24h": 50,
+    "budget_tokens_24h": 100000,
     "facts": 2,
-    "no_fact": 0,
     "irrelevant": 2,
+    "model": "openai/gpt-oss-20b",
+    "no_fact": 0,
     "pending": 0,
-    "tokens_24h": 5464,
+    "requests": 1,
     "requests_24h": 7,
-    "at": "2027-01-01T22:53:27+00:00"
+    "sent": 4,
+    "status": "ok",
+    "tokens": 1144,
+    "tokens_24h": 5464
   },
   "projections_check": {
-    "at": "2027-01-01T22:53:27.237554+00:00",
-    "redo": false,
-    "reason": "nothing the projections use changed since they were made; data is 0.5 h old, no deadline within 3 h",
-    "check": "no change since the last projections"
+    "at": "2027-01-02T00:23:12.224197+00:00",
+    "redo": true,
+    "reason": "since the last projections: player prices changed; player status or chance of playing changed; a return date in FPL's news changed",
+    "check": "player prices changed; player status or chance of playing changed; a return date in FPL's news changed since the last projections"
   }
 }
